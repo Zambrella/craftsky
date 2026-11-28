@@ -104,7 +104,7 @@ func ReservePostImport(ctx context.Context, tx pgx.Tx, owner syntax.DID, sourceK
 		return "", err
 	}
 	if next == selected {
-		return "", errors.New("Instagram reimport requires a fresh record key")
+		return "", errors.New("reimporting from Instagram requires a fresh record key")
 	}
 	_, err = tx.Exec(ctx, `UPDATE instagram_post_imports SET selected_rkey=$3,post_uri=NULL,kind=NULL,operation_key=NULL
 		WHERE owner_did=$1 AND source_key=$2`, owner, sourceKey, next)
