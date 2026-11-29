@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:craftsky_app/auth/models/account_key.dart';
+import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/models/auth_state.dart';
 import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
@@ -8,7 +9,6 @@ import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/feed/models/post_uri.dart';
 import 'package:craftsky_app/feed/models/profile_pin_state.dart';
 import 'package:craftsky_app/feed/models/timeline_page.dart';
-import 'package:craftsky_app/feed/providers/author_post_cache.dart';
 import 'package:craftsky_app/feed/providers/like_post_overlay.dart';
 import 'package:craftsky_app/feed/providers/post_api_client_provider.dart';
 import 'package:craftsky_app/feed/providers/post_record_overlay.dart';
@@ -50,6 +50,7 @@ import 'package:craftsky_app/shared/sharing/record_links.dart';
 import 'package:craftsky_app/shared/time/relative_time_text.dart';
 import 'package:craftsky_app/shared/widgets/post_summary.dart';
 import 'package:craftsky_app/shared/widgets/quote_embed_surface.dart';
+import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
 import 'package:craftsky_app/subscriptions/widgets/plus_feature_lock.dart';
 import 'package:craftsky_app/theme/brand_colors.dart';
@@ -70,6 +71,13 @@ enum PostCardStyle { card, flat }
 enum PostCardContentKind { post, comment, reply }
 
 enum PostCardImageInteractionMode { navigate, fullscreenGallery }
+
+SubscriptionAccess? _confirmedPinAccess(
+  AsyncValue<SubscriptionAccess>? access,
+) => switch (access) {
+  AsyncData(:final value, isLoading: false, hasError: false) => value,
+  _ => null,
+};
 
 Post _postWithInteractionState(WidgetRef ref, Post post) {
   if (ref.watch(isGuestBrowsingProvider)) return post;
@@ -383,14 +391,12 @@ class PostCard extends ConsumerWidget {
     final pinPresentation = pinProvider == null
         ? null
         : ref.watch(pinProvider).value;
-    final pinAccess = activeLease == null
+    final pinAccess = pinProvider == null || activeLease == null
         ? null
         : ref.watch(subscriptionAccessProvider(activeLease.session));
-    final pinEligible = switch (pinAccess) {
-      AsyncData(:final value) => value.allowsPlus,
-      _ => false,
-    };
+    final pinEligible = _confirmedPinAccess(pinAccess)?.allowsPlus == true;
     final isCurrentPin =
+        pinEligible &&
         pinSlot != null &&
         pinPresentation != null &&
         pinPresentation.confirmed.postUriFor(pinSlot) == post.uri.value;
@@ -398,6 +404,8 @@ class PostCard extends ConsumerWidget {
         pinSlot != null &&
         pinPresentation != null &&
         pinPresentation.isPending(pinSlot);
+    final showPinAction =
+        pinProvider != null && (!pinEligible || pinPresentation != null);
     final borderRadius = isFlat
         ? BorderRadius.zero
         : BorderRadius.circular(radii.r3);
@@ -708,7 +716,7 @@ class PostCard extends ConsumerWidget {
                                     ? requireAccount
                                     : onViewLikes
                               : null,
-                          pinLabel: pinPresentation == null
+                          pinLabel: !showPinAction
                               ? null
                               : isCurrentPin
                               ? l10n.postUnpinAction
@@ -717,30 +725,17 @@ class PostCard extends ConsumerWidget {
                           isPinPending: isPinPending,
                           pinLocked: !pinEligible,
                           onPinToggle:
-                              pinProvider == null ||
+                              activeLease == null ||
+                                  pinProvider == null ||
                                   pinSlot == null ||
-                                  pinPresentation == null ||
+                                  !showPinAction ||
                                   isPinPending
                               ? null
-                              : !pinEligible
-                              ? () => unawaited(
-                                  showPlusFeaturePrompt(
-                                    context,
-                                    l10n.postPinAction,
-                                    free: pinAccess is AsyncData,
-                                    onRetry: activeLease == null
-                                        ? null
-                                        : () => ref.invalidate(
-                                            subscriptionAccessProvider(
-                                              activeLease.session,
-                                            ),
-                                          ),
-                                  ),
-                                )
                               : () => unawaited(
                                   _mutateProfilePin(
                                     context,
                                     ref,
+                                    activeLease,
                                     pinProvider,
                                     pinSlot,
                                     isCurrentPin,
@@ -835,23 +830,39 @@ class PostCard extends ConsumerWidget {
   Future<void> _mutateProfilePin(
     BuildContext context,
     WidgetRef ref,
+    ActiveAccountLease lease,
     ProfilePinsProvider provider,
     ProfilePinSlot slot,
     bool isCurrentPin,
   ) async {
+    if (!context.mounted ||
+        ref.read(sessionRegistryProvider).value?.activeLease != lease) {
+      return;
+    }
+    final accessProvider = subscriptionAccessProvider(lease.session);
+    final access = _confirmedPinAccess(ref.read(accessProvider));
+    if (access?.allowsPlus != true) {
+      await showPlusFeaturePrompt(
+        context,
+        AppLocalizations.of(context).postPinAction,
+        free: access != null,
+        onRetry: () {
+          if (context.mounted) ref.invalidate(accessProvider);
+        },
+      );
+      return;
+    }
     final notifier = ref.read(provider.notifier);
     final outcome = isCurrentPin
         ? await notifier.unpin(
             did: post.author.did,
             rkey: post.rkey,
             slot: slot,
-            authorCacheIds: authorPostCacheIds(post),
           )
         : await notifier.pin(
             did: post.author.did,
             rkey: post.rkey,
             slot: slot,
-            authorCacheIds: authorPostCacheIds(post),
           );
     if (!context.mounted) return;
     final l10n = AppLocalizations.of(context);

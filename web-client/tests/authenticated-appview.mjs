@@ -394,8 +394,8 @@ function visualChatStatus(value) {
 		lastSuccessAt: '2026-11-02T10:30:00Z'
 	};
 }
-function visualGrowth(period = '30d') {
-	const length = period === '7d' ? 7 : period === '1y' ? 365 : 30;
+function followerGrowthFixture(period = '30d') {
+	const length = period === '7d' ? 7 : period === '1y' ? 366 : 30;
 	const end = new Date('2026-11-02T00:00:00Z');
 	const points = Array.from({ length }, (_, index) => {
 		const day = new Date(end);
@@ -680,6 +680,11 @@ createServer(async (req, res) => {
 				flags.apiStatus === 401 ? 'session_expired' : 'temporary_unavailable',
 			message: 'Controlled fixture response'
 		});
+	if (pathname === '/v1/profiles/me/follower-growth' && method === 'GET')
+		return send(
+			200,
+			followerGrowthFixture(url.searchParams.get('period') || '30d')
+		);
 	// Visual data is explicitly enabled by the capture suite; default regression fixtures stay unchanged.
 	if (control.visual === true || flags.visual === true) {
 		const visual = visualData(owner);
@@ -850,8 +855,6 @@ createServer(async (req, res) => {
 			);
 			return send(200, page(items));
 		}
-		if (pathname === '/v1/profiles/me/follower-growth')
-			return send(200, visualGrowth(url.searchParams.get('period') || '30d'));
 		const relationships = pathname.match(
 			/^\/v1\/profiles\/([^/]+)\/(followers|following|mutes|blocks|mutual-followers)$/
 		);

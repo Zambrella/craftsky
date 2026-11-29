@@ -11,8 +11,11 @@ final class ApiSavedPostRepository implements SavedPostRepository {
   final SavedPostApi _api;
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) =>
-      _api.savePost(post, folderId: folderId);
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) => _api.savePost(post, folderId: folderId, clearFolder: clearFolder);
 
   @override
   Future<void> unsave(Post post) => _api.unsavePost(post);

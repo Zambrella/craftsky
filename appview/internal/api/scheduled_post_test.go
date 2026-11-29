@@ -271,7 +271,7 @@ func (publisher *recordingManualScheduledPublisher) PublishManual(
 }
 
 func TestScheduledPostPublicationSubresourceAttemptsTheFullEditImmediately(t *testing.T) {
-	now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 8, 2, 12, 0, 37, 0, time.UTC)
 	logger := testlog.Discard()
 	publisher := &recordingManualScheduledPublisher{
 		outcome: scheduledposts.ManualPublicationPublished,

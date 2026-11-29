@@ -835,10 +835,17 @@ final class _MoveReconciliationRepository implements SavedPostRepository {
       SavedPostFolderPage(items: [_folder('folder-a', 'Ideas')]);
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) async {
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) async {
     savedFolderIds.add(folderId);
     if (saveError case final error?) _throwTestError(error);
-    return SavedPostState(savedAt: confirmedSavedAt, folderId: folderId);
+    return SavedPostState(
+      savedAt: confirmedSavedAt,
+      folderId: clearFolder ? null : folderId ?? item.folderId,
+    );
   }
 
   @override
@@ -890,8 +897,11 @@ final class _FolderPageRepository implements SavedPostRepository {
   Future<SavedPostFolderPage> listFolders({String? cursor, int? limit}) async =>
       SavedPostFolderPage(items: [?visibleFolder]);
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) =>
-      throw UnimplementedError();
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) => throw UnimplementedError();
   @override
   Future<void> unsave(Post post) async {
     unsaveCalls++;

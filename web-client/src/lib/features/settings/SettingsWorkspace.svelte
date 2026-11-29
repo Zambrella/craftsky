@@ -4,11 +4,7 @@
 	import { reportFailure } from '../diagnostics/client.ts';
 	import { usePrompt } from '../social/prompt';
 	const ask = usePrompt();
-	import type {
-		CraftskyAPI,
-		Profile,
-		SubscriptionAccess
-	} from '#lib/api/client.ts';
+	import type { CraftskyAPI, Profile } from '#lib/api/client.ts';
 	import { getContext, onDestroy, untrack } from 'svelte';
 	import CompactIdentity from '../social/CompactIdentity.svelte';
 	import Avatar from '#lib/Avatar.svelte';
@@ -43,45 +39,26 @@
 	let instagramView = $derived(section === 'instagram' ? parts[1] : undefined);
 	const menu = new Work('settings.SettingsWorkspace.action');
 	let restricted = $state(false),
-		profile = $state<Profile>(),
-		access = $state<SubscriptionAccess>();
+		profile = $state<Profile>();
 	let theme = $state('Use device setting');
 	const openAccounts = getContext<() => void>('craftsky-open-accounts');
-	let paid = $derived(
-		premium.allowed(
-			'plus',
-			!!access?.givesAccess && access.effectiveTier !== 'free'
-		)
-	);
+	let paid = $derived(premium.allowed());
 	function loadMenu() {
 		void menu.load(
 			async () => {
 				const policy = await api.account.eligibility();
-				const [me, tier] =
+				const me =
 					policy.state === 'eligible'
-						? await Promise.all([
-								api.profiles.me().catch((error) => {
-									void reportFailure(
-										error,
-										'settings.SettingsWorkspace.profile'
-									);
-									return undefined;
-								}),
-								api.billing.access().catch((error) => {
-									void reportFailure(
-										error,
-										'settings.SettingsWorkspace.access'
-									);
-									return undefined;
-								})
-							])
-						: [undefined, undefined];
-				return { policy, me, tier };
+						? await api.profiles.me().catch((error) => {
+								void reportFailure(error, 'settings.SettingsWorkspace.profile');
+								return undefined;
+							})
+						: undefined;
+				return { policy, me };
 			},
 			(value) => {
 				restricted = value.policy.state === 'restricted';
 				profile = value.me;
-				access = value.tier;
 				try {
 					const mode = localStorage.getItem('craftsky.theme');
 					theme =
@@ -100,14 +77,7 @@
 	});
 	onDestroy(() => menu.dispose());
 	let shownGroups = $derived(
-		visibleSettingsGroups(
-			restricted,
-			subscriptionsEnabled() &&
-				premium.allowed(
-					'business',
-					!!access?.givesAccess && access.effectiveTier === 'business'
-				)
-		)
+		visibleSettingsGroups(restricted, premium.allowed('business'))
 	);
 	async function signOut() {
 		if (

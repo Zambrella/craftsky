@@ -31,6 +31,52 @@ const acceptedEdit = (value: Record<string, unknown>) =>
 	stringFields('acceptedCid')(value) &&
 	typeof value.changed === 'boolean' &&
 	(!value.changed || typeof value.editedAt === 'string');
+const isUTCDay = (value: unknown): value is string =>
+	typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+const followerCount = (value: unknown) =>
+	value === null ||
+	(typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
+function followerGrowthResponse(
+	value: Record<string, unknown>,
+	period: T.FollowerGrowthPeriod
+) {
+	const { rangeStart, rangeEnd, availableFrom, latestSnapshotDate, points } =
+		value;
+	if (!isUTCDay(rangeStart) || !isUTCDay(rangeEnd) || rangeStart > rangeEnd)
+		return false;
+	let previousDay = '';
+	return (
+		value.period === period &&
+		(availableFrom === null ||
+			(isUTCDay(availableFrom) && availableFrom <= rangeEnd)) &&
+		(latestSnapshotDate === null ||
+			(isUTCDay(latestSnapshotDate) && latestSnapshotDate <= rangeEnd)) &&
+		(value.latestCapturedAt === null ||
+			typeof value.latestCapturedAt === 'string') &&
+		followerCount(value.latestFollowerCount) &&
+		(value.netChange === null || Number.isSafeInteger(value.netChange)) &&
+		Array.isArray(points) &&
+		points.every((point: unknown) => {
+			if (
+				!point ||
+				typeof point !== 'object' ||
+				!('date' in point) ||
+				!('count' in point)
+			)
+				return false;
+			const { date, count } = point;
+			if (
+				!isUTCDay(date) ||
+				date < rangeStart ||
+				date > rangeEnd ||
+				date <= previousDay
+			)
+				return false;
+			previousDay = date;
+			return followerCount(count);
+		})
+	);
+}
 
 export interface CraftskyAPIOptions extends TransportOptions {
 	onRelationshipChanged?: () => void;
@@ -262,7 +308,7 @@ export class CraftskyAPI {
 			id: string,
 			tab: 'posts' | 'projects' | 'comments' | 'reposts' = 'posts',
 			options: T.PageQuery = {}
-		) =>
+		): Promise<T.ProfilePostPage> =>
 			this.transport.page<T.PostPresentation>(
 				`${profilePath(id)}/${tab}`,
 				pageQuery(options),
@@ -352,10 +398,16 @@ export class CraftskyAPI {
 				`/v1/profile-links/${segment(did)}/${segment(rkey)}/reports`,
 				{ body: submission }
 			),
-		followerGrowth: (period: '7d' | '30d' | '1y') =>
-			this.transport.get<T.FollowerGrowth>('/v1/profiles/me/follower-growth', {
-				period
-			}),
+		followerGrowth: (period: T.FollowerGrowthPeriod, signal?: AbortSignal) =>
+			this.transport.request<T.FollowerGrowth>(
+				'GET',
+				'/v1/profiles/me/follower-growth',
+				{
+					query: { period },
+					signal,
+					validate: (value) => followerGrowthResponse(value, period)
+				}
+			),
 		linkPreview: (url: string, signal?: AbortSignal) =>
 			this.transport.request<{
 				reachability: 'reachable' | 'unreachable' | 'unknown';
@@ -490,7 +542,7 @@ export class CraftskyAPI {
 			this.transport.request<T.SavedState>(
 				'POST',
 				`${postPath(did, rkey)}/saves`,
-				{ body: folderId ? { folderId } : {} }
+				{ body: folderId === undefined ? {} : { folderId } }
 			),
 		unsave: (did: string, rkey: string) =>
 			this.transport.request<void>('DELETE', `${postPath(did, rkey)}/saves`, {

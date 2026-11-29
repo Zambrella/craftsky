@@ -13,6 +13,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
@@ -20,6 +21,8 @@ import (
 	"social.craftsky/appview/internal/pdseffects"
 	"social.craftsky/appview/internal/postrecord"
 )
+
+const scheduledPublicationOperation = "scheduled_post_publish"
 
 type publicationPreparationStore interface {
 	publicationSnapshot(context.Context, PublishingClaim) (publicationSnapshot, error)
@@ -157,75 +160,96 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 	if startLatency < 0 {
 		startLatency = 0
 	}
-	if p.checkPlusAccess != nil {
-		paid, err := p.checkPlusAccess(ctx, claim.OwnerDID)
+	if len(snapshot.AcceptedResult) > 0 {
+		stage = "finalization"
+		params, err := scheduledFinalizationParams(claim, snapshot.AcceptedResult, p.now().UTC())
 		if err != nil {
 			return err
 		}
-		if !paid {
-			return p.recordFailure(ctx, claim, ErrSubscriptionRequired, item.Manual)
+		// An accepted journal entry already proves the PDS result. Finalize
+		// against the active generation and current lease in PostgreSQL.
+		if _, err := p.store.FinalizePublication(ctx, params); err != nil {
+			if errors.Is(err, ErrWorkerLeaseLost) {
+				return nil
+			}
+			return err
 		}
-	}
-	if !item.Manual && !AutomaticPublicationEligible(snapshot.ScheduledAt, p.now().UTC()) {
-		return p.recordFailure(ctx, claim, ErrAutomaticCutoffExceeded, false)
-	}
-	payload, err := DecodePayload(snapshot.Payload)
-	if err != nil {
-		return p.recordFailure(ctx, claim, ErrPolicyInvalid, item.Manual)
-	}
-	mediaReferences, err := decodeScheduledMediaReferences(snapshot.Payload)
-	if err != nil || len(snapshot.Media) != len(mediaReferences) {
-		return p.recordFailure(ctx, claim, ErrMediaInvalid, item.Manual)
-	}
-	for index, media := range snapshot.Media {
-		if media.ID != mediaReferences[index].id {
-			return p.recordFailure(ctx, claim, ErrMediaInvalid, item.Manual)
+		if p.observer != nil {
+			p.observer.ObserveScheduledOperation("publish", "success", "none", time.Since(started))
 		}
-		if media.SizeBytes < 1 || media.SizeBytes > p.maxMediaBytes {
-			return p.recordFailure(ctx, claim, ErrMediaInvalid, item.Manual)
-		}
-		if err := validateScheduledMediaReference(
-			mediaReferences[index], media.MIMEType, media.SizeBytes,
-		); err != nil {
-			return p.recordFailure(ctx, claim, ErrMediaInvalid, item.Manual)
-		}
+		return nil
 	}
-	if err := p.validate(ctx, claim.OwnerDID, payload); err != nil {
-		return p.recordFailure(ctx, claim, ErrPolicyInvalid, item.Manual)
-	}
-
 	recordBytes := snapshot.FrozenRecord
-	if len(recordBytes) == 0 {
-		blobs, err := predictedPublicationBlobs(snapshot.Media)
+	if !snapshot.Dispatched {
+		if p.checkPlusAccess != nil {
+			paid, err := p.checkPlusAccess(ctx, claim.OwnerDID)
+			if err != nil {
+				return err
+			}
+			if !paid {
+				return p.recordFailure(ctx, claim, ErrSubscriptionRequired, item.Manual)
+			}
+		}
+		if !item.Manual && !AutomaticPublicationEligible(snapshot.ScheduledAt, p.now().UTC()) {
+			return p.recordFailure(ctx, claim, ErrAutomaticCutoffExceeded, false)
+		}
+		payload, err := DecodePayload(snapshot.Payload)
 		if err != nil {
+			return p.recordFailure(ctx, claim, ErrPolicyInvalid, item.Manual)
+		}
+		mediaReferences, err := decodeScheduledMediaReferences(snapshot.Payload)
+		if err != nil || len(snapshot.Media) != len(mediaReferences) {
 			return p.recordFailure(ctx, claim, ErrMediaInvalid, item.Manual)
 		}
-		record, err := publicationRecord(payload, blobs, claim.CreatedAt)
-		if err != nil {
+		for index, media := range snapshot.Media {
+			if media.ID != mediaReferences[index].id {
+				return p.recordFailure(ctx, claim, ErrMediaInvalid, item.Manual)
+			}
+			if media.SizeBytes < 1 || media.SizeBytes > p.maxMediaBytes {
+				return p.recordFailure(ctx, claim, ErrMediaInvalid, item.Manual)
+			}
+			if err := validateScheduledMediaReference(
+				mediaReferences[index], media.MIMEType, media.SizeBytes,
+			); err != nil {
+				return p.recordFailure(ctx, claim, ErrMediaInvalid, item.Manual)
+			}
+		}
+		if err := p.validate(ctx, claim.OwnerDID, payload); err != nil {
 			return p.recordFailure(ctx, claim, ErrPolicyInvalid, item.Manual)
 		}
-		body, err := json.Marshal(record)
-		if err != nil {
-			return p.recordFailure(ctx, claim, ErrPolicyInvalid, item.Manual)
-		}
-		tid, err := syntax.ParseTID(claim.Rkey.String())
-		if err != nil {
-			return p.recordFailure(ctx, claim, ErrRecordConflict, item.Manual)
-		}
-		frozen, err := FreezePublication(nil, PublicationFreezeRequest{
-			Owner: claim.OwnerDID, TID: tid, CreatedAt: claim.CreatedAt, Body: body,
-		})
-		if err != nil || frozen.Rkey != claim.Rkey {
-			return p.recordFailure(ctx, claim, ErrRecordConflict, item.Manual)
-		}
-		recordBytes = frozen.RecordBytes
-		if err := p.store.SaveFrozenRecord(ctx, FrozenRecordParams{
-			ID: claim.ID, OwnerDID: claim.OwnerDID, OwnerGeneration: claim.OwnerGeneration,
-			LeaseToken:     claim.LeaseToken,
-			PayloadVersion: claim.PayloadVersion, RecordBytes: recordBytes,
-			RecordHash: frozen.RecordHash, Now: p.now().UTC(),
-		}); err != nil {
-			return err
+
+		if len(recordBytes) == 0 {
+			blobs, err := predictedPublicationBlobs(snapshot.Media)
+			if err != nil {
+				return p.recordFailure(ctx, claim, ErrMediaInvalid, item.Manual)
+			}
+			record, err := publicationRecord(payload, blobs, claim.CreatedAt)
+			if err != nil {
+				return p.recordFailure(ctx, claim, ErrPolicyInvalid, item.Manual)
+			}
+			body, err := json.Marshal(record)
+			if err != nil {
+				return p.recordFailure(ctx, claim, ErrPolicyInvalid, item.Manual)
+			}
+			tid, err := syntax.ParseTID(claim.Rkey.String())
+			if err != nil {
+				return p.recordFailure(ctx, claim, ErrRecordConflict, item.Manual)
+			}
+			frozen, err := FreezePublication(nil, PublicationFreezeRequest{
+				Owner: claim.OwnerDID, TID: tid, CreatedAt: claim.CreatedAt, Body: body,
+			})
+			if err != nil || frozen.Rkey != claim.Rkey {
+				return p.recordFailure(ctx, claim, ErrRecordConflict, item.Manual)
+			}
+			recordBytes = frozen.RecordBytes
+			if err := p.store.SaveFrozenRecord(ctx, FrozenRecordParams{
+				ID: claim.ID, OwnerDID: claim.OwnerDID, OwnerGeneration: claim.OwnerGeneration,
+				LeaseToken:     claim.LeaseToken,
+				PayloadVersion: claim.PayloadVersion, RecordBytes: recordBytes,
+				RecordHash: frozen.RecordHash, Now: p.now().UTC(),
+			}); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -269,10 +293,19 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 				effectErr = errors.Join(effectErr, releaseErr)
 			}()
 			publish := func(effectCtx context.Context) error {
-				stage = "media_upload"
-				effectCtx = context.WithValue(effectCtx, publicationStageKey{}, stage)
-				if err := p.uploadPrivateMedia(effectCtx, effects, claim, expectedOwners, snapshot.Media); err != nil {
-					return p.handleEffectFailure(effectCtx, claim, scheduledBlobEffect, err, item.Manual)
+				var authorizeDispatch func(context.Context, pgx.Tx) error
+				if snapshot.Dispatched {
+					// Recovery can confirm a previous write even after Plus access or
+					// the schedule window ends. It must never dispatch a fresh write.
+					authorizeDispatch = func(context.Context, pgx.Tx) error {
+						return ErrPublicationAmbiguous
+					}
+				} else {
+					stage = "media_upload"
+					effectCtx = context.WithValue(effectCtx, publicationStageKey{}, stage)
+					if err := p.uploadPrivateMedia(effectCtx, effects, claim, expectedOwners, snapshot.Media); err != nil {
+						return p.handleEffectFailure(effectCtx, claim, scheduledBlobEffect, err, item.Manual)
+					}
 				}
 				stage = "record_write"
 				effectCtx = context.WithValue(effectCtx, publicationStageKey{}, stage)
@@ -286,10 +319,11 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 					pdscommands.FencedAppendCommandRequest{
 						Command: pdscommands.AppendCommandRequest{
 							Owner: claim.OwnerDID, OwnerGeneration: claim.OwnerGeneration,
-							SessionID: sessionID, OperationKind: "scheduled_post_publish",
+							SessionID: sessionID, OperationKind: scheduledPublicationOperation,
 							OperationKey: scheduledPublicationCommandKey(claim),
 							Collection:   syntax.NSID(PostCollection), Intent: intent,
-							Blobs: scheduledPublicationBlobReferences(snapshot.Media),
+							Blobs:             scheduledPublicationBlobReferences(snapshot.Media),
+							AuthorizeDispatch: authorizeDispatch,
 							BuildRecord: func(time.Time) (json.RawMessage, error) {
 								return append(json.RawMessage(nil), recordBytes...), nil
 							},
@@ -314,26 +348,21 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 				if commandResult.State == pdscommands.CommandRejected {
 					return p.recordFailure(effectCtx, claim, ErrRecordConflict, item.Manual)
 				}
-				var result struct {
-					URI syntax.ATURI `json:"uri"`
-					CID syntax.CID   `json:"cid"`
-				}
-				if commandResult.State != pdscommands.CommandAccepted ||
-					json.Unmarshal(commandResult.ResponseBody, &result) != nil ||
-					result.URI == "" || result.CID == "" {
+				if commandResult.State != pdscommands.CommandAccepted {
 					return p.recordFailure(effectCtx, claim, ErrRecordConflict, item.Manual)
 				}
+				params, err := scheduledFinalizationParams(claim, commandResult.ResponseBody, p.now().UTC())
+				if err != nil {
+					return p.recordFailure(effectCtx, claim, err, item.Manual)
+				}
 				stage = "finalization"
-				_, err = p.store.FinalizePublication(effectCtx, FinalizePublicationParams{
-					Claim: claim, PublicationURI: result.URI, PublicationCID: result.CID,
-					PublishedAt: p.now().UTC(),
-				})
+				_, err = p.store.FinalizePublication(effectCtx, params)
 				if err == nil {
 					finalized = true
 				}
 				return err
 			}
-			if p.withPlusAccess != nil {
+			if !snapshot.Dispatched && p.withPlusAccess != nil {
 				err = p.withPlusAccess(effectCtx, claim.OwnerDID, publish)
 				if errors.Is(err, ErrSubscriptionRequired) {
 					return p.recordFailure(effectCtx, claim, ErrSubscriptionRequired, item.Manual)
@@ -366,6 +395,19 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 		)
 	}
 	return effectErr
+}
+
+func scheduledFinalizationParams(claim PublishingClaim, body []byte, now time.Time) (FinalizePublicationParams, error) {
+	var result struct {
+		URI syntax.ATURI `json:"uri"`
+		CID syntax.CID   `json:"cid"`
+	}
+	if err := json.Unmarshal(body, &result); err != nil || result.URI == "" || result.CID == "" {
+		return FinalizePublicationParams{}, errors.Join(ErrRecordConflict, err)
+	}
+	return FinalizePublicationParams{
+		Claim: claim, PublicationURI: result.URI, PublicationCID: result.CID, PublishedAt: now,
+	}, nil
 }
 
 func scheduledPublicationCommandIntent(
@@ -459,6 +501,9 @@ func (p *PublicationProcessor) recordFailure(
 	started := time.Now()
 	status, err := p.store.failPublication(ctx, claim, decision, p.now().UTC())
 	if err != nil {
+		if errors.Is(err, ErrPublicationAmbiguous) {
+			return errors.Join(err, cause)
+		}
 		return err
 	}
 	if diagnostic, ok := p.observer.(privateFailureObserver); ok {

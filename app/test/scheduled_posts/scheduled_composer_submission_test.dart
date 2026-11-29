@@ -17,7 +17,7 @@ void main() {
       final progress = <ScheduledComposerProgress>[];
       final submission = _submission(
         repository,
-        refresh: () async => events.add('refresh'),
+        invalidateList: () => events.add('refresh'),
         media: (images, {required stageMedia, onStaged}) async {
           events.add('stage');
           return [
@@ -62,7 +62,7 @@ void main() {
       final submission = _submission(
         repository,
         isCurrent: () => current,
-        refresh: () async => refreshed = true,
+        invalidateList: () => refreshed = true,
         media: (images, {required stageMedia, onStaged}) {
           started.complete();
           return pendingMedia.future;
@@ -92,17 +92,20 @@ void main() {
   );
 
   test(
-    'publishing an edited schedule retains its existing frozen metadata',
+    'publishing an edited schedule clears removed fields and keeps craft tags',
     () async {
       final repository = _Repository();
       final existing = _detail({
-        'kind': 'project',
-        'originalMetadata': 'retained',
+        'kind': 'standard',
+        'crafts': ['retained craft metadata'],
+        'external': {'title': 'removed card'},
+        'facets': ['old text offsets'],
       });
       await _submission(repository).publishNow(
         existing: existing,
         images: const [],
         payload: (_, _) async => {
+          'kind': 'standard',
           'text': 'edited text',
           'media': <Map<String, dynamic>>[],
         },
@@ -110,8 +113,8 @@ void main() {
       );
       expect(repository.publishedId, existing.id);
       expect(repository.payload, {
-        'kind': 'project',
-        'originalMetadata': 'retained',
+        'kind': 'standard',
+        'crafts': ['retained craft metadata'],
         'text': 'edited text',
         'media': <Map<String, dynamic>>[],
       });
@@ -125,7 +128,7 @@ void main() {
       final repository = _Repository()..failure = failure;
       var refreshed = false;
       await expectLater(
-        _submission(repository, refresh: () async => refreshed = true).save(
+        _submission(repository, invalidateList: () => refreshed = true).save(
           operationId: 'same-operation',
           scheduledAt: DateTime.utc(2026, 10, 16),
           existing: null,
@@ -143,7 +146,7 @@ void main() {
 ScheduledComposerSubmission _submission(
   _Repository repository, {
   bool Function()? isCurrent,
-  Future<void> Function()? refresh,
+  void Function()? invalidateList,
   ScheduledComposerMediaMaterializer? media,
 }) => ScheduledComposerSubmission(
   operation: ActiveAccountOperation.withGuard(
@@ -151,7 +154,7 @@ ScheduledComposerSubmission _submission(
     isCurrent: isCurrent ?? () => true,
   ),
   repository: () async => repository,
-  refresh: refresh ?? () async {},
+  invalidateList: invalidateList ?? () {},
   materializeMedia:
       media ?? (images, {required stageMedia, onStaged}) async => [],
 );

@@ -260,7 +260,11 @@ final class _Repository implements SavedPostRepository {
   }
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) async {
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) async {
     _check();
     return await pendingSave ?? SavedPostState(savedAt: DateTime.utc(2026));
   }

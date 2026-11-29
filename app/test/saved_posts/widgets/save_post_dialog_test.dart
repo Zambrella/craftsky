@@ -591,7 +591,11 @@ final class _DialogSavedPostRepository implements SavedPostRepository {
   String? lastSavedFolderId;
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) {
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) {
     saveCalls++;
     lastSavedFolderId = folderId;
     return saveCompleter?.future ??
@@ -656,11 +660,14 @@ final class _RestartRetryRepository implements SavedPostRepository {
       _folder('created', 'Created');
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) async =>
-      SavedPostState(
-        savedAt: DateTime.utc(2026, 7, 21),
-        folderId: folderId,
-      );
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) async => SavedPostState(
+    savedAt: DateTime.utc(2026, 7, 21),
+    folderId: folderId,
+  );
 
   @override
   Future<void> unsave(Post post) => throw UnimplementedError();

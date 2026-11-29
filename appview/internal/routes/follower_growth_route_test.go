@@ -73,6 +73,7 @@ func TestFollowerGrowthRoutePolicyAndHandler(t *testing.T) {
 		"/v1/profiles/me/follower-growth",
 		"/v1/profiles/me/follower-growth?period=bad",
 		"/v1/profiles/me/follower-growth?period=7d&period=30d",
+		"/v1/profiles/me/follower-growth?period=7d&period=%ZZ",
 		"/v1/profiles/me/follower-growth?period=7d&did=did:plc:bob",
 		"/v1/profiles/me/follower-growth?period=7d&handle=bob.example",
 		"/v1/profiles/me/follower-growth?period=7d&timezone=Europe/London",

@@ -630,8 +630,11 @@ final class _RouteRepository implements SavedPostRepository {
     int? limit,
   }) async => const SavedPostPage(items: []);
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) =>
-      throw UnimplementedError();
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) => throw UnimplementedError();
   @override
   Future<void> unsave(Post post) => throw UnimplementedError();
   @override

@@ -30,6 +30,16 @@ function setup(value: unknown = {}, status = 200, headers?: HeadersInit) {
 }
 
 describe('AppView wire contracts', () => {
+	it('distinguishes preserving, clearing, and setting a saved folder', async () => {
+		const { api, request } = setup({ savedAt: '2026-11-16T12:00:00Z' });
+		await api.saved.save('did:plc:bob', 'one');
+		expect(request().json).toEqual({});
+		await api.saved.save('did:plc:bob', 'one', null);
+		expect(request().json).toEqual({ folderId: null });
+		await api.saved.save('did:plc:bob', 'one', 'knitting');
+		expect(request().json).toEqual({ folderId: 'knitting' });
+	});
+
 	it('publishes account-scoped policy changes for every successful relationship mutation', async () => {
 		const changed = vi.fn();
 		const otherChanged = vi.fn();
@@ -375,16 +385,45 @@ describe('AppView wire contracts', () => {
 			status: 'publishing'
 		});
 	});
-	it('uses the mention resolver route and canonical follower growth periods', async () => {
+	it('uses the mention resolver route', async () => {
 		const { api, request } = setup({ did: 'did:plc:maker' });
 		await api.search.resolveMention('maker.example');
 		expect(request().url).toBe(
 			'/api/appview/v1/facets/mentions/resolve?handle=maker.example'
 		);
-		await api.profiles.followerGrowth('30d');
+	});
+	it('reads canonical follower growth periods and preserves missing observations', async () => {
+		const growth = {
+			period: '30d',
+			rangeStart: '2026-10-03',
+			rangeEnd: '2026-11-01',
+			availableFrom: '2026-11-01',
+			latestSnapshotDate: '2026-11-01',
+			latestCapturedAt: '2026-11-01T06:00:00Z',
+			latestFollowerCount: 0,
+			netChange: null,
+			points: [
+				{ date: '2026-10-31', count: null },
+				{ date: '2026-11-01', count: 0 }
+			]
+		};
+		const { api, request } = setup(growth);
+		expect(await api.profiles.followerGrowth('30d')).toEqual(growth);
 		expect(request().url).toBe(
 			'/api/appview/v1/profiles/me/follower-growth?period=30d'
 		);
+		await expect(api.profiles.followerGrowth('7d')).rejects.toMatchObject({
+			code: 'invalid_response'
+		});
+		const { api: outOfRange } = setup({
+			...growth,
+			latestSnapshotDate: '2026-11-02'
+		});
+		await expect(
+			outOfRange.profiles.followerGrowth('30d')
+		).rejects.toMatchObject({
+			code: 'invalid_response'
+		});
 	});
 });
 

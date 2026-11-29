@@ -86,4 +86,10 @@ func TestValidateScheduledPublicationRechecksCurrentPolicy(t *testing.T) {
 	); err == nil {
 		t.Fatal("invalid current post policy was accepted")
 	}
+
+	invalid = payload
+	invalid.External = &scheduledposts.PayloadExternal{URI: "invalid", Title: "Card"}
+	if err := ValidateScheduledPublication(t.Context(), scheduledPolicyFake{}, owner, invalid, DefaultMediaLimits()); err == nil {
+		t.Fatal("invalid scheduled link card was accepted for publication")
+	}
 }

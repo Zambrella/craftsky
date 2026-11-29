@@ -147,6 +147,7 @@ func (s *SavedPostService) ListSavedPosts(ctx context.Context, owner syntax.DID,
 		}
 	}
 	rows := make([]*PostRow, 0, len(refs))
+	eligibleRefs := make([]SavedPostRef, 0, len(refs))
 	postURIs := make([]string, 0, len(refs))
 	for _, ref := range refs {
 		row := rowsByURI[ref.PostURI]
@@ -158,6 +159,7 @@ func (s *SavedPostService) ListSavedPosts(ctx context.Context, owner syntax.DID,
 			continue
 		}
 		rows = append(rows, row)
+		eligibleRefs = append(eligibleRefs, ref)
 		postURIs = append(postURIs, row.URI)
 	}
 	handles, err := resolveHandlesForRows(ctx, rows, s.resolver)
@@ -170,18 +172,11 @@ func (s *SavedPostService) ListSavedPosts(ctx context.Context, owner syntax.DID,
 	}
 	items := make([]SavedPostItem, 0, len(rows))
 	responses := make([]*PostResponse, 0, len(rows))
-	for _, ref := range refs {
+	for _, ref := range eligibleRefs {
 		row := rowsByURI[ref.PostURI]
-		if row == nil || ((row.ReplyRootURI != nil || row.ReplyParentURI != nil) && !contextStates[ref.PostURI]) {
-			continue
-		}
-		did := syntax.DID(row.DID)
-		if !savedPostPolicyAllows(states[did]) {
-			continue
-		}
 		response := buildPostResponse(row, handles[row.DID], s.hydrator)
 		applyEngagementSummary(response, summaries[row.URI])
-		ApplyPostAuthorViewerState(response, states[did])
+		ApplyPostAuthorViewerState(response, states[syntax.DID(row.DID)])
 		items = append(items, SavedPostItem{Post: response, SavedAt: ref.SavedAt, FolderID: ref.FolderID})
 		responses = append(responses, response)
 	}
@@ -284,6 +279,9 @@ func SavePostHandler(targets SavedPostTargetResolver, store SavedPostMutationSto
 			return
 		}
 		result, err := store.Save(r.Context(), owner, uri, assignment)
+		if writeSavedPostMutationAccessError(w, r, err, "saved.post.save") {
+			return
+		}
 		if errors.Is(err, ErrSavedPostFolderNotFound) {
 			writeSavedPostError(w, r, http.StatusNotFound, "saved_post_folder_not_found", "saved post folder not found", nil)
 			return
@@ -340,6 +338,9 @@ func CreateSavedPostFolderHandler(store SavedPostFolderStore) http.Handler {
 			return
 		}
 		folder, err := store.CreateFolder(r.Context(), owner, name)
+		if writeSavedPostMutationAccessError(w, r, err, "saved.folder.create") {
+			return
+		}
 		if err != nil {
 			if _, ok := err.(*FieldError); ok {
 				writeSavedPostFieldError(w, r, err)
@@ -365,6 +366,9 @@ func RenameSavedPostFolderHandler(store SavedPostFolderStore) http.Handler {
 			return
 		}
 		folder, err := store.RenameFolder(r.Context(), owner, r.PathValue("folderId"), name)
+		if writeSavedPostMutationAccessError(w, r, err, "saved.folder.rename") {
+			return
+		}
 		if status, code, handled := mapSavedPostFolderError(savedPostFolderRename, err); handled {
 			writeSavedPostError(w, r, status, code, "saved post folder not found", nil)
 			return
@@ -394,6 +398,9 @@ func DeleteSavedPostFolderHandler(store SavedPostFolderStore) http.Handler {
 			return
 		}
 		err = store.DeleteFolder(r.Context(), owner, r.PathValue("folderId"), mode)
+		if writeSavedPostMutationAccessError(w, r, err, "saved.folder.delete") {
+			return
+		}
 		if status, _, handled := mapSavedPostFolderError(savedPostFolderDelete, err); handled {
 			w.WriteHeader(status)
 			return
@@ -492,6 +499,19 @@ func ListSavedPostsHandler(service SavedPostListService, accessReaders ...interf
 		}
 		writeSavedPostJSON(w, http.StatusOK, page)
 	})
+}
+
+func writeSavedPostMutationAccessError(w http.ResponseWriter, r *http.Request, err error, operation string) bool {
+	switch {
+	case errors.Is(err, subscriptions.ErrFeatureAccessRequired):
+		writeSavedPostError(w, r, http.StatusForbidden, "subscription_required", "Plus subscription required", nil)
+	case errors.Is(err, subscriptions.ErrFeatureAccessUnavailable):
+		observability.ReportRequestFailure(r.Context(), err, operation, "subscription_access")
+		writeSavedPostError(w, r, http.StatusServiceUnavailable, "subscription_unavailable", "subscription access unavailable", nil)
+	default:
+		return false
+	}
+	return true
 }
 
 func savedPostOwner(w http.ResponseWriter, r *http.Request) (syntax.DID, bool) {

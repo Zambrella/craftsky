@@ -33,10 +33,7 @@ void main() {
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: FollowerGrowthChart(
-            growth: growth,
-            period: FollowerGrowthPeriod.thirtyDays,
-          ),
+          body: FollowerGrowthChart(growth: growth),
         ),
       ),
     );
@@ -51,6 +48,52 @@ void main() {
     expect(
       tester.getSemantics(find.byType(FollowerGrowthChart)).label,
       allOf(contains('42 followers'), contains('Up 5'), contains('1 day')),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('yearly chart reports missing days from daily observations', (
+    tester,
+  ) async {
+    final start = DateTime.utc(2025, 8, 3);
+    final end = DateTime.utc(2026, 8, 3);
+    final missing = DateTime.utc(2026, 3);
+    final points = [
+      for (
+        var day = start;
+        !day.isAfter(end);
+        day = day.add(const Duration(days: 1))
+      )
+        FollowerGrowthPoint(date: day, count: day == missing ? null : 42),
+    ];
+    final growth = FollowerGrowth(
+      period: FollowerGrowthPeriod.oneYear,
+      rangeStart: start,
+      rangeEnd: end,
+      availableFrom: start,
+      latestSnapshotDate: end,
+      latestCapturedAt: end,
+      latestFollowerCount: 42,
+      netChange: 0,
+      points: points,
+    );
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: FollowerGrowthChart(growth: growth),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final chart = tester.widget<LineChart>(find.byType(LineChart));
+    expect(chart.data.lineBarsData.single.spots, hasLength(13));
+    expect(
+      tester.getSemantics(find.byType(FollowerGrowthChart)).label,
+      contains('1 day has no observation'),
     );
     semantics.dispose();
   });
@@ -88,10 +131,7 @@ void main() {
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
-            body: FollowerGrowthChart(
-              growth: growth,
-              period: FollowerGrowthPeriod.sevenDays,
-            ),
+            body: FollowerGrowthChart(growth: growth),
           ),
         ),
       );
@@ -155,10 +195,7 @@ void main() {
             child: child!,
           ),
           home: Scaffold(
-            body: FollowerGrowthChart(
-              growth: growth,
-              period: FollowerGrowthPeriod.thirtyDays,
-            ),
+            body: FollowerGrowthChart(growth: growth),
           ),
         ),
       );
@@ -255,7 +292,7 @@ Future<void> _pumpChart(WidgetTester tester, FollowerGrowth growth) async {
       localizationsDelegates: appLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
-        body: FollowerGrowthChart(growth: growth, period: growth.period),
+        body: FollowerGrowthChart(growth: growth),
       ),
     ),
   );

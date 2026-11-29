@@ -108,6 +108,11 @@ func (worker *Worker) ProcessBatch(ctx context.Context) (int, error) {
 	}
 	for index, item := range items {
 		if err := worker.processor.Process(observability.WithDiagnosticOccurrence(ctx), item); err != nil {
+			if errors.Is(err, ErrPublicationAmbiguous) {
+				// The processor retains the publication lease so a later poll
+				// can reconcile the same command after the lease expires.
+				continue
+			}
 			return index, observability.WrapError("process scheduled post", err)
 		}
 	}

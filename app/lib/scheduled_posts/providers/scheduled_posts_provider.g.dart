@@ -50,7 +50,7 @@ final class ScheduledPostsProvider
   }
 }
 
-String _$scheduledPostsHash() => r'5c05b35919b974e4313f50fe5131b7c791363e0e';
+String _$scheduledPostsHash() => r'bb4208033067d16d2d58de898576ceea4a331c29';
 
 final class ScheduledPostsFamily extends $Family
     with

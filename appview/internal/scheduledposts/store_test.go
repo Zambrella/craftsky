@@ -49,6 +49,22 @@ CREATE TABLE account_deletion_operations (
 	PRIMARY KEY (id),
 	UNIQUE (id,owner_did)
 );
+CREATE TABLE pds_commands (
+	id UUID NOT NULL PRIMARY KEY,
+	owner_did TEXT NOT NULL,
+	owner_generation BIGINT NOT NULL,
+	operation_kind TEXT NOT NULL,
+	operation_key UUID NOT NULL,
+	selected_rkey TEXT,
+	immutable_request JSONB NOT NULL,
+	terminal_response_body JSONB,
+	state TEXT NOT NULL
+);
+CREATE TABLE pds_command_dispatches (
+	command_id UUID NOT NULL,
+	attempt_ordinal INTEGER NOT NULL,
+	outcome TEXT NOT NULL
+);
 `
 
 func TestStoreEnforcesCapacityTransactionally(t *testing.T) {
@@ -320,6 +336,71 @@ func TestStoreSerializesMutationsAgainstPublishing(t *testing.T) {
 			t.Fatalf("claimed deleted schedule: %#v", claims)
 		}
 	})
+}
+
+func TestScheduledManualPublicationRejectsInvalidReplacementBeforeChangingSchedule(t *testing.T) {
+	ctx := t.Context()
+	store := NewStore(newScheduledPostStoreTestPool(t))
+	owner := syntax.DID("did:plc:alice")
+	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	originalMedia, replacementMedia := uuid.New(), uuid.New()
+	for _, mediaID := range []uuid.UUID{originalMedia, replacementMedia} {
+		insertReadyPrivateMediaFixture(t, store, owner, mediaID, nil, nil, "synthetic-blob-cid", now.Add(time.Hour))
+	}
+	if _, err := store.pool.Exec(ctx, `UPDATE scheduled_post_media SET size_bytes=$2 WHERE id=$1`,
+		replacementMedia, MaxExternalThumbnailBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	original := withPayloadMedia(capacityCreateParams(owner, 1, now.Add(time.Hour)), originalMedia)
+	created, err := store.Create(ctx, original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := EncodePayload(Payload{Kind: PostKindStandard, Text: "edited",
+		External: &PayloadExternal{ThumbMediaID: replacementMedia.String()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.PrepareManualPublication(ctx, UpdateParams{
+		ID: created.ID, OwnerDID: owner, ScheduledAt: now, Now: now,
+		PayloadBytes: payload, PayloadHash: sha256.Sum256(payload), MediaIDs: []uuid.UUID{replacementMedia},
+	})
+	if !errors.Is(err, ErrScheduledMediaInvalid) {
+		t.Fatalf("prepare manual publication: %v, want invalid media", err)
+	}
+	resource, err := store.Get(ctx, owner, created.ID)
+	if err != nil || resource.Status != StatusScheduled || resource.PayloadVersion != original.PayloadVersion {
+		t.Fatalf("invalid replacement changed retained schedule: %#v, %v", resource.ScheduledPost, err)
+	}
+	var attached uuid.UUID
+	if err := store.pool.QueryRow(ctx, `SELECT id FROM scheduled_post_media WHERE schedule_id=$1`, created.ID).Scan(&attached); err != nil || attached != originalMedia {
+		t.Fatalf("invalid replacement changed attached media: %v, %v", attached, err)
+	}
+}
+
+func TestScheduledPublicationRecoveryDistinguishesDefiniteDispatchRejections(t *testing.T) {
+	ctx := t.Context()
+	pool := newScheduledPostStoreTestPool(t)
+	claim := PublishingClaim{ID: uuid.New(), OwnerDID: "did:plc:alice", OwnerGeneration: 1, PayloadVersion: 1}
+	commandID := uuid.New()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO pds_commands(id, owner_did, owner_generation, operation_kind, operation_key, immutable_request, state)
+		VALUES ($1,$2,$3,$4,$5,'{}','dispatching')
+	`, commandID, claim.OwnerDID, claim.OwnerGeneration, scheduledPublicationOperation, scheduledPublicationCommandKey(claim)); err != nil {
+		t.Fatal(err)
+	}
+	for index, outcome := range []string{"dispatching", "invalid_swap", "rate_limited", "dispatching"} {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO pds_command_dispatches(command_id, attempt_ordinal, outcome) VALUES ($1,$2,$3)
+		`, commandID, index+1, outcome); err != nil {
+			t.Fatal(err)
+		}
+		got, _, err := readDispatchedPublication(ctx, pool, claim)
+		if err != nil || got != (outcome == "dispatching") {
+			t.Fatalf("reconcile latest %s dispatch: got %t, %v", outcome, got, err)
+		}
+	}
 }
 
 func TestStoreClaimsDueWorkWithExclusiveRecoverableLeases(t *testing.T) {

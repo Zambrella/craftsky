@@ -20,7 +20,7 @@ export class BillingIdentity {
 	async synchronize() {
 		if (this.attempted || !this.isCurrent()) return;
 		this.attempted = true;
-		const publish = this.access.beginRead(this.account);
+		const publish = this.access.beginRead(this.account, { background: true });
 		try {
 			// AppView owns the UUID and queues provider registration. No RevenueCat
 			// credentials or native store operations belong in this browser flow.

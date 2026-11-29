@@ -198,6 +198,9 @@ class FollowerGrowth {
   final int? latestFollowerCount;
   final int? netChange;
   final List<FollowerGrowthPoint> points;
+
+  int get missingDayCount =>
+      points.where((point) => point.count == null).length;
 }
 
 DateTime _previousYearAnniversary(DateTime end) {

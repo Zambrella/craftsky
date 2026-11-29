@@ -20,6 +20,9 @@ export interface Page<T> {
 	items: T[];
 	cursor?: string | null;
 }
+export interface ProfilePostPage extends Page<PostPresentation> {
+	pinnedPostUri?: ATURI;
+}
 export interface ProfileCustomisation {
 	colour: string;
 	profileBackground: string;
@@ -366,9 +369,21 @@ export interface Relationship {
 	blocking: boolean;
 	blockedBy: boolean;
 }
+export type FollowerGrowthPeriod = '7d' | '30d' | '1y';
+export interface FollowerGrowthPoint {
+	date: string;
+	count: number | null;
+}
 export interface FollowerGrowth {
-	period: string;
-	[key: string]: Json | undefined;
+	period: FollowerGrowthPeriod;
+	rangeStart: string;
+	rangeEnd: string;
+	availableFrom: string | null;
+	latestSnapshotDate: string | null;
+	latestCapturedAt: string | null;
+	latestFollowerCount: number | null;
+	netChange: number | null;
+	points: FollowerGrowthPoint[];
 }
 export type SearchSort = 'chronological' | 'popular';
 export type QueryValue =

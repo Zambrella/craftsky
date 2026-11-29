@@ -268,8 +268,11 @@ final class _DelayedSavedRepository implements SavedPostRepository {
       delete.future;
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) =>
-      saveCompletions[post.rkey.toString()]!.future;
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) => saveCompletions[post.rkey.toString()]!.future;
 
   @override
   Future<void> unsave(Post post) => unsaveCompletion.future;

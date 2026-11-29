@@ -162,7 +162,7 @@ func TestIT010ScheduledFinalPublicationRecoversThroughCommandJournal(t *testing.
 	fixture.assertFinalizedWithRecord(t, frozen)
 }
 
-func TestIT010ScheduledFinalPublicationReconcilesReturnedLostResponse(t *testing.T) {
+func TestIT010ScheduledFinalPublicationReconcilesLostResponseAfterPlusExpires(t *testing.T) {
 	fixture := newPublicationRecoveryFixtureWithPool(
 		t,
 		testdb.WithMigratedSchema(t),
@@ -171,7 +171,75 @@ func TestIT010ScheduledFinalPublicationReconcilesReturnedLostResponse(t *testing
 		true,
 		nil,
 	)
-	frozen := reconcileScheduledPublicationLostResponse(t, fixture)
+	frozen := reconcileScheduledPublicationLostResponse(t, fixture, func(retryAt time.Time) time.Time {
+		processor := fixture.worker.processor.(*PublicationProcessor)
+		processor.checkPlusAccess = func(context.Context, syntax.DID) (bool, error) {
+			return false, nil
+		}
+		processor.withPlusAccess = func(context.Context, syntax.DID, func(context.Context) error) error {
+			return ErrSubscriptionRequired
+		}
+		unpublished, err := fixture.store.Get(t.Context(), fixture.owner, fixture.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		update := UpdateParams{ID: fixture.id, OwnerDID: fixture.owner, Now: retryAt,
+			ScheduledAt: retryAt.Add(time.Hour), PayloadBytes: unpublished.PayloadBytes,
+			PayloadHash: sha256.Sum256(unpublished.PayloadBytes)}
+		if _, err := fixture.store.Update(t.Context(), update); !errors.Is(err, ErrMutationLocked) {
+			t.Fatalf("updating an ambiguous publication returned %v", err)
+		}
+		if _, err := fixture.store.PrepareManualPublication(t.Context(), update); !errors.Is(err, ErrMutationLocked) {
+			t.Fatalf("manually republishing an ambiguous publication returned %v", err)
+		}
+		if err := fixture.store.Delete(t.Context(), fixture.owner, fixture.id, retryAt); !errors.Is(err, ErrMutationLocked) {
+			t.Fatalf("deleting an ambiguous publication returned %v", err)
+		}
+		// Older workers could classify the unresolved command as terminal.
+		if _, err := fixture.store.pool.Exec(t.Context(), `
+			UPDATE scheduled_posts
+			SET status='needs_attention', needs_attention_at=$2, needs_attention_expires_at=$2
+			WHERE id=$1
+		`, fixture.id, retryAt); err != nil {
+			t.Fatal(err)
+		}
+		recoveryAt := fixture.now.Add(31 * time.Minute)
+		if err := fixture.store.SweepExpiredLifecycle(t.Context(), recoveryAt); err != nil {
+			t.Fatal(err)
+		}
+		fixture.pds.getErrOnce = errors.New("synthetic read timeout during reconciliation")
+		*fixture.clock = recoveryAt
+		processed, err := fixture.worker.ProcessBatch(t.Context())
+		if err != nil || processed != 1 || fixture.status(t) != StatusPublishing {
+			t.Fatalf("reconciliation should retain its final lease: processed=%d status=%s err=%v",
+				processed, fixture.status(t), err)
+		}
+		return recoveryAt.Add(DefaultPublicationLeaseDuration)
+	})
+	fixture.assertFinalizedWithRecord(t, frozen)
+}
+
+func TestScheduledPublicationFinalizesAcceptedJournalWithoutAPDSSession(t *testing.T) {
+	fixture := newPublicationRecoveryFixtureWithPool(t, testdb.WithMigratedSchema(t), 0, false, true, nil)
+	processor := fixture.worker.processor.(*PublicationProcessor)
+	cause := errors.New("synthetic local finalization failure")
+	processor.store = diagnosticFinalizationFailureStore{Store: fixture.store, cause: cause}
+	if _, err := fixture.worker.ProcessBatch(t.Context()); !errors.Is(err, cause) {
+		t.Fatalf("first publication returned %v, want local finalization failure", err)
+	}
+	frozen := fixture.frozenRecord(t)
+	processor.store = fixture.store
+	processor.sessions = stubPublicationSessionSelector{
+		wantOwner: fixture.owner, err: ErrAuthUnavailable,
+	}
+	*fixture.clock = fixture.now.Add(DefaultPublicationLeaseDuration)
+	processed, err := fixture.worker.ProcessBatch(t.Context())
+	if err != nil || processed != 1 {
+		t.Fatalf("recovery worker processed=%d error=%v", processed, err)
+	}
+	if fixture.pds.putCalls != 1 {
+		t.Fatalf("record writes=%d, want accepted receipt replay without redispatch", fixture.pds.putCalls)
+	}
 	fixture.assertFinalizedWithRecord(t, frozen)
 }
 
@@ -204,7 +272,7 @@ func TestScheduledProjectRetryPreservesPublishedProjection(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertScheduledProjectValue(t, "reopened schedule", payload.Project, project)
-			frozen := reconcileScheduledPublicationLostResponse(t, fixture)
+			frozen := reconcileScheduledPublicationLostResponse(t, fixture, nil)
 			fixture.assertSingleFinalizedRecord(t, frozen)
 			published, err := json.Marshal(fixture.pds.record)
 			if err != nil {
@@ -258,7 +326,7 @@ func assertScheduledProjectValue(t *testing.T, boundary string, actual, expected
 	}
 }
 
-func reconcileScheduledPublicationLostResponse(t *testing.T, fixture *publicationRecoveryFixture) []byte {
+func reconcileScheduledPublicationLostResponse(t *testing.T, fixture *publicationRecoveryFixture, beforeRetry func(time.Time) time.Time) []byte {
 	t.Helper()
 	fixture.pds.commitThenErr = true
 	fixture.pds.putErr = errors.New("synthetic lost create response")
@@ -290,6 +358,9 @@ func reconcileScheduledPublicationLostResponse(t *testing.T, fixture *publicatio
 	}
 	fixture.pds.putErr = nil
 	fixture.pds.commitThenErr = false
+	if beforeRetry != nil {
+		nextAttempt = beforeRetry(nextAttempt)
+	}
 	*fixture.clock = nextAttempt
 	processed, err = fixture.worker.ProcessBatch(context.Background())
 	if err != nil || processed != 1 {

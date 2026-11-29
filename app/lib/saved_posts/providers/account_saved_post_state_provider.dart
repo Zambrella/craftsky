@@ -97,7 +97,11 @@ class AccountSavedPostState extends _$AccountSavedPostState {
     try {
       final repository = await ref.read(repositoryProvider.future);
       dispatched = true;
-      final result = await repository.save(post, folderId: folderId);
+      final result = await repository.save(
+        post,
+        folderId: folderId,
+        clearFolder: mutation == SavedPostMutation.move && folderId == null,
+      );
       if (!_isCurrent(post.uri, previous.revision, mutation, generation)) {
         return;
       }

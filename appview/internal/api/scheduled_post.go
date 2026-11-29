@@ -33,7 +33,6 @@ type scheduledPostReader interface {
 }
 
 type scheduledPostUpdater interface {
-	scheduledPostReader
 	Update(context.Context, scheduledposts.UpdateParams) (scheduledposts.UpdateResult, error)
 }
 
@@ -70,6 +69,11 @@ func CreateScheduledPostHandler(
 			writeScheduledPostError(writer, request, err, "scheduled.post.create", "validation")
 			return
 		}
+		payload, err := scheduledposts.DecodePayload(payloadBytes)
+		if err != nil {
+			writeScheduledPostError(writer, request, err, "scheduled.post.create", "decode")
+			return
+		}
 		payloadHash := sha256.Sum256(payloadBytes)
 		requestHashInput, _ := json.Marshal(struct {
 			ScheduledAt time.Time       `json:"scheduledAt"`
@@ -94,7 +98,7 @@ func CreateScheduledPostHandler(
 		envelope.WriteJSON(writer, status, scheduledPostResponse{
 			ID: created.ID.String(), OperationID: created.OperationID.String(),
 			Status: created.Status, ScheduledAt: created.ScheduledAt.UTC(),
-			Payload: decoded.Payload.canonical(),
+			Payload: payload,
 		})
 	})
 }
@@ -234,37 +238,34 @@ func UpdateScheduledPostHandler(
 			return
 		}
 		acceptedAt := now().UTC()
-		validationRequest := scheduledPostCreateRequest{
-			OperationID: uuid.NewString(), ScheduledAt: decoded.ScheduledAt, Payload: decoded.Payload,
+		if err := scheduledposts.ValidateScheduledAt(acceptedAt, decoded.ScheduledAt); err != nil {
+			writeScheduledPostError(writer, request, err, "scheduled.post.update", "validation")
+			return
 		}
-		_, mediaIDs, payloadBytes, err := validateScheduledPostRequest(acceptedAt, validationRequest, limits)
+		mediaIDs, payloadBytes, err := validateScheduledPostPayload(decoded.Payload, limits)
 		if err != nil {
 			writeScheduledPostError(writer, request, err, "scheduled.post.update", "validation")
 			return
 		}
-		payloadHash := sha256.Sum256(payloadBytes)
-		if _, err := store.Update(request.Context(), scheduledposts.UpdateParams{
-			ID: id, OwnerDID: ownerDID, ScheduledAt: decoded.ScheduledAt.UTC(),
-			PayloadBytes: payloadBytes, PayloadHash: payloadHash,
-			MediaIDs: mediaIDs, Now: acceptedAt,
-		}); err != nil {
-			logger.Warn("scheduled post update failed", slog.String("error_class", scheduledPostErrorClass(err)))
-			writeScheduledPostError(writer, request, err, "scheduled.post.update", "store")
-			return
-		}
-		resource, err := store.Get(request.Context(), ownerDID, id)
-		if err != nil {
-			writeScheduledPostError(writer, request, err, "scheduled.post.update", "readback")
-			return
-		}
-		payload, err := scheduledposts.DecodePayload(resource.PayloadBytes)
+		payload, err := scheduledposts.DecodePayload(payloadBytes)
 		if err != nil {
 			writeScheduledPostError(writer, request, err, "scheduled.post.update", "decode")
 			return
 		}
+		payloadHash := sha256.Sum256(payloadBytes)
+		updated, err := store.Update(request.Context(), scheduledposts.UpdateParams{
+			ID: id, OwnerDID: ownerDID, ScheduledAt: decoded.ScheduledAt.UTC(),
+			PayloadBytes: payloadBytes, PayloadHash: payloadHash,
+			MediaIDs: mediaIDs, Now: acceptedAt,
+		})
+		if err != nil {
+			logger.Warn("scheduled post update failed", slog.String("error_class", scheduledPostErrorClass(err)))
+			writeScheduledPostError(writer, request, err, "scheduled.post.update", "store")
+			return
+		}
 		envelope.WriteJSON(writer, http.StatusOK, scheduledPostResponse{
-			ID: resource.ID.String(), OperationID: resource.OperationID.String(),
-			Status: resource.Status, ScheduledAt: resource.ScheduledAt,
+			ID: id.String(), OperationID: updated.OperationID.String(),
+			Status: scheduledposts.StatusScheduled, ScheduledAt: decoded.ScheduledAt.UTC(),
 			Payload: payload,
 		})
 	})
@@ -326,10 +327,7 @@ func PublishScheduledPostHandler(
 			return
 		}
 		acceptedAt := now().UTC()
-		validation := scheduledPostCreateRequest{
-			OperationID: uuid.NewString(), ScheduledAt: acceptedAt.Add(5 * time.Minute), Payload: decoded.Payload,
-		}
-		_, mediaIDs, payloadBytes, err := validateScheduledPostRequest(acceptedAt, validation, limits)
+		mediaIDs, payloadBytes, err := validateScheduledPostPayload(decoded.Payload, limits)
 		if err != nil {
 			writeScheduledPostError(writer, request, err, "scheduled.post.publish", "validation")
 			return

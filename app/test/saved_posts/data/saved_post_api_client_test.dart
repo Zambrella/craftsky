@@ -76,6 +76,11 @@ void main() {
         }),
         data: {'folderId': 'folder-a'},
       )
+      ..onPost(
+        '/v1/posts/did:plc:alice/3lsaved/saves',
+        (server) => server.reply(200, stateJson),
+        data: {'folderId': null},
+      )
       ..onDelete(
         '/v1/posts/did:plc:alice/3lsaved/saves',
         (server) => server.reply(204, null),
@@ -140,6 +145,11 @@ void main() {
     final post = PostMapper.fromMap(postJson);
     final unfiledState = await api.savePost(post, folderId: null);
     final folderedState = await api.savePost(post, folderId: 'folder-a');
+    final movedState = await api.savePost(
+      post,
+      folderId: null,
+      clearFolder: true,
+    );
     await api.unsavePost(post);
     final unfiledPage = await api.listSavedPosts(
       scope: const SavedPostScope.unfiled(),
@@ -162,6 +172,7 @@ void main() {
 
     expect(unfiledState.folderId, isNull);
     expect(folderedState.folderId, 'folder-a');
+    expect(movedState.folderId, isNull);
     expect(unfiledPage.cursor, 'opaque:next-posts');
     expect(unfiledPage.items.single, isA<SavedPostItem>());
     expect(folderPage.cursor, isNull);

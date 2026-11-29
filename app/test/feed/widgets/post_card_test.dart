@@ -166,17 +166,21 @@ Future<void> _pump(
   List<dynamic> overrides = const [],
   ThemeData? theme,
   SubscriptionTier pinTier = SubscriptionTier.plus,
+  Future<SubscriptionTier> Function()? loadPinTier,
 }) {
   return tester.pumpWidget(
     ProviderScope(
       overrides: List.from([
         subscriptionAccessProvider.overrideWith(
-          (ref, lease) async => SubscriptionAccess(
-            did: lease.account.did,
-            effectiveTier: pinTier,
-            givesAccess: pinTier != SubscriptionTier.free,
-            assignedTier: pinTier == SubscriptionTier.free ? null : pinTier,
-          ),
+          (ref, lease) async {
+            final tier = loadPinTier == null ? pinTier : await loadPinTier();
+            return SubscriptionAccess(
+              did: lease.account.did,
+              effectiveTier: tier,
+              givesAccess: tier != SubscriptionTier.free,
+              assignedTier: tier == SubscriptionTier.free ? null : tier,
+            );
+          },
         ),
         ...overrides,
       ]),
@@ -626,6 +630,50 @@ void main() {
         ),
         subscriptionsEnabled ? findsOneWidget : findsNothing,
       );
+    });
+
+    testWidgets('pin action locks while paid access refreshes', (tester) async {
+      final refreshedTier = Completer<SubscriptionTier>();
+      var loads = 0;
+      var writes = 0;
+      await _pump(
+        tester,
+        PostCard(post: _post(), allowProfilePinAction: true),
+        loadPinTier: () => loads++ == 0
+            ? Future.value(SubscriptionTier.plus)
+            : refreshedTier.future,
+        overrides: [
+          authSessionProvider.overrideWith(
+            () => SignedInAuthSession(did: 'did:plc:alice'),
+          ),
+          secureSessionRegistryStorageProvider.overrideWithValue(
+            _PinRegistryStorage(),
+          ),
+          postRepositoryProvider.overrideWithValue(
+            FakePostRepository(
+              onProfilePins: () async => const ProfilePinState(),
+              onPin: (_, _) async {
+                writes++;
+                return const ProfilePinState();
+              },
+            ),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PostCard)),
+      );
+      await tester.tap(find.byIcon(CraftskyIconsBold.more));
+      await tester.pumpAndSettle();
+      container.invalidate(subscriptionAccessProvider);
+      await tester.pumpAndSettle();
+      expect(loads, 2);
+      await tester.tap(find.text('Pin post'));
+      await tester.pumpAndSettle();
+      expect(writes, 0);
+      refreshedTier.complete(SubscriptionTier.free);
+      await tester.pumpAndSettle();
     });
 
     testWidgets('UT-005 derives Unpin and rejects non-owner and reply cards', (
@@ -3416,7 +3464,11 @@ final class _PostCardSavedRepository implements SavedPostRepository {
   Completer<void>? unsaveCompleter;
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) async {
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) async {
     saveCalls++;
     return SavedPostState(
       savedAt: DateTime.utc(2026, 7, 21),

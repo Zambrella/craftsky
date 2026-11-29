@@ -694,9 +694,25 @@ test('schedules private media, restores the schedule and requests publication no
 		.slice(0, 16);
 	await page.getByLabel('Publish date and time').fill(local);
 	await page.getByRole('button', { name: 'Set time', exact: true }).click();
-	await page
-		.getByRole('button', { name: 'Save schedule', exact: true })
-		.click();
+	let releaseMedia!: () => void;
+	const mediaGate = new Promise<void>((resolve) => (releaseMedia = resolve));
+	await page.route(
+		'**/api/appview/v1/scheduled-post-media/*',
+		async (route) => {
+			if (route.request().method() === 'PUT') await mediaGate;
+			await route.continue();
+		}
+	);
+	try {
+		await page
+			.getByRole('button', { name: 'Save schedule', exact: true })
+			.click();
+		await expect(
+			page.getByRole('dialog', { name: 'Saving private media 1 of 1…' })
+		).toBeVisible();
+	} finally {
+		releaseMedia();
+	}
 	await expect(page).toHaveURL('/scheduled');
 	const schedule = page
 		.getByRole('listitem')
@@ -735,6 +751,171 @@ test('schedules private media, restores the schedule and requests publication no
 	expect(
 		requests.some((call) => call.path === '/v1/posts' && call.method === 'POST')
 	).toBe(false);
+});
+
+test('locks a publishing schedule until its status can be refreshed', async ({
+	page
+}) => {
+	const id = crypto.randomUUID();
+	const item = {
+		id,
+		kind: 'standard',
+		status: 'publishing',
+		textPreview: 'Already publishing',
+		scheduledAt: new Date().toISOString()
+	};
+	let published = false;
+	await page.route('**/api/appview/v1/scheduled-posts', (route) =>
+		route.fulfill({ json: { items: published ? [] : [item] } })
+	);
+	await page.route(`**/api/appview/v1/scheduled-posts/${id}`, (route) =>
+		route.fulfill({
+			json: {
+				...item,
+				operationId: id,
+				payload: { kind: 'standard', text: item.textPreview }
+			}
+		})
+	);
+	await page.goto(`/compose?schedule=${id}`);
+	await expect(
+		page.getByText(
+			'This post is being published. Return to Scheduled posts to check its status.'
+		)
+	).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Publish now' })).toHaveCount(
+		0
+	);
+	await page.getByRole('link', { name: 'Close editor' }).click();
+	await expect(page).toHaveURL('/scheduled');
+	const scheduled = page
+		.getByRole('listitem')
+		.filter({ hasText: item.textPreview });
+	await expect(scheduled).toBeVisible();
+	await expect(scheduled.getByRole('link')).toHaveCount(0);
+	await expect(scheduled.getByRole('button')).toHaveCount(0);
+	published = true;
+	await page.getByRole('button', { name: 'Refresh scheduled posts' }).click();
+	await expect(
+		page.getByText('No scheduled posts', { exact: true })
+	).toBeVisible();
+});
+
+test('keeps a confirmed schedule deletion when the list refresh fails', async ({
+	page
+}) => {
+	const id = crypto.randomUUID();
+	const item = {
+		id,
+		kind: 'standard',
+		status: 'scheduled',
+		textPreview: 'Delete this schedule',
+		scheduledAt: new Date().toISOString()
+	};
+	let deletions = 0;
+	await page.route('**/api/appview/v1/scheduled-posts', (route) =>
+		deletions
+			? route.fulfill({ status: 503, json: { error: 'unavailable' } })
+			: route.fulfill({ json: { items: [item] } })
+	);
+	await page.route(`**/api/appview/v1/scheduled-posts/${id}`, (route) => {
+		expect(route.request().method()).toBe('DELETE');
+		deletions++;
+		return route.fulfill({ status: 204 });
+	});
+	await page.goto('/scheduled');
+	await page.getByRole('button', { name: 'Delete scheduled post' }).click();
+	await page.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(
+		page.getByText('Scheduled post deleted.', { exact: true })
+	).toBeVisible();
+	await expect(page.getByText(item.textPreview, { exact: true })).toHaveCount(
+		0
+	);
+	const retry = page.waitForResponse(
+		(response) =>
+			response.url().endsWith('/api/appview/v1/scheduled-posts') &&
+			response.status() === 503
+	);
+	await page.getByRole('button', { name: 'Try again', exact: true }).click();
+	await retry;
+	await expect(
+		page.getByRole('button', { name: 'Try again', exact: true })
+	).toBeVisible();
+	expect(deletions).toBe(1);
+});
+
+test('publishes edited schedule fields while retaining reserved craft tags', async ({
+	page
+}) => {
+	const id = crypto.randomUUID();
+	const sourceUri = 'https://links.example/pattern';
+	const uri = 'https://patterns.example/knitting#details';
+	const text = `🧶 See ${sourceUri}`;
+	const crafts = [{ craftType: 'social.craftsky.feed.defs#knitting' }];
+	await page.route(`**/api/appview/v1/scheduled-posts/${id}`, (route) =>
+		route.fulfill({
+			json: {
+				id,
+				operationId: id,
+				status: 'scheduled',
+				scheduledAt: new Date().toISOString(),
+				payload: {
+					kind: 'standard',
+					text,
+					crafts,
+					langs: ['en'],
+					facets: [
+						{
+							index: { byteStart: 9, byteEnd: 38 },
+							features: [
+								{ $type: 'app.bsky.richtext.facet#link', uri: sourceUri }
+							]
+						}
+					],
+					external: {
+						sourceUri,
+						uri,
+						title: 'Original pattern',
+						description: 'Pattern details'
+					}
+				}
+			}
+		})
+	);
+	const publishUrl = `**/api/appview/v1/scheduled-posts/${id}/publication`;
+	await page.route(publishUrl, (route) =>
+		route.fulfill({
+			status: 502,
+			json: { error: 'scheduled_publication_failed' }
+		})
+	);
+	await page.goto(`/compose?schedule=${id}`);
+	const caption = page.getByRole('textbox', {
+		name: 'What would you like to share?',
+		exact: true
+	});
+	await expect(caption).toHaveValue(text);
+	await expect(
+		page.getByRole('heading', { name: 'Original pattern' })
+	).toBeVisible();
+	await page.getByRole('button', { name: 'Remove preview' }).click();
+	await caption.fill('The new caption');
+	const publication = page.waitForRequest(publishUrl);
+	await page.getByRole('button', { name: 'Publish now' }).click();
+	expect((await publication).postDataJSON().payload).toEqual({
+		kind: 'standard',
+		text: 'The new caption',
+		langs: ['en'],
+		sponsored: false,
+		crafts
+	});
+	await expect(
+		page.getByText(
+			'This post could not be published. Check Scheduled posts for details.'
+		)
+	).toBeVisible();
+	await expect(caption).toBeEditable();
 });
 
 test('saves and reopens a scheduled Knitting project with methods and patterns', async ({

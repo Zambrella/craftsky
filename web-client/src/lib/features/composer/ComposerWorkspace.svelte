@@ -46,7 +46,6 @@
 		patternRows,
 		projectPatternLabels,
 		projectFacets,
-		projectWrite,
 		label as projectLabel,
 		defaultProject,
 		editChanges,
@@ -59,8 +58,10 @@
 		selectedQuoteImage,
 		responseLabel,
 		scheduledLocalDate,
-		scheduledUTCDate
+		scheduledUTCDate,
+		validScheduleDate
 	} from './model.ts';
+	import { buildSchedulePayload } from './schedule-payload';
 	import {
 		attachmentSelection,
 		inspectVideo,
@@ -83,6 +84,7 @@
 		type PreviewState
 	} from './link-preview';
 	import Icon from '../shell/Icon.svelte';
+	import { useSubscriptionFeature } from '../shell/subscription-feature';
 	import VideoPlayer from '../social/VideoPlayer.svelte';
 	import { ComposerRecovery } from './recovery';
 	import { reportFailure } from '../diagnostics/client.ts';
@@ -231,10 +233,7 @@
 	let destroyed = false;
 	let controller = new AbortController();
 	let publicationController = new AbortController();
-	const tier =
-		getContext<
-			() => import('#lib/api/client.ts').SubscriptionAccess | undefined
-		>('craftsky-access');
+	const premium = useSubscriptionFeature();
 	const locked = $derived(
 		busy || closing || mediaTasks.length > 0 || !!draft.pending
 	);
@@ -250,22 +249,15 @@
 		else if (!value && mediaEdits.includes(id))
 			mediaEdits = mediaEdits.filter((item) => item !== id);
 	}
-	const canSchedule = $derived(
-		(!tier ||
-			(tier()?.givesAccess && tier()?.effectiveTier !== 'free') ||
-			!!draft.scheduleId) &&
-			!draft.edit &&
-			!draft.instagramImport &&
-			!draft.reply &&
-			!draft.quote &&
-			!draft.video
-	);
 	const canChooseSchedule = $derived(
 		!draft.edit &&
 			!draft.instagramImport &&
 			!draft.reply &&
 			!draft.quote &&
 			!draft.video
+	);
+	const canSchedule = $derived(
+		canChooseSchedule && (!!draft.scheduleId || premium.allowed())
 	);
 	const composingResponse = $derived(!!draft.reply && !draft.edit);
 	const title = $derived(
@@ -443,6 +435,7 @@
 		const ownedApi = api;
 		controller.abort();
 		controller = new AbortController();
+		const signal = controller.signal;
 		loading = true;
 		initialized = false;
 		error = '';
@@ -495,6 +488,11 @@
 				next = value;
 			} else if (scheduled) {
 				const item = await ownedApi.schedules.get(scheduled);
+				if (seq !== generation || destroyed) return;
+				if (item.status === 'publishing')
+					throw new UserFacingError(
+						'This post is being published. Return to Scheduled posts to check its status.'
+					);
 				const payload = item.payload;
 				const project = payload.project ? record(payload.project) : undefined;
 				const common = record(project?.common);
@@ -520,15 +518,16 @@
 									common: { ...common, pattern: undefined, patterns }
 								}
 							: project,
-					scheduleBaseline: project
-						? {
-								text: str(payload.text),
-								facets: Array.isArray(payload.facets)
-									? payload.facets.map(record)
-									: [],
-								patterns
-							}
-						: undefined,
+					scheduleBaseline: {
+						text: str(payload.text),
+						facets: Array.isArray(payload.facets)
+							? payload.facets.map(record)
+							: [],
+						patterns,
+						crafts: Array.isArray(payload.crafts)
+							? payload.crafts.map(record)
+							: undefined
+					},
 					scheduleId: item.id,
 					scheduledAt: item.scheduledAt,
 					scheduleLater: true
@@ -539,7 +538,7 @@
 				next.images = await Promise.all(
 					media.map(async (value) => {
 						const id = str(value.id);
-						const bytes = await ownedApi.schedules.media(id, controller.signal);
+						const bytes = await ownedApi.schedules.media(id, signal);
 						return {
 							id,
 							scheduledId: id,
@@ -555,6 +554,7 @@
 				);
 				if (payload.external) {
 					const external = record(payload.external);
+					next.externalSource = str(external.sourceUri) || undefined;
 					next.external = {
 						uri: str(external.uri),
 						title: str(external.title),
@@ -562,7 +562,7 @@
 					};
 					if (external.thumbMediaId) {
 						const id = str(external.thumbMediaId);
-						const bytes = await ownedApi.schedules.media(id, controller.signal);
+						const bytes = await ownedApi.schedules.media(id, signal);
 						next.externalImage = {
 							id,
 							scheduledId: id,
@@ -939,75 +939,6 @@
 		const result = await api.media.image(image.blob, image.mime, signal);
 		image.uploaded = result.blob;
 	}
-	async function privateMedia(
-		image: DraftMedia,
-		signal: AbortSignal
-	): Promise<string> {
-		if (image.scheduledId) return image.scheduledId;
-		if (!image.blob) throw new UserFacingError('A media file is missing.');
-		const id = image.id;
-		await api.schedules.stageMedia(id, image.blob, image.mime, signal);
-		image.scheduledId = id;
-		return id;
-	}
-	async function makeSchedulePayload(
-		value: Draft,
-		signal: AbortSignal
-	): Promise<JsonObject> {
-		const payload: JsonObject = {
-			kind: value.kind,
-			text: value.text,
-			langs: value.langs,
-			sponsored: value.sponsored
-		};
-		const baseline = value.scheduleBaseline;
-		const facets =
-			baseline?.text === value.text
-				? baseline.facets
-				: await buildFacets(
-						value.text,
-						async (handle) =>
-							(await api.search.resolveMention(handle, signal)).did
-					);
-		if (facets.length) payload.facets = facets as unknown as JsonObject[];
-		if (value.kind === 'project' && value.project)
-			payload.project = projectWrite(
-				await projectFacets(
-					value.project,
-					baseline?.patterns
-						? { common: { patterns: baseline.patterns } }
-						: undefined,
-					async (handle) =>
-						(await api.search.resolveMention(handle, signal)).did,
-					facetHashtags(value.text, facets)
-				)
-			);
-		const media: JsonObject[] = [];
-		for (const image of value.images) {
-			progress = 'Saving private media…';
-			const id = await privateMedia(image, signal);
-			media.push({
-				id,
-				alt: image.alt,
-				...(image.width && image.height
-					? { width: image.width, height: image.height }
-					: {})
-			});
-		}
-		if (media.length) payload.media = media;
-		if (value.external) {
-			const external: JsonObject = {
-				sourceUri: value.externalSource || value.external.uri,
-				uri: value.external.uri,
-				title: value.external.title,
-				description: value.external.description
-			};
-			if (value.externalImage)
-				external.thumbMediaId = await privateMedia(value.externalImage, signal);
-			payload.external = external;
-		}
-		return payload;
-	}
 	function checkpoint(owner: string, value: Draft) {
 		const lifecycle = recovery;
 		return lifecycle?.owner === owner && lifecycle.id === value.id
@@ -1021,6 +952,10 @@
 			return;
 		if (draft.pending) {
 			await retry();
+			return;
+		}
+		if (action === 'schedule' && !draft.scheduleId && !premium.allowed()) {
+			await premium.require('Scheduled posts');
 			return;
 		}
 		const owner = session.did,
@@ -1103,7 +1038,20 @@
 			scheduling = action === 'schedule';
 			let pending: PendingWrite;
 			if (action === 'schedule' || action === 'publish-now') {
-				const payload = await makeSchedulePayload(working, signal);
+				if (action === 'schedule' && !validScheduleDate(scheduleAt))
+					throw new InputError(
+						'Choose a whole-minute time from five minutes through 28 days from now.'
+					);
+				const scheduledAt = scheduledUTCDate(scheduleAt);
+				const payload = await buildSchedulePayload(
+					working,
+					api,
+					signal,
+					(current, total) => {
+						if (seq === generation && !destroyed)
+							progress = `Saving private media ${current} of ${total}…`;
+					}
+				);
 				if (action === 'publish-now') {
 					if (!working.scheduleId)
 						throw new UserFacingError('This post is not scheduled.');
@@ -1114,19 +1062,10 @@
 						rkey: working.scheduleId
 					};
 				} else {
-					const date = new Date(scheduleAt);
-					if (
-						!scheduleAt ||
-						!Number.isFinite(date.getTime()) ||
-						date.getTime() < Date.now() + 5 * 60 * 1000
-					)
-						throw new InputError(
-							'Choose a time at least five minutes in the future.'
-						);
 					pending = {
 						key: working.id,
 						kind: working.scheduleId ? 'schedule-update' : 'schedule-create',
-						body: { scheduledAt: date.toISOString(), payload },
+						body: { scheduledAt, payload },
 						rkey: working.scheduleId
 					};
 				}
@@ -1269,7 +1208,12 @@
 		seq: number,
 		draftId: string
 	) {
-		progress = 'Confirming your post…';
+		progress =
+			pending.kind === 'schedule-publish'
+				? 'Confirming scheduled publication…'
+				: scheduling
+					? 'Saving schedule…'
+					: 'Confirming your post…';
 		const lifecycle =
 			recovery?.owner === owner && recovery.id === draftId
 				? recovery
@@ -1319,6 +1263,10 @@
 				e instanceof MutationOutcomeUnknownError ||
 				(e instanceof APIError &&
 					!isDefinitiveWriteFailure(e.code) &&
+					!(
+						pending.kind === 'schedule-publish' &&
+						e.code === 'scheduled_publication_failed'
+					) &&
 					(e.status === 0 || e.status >= 500));
 			if (uncertain) {
 				error =
@@ -1352,6 +1300,20 @@
 						(draft.videoRecovery || 0) < 2
 							? 'The video could not be retrieved. Try publishing again to upload a fresh copy.'
 							: 'The video could not be restored. Remove it and choose the file again.';
+				else if (
+					pending.kind === 'schedule-publish' &&
+					e instanceof APIError &&
+					e.code === 'scheduled_publication_failed'
+				)
+					error =
+						'This post could not be published. Check Scheduled posts for details.';
+				else if (
+					pending.kind?.startsWith('schedule-') &&
+					e instanceof APIError &&
+					e.code === 'scheduled_post_publishing'
+				)
+					error =
+						'Publication has already started. Return to Scheduled posts to check its status.';
 				else if (!presentFieldErrors(e)) error = message(e, 'composer.perform');
 			}
 		}
@@ -1371,7 +1333,10 @@
 	fraction={progress.match(/(\d+(?:\.\d+)?)%/)
 		? Number(progress.match(/(\d+(?:\.\d+)?)%/)![1])
 		: undefined}
-	label={progress.startsWith('Uploading') || progress.startsWith('Processing')
+	label={progress.startsWith('Uploading') ||
+	progress.startsWith('Processing') ||
+	progress.startsWith('Saving ') ||
+	progress.startsWith('Confirming scheduled')
 		? progress
 		: draft.edit
 			? 'Saving changes…'
@@ -1630,7 +1595,7 @@
 								owner={session.id + ':' + session.did}
 								later={showSchedule}
 								value={scheduleAt}
-								disabled={locked || (!!tier && !tier() && !draft.scheduleId)}
+								disabled={locked}
 								fixed={!!draft.scheduleId}
 								allowed={canSchedule}
 								full={scheduleFull}

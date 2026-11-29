@@ -715,6 +715,7 @@ void main() {
     expect(scheduled.stagedIDs[1], scheduled.stagedIDs[0]);
     expect(scheduled.stagedByteHistory, [firstBytes, firstBytes]);
 
+    await _pumpUntilEnabled(tester, 'Schedule');
     await tester.enterText(
       find.byType(TextField).first,
       'Use https://second.example/pattern ',

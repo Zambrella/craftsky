@@ -201,11 +201,117 @@ for (const section of ['customisation', 'growth'] as const)
 		).toHaveCount(0);
 		if (section === 'customisation')
 			await expect(page.locator('.customisation-form')).toBeVisible();
-		else
-			await expect(
-				page.getByRole('heading', { name: 'Trend', exact: true })
-			).toBeVisible();
+		else await expect(page.getByText(/Latest snapshot.*2026/)).toBeVisible();
 	});
+
+test('growth keeps its latest snapshot while switching periods and counts gaps by day', async ({
+	page
+}) => {
+	test.skip(!enabled);
+	await access(page, 'plus');
+	let releaseSevenDays!: () => void;
+	const sevenDaysHeld = new Promise<void>(
+		(resolve) => (releaseSevenDays = resolve)
+	);
+	await page.route(
+		'**/api/appview/v1/profiles/me/follower-growth?*',
+		async (route) => {
+			const period = new URL(route.request().url()).searchParams.get('period');
+			const rangeStart =
+				period === '7d'
+					? '2026-11-14'
+					: period === '1y'
+						? '2025-11-20'
+						: '2026-10-22';
+			const rangeEnd = '2026-11-20';
+			const observed: Record<string, number> = {
+				'2026-09-02': 79,
+				'2026-11-01': 80,
+				'2026-11-02': 84
+			};
+			const points = [];
+			for (
+				const date = new Date(rangeStart);
+				date <= new Date(rangeEnd);
+				date.setUTCDate(date.getUTCDate() + 1)
+			) {
+				const day = date.toISOString().slice(0, 10);
+				points.push({ date: day, count: observed[day] ?? null });
+			}
+			if (period === '7d') await sevenDaysHeld;
+			await route.fulfill({
+				json: {
+					period,
+					rangeStart,
+					rangeEnd,
+					points,
+					availableFrom: '2026-09-02',
+					latestSnapshotDate: '2026-11-02',
+					latestCapturedAt: '2026-11-02T03:00:00Z',
+					latestFollowerCount: 84,
+					netChange: period === '7d' ? null : period === '1y' ? 5 : 4
+				}
+			});
+		}
+	);
+	await page.goto('/settings/growth');
+	await expect(page.getByText('Up 4', { exact: true })).toBeVisible();
+	await expect(page.getByText(/Latest snapshot.*2026/)).toBeVisible();
+	await page.getByRole('button', { name: '7 days' }).click();
+	try {
+		await expect(page.getByRole('button', { name: '7 days' })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+		await expect(page.getByText(/Latest snapshot.*2026/)).toBeVisible();
+		await expect(page.getByText('Up 4', { exact: true })).toHaveCount(0);
+	} finally {
+		releaseSevenDays();
+	}
+	await expect(page.getByText('No observations in this period')).toBeVisible();
+	await expect(page.getByText('7 days have no observation')).toBeVisible();
+	await page.getByRole('button', { name: '1 year' }).click();
+	await expect(page.getByText('Up 5', { exact: true })).toBeVisible();
+	await expect(page.getByText('363 days have no observation')).toBeVisible();
+	await expect(
+		page.getByRole('img', {
+			name: /Follower growth over 1 year.*363 days have no observation/
+		})
+	).toBeVisible();
+});
+
+test('growth hides retained metrics until a foreground access refresh resolves', async ({
+	page
+}) => {
+	test.skip(!enabled);
+	await access(page, 'plus');
+	await page.goto('/settings/growth');
+	const latest = page.getByText(/Latest snapshot.*2026/);
+	await expect(latest).toBeVisible();
+	let finishRefresh!: () => void;
+	const refreshHeld = new Promise<void>((resolve) => (finishRefresh = resolve));
+	await page.route('**/api/appview/v1/subscriptions/access', async (route) => {
+		await refreshHeld;
+		await route.fulfill({
+			json: { did: account.did, effectiveTier: 'free', givesAccess: false }
+		});
+	});
+	try {
+		await page.evaluate(() =>
+			document.dispatchEvent(new Event('visibilitychange'))
+		);
+		await expect(
+			page.getByText('Subscription access is unavailable.')
+		).toBeVisible();
+		await expect(latest).toHaveCount(0);
+	} finally {
+		finishRefresh();
+	}
+	await expect(
+		page.getByRole('button', { name: 'Learn about subscriptions' })
+	).toBeVisible();
+	await expect(latest).toHaveCount(0);
+});
 
 test('foreground access changes unlock business details and hide them again after confirmed access loss', async ({
 	page
@@ -479,11 +585,17 @@ test('a mismatched access response during feature preparation cannot open a payw
 		exact: true
 	});
 	await expect(trigger).toBeVisible();
-	await page.route('**/api/appview/v1/subscriptions/access', (route) =>
-		route.fulfill({
+	let preparing = false;
+	await page.route('**/api/appview/v1/billing/reconciliation', (route) => {
+		preparing = true;
+		return route.fallback();
+	});
+	await page.route('**/api/appview/v1/subscriptions/access', (route) => {
+		if (!preparing) return route.fallback();
+		return route.fulfill({
 			json: { did: 'did:plc:other', effectiveTier: 'free', givesAccess: false }
-		})
-	);
+		});
+	});
 	let configurations = 0;
 	page.on('request', (request) => {
 		if (request.url().endsWith('/billing/web-paywall')) configurations++;

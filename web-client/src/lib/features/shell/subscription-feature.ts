@@ -18,18 +18,22 @@ export function useSubscriptionFeature() {
 	const present = getContext<(tier: 'plus' | 'business') => void>(
 		'craftsky-feature-paywall'
 	);
+	const refresh = getContext<() => Promise<void>>('craftsky-refresh-access');
+	const current = () => (shared ? shared.confirmed : access?.());
 	function allowed(tier: 'plus' | 'business' = 'plus', fallback = false) {
 		if (!subscriptionsEnabled()) return false;
-		const current = access?.();
-		if (!current) return fallback;
+		const confirmed = current();
+		if (!confirmed) return !shared && fallback;
 		return (
-			current.givesAccess &&
-			(current.effectiveTier === 'business' ||
-				(tier === 'plus' && current.effectiveTier === 'plus'))
+			confirmed.givesAccess &&
+			(confirmed.effectiveTier === 'business' ||
+				(tier === 'plus' && confirmed.effectiveTier === 'plus'))
 		);
 	}
 	return {
 		allowed,
+		current,
+		refresh,
 		async readAccess(request: () => Promise<SubscriptionAccess>) {
 			const publish = shared?.beginRead();
 			const value = await request();
@@ -42,13 +46,13 @@ export function useSubscriptionFeature() {
 				comingSoon(feature);
 				return false;
 			}
-			const current = access?.();
-			if (!current) {
+			if (!current()) {
 				await ask({
 					title: 'Subscription access unavailable',
 					detail: `Subscription access is unavailable. Try again before using ${feature}.`,
 					confirmLabel: 'OK'
 				});
+				void refresh?.();
 				return false;
 			}
 			present(tier);

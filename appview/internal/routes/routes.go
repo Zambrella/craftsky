@@ -514,7 +514,11 @@ func AddRoutes(_ context.Context, mux Registrar, deps *Dependencies) {
 	visibilitySettings, _ := deps.PDSAddressedCommands.(api.GuestVisibilitySettings)
 	registerGuestVisibilityRoutes(mux, v1mw, visibilitySettings)
 
-	savedPostStore := api.NewSavedPostStore(deps.DB)
+	savedPostOptions := api.SavedPostStoreOptions{}
+	if deps.Subscriptions != nil {
+		savedPostOptions.RequirePlus = deps.Subscriptions.RequirePlusTx
+	}
+	savedPostStore := api.NewSavedPostStore(deps.DB, savedPostOptions)
 	profilePinOptions := api.ProfilePinStoreOptions{Observer: observer, RequirePlus: deps.Subscriptions != nil}
 	if deps.Subscriptions != nil {
 		profilePinOptions.AccessEnvironment = deps.Subscriptions.AccessEnvironment()

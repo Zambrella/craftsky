@@ -315,7 +315,11 @@ final class _MutationSavedPostRepository implements SavedPostRepository {
   String? lastFolderId;
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) {
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) {
     saveCalls++;
     lastFolderId = folderId;
     return saveCompleter!.future;

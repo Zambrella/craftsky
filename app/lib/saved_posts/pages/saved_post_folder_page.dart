@@ -136,7 +136,9 @@ class _SavedPostFolderScreenState extends ConsumerState<SavedPostFolderScreen> {
             if (value.incrementalError case final error?)
               _SavedPostListFailure(
                 error: error,
-                onRetry: ref.read(savedPostsProvider(key).notifier).loadMore,
+                onRetry: value.cursor == null
+                    ? ref.read(savedPostsProvider(key).notifier).refresh
+                    : ref.read(savedPostsProvider(key).notifier).loadMore,
               )
             else if (value.cursor != null)
               TextButton(

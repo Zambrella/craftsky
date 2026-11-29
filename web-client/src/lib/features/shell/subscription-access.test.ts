@@ -26,6 +26,7 @@ describe('shared subscription access', () => {
 		vi.advanceTimersByTime(60_000);
 		expect(state.needsRefresh()).toBe(true);
 		expect(state.value).toEqual(value);
+		expect(state.confirmed).toBeUndefined();
 		state.beginRead(account)(value);
 		expect(state.needsRefresh()).toBe(false);
 		vi.advanceTimersByTime(5 * 60_000);
@@ -40,6 +41,18 @@ describe('shared subscription access', () => {
 			expect(state.beginRead(account)(access(tier))).toBe(true);
 			expect(state.value).toEqual(access(tier));
 		}
+	});
+	it('locks paid features while access refreshes and until it is confirmed again', () => {
+		const state = new SubscriptionAccessState(account, did, () => account);
+		state.beginRead()(access('plus'));
+		expect(state.confirmed).toEqual(access('plus'));
+		const refresh = state.beginRead();
+		expect(state.confirmed).toBeUndefined();
+		expect(state.value).toEqual(access('plus'));
+		expect(refresh({ ...access('business'), did: 'did:plc:bob' })).toBe(false);
+		expect(state.confirmed).toBeUndefined();
+		state.beginRead()(access('free'));
+		expect(state.confirmed).toEqual(access('free'));
 	});
 	it('rejects an earlier boot or refresh after a newer read has begun', () => {
 		const state = new SubscriptionAccessState(account, did, () => account);

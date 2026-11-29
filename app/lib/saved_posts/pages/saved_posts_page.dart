@@ -218,7 +218,9 @@ class _FlatSavedBody extends ConsumerWidget {
           const CraftskySkeletonSliverList(
             itemBuilder: _buildSavedPostSkeleton,
           )
-        else if (items.isEmpty)
+        else if (items.isEmpty &&
+            state!.cursor == null &&
+            state!.incrementalError == null)
           SliverFillRemaining(
             hasScrollBody: false,
             child: CraftskyEmptyState(
@@ -264,18 +266,7 @@ class _FlatSavedBody extends ConsumerWidget {
               );
             },
           ),
-          if (state!.cursor != null)
-            SliverToBoxAdapter(
-              child: TextButton(
-                onPressed: state!.isLoadingMore
-                    ? null
-                    : ref.read(savedPostsProvider(keyValue).notifier).loadMore,
-                child: ActionProgress(
-                  isLoading: state!.isLoadingMore,
-                  child: Text(l10n.savedPostsLoadMore),
-                ),
-              ),
-            ),
+          _SavedPostsContinuation(keyValue: keyValue, state: state!),
         ],
       ],
     );
@@ -315,14 +306,27 @@ class _OverviewBody extends ConsumerWidget {
         ],
       );
     }
+    final folders = folderState?.displayItems ?? const [];
     final overview = postState != null
         ? SavedPostsOverview.project(
-            folders: folderState?.displayItems ?? const [],
+            folders: folders,
             items: postState!.items,
             sort: sort,
           )
         : null;
-    final isEmpty = folderState != null && (overview?.isEmpty ?? false);
+    final hasMorePosts =
+        postState?.cursor != null || postState?.incrementalError != null;
+    final isEmpty =
+        folderState != null &&
+        (overview?.isEmpty ?? false) &&
+        !hasMorePosts &&
+        folderState!.cursor == null &&
+        folderState!.incrementalError == null;
+    final unfiledKey = SavedPostListKey(
+      account: account,
+      scope: const SavedPostScope.unfiled(),
+      sort: sort,
+    );
     return YarnRefreshScrollView(
       showSuccess: false,
       onRefresh: onRefresh,
@@ -347,9 +351,9 @@ class _OverviewBody extends ConsumerWidget {
                 ),
               ),
               SliverList.builder(
-                itemCount: folderState?.displayItems.length ?? 0,
+                itemCount: folders.length,
                 itemBuilder: (context, index) {
-                  final folder = folderState!.displayItems[index];
+                  final folder = folders[index];
                   return ListTile(
                     key: ValueKey('saved-overview-folder-${folder.id}'),
                     leading: const Icon(CraftskyIcons.folder),
@@ -396,7 +400,7 @@ class _OverviewBody extends ConsumerWidget {
                 ),
             ],
           ),
-          if (postState == null || overview!.showUnfiled)
+          if (postState == null || overview!.showUnfiled || hasMorePosts)
             MultiSliver(
               pushPinnedChildren: true,
               children: [
@@ -423,11 +427,7 @@ class _OverviewBody extends ConsumerWidget {
                           ref,
                           account: account,
                           item: item,
-                          sourceKey: SavedPostListKey(
-                            account: account,
-                            scope: const SavedPostScope.unfiled(),
-                            sort: sort,
-                          ),
+                          sourceKey: unfiledKey,
                         ),
                       ),
                       onUnsave: () => unawaited(
@@ -436,11 +436,7 @@ class _OverviewBody extends ConsumerWidget {
                           ref,
                           account: account,
                           item: item,
-                          sourceKey: SavedPostListKey(
-                            account: account,
-                            scope: const SavedPostScope.unfiled(),
-                            sort: sort,
-                          ),
+                          sourceKey: unfiledKey,
                         ),
                       ),
                     );
@@ -450,53 +446,48 @@ class _OverviewBody extends ConsumerWidget {
                   const CraftskySkeletonSliverList(
                     itemBuilder: _buildSavedPostSkeleton,
                   )
-                else if (postState!.incrementalError case final error?)
-                  SliverToBoxAdapter(
-                    child: _SavedPostFailureControl(
-                      failure: SavedPostFailure.from(
-                        error,
-                        operation: SavedPostOperation.loadPosts,
-                      ),
-                      onPressed: ref
-                          .read(
-                            savedPostsProvider(
-                              SavedPostListKey(
-                                account: account,
-                                scope: const SavedPostScope.unfiled(),
-                                sort: sort,
-                              ),
-                            ).notifier,
-                          )
-                          .loadMore,
-                    ),
-                  )
-                else if (postState!.cursor != null)
-                  SliverToBoxAdapter(
-                    child: TextButton(
-                      onPressed: postState!.isLoadingMore
-                          ? null
-                          : ref
-                                .read(
-                                  savedPostsProvider(
-                                    SavedPostListKey(
-                                      account: account,
-                                      scope: const SavedPostScope.unfiled(),
-                                      sort: sort,
-                                    ),
-                                  ).notifier,
-                                )
-                                .loadMore,
-                      child: ActionProgress(
-                        isLoading: postState!.isLoadingMore,
-                        child: Text(l10n.savedPostsLoadMore),
-                      ),
-                    ),
+                else
+                  _SavedPostsContinuation(
+                    keyValue: unfiledKey,
+                    state: postState!,
                   ),
               ],
             ),
         ],
       ],
       scrollViewKey: const PageStorageKey('saved-posts-overview'),
+    );
+  }
+}
+
+class _SavedPostsContinuation extends ConsumerWidget {
+  const new({required this.keyValue, required this.state});
+
+  final SavedPostListKey keyValue;
+  final SavedPostListState state;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final posts = ref.read(savedPostsProvider(keyValue).notifier);
+    return SliverToBoxAdapter(
+      child: switch (state) {
+        SavedPostListState(incrementalError: final error?) =>
+          _SavedPostFailureControl(
+            failure: SavedPostFailure.from(
+              error,
+              operation: SavedPostOperation.loadPosts,
+            ),
+            onPressed: state.cursor == null ? posts.refresh : posts.loadMore,
+          ),
+        SavedPostListState(cursor: _?) => TextButton(
+          onPressed: state.isLoadingMore ? null : posts.loadMore,
+          child: ActionProgress(
+            isLoading: state.isLoadingMore,
+            child: Text(AppLocalizations.of(context).savedPostsLoadMore),
+          ),
+        ),
+        _ => null,
+      },
     );
   }
 }

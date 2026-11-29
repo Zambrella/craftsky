@@ -39,7 +39,7 @@ func CheckProjectPublicationForTest(t *testing.T, project json.RawMessage, check
 	}
 	check(pool, fixture.owner, key, false)
 
-	published := reconcileScheduledPublicationLostResponse(t, fixture)
+	published := reconcileScheduledPublicationLostResponse(t, fixture, nil)
 	fixture.assertSingleFinalizedRecord(t, published)
 	if fixture.pds.rkey != key.String() {
 		t.Fatalf("published record key = %s, want %s", fixture.pds.rkey, key)

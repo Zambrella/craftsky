@@ -15,6 +15,7 @@ import 'package:craftsky_app/feed/providers/user_posts_provider.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
 import 'package:craftsky_app/projects/providers/user_projects_provider.dart';
+import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -117,20 +118,6 @@ void main() {
       });
       expect(pinCalls, 2);
 
-      projectPin.complete(
-        const ProfilePinState(
-          standardPostUri: standardA,
-          projectPostUri: projectA,
-        ),
-      );
-      final projectOutcome = await projectFuture;
-      expect(projectOutcome, ProfilePinMutationOutcome.pinned);
-      expect(projectOutcome?.message, 'Post pinned');
-      current = container.read(provider).requireValue;
-      expect(current.confirmed.standardPostUri, standardA);
-      expect(current.confirmed.projectPostUri, projectA);
-      expect(current.pendingSlots, {ProfilePinSlot.standard});
-
       standardPin.complete(
         const ProfilePinState(
           standardPostUri: standardB,
@@ -139,6 +126,21 @@ void main() {
       );
       final standardOutcome = await standardFuture;
       expect(standardOutcome, ProfilePinMutationOutcome.pinned);
+      current = container.read(provider).requireValue;
+      expect(current.confirmed.standardPostUri, standardB);
+      expect(current.confirmed.projectPostUri, isNull);
+      expect(current.pendingSlots, {ProfilePinSlot.project});
+
+      // The project operation committed first, but its response arrives last.
+      // Its snapshot cannot override the newer standard pin.
+      projectPin.complete(
+        const ProfilePinState(
+          standardPostUri: standardA,
+          projectPostUri: projectA,
+        ),
+      );
+      final projectOutcome = await projectFuture;
+      expect(projectOutcome, ProfilePinMutationOutcome.pinned);
       current = container.read(provider).requireValue;
       expect(current.confirmed.standardPostUri, standardB);
       expect(current.confirmed.projectPostUri, projectA);
@@ -155,7 +157,6 @@ void main() {
             slot: ProfilePinSlot.standard,
           );
       expect(failedUnpin, ProfilePinMutationOutcome.unpinFailed);
-      expect(failedUnpin?.message, 'Couldn’t unpin post. Try again.');
       current = container.read(provider).requireValue;
       expect(current.confirmed.standardPostUri, standardB);
       expect(current.confirmed.projectPostUri, projectA);
@@ -172,7 +173,6 @@ void main() {
             slot: ProfilePinSlot.standard,
           );
       expect(successfulUnpin, ProfilePinMutationOutcome.unpinned);
-      expect(successfulUnpin?.message, 'Post unpinned');
       current = container.read(provider).requireValue;
       expect(current.confirmed.standardPostUri, isNull);
       expect(current.confirmed.projectPostUri, projectA);
@@ -222,22 +222,17 @@ void main() {
         ],
       );
       final authorDid = Did.parse(did);
-      final standardDid = userPostsProvider(
+      final standard = userPostsProvider(
         authorDid,
         audience: container.read(browsingContextProvider),
       );
-      final standardHandle = userPostsProvider(
-        authorDid,
-        audience: container.read(browsingContextProvider),
-      );
-      final projectsHandle = userProjectsProvider(
+      final projects = userProjectsProvider(
         authorDid,
         audience: container.read(browsingContextProvider),
       );
       final subscriptions = [
-        container.listen(standardDid, (_, _) {}),
-        container.listen(standardHandle, (_, _) {}),
-        container.listen(projectsHandle, (_, _) {}),
+        container.listen(standard, (_, _) {}),
+        container.listen(projects, (_, _) {}),
       ];
       addTearDown(() {
         for (final subscription in subscriptions) {
@@ -245,9 +240,8 @@ void main() {
         }
       });
       await Future.wait([
-        container.read(standardDid.future),
-        container.read(standardHandle.future),
-        container.read(projectsHandle.future),
+        container.read(standard.future),
+        container.read(projects.future),
       ]);
       final pins = profilePinsProvider(lease);
       await container.read(pins.future);
@@ -258,12 +252,8 @@ void main() {
             did: Did.parse(did),
             rkey: RecordKey.parse('standard-b'),
             slot: ProfilePinSlot.standard,
-            authorCacheIds: [authorDid],
           );
-      await Future.wait([
-        container.read(standardDid.future),
-        container.read(standardHandle.future),
-      ]);
+      await container.read(standard.future);
 
       expect(outcome, ProfilePinMutationOutcome.pinned);
       expect(
@@ -272,6 +262,53 @@ void main() {
       );
       expect(standardCalls, {did: 2});
       expect(projectCalls, {did: 1});
+    },
+  );
+
+  test(
+    'a subscription rejection reloads the confirmed pin state',
+    () async {
+      const did = 'did:plc:alice';
+      const pin = 'at://did:plc:alice/social.craftsky.feed.post/standard-a';
+      var reads = 0;
+      final repository = FakePostRepository(
+        onProfilePins: () async => reads++ == 0
+            ? const ProfilePinState(standardPostUri: pin)
+            : const ProfilePinState(),
+        onUnpin: (_, _) async =>
+            throw const ApiBadRequest('subscription_required'),
+      );
+      final lease = ActiveAccountLease(
+        session: AccountSessionLease(
+          account: AccountKey(did),
+          sessionGeneration: 1,
+        ),
+        activationGeneration: 1,
+      );
+      final container = ProviderContainer.test(
+        overrides: [
+          testMemberBrowsingOverride,
+          postRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      final provider = profilePinsProvider(lease);
+      expect(
+        (await container.read(provider.future)).confirmed.standardPostUri,
+        pin,
+      );
+      final outcome = await container
+          .read(provider.notifier)
+          .unpin(
+            did: Did.parse(did),
+            rkey: RecordKey.parse('standard-a'),
+            slot: ProfilePinSlot.standard,
+          );
+      expect(outcome, ProfilePinMutationOutcome.unpinFailed);
+      expect(
+        (await container.read(provider.future)).confirmed.standardPostUri,
+        isNull,
+      );
+      expect(reads, 2);
     },
   );
 

@@ -124,105 +124,69 @@ func validateScheduledPostRequest(
 	if err := scheduledposts.ValidateScheduledAt(now, request.ScheduledAt); err != nil {
 		return uuid.Nil, nil, nil, err
 	}
+	mediaIDs, payload, err := validateScheduledPostPayload(request.Payload, limits)
+	return operationID, mediaIDs, payload, err
+}
+
+func validateScheduledPostPayload(
+	request scheduledPostPayloadRequest,
+	limits MediaLimits,
+) ([]uuid.UUID, []byte, error) {
 	if err := scheduledposts.ValidateScheduleEligibility(scheduledposts.PostShape{
-		Kind:              request.Payload.Kind,
-		HasReplyReference: hasScheduledJSONValue(request.Payload.Reply),
-		HasQuoteEmbed:     hasScheduledJSONValue(request.Payload.Embed),
-		HasExternal:       request.Payload.External != nil,
+		Kind:              request.Kind,
+		HasReplyReference: hasScheduledJSONValue(request.Reply),
+		HasQuoteEmbed:     hasScheduledJSONValue(request.Embed),
+		HasExternal:       request.External != nil,
 	}); err != nil {
-		return uuid.Nil, nil, nil, err
+		return nil, nil, err
 	}
-
-	postRequest := PostCreateRequest{
-		Text:      request.Payload.Text,
-		Sponsored: request.Payload.Sponsored,
-		Facets:    request.Payload.Facets,
-		Langs:     request.Payload.Langs,
-		Crafts:    request.Payload.Crafts,
-	}
-	if len(request.Payload.Project) > 0 {
-		if err := json.Unmarshal(request.Payload.Project, &postRequest.Project); err != nil {
-			return uuid.Nil, nil, nil, &FieldError{Code: "validation_failed", Fields: map[string]string{
-				"payload.project": "must be a valid project",
-			}}
-		}
-	}
-	if request.Payload.Kind == scheduledposts.PostKindProject && postRequest.Project == nil {
-		return uuid.Nil, nil, nil, scheduledposts.ErrIneligibleScheduledPost
-	}
-	if request.Payload.Kind == scheduledposts.PostKindStandard && postRequest.Project != nil {
-		return uuid.Nil, nil, nil, scheduledposts.ErrIneligibleScheduledPost
-	}
-
-	mediaIDs := make([]uuid.UUID, 0, len(request.Payload.Media))
-	for index, media := range request.Payload.Media {
+	payload := request.canonical()
+	mediaIDs := make([]uuid.UUID, 0, len(payload.Media))
+	for _, media := range payload.Media {
 		mediaID, err := uuid.Parse(media.ID)
 		if err != nil {
-			return uuid.Nil, nil, nil, &FieldError{Code: "validation_failed", Fields: map[string]string{
+			return nil, nil, &FieldError{Code: "validation_failed", Fields: map[string]string{
 				"payload.media": "contains an invalid media ID",
 			}}
 		}
 		mediaIDs = append(mediaIDs, mediaID)
-		postImage := PostImage{
-			Image: map[string]any{
-				"ref":      map[string]any{"$link": "bafk-scheduled-placeholder"},
-				"mimeType": "image/jpeg",
-				"size":     1,
-			},
-			Alt: media.Alt,
-		}
-		if media.Width != 0 || media.Height != 0 {
-			postImage.AspectRatio = &PostImageAspectRatio{Width: media.Width, Height: media.Height}
-		}
-		postRequest.Images = append(postRequest.Images, postImage)
-		_ = index
 	}
-	if external := request.Payload.External; external != nil {
+	if external := payload.External; external != nil {
 		sourceURI, err := canonicalScheduledExternalSourceURI(external.SourceURI)
 		if err != nil {
-			return uuid.Nil, nil, nil, &FieldError{Code: "validation_failed", Fields: map[string]string{
+			return nil, nil, &FieldError{Code: "validation_failed", Fields: map[string]string{
 				"payload.external.sourceUri": "must be a normalized fragmentless HTTP or HTTPS URL",
 			}}
 		}
-		external.SourceURI = sourceURI
-		postRequest.Embed = &EmbedRequest{External: &ExternalEmbedRequest{
-			URI: external.URI, Title: external.Title, Description: external.Description,
-		}}
+		normalized := *external
+		normalized.SourceURI = sourceURI
+		payload.External = &normalized
 		if external.ThumbMediaID != "" {
 			mediaID, err := uuid.Parse(external.ThumbMediaID)
 			if err != nil {
-				return uuid.Nil, nil, nil, &FieldError{Code: "validation_failed", Fields: map[string]string{
+				return nil, nil, &FieldError{Code: "validation_failed", Fields: map[string]string{
 					"payload.external.thumbMediaId": "must be a valid media ID",
 				}}
 			}
 			mediaIDs = append(mediaIDs, mediaID)
-			postRequest.Embed.External.Thumb = map[string]any{
-				"$type":    "blob",
-				"ref":      map[string]any{"$link": "bafkreie3w2xq7u6rs5szu6vllsq5xh7y7uv3f6blql6uz4ep6txv6m4o6a"},
-				"mimeType": "image/jpeg", "size": 1,
-			}
 		}
 	}
-	if err := ValidatePostCreateWithLimits(postRequest, limits); err != nil {
-		return uuid.Nil, nil, nil, err
+	postRequest, err := scheduledPostPolicyRequest(payload, limits)
+	if err != nil {
+		return nil, nil, err
 	}
 	if postRequest.Project != nil {
 		project, err := projectForPublication(postRequest.Project)
 		if err != nil {
-			return uuid.Nil, nil, nil, err
+			return nil, nil, err
 		}
-		request.Payload.Project, err = json.Marshal(project)
+		payload.Project, err = json.Marshal(project)
 		if err != nil {
-			return uuid.Nil, nil, nil, err
+			return nil, nil, err
 		}
 	}
-	payloadBytes, err := scheduledposts.EncodePayload(request.Payload.canonical())
-	if err != nil {
-		return uuid.Nil, nil, nil, err
-	}
-	// Copying through a decoder above guarantees deterministic field ordering
-	// when this canonical payload is encoded for persistence and hashing.
-	return operationID, mediaIDs, bytes.Clone(payloadBytes), nil
+	payloadBytes, err := scheduledposts.EncodePayload(payload)
+	return mediaIDs, payloadBytes, err
 }
 
 func canonicalScheduledExternalSourceURI(source string) (string, error) {
