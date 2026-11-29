@@ -143,6 +143,27 @@ void main() {
     expect(service.presentations, 0);
   });
 
+  test(
+    'a failed refresh after plain dismissal leaves no pending action',
+    () async {
+      final api = _ScriptedApi(
+        [_state(7, 7)],
+        onRead: (read) {
+          if (read == 2) throw StateError('offline');
+        },
+      );
+
+      final result = await _coordinator(
+        api,
+        _CustomerCenterService(),
+      ).present();
+
+      expect(result.outcome, CustomerCenterOutcome.failed);
+      expect(result.retry, isNull);
+      expect(api.reconciliationCalls, 0);
+    },
+  );
+
   test('IT-010 stale post-Customer Center owner read is cancelled', () async {
     var registry = _registry();
     final api = _ScriptedApi(

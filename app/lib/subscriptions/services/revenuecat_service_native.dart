@@ -170,30 +170,34 @@ final class NativeRevenueCatService
       throw const RevenueCatServiceException('invalid_offering');
     }
     try {
-      var storeConflict = false;
+      var restoreCompleted = false;
+      DirectPaywallResult? billingError;
       void onError(PurchasesError error) {
-        storeConflict =
-            error.code == PurchasesErrorCode.receiptAlreadyInUseError ||
-            error.code == PurchasesErrorCode.productAlreadyPurchasedError;
+        billingError = _billingErrorResult(error.code);
       }
 
       final result = await RevenueCatUI.presentPaywall(
         offering: offering.value,
         displayCloseButton: true,
         onPurchaseError: onError,
+        onRestoreCompleted: (_) => restoreCompleted = true,
         onRestoreError: onError,
       );
-      if (storeConflict &&
-          result != PaywallResult.purchased &&
-          result != PaywallResult.restored) {
-        return DirectPaywallResult.storeAccountConflict;
+      if (result == PaywallResult.purchased) {
+        return DirectPaywallResult.purchased;
       }
+      if (billingError == DirectPaywallResult.paymentPending) {
+        return DirectPaywallResult.paymentPending;
+      }
+      // The native paywall can stay open when restore finds no entitlement.
+      // Reconcile the completed restore even if the user then dismisses it.
+      if (result == PaywallResult.restored || restoreCompleted) {
+        return DirectPaywallResult.restored;
+      }
+      if (billingError != null) return billingError!;
       return switch (result) {
-        PaywallResult.purchased => DirectPaywallResult.purchased,
-        PaywallResult.restored => DirectPaywallResult.restored,
         PaywallResult.cancelled => DirectPaywallResult.cancelled,
-        PaywallResult.error ||
-        PaywallResult.notPresented => DirectPaywallResult.error,
+        _ => DirectPaywallResult.error,
       };
     } on Object catch (error, stackTrace) {
       Error.throwWithStackTrace(
@@ -254,14 +258,12 @@ final class NativeRevenueCatService
       );
       return DirectPaywallResult.purchased;
     } on PlatformException catch (error) {
-      final code = PurchasesErrorHelper.getErrorCode(error);
+      final code = _purchasesErrorCode(error);
       if (code == PurchasesErrorCode.purchaseCancelledError) {
         return DirectPaywallResult.cancelled;
       }
-      if (code == PurchasesErrorCode.receiptAlreadyInUseError ||
-          code == PurchasesErrorCode.productAlreadyPurchasedError) {
-        throw const StoreAccountConflictException();
-      }
+      final outcome = _billingErrorResult(code);
+      if (outcome != null) return outcome;
       rethrow;
     }
   }
@@ -272,14 +274,8 @@ final class NativeRevenueCatService
     try {
       await Purchases.restorePurchases();
     } on PlatformException catch (error, stackTrace) {
-      PurchasesErrorCode? code;
-      try {
-        code = PurchasesErrorHelper.getErrorCode(error);
-      } on Object {
-        // Unknown SDK codes retain the original native cause below.
-      }
-      if (code == PurchasesErrorCode.receiptAlreadyInUseError ||
-          code == PurchasesErrorCode.productAlreadyPurchasedError) {
+      if (_purchasesErrorCode(error) ==
+          PurchasesErrorCode.receiptAlreadyInUseError) {
         throw const StoreAccountConflictException();
       }
       Error.throwWithStackTrace(
@@ -328,6 +324,26 @@ final class NativeRevenueCatService
         stackTrace,
       );
     }
+  }
+}
+
+DirectPaywallResult? _billingErrorResult(PurchasesErrorCode? code) =>
+    switch (code) {
+      PurchasesErrorCode.receiptAlreadyInUseError =>
+        DirectPaywallResult.storeAccountConflict,
+      PurchasesErrorCode.productAlreadyPurchasedError =>
+        DirectPaywallResult.existingStoreSubscription,
+      PurchasesErrorCode.paymentPendingError =>
+        DirectPaywallResult.paymentPending,
+      _ => null,
+    };
+
+PurchasesErrorCode? _purchasesErrorCode(PlatformException cause) {
+  try {
+    return PurchasesErrorHelper.getErrorCode(cause);
+  } on Object {
+    // Unknown SDK codes keep the original native cause at the call site.
+    return null;
   }
 }
 
@@ -411,16 +427,11 @@ final class RevenueCatServiceException
   bool get expectedFailure {
     final cause = diagnosticCause;
     if (cause is! PlatformException) return false;
-    try {
-      return switch (PurchasesErrorHelper.getErrorCode(cause)) {
-        PurchasesErrorCode.purchaseCancelledError ||
-        PurchasesErrorCode.networkError => true,
-        _ => false,
-      };
-    } on Object {
-      // Unknown or malformed native codes remain actionable.
-      return false;
-    }
+    return switch (_purchasesErrorCode(cause)) {
+      PurchasesErrorCode.purchaseCancelledError ||
+      PurchasesErrorCode.networkError => true,
+      _ => false,
+    };
   }
 
   @override

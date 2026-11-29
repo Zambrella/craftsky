@@ -80,8 +80,48 @@ func checkoutFixture(t *testing.T) (*Store, *pgxpool.Pool, *checkoutFake, syntax
 	}
 	return store, pool, fake, did, account, now
 }
+
+func insertRetainedCheckout(t *testing.T, pool *pgxpool.Pool, account BillingAccount, createdAt time.Time, embedded bool) CheckoutRequest {
+	t.Helper()
+	request := CheckoutRequest{
+		OperationID: uuid.New(), CustomerID: account.RevenueCatAppUserID,
+		AccountID: "acct_merchant", PriceID: "price_retained",
+		SuccessURL: "https://app.example/retained/success", CancelURL: "https://app.example/retained/cancel", Embedded: embedded,
+	}
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO billing_web_checkouts(billing_account_id,environment,operation_id,tier,stripe_account_id,price_id,success_url,cancel_url,created_at,embedded)
+		VALUES ($1,'production',$2,'plus',$3,$4,$5,$6,$7,$8)
+	`, account.ID, request.OperationID, request.AccountID, request.PriceID, request.SuccessURL, request.CancelURL, createdAt, embedded); err != nil {
+		t.Fatal(err)
+	}
+	return request
+}
+
+func retainedCheckoutFixture(t *testing.T) (*Store, *pgxpool.Pool, *checkoutFake, syntax.DID, BillingAccount, time.Time) {
+	t.Helper()
+	store, pool, fake, did, account, now := checkoutFixture(t)
+	insertRetainedCheckout(t, pool, account, now, false)
+	return store, pool, fake, did, account, now
+}
+
+func TestStripeDirectCheckoutRequiresRetainedOperation(t *testing.T) {
+	store, pool, fake, did, account, now := checkoutFixture(t)
+	store.checkoutConfig.PublishableKey = "pk_live_test"
+	if _, err := store.WebCheckoutURL(t.Context(), did, TierPlus, now); !errors.Is(err, ErrWebCheckoutUnavailable) {
+		t.Fatalf("hosted checkout without a retained operation = %v, want unavailable", err)
+	}
+	if _, err := store.EmbeddedWebCheckout(t.Context(), did, TierPlus, now); !errors.Is(err, ErrWebCheckoutUnavailable) {
+		t.Fatalf("embedded checkout without a retained operation = %v, want unavailable", err)
+	}
+	var count int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM billing_web_checkouts WHERE billing_account_id=$1`, account.ID).Scan(&count); err != nil || count != 0 || len(fake.requests) != 0 {
+		t.Fatalf("fresh direct checkout operations = %d, provider calls = %d, error = %v", count, len(fake.requests), err)
+	}
+}
+
 func TestStripeCheckoutRecoversUncertainOutcomeWithOriginalArguments(t *testing.T) {
 	store, pool, fake, did, account, now := checkoutFixture(t)
+	want := insertRetainedCheckout(t, pool, account, now, false)
 	fake.failNext = true
 	if _, err := store.WebCheckoutURL(t.Context(), did, TierPlus, now); err == nil {
 		t.Fatal("expected uncertain failure")
@@ -95,7 +135,7 @@ func TestStripeCheckoutRecoversUncertainOutcomeWithOriginalArguments(t *testing.
 	if _, err := another.WebCheckoutURL(t.Context(), did, TierBusiness, now); !errors.Is(err, ErrWebCheckoutPending) {
 		t.Fatalf("different tier=%v", err)
 	}
-	if len(fake.requests) != 2 || fake.requests[0] != fake.requests[1] || fake.requests[0].CustomerID != account.RevenueCatAppUserID {
+	if len(fake.requests) != 2 || fake.requests[0] != want || fake.requests[1] != want {
 		t.Fatalf("idempotent request mismatch: calls=%d", len(fake.requests))
 	}
 	raw, err := store.WebCheckoutURL(t.Context(), did, TierPlus, now)
@@ -107,7 +147,7 @@ func TestStripeCheckoutRecoversUncertainOutcomeWithOriginalArguments(t *testing.
 	}
 }
 func TestStripeCheckoutConcurrentTiersShareOnePayableSession(t *testing.T) {
-	store, _, fake, did, _, now := checkoutFixture(t)
+	store, _, fake, did, _, now := retainedCheckoutFixture(t)
 	start := make(chan struct{})
 	results := make(chan error, 2)
 	for _, tier := range []Tier{TierPlus, TierBusiness} {
@@ -129,8 +169,8 @@ func TestStripeCheckoutConcurrentTiersShareOnePayableSession(t *testing.T) {
 		t.Fatalf("allowed=%d pending=%d creates=%d", allowed, pending, len(fake.requests))
 	}
 }
-func TestStripeCheckoutRequiresObservedExpirationAndFreshProviderState(t *testing.T) {
-	store, pool, fake, did, account, now := checkoutFixture(t)
+func TestStripeCheckoutClearsObservedExpirationWithoutReplacement(t *testing.T) {
+	store, pool, fake, did, _, now := retainedCheckoutFixture(t)
 	if _, err := store.WebCheckoutURL(t.Context(), did, TierPlus, now); err != nil {
 		t.Fatal(err)
 	}
@@ -144,43 +184,21 @@ func TestStripeCheckoutRequiresObservedExpirationAndFreshProviderState(t *testin
 	fake.session.Status = "expired"
 	fake.session.ID = "cs_live_checkout"
 	fake.session.ExpiresAt = now.Add(time.Hour)
-	if _, err := store.WebCheckoutURL(t.Context(), did, TierBusiness, now); err == nil {
-		t.Fatal("expired create result accepted")
-	}
-	if len(fake.requests) != 2 {
-		t.Fatal("observed expired did not replace operation")
-	}
-	// Completed checkout cannot disappear merely because RevenueCat's first
-	// snapshot is still empty.
-	fake.session.Status = "complete"
-	fake.session.SubscriptionAppUserID = account.RevenueCatAppUserID.String()
-	fake.session.CustomerID = "cus_right"
-	if _, err := store.WebCheckoutURL(t.Context(), did, TierPlus, now); !errors.Is(err, ErrSubscriptionAlreadyExists) {
-		t.Fatalf("complete empty snapshot=%v", err)
-	}
-	fake.session.SubscriptionCanceled = true
-	if _, err := pool.Exec(t.Context(), `UPDATE billing_accounts SET requested_generation=requested_generation+1 WHERE id=$1`, account.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.ResolveWebCheckoutForDeletion(t.Context(), did, now); err != nil {
-		t.Fatal(err)
+	if _, err := store.WebCheckoutURL(t.Context(), did, TierBusiness, now); !errors.Is(err, ErrWebCheckoutUnavailable) {
+		t.Fatalf("expired operation recovery = %v, want unavailable", err)
 	}
 	var count int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM billing_web_checkouts`).Scan(&count); err != nil || count != 1 {
-		t.Fatal("stale snapshot cleared completed operation")
-	}
-	if _, err := pool.Exec(t.Context(), `UPDATE billing_accounts SET reconciled_generation=requested_generation,reconciled_at=$2 WHERE id=$1`, account.ID, now); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.ResolveWebCheckoutForDeletion(t.Context(), did, now); err != nil {
-		t.Fatal(err)
-	}
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM billing_web_checkouts`).Scan(&count); err != nil || count != 0 {
-		t.Fatal("resolved cancellation not cleared")
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM billing_web_checkouts`).Scan(&count); err != nil || count != 0 || len(fake.requests) != 1 {
+		t.Fatalf("expired operations = %d, provider calls = %d, error = %v", count, len(fake.requests), err)
 	}
 }
 func TestStripeCheckoutRejectsUnverifiedStateAndUnsafeSessions(t *testing.T) {
-	store, pool, fake, did, account, now := checkoutFixture(t)
+	store, pool, fake, did, account, now := retainedCheckoutFixture(t)
+	base := CheckoutSession{ID: "cs_live_checkout", Status: "open", Managed: true, StripeTaxLiability: true, LiveMode: true, EnvironmentKnown: true, AppUserID: account.RevenueCatAppUserID.String(), ExpiresAt: now.Add(time.Hour), URL: "https://checkout.stripe.com/c/pay/cs_live_checkout"}
+	fake.session = base
+	if _, err := pool.Exec(t.Context(), `UPDATE billing_web_checkouts SET session_id=$2 WHERE billing_account_id=$1`, account.ID, base.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(t.Context(), `UPDATE billing_accounts SET reconciled_at=NULL WHERE id=$1`, account.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -188,12 +206,11 @@ func TestStripeCheckoutRejectsUnverifiedStateAndUnsafeSessions(t *testing.T) {
 		t.Fatalf("unverified state=%v", err)
 	}
 	if len(fake.requests) != 0 {
-		t.Fatal("provider called before reconciliation")
+		t.Fatal("known checkout was recreated before reconciliation")
 	}
 	if _, err := pool.Exec(t.Context(), `UPDATE billing_accounts SET reconciled_at=$2 WHERE id=$1`, account.ID, now); err != nil {
 		t.Fatal(err)
 	}
-	base := CheckoutSession{ID: "cs_live_checkout", Status: "open", Managed: true, StripeTaxLiability: true, LiveMode: true, EnvironmentKnown: true, AppUserID: account.RevenueCatAppUserID.String(), ExpiresAt: now.Add(time.Hour), URL: "https://checkout.stripe.com/c/pay/cs_live_checkout"}
 	for _, test := range []struct {
 		name   string
 		change func(*CheckoutSession)
@@ -217,10 +234,11 @@ func TestStripeCheckoutRejectsUnverifiedStateAndUnsafeSessions(t *testing.T) {
 	}
 }
 func TestStripeManagementUsesOnlyVerifiedOwnerCustomer(t *testing.T) {
-	store, _, fake, did, account, now := checkoutFixture(t)
+	store, pool, fake, did, account, now := checkoutFixture(t)
 	if _, err := store.WebManagementURL(t.Context(), did, now); !errors.Is(err, ErrWebManagementUnavailable) {
 		t.Fatal("unmapped management allowed")
 	}
+	insertRetainedCheckout(t, pool, account, now, false)
 	if _, err := store.WebCheckoutURL(t.Context(), did, TierPlus, now); err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +257,7 @@ func TestStripeManagementUsesOnlyVerifiedOwnerCustomer(t *testing.T) {
 	}
 }
 func TestStripeUnknownCheckoutCannotReplayAfterIdempotencyRetention(t *testing.T) {
-	store, pool, fake, did, account, now := checkoutFixture(t)
+	store, pool, fake, did, account, now := retainedCheckoutFixture(t)
 	fake.failNext = true
 	_, _ = store.WebCheckoutURL(t.Context(), did, TierPlus, now)
 	if _, err := pool.Exec(t.Context(), `UPDATE billing_web_checkouts SET created_at=$2 WHERE billing_account_id=$1`, account.ID, now.Add(-24*time.Hour)); err != nil {
@@ -254,10 +272,7 @@ func TestStripeUnknownCheckoutCannotReplayAfterIdempotencyRetention(t *testing.T
 }
 
 func TestStripePendingFlagSurvivesDisabledConfigurationAndBothEnvironments(t *testing.T) {
-	store, pool, _, did, account, now := checkoutFixture(t)
-	if _, err := store.WebCheckoutURL(t.Context(), did, TierPlus, now); err != nil {
-		t.Fatal(err)
-	}
+	store, pool, _, did, account, now := retainedCheckoutFixture(t)
 	disabled := NewStoreForEnvironment(pool, "sandbox")
 	state, err := disabled.OwnerState(t.Context(), did, now)
 	if err != nil || !state.WebCheckoutPending || state.WebCheckoutAvailable {
@@ -272,6 +287,9 @@ func TestStripePendingFlagSurvivesDisabledConfigurationAndBothEnvironments(t *te
 	state, err = store.OwnerState(t.Context(), did, now)
 	if err != nil || !state.WebCheckoutPending {
 		t.Fatal("remaining other environment lost pending guard")
+	}
+	if err := store.CancelPendingWebCheckout(t.Context(), did, now); !errors.Is(err, ErrWebCheckoutUnavailable) {
+		t.Fatalf("cancel checkout in another environment = %v, want unavailable", err)
 	}
 	if _, err := pool.Exec(t.Context(), `DELETE FROM billing_web_checkouts`); err != nil {
 		t.Fatal(err)
@@ -331,7 +349,7 @@ func TestStripeCheckoutCannotCreateWhileAnotherEnvironmentIsPending(t *testing.T
 }
 
 func TestStripeCheckoutRechecksLifecycleBeforeDispatch(t *testing.T) {
-	store, pool, fake, did, _, now := checkoutFixture(t)
+	store, pool, fake, did, _, now := retainedCheckoutFixture(t)
 	if _, err := pool.Exec(t.Context(), `CREATE OR REPLACE FUNCTION appview_owner_is_active(candidate_did TEXT) RETURNS BOOLEAN LANGUAGE SQL AS $$ SELECT false $$`); err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +379,7 @@ func (f *standingBlockedCheckout) CreateCheckout(ctx context.Context, r Checkout
 func TestStripeCheckoutStandingFenceSerializesSuspension(t *testing.T) {
 	for _, existing := range []bool{false, true} {
 		t.Run(fmt.Sprint(existing), func(t *testing.T) {
-			store, pool, fake, did, _, now := checkoutFixture(t)
+			store, pool, fake, did, _, now := retainedCheckoutFixture(t)
 			if existing {
 				if _, err := pool.Exec(t.Context(), `INSERT INTO moderation_account_standings(owner_did) VALUES($1)`, did); err != nil {
 					t.Fatal(err)
@@ -426,7 +444,7 @@ func TestStripeCheckoutStandingFenceSerializesSuspension(t *testing.T) {
 }
 
 func TestStripeSuspendedOwnerCanResolveRetainedCheckout(t *testing.T) {
-	store, pool, fake, did, _, now := checkoutFixture(t)
+	store, pool, fake, did, _, now := retainedCheckoutFixture(t)
 	if _, err := store.WebCheckoutURL(t.Context(), did, TierPlus, now); err != nil {
 		t.Fatal(err)
 	}
@@ -446,11 +464,12 @@ func TestStripeSuspendedOwnerCanResolveRetainedCheckout(t *testing.T) {
 	}
 }
 
-func TestStripeStandingDenialOnlyClearsNewUndispatchedOperation(t *testing.T) {
+func TestStripeStandingDenialLeavesRetainedOperations(t *testing.T) {
 	for _, previous := range []string{"none", "known", "uncertain"} {
 		t.Run(previous, func(t *testing.T) {
 			store, pool, fake, did, account, now := checkoutFixture(t)
 			if previous != "none" {
+				insertRetainedCheckout(t, pool, account, now, false)
 				fake.failNext = previous == "uncertain"
 				_, err := store.WebCheckoutURL(t.Context(), did, TierPlus, now)
 				if (err != nil) != (previous == "uncertain") {
@@ -482,7 +501,7 @@ func TestStripeStandingDenialOnlyClearsNewUndispatchedOperation(t *testing.T) {
 }
 
 func TestStripeCheckoutUsesOnePoolConnectionForEveryOwnerOperation(t *testing.T) {
-	store, pool, fake, did, account, now := checkoutFixture(t)
+	store, pool, fake, did, account, now := retainedCheckoutFixture(t)
 	config := pool.Config()
 	config.MaxConns = 1
 	config.MinConns = 0
@@ -495,7 +514,7 @@ func TestStripeCheckoutUsesOnePoolConnectionForEveryOwnerOperation(t *testing.T)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if _, err := store.WebCheckoutURL(ctx, did, TierPlus, now); err != nil {
-		t.Fatalf("create with one connection: %v", err)
+		t.Fatalf("recover unknown checkout with one connection: %v", err)
 	}
 	if _, err := store.WebCheckoutURL(ctx, did, TierPlus, now); err != nil {
 		t.Fatalf("resume with one connection: %v", err)
@@ -523,12 +542,15 @@ func TestStripeCheckoutUsesOnePoolConnectionForEveryOwnerOperation(t *testing.T)
 }
 
 func TestStripeCanceledCheckoutRequiresSnapshotGenerationAfterCancellation(t *testing.T) {
-	store, pool, fake, did, account, now := checkoutFixture(t)
+	store, pool, fake, did, account, now := retainedCheckoutFixture(t)
 	if _, err := store.WebCheckoutURL(t.Context(), did, TierPlus, now); err != nil {
 		t.Fatal(err)
 	}
 	fake.session.Status = "complete"
 	fake.session.SubscriptionAppUserID = account.RevenueCatAppUserID.String()
+	if _, err := store.WebCheckoutURL(t.Context(), did, TierPlus, now); !errors.Is(err, ErrSubscriptionAlreadyExists) {
+		t.Fatalf("completed checkout with empty snapshot = %v", err)
+	}
 	fake.session.SubscriptionCanceled = true
 	// Even an otherwise fresh empty snapshot cannot release a completed payment
 	// until a generation requested after verified cancellation is reconciled.
@@ -572,7 +594,7 @@ func (f *checkoutFake) ExpireCheckout(_ context.Context, id string) (CheckoutSes
 	return f.session, nil
 }
 func TestCancelPendingCheckoutExpiresOnlyUnpaidOriginalSession(t *testing.T) {
-	store, pool, provider, owner, account, now := checkoutFixture(t)
+	store, pool, provider, owner, account, now := retainedCheckoutFixture(t)
 	if _, err := store.WebCheckoutURL(t.Context(), owner, TierPlus, now); err != nil {
 		t.Fatal(err)
 	}
@@ -591,7 +613,7 @@ func TestCancelPendingCheckoutExpiresOnlyUnpaidOriginalSession(t *testing.T) {
 	}
 }
 func TestCancelPendingCheckoutRetainsCompletedPayment(t *testing.T) {
-	store, pool, provider, owner, account, now := checkoutFixture(t)
+	store, pool, provider, owner, account, now := retainedCheckoutFixture(t)
 	if _, err := store.WebCheckoutURL(t.Context(), owner, TierPlus, now); err != nil {
 		t.Fatal(err)
 	}
@@ -609,7 +631,8 @@ func TestCancelPendingCheckoutRetainsCompletedPayment(t *testing.T) {
 	}
 }
 func TestEmbeddedCheckoutRetainsPresentationAndResumesSameOperation(t *testing.T) {
-	store, _, provider, owner, _, now := checkoutFixture(t)
+	store, pool, provider, owner, account, now := checkoutFixture(t)
+	want := insertRetainedCheckout(t, pool, account, now, true)
 	store.checkoutConfig.PublishableKey = "pk_live_test"
 	first, err := store.EmbeddedWebCheckout(t.Context(), owner, TierPlus, now)
 	if err != nil {
@@ -619,7 +642,7 @@ func TestEmbeddedCheckoutRetainsPresentationAndResumesSameOperation(t *testing.T
 	if err != nil || first != second {
 		t.Fatalf("resume=%v err=%v", second, err)
 	}
-	if len(provider.requests) != 1 || !provider.requests[0].Embedded {
+	if len(provider.requests) != 1 || provider.requests[0] != want {
 		t.Fatal("presentation was not frozen")
 	}
 	if _, err := store.WebCheckoutURL(t.Context(), owner, TierPlus, now); !errors.Is(err, ErrWebCheckoutPending) {

@@ -152,6 +152,39 @@ void main() {
     );
   });
 
+  test('a purchase with pending payment waits for settlement', () {
+    final tracker = ReconciliationTracker(
+      baseline: _state(requested: 7, reconciled: 7),
+      intent: ReconciliationIntent.purchase,
+      expectedTier: SubscriptionTier.plus,
+    );
+
+    for (final givesAccess in [false, true]) {
+      expect(
+        tracker
+            .evaluate(
+              _state(
+                requested: 8,
+                reconciled: 8,
+                includeLicense: true,
+                givesAccess: givesAccess,
+                pendingPayment: true,
+              ),
+            )
+            .decision,
+        ReconciliationDecision.pending,
+      );
+    }
+    expect(
+      tracker
+          .evaluate(
+            _state(requested: 9, reconciled: 9, includeLicense: true),
+          )
+          .decision,
+      ReconciliationDecision.completed,
+    );
+  });
+
   test('UT-005 purchase comparison can predate generation baseline', () {
     final beforeProvider = _state(requested: 7, reconciled: 7);
     final afterProvider = _state(
@@ -221,6 +254,7 @@ BillingState _state({
   bool includeSubscription = false,
   bool includeLicense = false,
   bool givesAccess = true,
+  bool pendingPayment = false,
   String anomaly = '',
   String productId = 'craftsky_plus',
   SubscriptionTier tier = SubscriptionTier.plus,
@@ -240,7 +274,7 @@ BillingState _state({
             store: 'app_store',
             status: 'active',
             givesAccess: givesAccess,
-            pendingPayment: false,
+            pendingPayment: pendingPayment,
             autoRenewalStatus: renewal,
             pendingTier: pendingTier,
             anomaly: anomaly,

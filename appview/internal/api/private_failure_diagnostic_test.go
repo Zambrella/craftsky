@@ -122,7 +122,7 @@ func TestPrivateAPIErrorWritersRetainOriginalCause(t *testing.T) {
 		}},
 		{"subscription_checkout", "billing.account", "store", 500, func(w http.ResponseWriter, r *http.Request, _ *slog.Logger, err error) {
 			r.Body = io.NopCloser(strings.NewReader(`{"tier":"plus"}`))
-			CreateWebSubscriptionCheckoutHandler(auditBillingFailureStore{err}, time.Now).ServeHTTP(w, r)
+			ResumeWebSubscriptionCheckoutHandler(auditBillingFailureStore{err}, time.Now).ServeHTTP(w, r)
 		}},
 		{"subscription_management", "billing.account", "store", 500, func(w http.ResponseWriter, r *http.Request, _ *slog.Logger, err error) {
 			CreateWebSubscriptionManagementHandler(auditBillingFailureStore{err}, time.Now).ServeHTTP(w, r)
@@ -177,7 +177,7 @@ func TestPrivateAPIExpectedFailuresDoNotCaptureIssues(t *testing.T) {
 		}},
 		{"billing_checkout_pending", func(w http.ResponseWriter, r *http.Request, _ *slog.Logger) {
 			r.Body = io.NopCloser(strings.NewReader(`{"tier":"plus"}`))
-			CreateWebSubscriptionCheckoutHandler(auditBillingFailureStore{subscriptions.ErrWebCheckoutPending}, time.Now).ServeHTTP(w, r)
+			ResumeWebSubscriptionCheckoutHandler(auditBillingFailureStore{subscriptions.ErrWebCheckoutPending}, time.Now).ServeHTTP(w, r)
 		}},
 		{"import_not_found", func(w http.ResponseWriter, r *http.Request, l *slog.Logger) {
 			writeInstagramImportError(w, r, l, instagram.ErrInstagramResourceNotFound)

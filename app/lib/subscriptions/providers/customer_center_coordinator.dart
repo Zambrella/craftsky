@@ -137,7 +137,11 @@ final class CustomerCenterCoordinator {
         outcome: CustomerCenterOutcome.cancelled,
       );
     }
-    if (!isForeground()) return _pending(() => _refreshOwner(owner));
+    if (!isForeground()) {
+      return const CustomerCenterResult(
+        outcome: CustomerCenterOutcome.refreshed,
+      );
+    }
     try {
       final state = await ownerGuard.dispatchBillingState(
         owner,
@@ -154,7 +158,7 @@ final class CustomerCenterCoordinator {
       );
     } on Object catch (error, stack) {
       diagnostics.report(error, stack, operation: 'customerCenter.refresh');
-      return _pending(() => _refreshOwner(owner));
+      return const CustomerCenterResult(outcome: CustomerCenterOutcome.failed);
     }
   }
 

@@ -42,18 +42,32 @@
 		profile = $state<Profile>();
 	let theme = $state('Use device setting');
 	const openAccounts = getContext<() => void>('craftsky-open-accounts');
-	let paid = $derived(premium.allowed());
+	const paid = $derived(premium.allowed());
+	const free = $derived(premium.access?.effectiveTier === 'free');
 	function loadMenu() {
 		void menu.load(
 			async () => {
 				const policy = await api.account.eligibility();
-				const me =
+				const [me] =
 					policy.state === 'eligible'
-						? await api.profiles.me().catch((error) => {
-								void reportFailure(error, 'settings.SettingsWorkspace.profile');
-								return undefined;
-							})
-						: undefined;
+						? await Promise.all([
+								api.profiles.me().catch((error) => {
+									void reportFailure(
+										error,
+										'settings.SettingsWorkspace.profile'
+									);
+									return undefined;
+								}),
+								premium.access
+									? undefined
+									: premium.readAccess(api.billing.access).catch((error) => {
+											void reportFailure(
+												error,
+												'settings.SettingsWorkspace.access'
+											);
+										})
+							])
+						: [];
 				return { policy, me };
 			},
 			(value) => {
@@ -158,16 +172,18 @@
 						><h2>
 							<SettingsIcon name="subscription" size={28} />{paid
 								? 'Your CraftSky subscription'
-								: 'Make more with CraftSky'}
+								: free
+									? 'Make more with CraftSky'
+									: 'Subscriptions'}
 						</h2>
 						<p>
-							{#if paid}
-								Review your access and subscription details.
-							{:else}
+							{#if free}
 								Unlock scheduling, saved folders and more with <strong
 									>Plus</strong
 								>
 								or <strong>Business</strong>.
+							{:else}
+								Review your access and subscription details.
 							{/if}
 						</p></a
 					>{/if}
@@ -204,7 +220,7 @@
 									><span class="tile-leading"
 										><SettingsIcon
 											name={slug}
-										/>{#if subscriptionsEnabled() && !paid && ['growth', 'customisation'].includes(slug)}<span
+										/>{#if subscriptionsEnabled() && free && ['growth', 'customisation'].includes(slug)}<span
 												class="plus-mark"
 												aria-hidden="true"
 												data-plus-badge><PlusTierIcon size={12} /></span

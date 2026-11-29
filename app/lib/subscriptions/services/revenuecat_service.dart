@@ -8,6 +8,8 @@ enum DirectPaywallResult {
   cancelled,
   error,
   storeAccountConflict,
+  existingStoreSubscription,
+  paymentPending,
 }
 
 enum CustomerCenterEvent {

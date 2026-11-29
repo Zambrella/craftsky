@@ -17,6 +17,7 @@ func TestEnsureAccountRegistrationPreservesPendingClaimsBackoffAndCompletedState
 	store := NewStore(pool)
 	ctx := t.Context()
 	owner := syntax.DID("did:plc:initial-registration")
+	testdb.InsertActiveOwners(t, pool, owner)
 	account, created, err := store.EnsureAccount(ctx, owner)
 	if err != nil || !created || account.RequestedGeneration != 1 || account.ReconciledGeneration != 0 || account.ReconciliationRequested == nil {
 		t.Fatalf("new registration = %+v, created=%t error=%v", account, created, err)
@@ -97,6 +98,7 @@ func TestEnsureAccountRepairsUnqueuedRegistrationOnceUnderConcurrency(t *testing
 	store := NewStore(pool)
 	ctx := t.Context()
 	owner := syntax.DID("did:plc:unqueued-registration")
+	testdb.InsertActiveOwners(t, pool, owner)
 	id, customerID := uuid.New(), uuid.New()
 	if _, err := pool.Exec(ctx, `INSERT INTO billing_accounts(id,owner_did,revenuecat_app_user_id) VALUES($1,$2,$3)`, id, owner, customerID); err != nil {
 		t.Fatal(err)

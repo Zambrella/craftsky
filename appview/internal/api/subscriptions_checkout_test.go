@@ -11,10 +11,58 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/google/uuid"
 	"social.craftsky/appview/internal/api"
 	"social.craftsky/appview/internal/middleware"
+	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/subscriptions"
 )
+
+type privateBillingAccountStore struct {
+	api.BillingAccountStore
+	ensureErr error
+}
+
+func (s privateBillingAccountStore) EnsureAccount(context.Context, syntax.DID) (subscriptions.BillingAccount, bool, error) {
+	return subscriptions.BillingAccount{}, s.ensureErr == nil, s.ensureErr
+}
+
+func (privateBillingAccountStore) OwnerState(context.Context, syntax.DID, time.Time) (subscriptions.BillingState, error) {
+	return subscriptions.BillingState{RevenueCatAppUserID: uuid.MustParse("10000000-0000-4000-8000-000000000001")}, nil
+}
+
+func TestBillingAccountResponsesPreventCaching(t *testing.T) {
+	store := privateBillingAccountStore{}
+	for _, tc := range []struct {
+		method  string
+		handler http.Handler
+		status  int
+	}{
+		{http.MethodGet, api.GetBillingAccountHandler(store, time.Now), http.StatusOK},
+		{http.MethodPut, api.EnsureBillingAccountHandler(store, time.Now), http.StatusCreated},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			request := httptest.NewRequest(tc.method, "/v1/billing/account", nil)
+			request = request.WithContext(middleware.WithDID(request.Context(), syntax.DID("did:plc:owner")))
+			response := httptest.NewRecorder()
+			tc.handler.ServeHTTP(response, request)
+			if response.Code != tc.status || response.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("billing response status=%d cache-control=%q", response.Code, response.Header().Get("Cache-Control"))
+			}
+		})
+	}
+}
+
+func TestEnsureBillingAccountRejectsStaleOwnerGeneration(t *testing.T) {
+	store := privateBillingAccountStore{ensureErr: ownerlifecycle.ErrGenerationChanged}
+	request := httptest.NewRequest(http.MethodPut, "/v1/billing/account", nil)
+	request = request.WithContext(middleware.WithDID(request.Context(), syntax.DID("did:plc:owner")))
+	response := httptest.NewRecorder()
+	api.EnsureBillingAccountHandler(store, time.Now).ServeHTTP(response, request)
+	if response.Code != http.StatusNotFound || !strings.Contains(response.Body.String(), `"error":"profile_not_found"`) {
+		t.Fatalf("billing ensure status=%d body=%s", response.Code, response.Body)
+	}
+}
 
 type webCheckoutStore struct {
 	calls int
@@ -50,7 +98,7 @@ func TestWebCheckoutUsesAuthenticatedIdentityAndStrictTierBody(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &webCheckoutStore{err: tc.providerError}
-			handler := api.CreateWebSubscriptionCheckoutHandler(store, time.Now)
+			handler := api.ResumeWebSubscriptionCheckoutHandler(store, time.Now)
 			request := httptest.NewRequest(http.MethodPost, "/v1/billing/web-checkout", strings.NewReader(tc.body))
 			request = request.WithContext(middleware.WithDID(request.Context(), syntax.DID("did:plc:authenticated")))
 			response := httptest.NewRecorder()
@@ -126,7 +174,7 @@ func TestEmbeddedCheckoutResponseIsScopedPrivateAndNotCacheable(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/v1/billing/web-checkout", strings.NewReader(`{"tier":"plus","presentation":"embedded"}`))
 	request = request.WithContext(middleware.WithDID(request.Context(), syntax.DID("did:plc:authenticated")))
 	response := httptest.NewRecorder()
-	api.CreateWebSubscriptionCheckoutHandler(store, time.Now).ServeHTTP(response, request)
+	api.ResumeWebSubscriptionCheckoutHandler(store, time.Now).ServeHTTP(response, request)
 	if response.Code != 200 || response.Header().Get("Cache-Control") != "no-store" || store.owner != "did:plc:authenticated" || store.calls != 1 {
 		t.Fatalf("embedded handler status=%d calls=%d", response.Code, store.calls)
 	}

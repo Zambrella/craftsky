@@ -114,12 +114,17 @@ final class ReconciliationTracker {
         .where((value) => expectedTier == null || value.tier == expectedTier)
         .any((license) {
           final subscription = subscriptions[license.subscriptionId];
-          if (subscription == null || !subscription.givesAccess) return false;
+          if (subscription == null ||
+              !subscription.givesAccess ||
+              subscription.pendingPayment) {
+            return false;
+          }
           final previousLicense = previousLicenses[license.id];
           final previous = previousSubscriptions[license.subscriptionId];
           return previousLicense == null ||
               previous == null ||
               !previous.givesAccess ||
+              previous.pendingPayment ||
               previousLicense.tier != license.tier ||
               previous.productId != subscription.productId;
         });
@@ -135,12 +140,14 @@ final class ReconciliationTracker {
     final subscriptions = {
       for (final value in current.subscriptions) value.id: value,
     };
-    return current.licenses.any(
-      (license) =>
-          (expectedTier == null || license.tier == expectedTier) &&
-          !baselineLicenseIds.contains(license.id) &&
-          !(subscriptions[license.subscriptionId]?.givesAccess ?? false),
-    );
+    return current.licenses.any((license) {
+      if ((expectedTier != null && license.tier != expectedTier) ||
+          baselineLicenseIds.contains(license.id)) {
+        return false;
+      }
+      final subscription = subscriptions[license.subscriptionId]!;
+      return !subscription.givesAccess && !subscription.pendingPayment;
+    });
   }
 }
 

@@ -26,6 +26,7 @@ func newPromotionalFixture(t *testing.T) *promotionalFixture {
 	pool := testdb.WithMigratedSchema(t)
 	store := NewStore(pool)
 	owner := syntax.DID("did:plc:promotional-owner")
+	testdb.InsertActiveOwners(t, pool, owner)
 	account, _, err := store.EnsureAccount(t.Context(), owner)
 	if err != nil {
 		t.Fatal(err)
@@ -223,8 +224,13 @@ func TestPromotionalOnlyAccessAndLegacyPromotionalRowsAllowCheckoutAndDeletion(t
 	if err != nil || len(state.Subscriptions) != 0 || len(state.Licenses) != 0 || len(state.PromotionalGrants) != 1 {
 		t.Fatalf("state=%+v err=%v", state, err)
 	}
+	store.checkoutConfig.RevenueCatWebKey = "strp_fixture"
+	if _, err := store.PrepareWebPaywall(t.Context(), owner, TierPlus, now); err != nil {
+		t.Fatalf("gift blocked the web paywall: %v", err)
+	}
+	insertRetainedCheckout(t, pool, account, now, false)
 	if _, err := store.WebCheckoutURL(t.Context(), owner, TierPlus, now); err != nil || len(fake.requests) != 1 {
-		t.Fatalf("gift blocked checkout: %v calls=%d", err, len(fake.requests))
+		t.Fatalf("gift blocked retained checkout: %v calls=%d", err, len(fake.requests))
 	}
 	// Close the unpaid checkout through the existing verified provider path.
 	fake.session.Status = "expired"
@@ -263,6 +269,7 @@ func TestPromotionalGrantIdentityCannotMoveBetweenBillingCustomers(t *testing.T)
 	f := newPromotionalFixture(t)
 	f.apply(t, promotionalSnapshot(TierBusiness, nil))
 	other := syntax.DID("did:plc:other-gift-customer")
+	testdb.InsertActiveOwners(t, f.pool, other)
 	account, _, err := f.store.EnsureAccount(t.Context(), other)
 	if err != nil {
 		t.Fatal(err)

@@ -53,7 +53,7 @@
 		>();
 	let growthRequest = $state(0);
 	let refreshingAccess = $state(false);
-	const access = $derived(premium.current());
+	const access = $derived(premium.access);
 	const allowsPlus = $derived(premium.allowed());
 
 	$effect(() => {

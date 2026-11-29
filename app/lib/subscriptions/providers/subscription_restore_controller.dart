@@ -138,7 +138,9 @@ final class SubscriptionRestoreController {
     BillingAccountLease owner,
     BillingState beforeProvider,
   ) async {
-    if (!isCurrent() || !ownerGuard.isCurrent(owner)) {
+    if (owner.revenueCatAppUserId != beforeProvider.revenueCatAppUserId ||
+        !isCurrent() ||
+        !ownerGuard.isCurrent(owner)) {
       return _pendingRetry(beforeProvider);
     }
     if (!isForeground()) return _pendingRetry(beforeProvider);

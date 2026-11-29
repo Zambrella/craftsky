@@ -16,7 +16,9 @@ func TestEnsuredAccountRegistersExactCustomerThroughWorkerWithoutSDK(t *testing.
 	pool := testdb.WithMigratedSchema(t)
 	store := subscriptions.NewStore(pool)
 	ctx := t.Context()
-	account, created, err := store.EnsureAccount(ctx, "did:plc:eager-registration")
+	const owner = "did:plc:eager-registration"
+	testdb.InsertActiveOwners(t, pool, owner)
+	account, created, err := store.EnsureAccount(ctx, owner)
 	if err != nil || !created {
 		t.Fatalf("ensure account: created=%t error=%v", created, err)
 	}

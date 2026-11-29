@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { getContext, onMount, onDestroy, untrack, tick } from 'svelte';
-	import {
-		APIError,
-		type CraftskyAPI,
-		type SubscriptionAccess,
-		type WebSubscriptionPrice,
-		type BillingState
+	import type {
+		CraftskyAPI,
+		SubscriptionAccess,
+		WebSubscriptionPrice,
+		BillingState
 	} from '#lib/api/client.ts';
+	import { isCanceled } from '#lib/api/error-message.ts';
 	import Icon from '../shell/Icon.svelte';
 	import PlusTierIcon from '../shell/PlusTierIcon.svelte';
 	import RevenueCatPaywall from './RevenueCatPaywall.svelte';
@@ -18,6 +18,10 @@
 	import Feedback from './Feedback.svelte';
 	import { storeManagementURL } from './navigation.ts';
 	import { tierState, tierStateLabel } from './native-settings.ts';
+	import {
+		readBillingState,
+		reconcileBillingState
+	} from './billing-state-read';
 	import {
 		subscriptionAccessContext,
 		type SubscriptionAccessState
@@ -91,33 +95,42 @@
 				?.focus({ preventScroll: true });
 	}
 	async function cancelCheckout() {
-		if (!active || `${session.id}:${session.did}` !== account) return false;
+		if (
+			!active ||
+			work.loading ||
+			work.busy ||
+			work.retry ||
+			cancelingCheckout ||
+			!billing?.webCheckoutPending
+		)
+			return;
 		cancelingCheckout = true;
 		try {
-			await api.billing.cancelCheckout();
-			requireCurrent();
-			paywallDetails = null;
-			await load();
-			await restoreCheckoutFocus();
-			return true;
-		} catch {
-			if (active) {
-				try {
-					const value = await read();
-					apply(value);
-					if (hasCurrentSubscription(value.billing)) {
-						paywallDetails = null;
-						await restoreCheckoutFocus();
-						return true;
+			await work.run(
+				async () => {
+					requireCurrent();
+					try {
+						await api.billing.cancelCheckout();
+					} catch (cause) {
+						if (isCanceled(cause)) throw cause;
+						// A lost response or concurrent payment may have resolved the checkout.
+						const value = await read().catch(() => undefined);
+						requireCurrent();
+						if (value) {
+							if (!value.billing.webCheckoutPending) return value;
+							apply(value);
+						}
+						throw cause;
 					}
-				} catch {
-					/* Keep the unresolved checkout available for a safe retry. */
-				}
-			}
-			return false;
+					return read();
+				},
+				apply,
+				''
+			);
 		} finally {
 			if (active) cancelingCheckout = false;
 		}
+		if (!billing?.webCheckoutPending) await restoreCheckoutFocus();
 	}
 	const management = new SubscriptionManagement(
 		account,
@@ -173,16 +186,9 @@
 		if (!active || `${session.id}:${session.did}` !== account)
 			throw new DOMException('View closed', 'AbortError');
 	}
-	async function read() {
+	async function readAccess(state: BillingState) {
 		requireCurrent();
 		const publishAccess = sharedAccess?.beginRead(account);
-		const state = await api.billing.get().catch((error: unknown) => {
-			requireCurrent();
-			if (error instanceof APIError && error.status === 404)
-				return api.billing.ensure();
-			throw error;
-		});
-		requireCurrent();
 		const currentAccess = await api.billing.access();
 		requireCurrent();
 		if (currentAccess.did !== ownerDid)
@@ -191,6 +197,9 @@
 			);
 		return { access: currentAccess, billing: state, publishAccess };
 	}
+	async function read() {
+		return readAccess(await readBillingState(api.billing, requireCurrent));
+	}
 	function apply(value: Awaited<ReturnType<typeof read>>) {
 		requireCurrent();
 		value.publishAccess?.(value.access);
@@ -198,26 +207,13 @@
 		billing = value.billing;
 	}
 	async function reconciled() {
-		requireCurrent();
-		await api.billing.reconcile();
-		let value = await read();
-		for (
-			let attempt = 0;
-			attempt < 15 && subscriptionNeedsRefresh(value.billing);
-			attempt++
-		) {
-			await new Promise((resolve) => setTimeout(resolve, 500));
-			if (!active) throw new DOMException('View closed', 'AbortError');
-			value = await read();
-		}
-		return value;
+		return readAccess(await reconcileBillingState(api.billing, requireCurrent));
 	}
 	function load() {
 		return work.load(
 			async () => {
-				const value = await read();
-				if (!active) throw new DOMException('View closed', 'AbortError');
-				return value.billing.webCheckoutAvailable ? reconciled() : value;
+				const state = await readBillingState(api.billing, requireCurrent);
+				return state.webCheckoutAvailable ? reconciled() : readAccess(state);
 			},
 			apply,
 			'settings.Billing.load'
@@ -324,10 +320,7 @@
 			requireCurrent();
 			const fresh = await reconciled();
 			apply(fresh);
-			if (
-				!canStartWebCheckout(fresh.billing) ||
-				fresh.billing.webCheckoutPending
-			)
+			if (!canStartWebCheckout(fresh.billing))
 				throw new UserFacingError(
 					'Refresh subscription status before purchasing.'
 				);

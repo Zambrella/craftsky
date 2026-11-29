@@ -160,6 +160,49 @@ test('free settings feature opens the Plus paywall without navigating', async ({
 	).toBeVisible();
 });
 
+test('Settings uses its successful access refresh to open a paid feature after boot failed', async ({
+	page
+}) => {
+	test.skip(!enabled);
+	await page.route('**/api/appview/v1/billing/account', (route) =>
+		route.request().method() === 'PUT'
+			? route.fulfill({
+					status: 503,
+					json: { error: 'temporarily_unavailable', message: 'Unavailable' }
+				})
+			: route.fallback()
+	);
+	let reads = 0;
+	await page.route('**/api/appview/v1/subscriptions/access', (route) =>
+		++reads === 1
+			? route.fulfill({
+					status: 503,
+					json: { error: 'temporarily_unavailable', message: 'Unavailable' }
+				})
+			: route.fulfill({
+					json: { did: account.did, effectiveTier: 'plus', givesAccess: true }
+				})
+	);
+	await page.goto('/settings');
+	await expect(page.getByText('Your CraftSky subscription')).toBeVisible();
+	await page.getByRole('link', { name: 'Growth', exact: true }).click();
+	await expect(page).toHaveURL(/\/settings\/growth$/);
+});
+
+test('Settings provides access to subscription status while access is unknown', async ({
+	page
+}) => {
+	test.skip(!enabled);
+	await access(page, 'unknown');
+	await page.goto('/settings');
+	await expect(
+		page.getByRole('link', {
+			name: 'Subscriptions Review your access and subscription details.'
+		})
+	).toHaveAttribute('href', '/settings/subscriptions');
+	await expect(page.getByText('Make more with CraftSky')).toHaveCount(0);
+});
+
 for (const section of ['customisation', 'growth'] as const)
 	test(`purchasing from locked ${section} unlocks its current page without navigation`, async ({
 		page
