@@ -70,7 +70,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subscriptionsExistingStoreSubscription =>
-      'This store already has a subscription for this CraftSky account. Refresh status or restore purchases before changing plans.';
+      'Your store reports an existing subscription. Refresh status or restore purchases before changing plans.';
 
   @override
   String get discoveryYourCrafts => 'Your crafts';

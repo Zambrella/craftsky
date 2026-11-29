@@ -41,6 +41,7 @@
     "web catalog prices",
     "embedded Checkout modal",
     "RevenueCat web paywalls",
+    "recovery-only direct Stripe checkout",
     "Managed Payments fallback"
   ],
   "summary": "Subscriptions and promotional access belong to individual accounts, with guarded native identity and durable Stripe Managed Payments checkout.",
@@ -107,7 +108,8 @@ Managed Payments preferred and ordinary billing fallback accepted. Both shared
 paywalls published corrected account-ownership and billing copy on 15 November
 2026 with their existing layout and fonts preserved. Reconciliation
 remains authoritative. Durable checkout recovery applies to retained direct
-Stripe operations. Promotional grants
+Stripe operations. The legacy endpoint can resume an existing attempt but can
+no longer start one. Promotional grants
 are separate access sources with expiry/revocation and valid paid overlap. Both
 clients allow an early subscription and explain immediate billing; remaining
 complimentary time is not added to the paid term.

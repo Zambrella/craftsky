@@ -10,6 +10,7 @@ enum SubscriptionOperationNotice {
   providerFailure,
   storeAccountConflict,
   existingStoreSubscription,
+  paymentPending,
   planChangeUnavailable,
   planChangeScheduled,
   unauthorized,

@@ -722,12 +722,6 @@ export class CraftskyAPI {
 				'POST',
 				'/v1/billing/reconciliation'
 			),
-		checkout: (tier: 'plus' | 'business') =>
-			this.transport.request<{ clientSecret: string; publishableKey: string }>(
-				'POST',
-				'/v1/billing/web-checkout',
-				{ body: { tier, presentation: 'embedded' } }
-			),
 		paywall: (tier: 'plus' | 'business') =>
 			this.transport.request<{
 				apiKey: string;

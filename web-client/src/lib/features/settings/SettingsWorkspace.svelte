@@ -4,11 +4,7 @@
 	import { reportFailure } from '../diagnostics/client.ts';
 	import { usePrompt } from '../social/prompt';
 	const ask = usePrompt();
-	import type {
-		CraftskyAPI,
-		Profile,
-		SubscriptionAccess
-	} from '#lib/api/client.ts';
+	import type { CraftskyAPI, Profile } from '#lib/api/client.ts';
 	import { getContext, onDestroy, untrack } from 'svelte';
 	import CompactIdentity from '../social/CompactIdentity.svelte';
 	import Avatar from '#lib/Avatar.svelte';
@@ -43,21 +39,16 @@
 	let instagramView = $derived(section === 'instagram' ? parts[1] : undefined);
 	const menu = new Work('settings.SettingsWorkspace.action');
 	let restricted = $state(false),
-		profile = $state<Profile>(),
-		access = $state<SubscriptionAccess>();
+		profile = $state<Profile>();
 	let theme = $state('Use device setting');
 	const openAccounts = getContext<() => void>('craftsky-open-accounts');
-	let paid = $derived(
-		premium.allowed(
-			'plus',
-			!!access?.givesAccess && access.effectiveTier !== 'free'
-		)
-	);
+	const paid = $derived(premium.allowed());
+	const free = $derived(premium.access?.effectiveTier === 'free');
 	function loadMenu() {
 		void menu.load(
 			async () => {
 				const policy = await api.account.eligibility();
-				const [me, tier] =
+				const [me] =
 					policy.state === 'eligible'
 						? await Promise.all([
 								api.profiles.me().catch((error) => {
@@ -67,7 +58,7 @@
 									);
 									return undefined;
 								}),
-								api.billing.access().catch((error) => {
+								premium.readAccess(api.billing.access).catch((error) => {
 									void reportFailure(
 										error,
 										'settings.SettingsWorkspace.access'
@@ -75,13 +66,12 @@
 									return undefined;
 								})
 							])
-						: [undefined, undefined];
-				return { policy, me, tier };
+						: [];
+				return { policy, me };
 			},
 			(value) => {
 				restricted = value.policy.state === 'restricted';
 				profile = value.me;
-				access = value.tier;
 				try {
 					const mode = localStorage.getItem('craftsky.theme');
 					theme =
@@ -100,14 +90,7 @@
 	});
 	onDestroy(() => menu.dispose());
 	let shownGroups = $derived(
-		visibleSettingsGroups(
-			restricted,
-			subscriptionsEnabled() &&
-				premium.allowed(
-					'business',
-					!!access?.givesAccess && access.effectiveTier === 'business'
-				)
-		)
+		visibleSettingsGroups(restricted, premium.allowed('business'))
 	);
 	async function signOut() {
 		if (
@@ -188,16 +171,18 @@
 						><h2>
 							<SettingsIcon name="subscription" size={28} />{paid
 								? 'Your CraftSky subscription'
-								: 'Make more with CraftSky'}
+								: free
+									? 'Make more with CraftSky'
+									: 'Subscriptions'}
 						</h2>
 						<p>
-							{#if paid}
-								Review your access and subscription details.
-							{:else}
+							{#if free}
 								Unlock scheduling, saved folders and more with <strong
 									>Plus</strong
 								>
 								or <strong>Business</strong>.
+							{:else}
+								Review your access and subscription details.
 							{/if}
 						</p></a
 					>{/if}
@@ -234,7 +219,7 @@
 									><span class="tile-leading"
 										><SettingsIcon
 											name={slug}
-										/>{#if subscriptionsEnabled() && !paid && ['growth', 'customisation'].includes(slug)}<span
+										/>{#if subscriptionsEnabled() && free && ['growth', 'customisation'].includes(slug)}<span
 												class="plus-mark"
 												aria-hidden="true"
 												data-plus-badge><PlusTierIcon size={12} /></span

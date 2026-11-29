@@ -24,6 +24,7 @@ func TestProviderPromotionalGrantReconcilesSeparateAccessAndPaidOverlap(t *testi
 	store := subscriptions.NewStore(pool)
 	ctx := t.Context()
 	const owner = "did:plc:provider-promotional-owner"
+	testdb.InsertActiveOwners(t, pool, owner)
 	account, _, err := store.EnsureAccount(ctx, owner)
 	if err != nil {
 		t.Fatal(err)

@@ -1,13 +1,16 @@
 package revenuecat
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -133,7 +136,7 @@ func TestWebhookHandlerAuthenticatesBoundsAndQueuesSanitizedEvents(t *testing.T)
 		t.Fatalf("duplicate event = %d, body=%s", response.Code, response.Body.String())
 	}
 	if len(store.events) != 2 || store.events[0].ID != "event-unknown" || store.events[0].Type != "FUTURE_EVENT" ||
-		store.events[0].RevenueCatAppUserID.String() != "10000000-0000-0000-0000-000000000001" {
+		len(store.events[0].CustomerIDs) != 1 || store.events[0].CustomerIDs[0].String() != "10000000-0000-0000-0000-000000000001" {
 		t.Fatalf("sanitized events = %+v", store.events)
 	}
 
@@ -175,6 +178,7 @@ func TestWebhookIngressDeadlineCoversBodyRead(t *testing.T) {
 	}
 	body := &blockingRequestBody{closed: make(chan struct{})}
 	request := httptest.NewRequest(http.MethodPost, "/integrations/revenuecat/webhook", body)
+	request.Header.Set("Authorization", "authorization")
 	response := httptest.NewRecorder()
 	done := make(chan struct{})
 	go func() {
@@ -192,6 +196,98 @@ func TestWebhookIngressDeadlineCoversBodyRead(t *testing.T) {
 	}
 	if len(store.events) != 0 {
 		t.Fatalf("deadline persisted %d events", len(store.events))
+	}
+}
+
+func TestWebhookIngressBoundsRealSocketBodyRead(t *testing.T) {
+	store := &recordingEventStore{}
+	handler, err := NewWebhookHandler(WebhookConfig{
+		Authorization: "authorization", SkipSignatureVerification: true,
+		BodyLimit: 512, IngressDeadline: 50 * time.Millisecond,
+	}, store, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	for _, test := range []struct {
+		name string
+		auth string
+		want int
+	}{
+		{name: "authenticated", auth: "authorization", want: http.StatusServiceUnavailable},
+		{name: "unauthenticated", auth: "wrong", want: http.StatusUnauthorized},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			conn, err := net.DialTimeout("tcp", server.Listener.Addr().String(), time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			if err := conn.SetDeadline(time.Now().Add(time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.WriteString(conn, "POST /integrations/revenuecat/webhook HTTP/1.1\r\nHost: localhost\r\nContent-Length: 20\r\nAuthorization: "+test.auth+"\r\n\r\n{"); err != nil {
+				t.Fatal(err)
+			}
+			response, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != test.want {
+				t.Fatalf("partial request response = %d, want %d", response.StatusCode, test.want)
+			}
+		})
+	}
+}
+
+func TestWebhookHandlerHandlesDocumentedCustomerIdentityVariants(t *testing.T) {
+	const source = "10000000-0000-0000-0000-000000000001"
+	const destination = "10000000-0000-0000-0000-000000000002"
+	for _, test := range []struct {
+		name   string
+		fields string
+		queued []string
+		ignore bool
+	}{
+		{name: "transfer", fields: `"type":"TRANSFER","transferred_from":["` + source + `","$RCAnonymousID:old"],"transferred_to":["` + destination + `"]`, queued: []string{source, destination}},
+		{name: "redemption", fields: `"type":"PURCHASE_REDEEMED","redeemed_from":["$RCAnonymousID:purchase"],"redeemed_by":["` + destination + `"]`, queued: []string{destination}},
+		{name: "anonymous", fields: `"type":"INITIAL_PURCHASE","app_user_id":"$RCAnonymousID:purchase"`},
+		{name: "dashboard test", fields: `"type":"TEST","app_user_id":"` + source + `"`, ignore: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := &recordingEventStore{}
+			handler, err := NewWebhookHandler(WebhookConfig{
+				Authorization: "test-authorization", SkipSignatureVerification: true,
+				BodyLimit: 512, IngressDeadline: time.Second,
+			}, store, time.Now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := `{"api_version":"1.0","event":{"id":"event-id","event_timestamp_ms":1788955200123,` + test.fields + `}}`
+			request := httptest.NewRequest(http.MethodPost, "/integrations/revenuecat/webhook", strings.NewReader(body))
+			request.Header.Set("Authorization", "test-authorization")
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != http.StatusOK {
+				t.Fatalf("webhook status = %d, want 200", response.Code)
+			}
+			if test.ignore {
+				if len(store.events) != 0 {
+					t.Fatal("dashboard test event queued a reconciliation")
+				}
+				return
+			}
+			if len(store.events) != 1 || len(store.events[0].CustomerIDs) != len(test.queued) {
+				t.Fatalf("accepted events = %+v, want one event for %v", store.events, test.queued)
+			}
+			for i, id := range store.events[0].CustomerIDs {
+				if id.String() != test.queued[i] {
+					t.Fatalf("customer ID = %s, want %s", id, test.queued[i])
+				}
+			}
+		})
 	}
 }
 

@@ -1220,3 +1220,60 @@ test('a retained direct checkout exposes recovery and blocks both new SDK paywal
 		page.getByRole('button', { name: 'Cancel pending purchase', exact: true })
 	).toHaveCount(0);
 });
+
+test('a failed cancellation keeps checkout blocked and tells the user how to retry', async ({
+	page
+}) => {
+	await billingFixture(page);
+	await page.route(`**${appview}/billing/account`, (route) =>
+		route.fulfill({
+			json: {
+				billingAccountId: 'account',
+				revenueCatAppUserId: privateId,
+				requestedGeneration: 1,
+				reconciledGeneration: 1,
+				reconciliationStale: false,
+				reconciledAt: new Date().toISOString(),
+				webCheckoutAvailable: true,
+				webCheckoutPending: true,
+				subscriptions: [],
+				licenses: []
+			}
+		})
+	);
+	await page.route(`**${appview}/billing/web-checkout/cancel`, (route) =>
+		route.fulfill({
+			status: 503,
+			json: { error: 'internal_error', message: 'private-provider-canary' }
+		})
+	);
+	await page.goto('/settings/subscriptions');
+	const cancel = page.getByRole('button', { name: 'Cancel pending purchase' });
+	await cancel.click();
+	await expect(
+		page.getByText('CraftSky is having trouble right now. Please try again.')
+	).toBeVisible();
+	await expect(cancel).toBeEnabled();
+	await expect(
+		page.getByRole('button', { name: 'View Plus details' })
+	).toHaveCount(0);
+	await expect(page.getByText('private-provider-canary')).toHaveCount(0);
+});
+
+test('an unavailable SDK offering can be dismissed with the Close button', async ({
+	page
+}) => {
+	await billingFixture(page);
+	await mockRevenueCat(page, false);
+	await page.goto('/settings/subscriptions');
+	const open = page.getByRole('button', { name: 'View Plus details' });
+	await open.click();
+	const dialog = page.getByRole('dialog', {
+		name: 'CraftSky Plus',
+		exact: true
+	});
+	await expect(dialog.getByRole('alert')).toBeVisible();
+	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(open).toBeFocused();
+});

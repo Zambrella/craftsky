@@ -132,7 +132,7 @@ func TestSubscriptionDeletionParticipantBlocksClosesAndUnassigns(t *testing.T) {
 
 	store := subscriptions.NewStore(pool)
 	accepted, err := store.AcceptRevenueCatEvent(ctx, subscriptions.RevenueCatEvent{
-		ID: "delayed-event", Type: "RENEWAL", RevenueCatAppUserID: uuid.MustParse("20000000-0000-4000-8000-000000000041"),
+		ID: "delayed-event", Type: "RENEWAL", CustomerIDs: []uuid.UUID{uuid.MustParse("20000000-0000-4000-8000-000000000041")},
 	}, now.Add(time.Minute))
 	if err != nil || !accepted {
 		t.Fatalf("delayed event = accepted %t, error %v", accepted, err)
@@ -246,7 +246,7 @@ func TestAcceptedSelfAssignedDeletionSerializesWithSnapshotApply(t *testing.T) {
 		INSERT INTO billing_accounts(
 			id,owner_did,revenuecat_app_user_id,requested_generation,reconciled_generation,
 			claimed_generation,lease_token,lease_expires_at,deletion_requested_generation
-		) VALUES($1,$2,'20000000-0000-4000-8000-000000000051',2,1,2,$3,$4,1)
+		) VALUES($1,$2,'20000000-0000-4000-8000-000000000051',2,2,2,$3,$4,1)
 	`, accountID, owner, leaseToken, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}

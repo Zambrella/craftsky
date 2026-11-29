@@ -99,6 +99,9 @@ void main() {
       DirectPaywallResult.restored: PaywallOutcome.restored,
       DirectPaywallResult.cancelled: PaywallOutcome.cancelled,
       DirectPaywallResult.error: PaywallOutcome.providerError,
+      DirectPaywallResult.existingStoreSubscription:
+          PaywallOutcome.existingStoreSubscription,
+      DirectPaywallResult.paymentPending: PaywallOutcome.paymentPending,
     };
     for (final entry in expected.entries) {
       final service = _PaywallService(

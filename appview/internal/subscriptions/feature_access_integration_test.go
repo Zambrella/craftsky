@@ -15,6 +15,7 @@ import (
 func TestFencedFeatureAccessUsesHeldPoolConnectionAndReleasesIt(t *testing.T) {
 	pool := testdb.WithMigratedSchema(t)
 	did := syntax.DID("did:plc:fenced-publisher")
+	testdb.InsertActiveOwners(t, pool, did)
 	store := NewStore(pool)
 	account, _, err := store.EnsureAccount(t.Context(), did)
 	if err != nil {

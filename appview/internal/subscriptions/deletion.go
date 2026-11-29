@@ -34,13 +34,13 @@ func (*DeletionParticipant) BeginDeletion(ctx context.Context, tx pgx.Tx, owner 
 func (*DeletionParticipant) ConfirmDeletion(ctx context.Context, tx pgx.Tx, owner syntax.DID, now time.Time) (bool, error) {
 	var accountID uuid.UUID
 	var deletionGeneration *int64
-	var reconciledGeneration int64
+	var requestedGeneration, reconciledGeneration int64
 	err := tx.QueryRow(ctx, `
-		SELECT id,deletion_requested_generation,reconciled_generation
+		SELECT id,deletion_requested_generation,requested_generation,reconciled_generation
 		FROM billing_accounts
 		WHERE owner_did=$1 AND state='active'
 		FOR UPDATE
-	`, owner).Scan(&accountID, &deletionGeneration, &reconciledGeneration)
+	`, owner).Scan(&accountID, &deletionGeneration, &requestedGeneration, &reconciledGeneration)
 	billingOwner := err == nil
 	if !errors.Is(err, pgx.ErrNoRows) && err != nil {
 		return false, fmt.Errorf("lock deletion billing account: %w", err)
@@ -55,7 +55,7 @@ func (*DeletionParticipant) ConfirmDeletion(ctx context.Context, tx pgx.Tx, owne
 	if !billingOwner {
 		return false, nil
 	}
-	if deletionGeneration == nil || reconciledGeneration < *deletionGeneration {
+	if deletionGeneration == nil || reconciledGeneration < *deletionGeneration || reconciledGeneration < requestedGeneration {
 		return false, ErrProviderBillingMustBeResolved
 	}
 	var blocking bool
@@ -64,13 +64,13 @@ func (*DeletionParticipant) ConfirmDeletion(ctx context.Context, tx pgx.Tx, owne
 			SELECT 1 FROM billing_web_checkouts WHERE billing_account_id=$1
 		) OR EXISTS(
 			SELECT 1 FROM provider_subscriptions
-			WHERE billing_account_id=$1 AND store<>'promotional'
+			WHERE billing_account_id=$1 AND store<>'promotional' AND status<>$2
 			  AND (
 				pending_payment
 				OR auto_renewal_status IS DISTINCT FROM 'will_not_renew'
 			  )
 		)
-	`, accountID).Scan(&blocking); err != nil {
+	`, accountID, absentSubscriptionStatus).Scan(&blocking); err != nil {
 		return false, fmt.Errorf("check provider billing deletion state: %w", err)
 	}
 	if blocking {

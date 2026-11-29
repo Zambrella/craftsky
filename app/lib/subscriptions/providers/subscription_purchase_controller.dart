@@ -18,6 +18,7 @@ enum SubscriptionPurchaseOutcome {
   storeAccountConflict,
   planChangeUnavailable,
   existingStoreSubscription,
+  paymentPending,
   pending,
   anomaly,
   failed,
@@ -51,6 +52,7 @@ final class SubscriptionPurchaseController {
     this.nativeStore,
     this.allowNativeTierChanges = false,
     this.maxReconciliationAttempts = 30,
+    this.clock = DateTime.now,
   });
 
   final SubscriptionDiagnostics diagnostics;
@@ -73,10 +75,11 @@ final class SubscriptionPurchaseController {
   final int maxReconciliationAttempts;
   final String? nativeStore;
   final bool allowNativeTierChanges;
+  final DateTime Function() clock;
 
   Future<SubscriptionPurchaseResult> purchase(SubscriptionTier tier) async {
     final owner = ownerGuard.capture();
-    late final BillingState beforeProvider;
+    late BillingState beforeProvider;
     try {
       beforeProvider = await ownerGuard.dispatchBillingState(
         owner,
@@ -92,6 +95,32 @@ final class SubscriptionPurchaseController {
       return const SubscriptionPurchaseResult(
         outcome: SubscriptionPurchaseOutcome.cancelled,
       );
+    }
+    if (!_hasFreshSnapshot(beforeProvider)) {
+      final refreshed = await _reconciliationFor(owner).reconcile(
+        baseline: beforeProvider,
+        intent: ReconciliationIntent.restore,
+      );
+      if (!isCurrent() || !ownerGuard.isCurrent(owner)) {
+        return const SubscriptionPurchaseResult(
+          outcome: SubscriptionPurchaseOutcome.cancelled,
+        );
+      }
+      final state = refreshed.state;
+      if (refreshed.outcome == ReconciliationOutcome.failed && state != null) {
+        return SubscriptionPurchaseResult(
+          outcome: SubscriptionPurchaseOutcome.anomaly,
+          state: state,
+        );
+      }
+      if (refreshed.outcome != ReconciliationOutcome.completed ||
+          state == null ||
+          !_hasFreshSnapshot(state)) {
+        return const SubscriptionPurchaseResult(
+          outcome: SubscriptionPurchaseOutcome.failed,
+        );
+      }
+      beforeProvider = state;
     }
     if (!purchaseEligibility(
       beforeProvider,
@@ -140,21 +169,25 @@ final class SubscriptionPurchaseController {
           outcome: SubscriptionPurchaseOutcome.storeAccountConflict,
         );
       case PaywallOutcome.existingStoreSubscription:
-        // A prior store purchase can outlive this process before AppView has
-        // indexed it. Refresh provider state without claiming the requested
-        // tier was purchased or starting a second independent payment.
+      case PaywallOutcome.paymentPending:
+        final paymentPending = paywallOutcome == PaywallOutcome.paymentPending;
+        // The store may have newer billing state than AppView. Request a
+        // refresh without marking this operation as a confirmed purchase.
         try {
           await ownerGuard.dispatch(owner, api.requestReconciliation);
         } on Object catch (error, stack) {
           diagnostics.report(
             error,
             stack,
-            operation: 'purchase.existingStoreSync',
+            operation: paymentPending
+                ? 'purchase.pendingStoreSync'
+                : 'purchase.existingStoreSync',
           );
-          // The native store fence still blocks purchase if refresh fails.
         }
-        return const SubscriptionPurchaseResult(
-          outcome: SubscriptionPurchaseOutcome.existingStoreSubscription,
+        return SubscriptionPurchaseResult(
+          outcome: paymentPending
+              ? SubscriptionPurchaseOutcome.paymentPending
+              : SubscriptionPurchaseOutcome.existingStoreSubscription,
         );
       case PaywallOutcome.providerError:
         return const SubscriptionPurchaseResult(
@@ -190,7 +223,9 @@ final class SubscriptionPurchaseController {
       beforeProvider,
       restoring: restoring,
     );
-    if (!isCurrent() || !ownerGuard.isCurrent(owner)) {
+    if (owner.revenueCatAppUserId != beforeProvider.revenueCatAppUserId ||
+        !isCurrent() ||
+        !ownerGuard.isCurrent(owner)) {
       return pending();
     }
     if (!isForeground()) return pending();
@@ -210,22 +245,7 @@ final class SubscriptionPurchaseController {
     if (!isCurrent()) {
       return pending();
     }
-    final reconciliation = ReconciliationCoordinator(
-      diagnostics: diagnostics,
-      requestReconciliation: () => ownerGuard.dispatch(
-        owner,
-        api.requestReconciliation,
-      ),
-      readBillingState: () => ownerGuard.dispatchBillingState(
-        owner,
-        api.getBillingAccount,
-      ),
-      wait: wait,
-      isCurrent: () =>
-          isCurrent() && isForeground() && ownerGuard.isCurrent(owner),
-      maxAttempts: maxReconciliationAttempts,
-    );
-    final result = await reconciliation.reconcile(
+    final result = await _reconciliationFor(owner).reconcile(
       baseline: generationBaseline,
       comparisonBaseline: beforeProvider,
       intent: restoring
@@ -243,12 +263,7 @@ final class SubscriptionPurchaseController {
       if (assignedDid != null) {
         try {
           final access = await readAccess(assignedDid);
-          if (!isCurrent()) {
-            return const SubscriptionPurchaseResult(
-              outcome: SubscriptionPurchaseOutcome.cancelled,
-            );
-          }
-          if (!isForeground()) {
+          if (!isCurrent() || !isForeground() || !ownerGuard.isCurrent(owner)) {
             return pending();
           }
           // A separate grant can keep the assignee on Business after a
@@ -287,6 +302,34 @@ final class SubscriptionPurchaseController {
                 state: result.state,
               ),
     };
+  }
+
+  ReconciliationCoordinator _reconciliationFor(BillingAccountLease owner) =>
+      ReconciliationCoordinator(
+        diagnostics: diagnostics,
+        requestReconciliation: () => ownerGuard.dispatch(
+          owner,
+          api.requestReconciliation,
+        ),
+        readBillingState: () => ownerGuard.dispatchBillingState(
+          owner,
+          api.getBillingAccount,
+        ),
+        wait: wait,
+        isCurrent: () =>
+            isCurrent() && isForeground() && ownerGuard.isCurrent(owner),
+        maxAttempts: maxReconciliationAttempts,
+      );
+
+  // Match the age and clock-skew limits in AppView's web paywall preflight.
+  bool _hasFreshSnapshot(BillingState state) {
+    final now = clock();
+    final reconciledAt = state.reconciledAt;
+    return !state.reconciliationStale &&
+        state.requestedGeneration <= state.reconciledGeneration &&
+        reconciledAt != null &&
+        now.difference(reconciledAt) <= const Duration(minutes: 5) &&
+        !reconciledAt.isAfter(now.add(const Duration(minutes: 1)));
   }
 
   Future<SubscriptionPurchaseResult> reconcilePending(

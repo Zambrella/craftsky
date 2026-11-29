@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/google/uuid"
 
 	"social.craftsky/appview/internal/testdb"
 )
@@ -28,7 +29,11 @@ func TestAcceptRevenueCatEventDeduplicatesSanitizedWorkTransactionally(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	event := RevenueCatEvent{ID: "event-stable", Type: "UNKNOWN_FUTURE_EVENT", RevenueCatAppUserID: account.RevenueCatAppUserID, OccurredAt: time.UnixMilli(1788955200123)}
+	other, _, err := store.EnsureAccount(t.Context(), syntax.DID("did:plc:other-webhook-owner"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := RevenueCatEvent{ID: "event-stable", Type: "TRANSFER", CustomerIDs: []uuid.UUID{account.RevenueCatAppUserID, other.RevenueCatAppUserID, account.RevenueCatAppUserID, uuid.New()}, OccurredAt: time.UnixMilli(1788955200123)}
 
 	const deliveries = 8
 	results := make(chan bool, deliveries)
@@ -75,8 +80,11 @@ func TestAcceptRevenueCatEventDeduplicatesSanitizedWorkTransactionally(t *testin
 	if eventCount != 1 || generation != account.RequestedGeneration+1 {
 		t.Fatalf("durable event/work = count %d generation %d, want 1/%d", eventCount, generation, account.RequestedGeneration+1)
 	}
+	if err := pool.QueryRow(t.Context(), `SELECT requested_generation FROM billing_accounts WHERE id=$1`, other.ID).Scan(&generation); err != nil || generation != other.RequestedGeneration+1 {
+		t.Fatalf("second account reconciliation generation = %d, error %v", generation, err)
+	}
 
-	retry := RevenueCatEvent{ID: "event-retry", Type: strings.Repeat("x", 129), RevenueCatAppUserID: account.RevenueCatAppUserID}
+	retry := RevenueCatEvent{ID: "event-retry", Type: strings.Repeat("x", 129), CustomerIDs: []uuid.UUID{account.RevenueCatAppUserID}}
 	if _, err := store.AcceptRevenueCatEvent(context.Background(), retry, time.Now()); err == nil {
 		t.Fatal("invalid event unexpectedly committed")
 	}

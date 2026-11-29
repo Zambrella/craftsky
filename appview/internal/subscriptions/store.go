@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"social.craftsky/appview/internal/ownerlifecycle"
 )
 
 type Store struct {
@@ -42,7 +44,43 @@ func NewStoreForEnvironment(pool *pgxpool.Pool, environment string, observers ..
 }
 
 func (s *Store) EnsureAccount(ctx context.Context, owner syntax.DID) (BillingAccount, bool, error) {
-	row := s.pool.QueryRow(ctx, `
+	var account BillingAccount
+	var created bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// Registration must not create a new billing identity after account
+		// closure, or let a request from an earlier lifecycle generation act.
+		if _, ok := ownerlifecycle.ExpectedGeneration(ctx); ok {
+			if err := ownerlifecycle.GuardPrivateMutationTx(ctx, tx, owner, nil); err != nil {
+				return err
+			}
+		} else {
+			key, err := ownerlifecycle.FenceKey(owner)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, key); err != nil {
+				return fmt.Errorf("fence billing account registration: %w", err)
+			}
+			var active bool
+			if err := tx.QueryRow(ctx, `SELECT appview_owner_is_active($1)`, owner).Scan(&active); err != nil {
+				return fmt.Errorf("read billing registration owner: %w", err)
+			}
+			if !active {
+				return ownerlifecycle.ErrOwnerNotActive
+			}
+		}
+		var err error
+		account, created, err = ensureAccountUsing(ctx, tx, owner)
+		return err
+	})
+	if err != nil {
+		return BillingAccount{}, false, err
+	}
+	return account, created, err
+}
+
+func ensureAccountUsing(ctx context.Context, tx pgx.Tx, owner syntax.DID) (BillingAccount, bool, error) {
+	row := tx.QueryRow(ctx, `
 		INSERT INTO billing_accounts(
 			owner_did, revenuecat_app_user_id, requested_generation,
 			reconciliation_requested_at, next_attempt_at
@@ -61,7 +99,7 @@ func (s *Store) EnsureAccount(ctx context.Context, owner syntax.DID) (BillingAcc
 		return BillingAccount{}, false, fmt.Errorf("create billing account: %w", err)
 	}
 
-	account, err = s.OwnerAccount(ctx, owner)
+	account, err = ownerAccountUsing(ctx, tx, owner)
 	if err != nil || account.ReconciledAt != nil || account.RequestedGeneration != account.ReconciledGeneration {
 		return account, false, err
 	}
@@ -69,7 +107,7 @@ func (s *Store) EnsureAccount(ctx context.Context, owner syntax.DID) (BillingAcc
 	// Registration uses the normal durable worker, which creates a missing
 	// RevenueCat customer with this exact UUID. Repair an earlier, unqueued
 	// account without superseding an in-flight claim or resetting retry backoff.
-	account, err = scanBillingAccount(s.pool.QueryRow(ctx, `
+	account, err = scanBillingAccount(tx.QueryRow(ctx, `
 		UPDATE billing_accounts
 		SET requested_generation=requested_generation+1,
 			reconciliation_requested_at=now(),next_attempt_at=now(),updated_at=now()
@@ -81,7 +119,7 @@ func (s *Store) EnsureAccount(ctx context.Context, owner syntax.DID) (BillingAcc
 	`, owner))
 	if errors.Is(err, pgx.ErrNoRows) {
 		// A concurrent ensure, worker or lifecycle transition won the row.
-		account, err = s.OwnerAccount(ctx, owner)
+		account, err = ownerAccountUsing(ctx, tx, owner)
 	}
 	if err != nil {
 		return BillingAccount{}, false, fmt.Errorf("queue billing account registration: %w", err)
@@ -90,7 +128,11 @@ func (s *Store) EnsureAccount(ctx context.Context, owner syntax.DID) (BillingAcc
 }
 
 func (s *Store) OwnerAccount(ctx context.Context, owner syntax.DID) (BillingAccount, error) {
-	account, err := scanBillingAccount(s.pool.QueryRow(ctx, `
+	return ownerAccountUsing(ctx, s.pool, owner)
+}
+
+func ownerAccountUsing(ctx context.Context, db subscriptionAccessQuerier, owner syntax.DID) (BillingAccount, error) {
+	account, err := scanBillingAccount(db.QueryRow(ctx, `
 		SELECT id, owner_did, revenuecat_app_user_id,
 			requested_generation, reconciled_generation,
 			reconciliation_requested_at, reconciled_at
@@ -111,13 +153,14 @@ func (s *Store) OwnerState(ctx context.Context, owner syntax.DID, now time.Time)
 }
 
 type billingStateBeginner interface {
-	Begin(context.Context) (pgx.Tx, error)
+	BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
 }
 
 // ownerStateUsing reads through the caller's connection when an owner effect
-// already holds one, so a bounded pool never needs a second connection.
+// already holds one. All parts of checkout preflight must reflect the same
+// committed snapshot, even when reconciliation finishes between queries.
 func (s *Store) ownerStateUsing(ctx context.Context, db billingStateBeginner, owner syntax.DID, now time.Time) (BillingState, error) {
-	tx, err := db.Begin(ctx)
+	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return BillingState{}, fmt.Errorf("begin billing state read: %w", err)
 	}
@@ -148,8 +191,8 @@ func (s *Store) ownerStateUsing(ctx context.Context, db billingStateBeginner, ow
 	rows, err := tx.Query(ctx, `
 		SELECT id,product_id,store,status,gives_access,pending_payment,auto_renewal_status,
 			current_period_starts_at,current_period_ends_at,ends_at,anomaly,mapped_tier,pending_mapped_tier
-		FROM provider_subscriptions WHERE billing_account_id=$1 AND environment=$2 AND store<>'promotional' ORDER BY created_at,id
-	`, account.ID, s.accessEnvironment)
+		FROM provider_subscriptions WHERE billing_account_id=$1 AND environment=$2 AND store<>'promotional' AND status<>$3 ORDER BY created_at,id
+	`, account.ID, s.accessEnvironment, absentSubscriptionStatus)
 	if err != nil {
 		return BillingState{}, fmt.Errorf("read owner subscriptions: %w", err)
 	}
@@ -173,8 +216,9 @@ func (s *Store) ownerStateUsing(ctx context.Context, db billingStateBeginner, ow
 		SELECT license.id,subscription.id,license.tier,license.assigned_did,license.assigned_at,license.assignable,license.anomaly
 		FROM billing_licenses license
 		JOIN provider_subscriptions subscription ON subscription.id=license.provider_subscription_id
-		WHERE subscription.billing_account_id=$1 AND subscription.environment=$2 AND subscription.store<>'promotional' ORDER BY license.created_at,license.id
-	`, account.ID, s.accessEnvironment)
+		WHERE subscription.billing_account_id=$1 AND subscription.environment=$2 AND subscription.store<>'promotional' AND subscription.status<>$3
+		ORDER BY license.created_at,license.id
+	`, account.ID, s.accessEnvironment, absentSubscriptionStatus)
 	if err != nil {
 		return BillingState{}, fmt.Errorf("read owner licenses: %w", err)
 	}
@@ -334,14 +378,13 @@ func (s *Store) ApplySnapshot(ctx context.Context, claim SnapshotClaim, snapshot
 		WHERE id=$1 AND claimed_generation=$2 AND lease_token=$3
 		FOR UPDATE
 	`, claim.BillingAccountID, claim.Generation, claim.LeaseToken).Scan(&reconciledGeneration, &state, &ownerDID)
-	if errors.Is(err, pgx.ErrNoRows) || state != "active" || claim.Generation <= reconciledGeneration {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrStaleSnapshot
 	}
 	if err != nil {
 		return fmt.Errorf("lock subscription snapshot claim: %w", err)
 	}
-
-	if ownerDID == nil {
+	if state != "active" || claim.Generation <= reconciledGeneration || ownerDID == nil {
 		return ErrStaleSnapshot
 	}
 	owner := *ownerDID
@@ -417,7 +460,7 @@ func (s *Store) ApplySnapshot(ctx context.Context, claim SnapshotClaim, snapshot
 	}
 	mapped := make([]mappedSubscription, 0, len(snapshot.Subscriptions))
 	candidates := make([]LicenseCandidate, 0, len(snapshot.Subscriptions))
-	seen := make(map[string]struct{}, len(snapshot.Subscriptions))
+	seen := make([]string, 0, len(snapshot.Subscriptions))
 	promotional := make([]ProviderSubscriptionSnapshot, 0)
 	for _, provider := range snapshot.Subscriptions {
 		if provider.Store == "promotional" {
@@ -427,7 +470,7 @@ func (s *Store) ApplySnapshot(ctx context.Context, claim SnapshotClaim, snapshot
 		mapping, allowed := catalog.Authorize(catalog.projectID, provider.Environment, provider.ProductID)
 		item := mappedSubscription{snapshot: provider, mapping: mapping, allowed: allowed}
 		mapped = append(mapped, item)
-		seen[provider.ID] = struct{}{}
+		seen = append(seen, provider.ID)
 		if !allowed {
 			continue
 		}
@@ -540,41 +583,16 @@ func (s *Store) ApplySnapshot(ctx context.Context, claim SnapshotClaim, snapshot
 		}
 	}
 
-	knownRows, err := tx.Query(ctx, `
-		SELECT revenuecat_subscription_id, id FROM provider_subscriptions
-		WHERE billing_account_id=$1
-	`, claim.BillingAccountID)
-	if err != nil {
-		return fmt.Errorf("read known subscriptions: %w", err)
-	}
-	var absent []uuid.UUID
-	for knownRows.Next() {
-		var subscriptionID string
-		var id uuid.UUID
-		if err := knownRows.Scan(&subscriptionID, &id); err != nil {
-			knownRows.Close()
-			return err
-		}
-		if _, ok := seen[subscriptionID]; !ok {
-			absent = append(absent, id)
-		}
-	}
-	knownRows.Close()
-	for _, id := range absent {
-		if _, err := tx.Exec(ctx, `
-			UPDATE provider_subscriptions
-			SET gives_access=false, accepted_generation=$2, updated_at=now()
-			WHERE id=$1
-		`, id, claim.Generation); err != nil {
-			return fmt.Errorf("mark absent subscription inaccessible: %w", err)
-		}
-		if _, err := tx.Exec(ctx, `
-			UPDATE billing_licenses
-			SET assignable=false, updated_at=now()
-			WHERE provider_subscription_id=$1
-		`, id); err != nil {
-			return fmt.Errorf("mark absent license inaccessible: %w", err)
-		}
+	// Keep the subscription identity and dates for history and to prevent the
+	// same provider ID being claimed by another DID. The complete snapshot is
+	// authoritative about which rows still describe this customer's billing.
+	if _, err := tx.Exec(ctx, `
+		UPDATE provider_subscriptions
+		SET status=$4,gives_access=false,pending_payment=false,accepted_generation=$3,updated_at=now()
+		WHERE billing_account_id=$1 AND project_id=$2 AND status<>$4
+		  AND NOT (revenuecat_subscription_id=ANY($5))
+	`, claim.BillingAccountID, catalog.projectID, claim.Generation, absentSubscriptionStatus, seen); err != nil {
+		return fmt.Errorf("mark absent subscriptions: %w", err)
 	}
 	for _, did := range affected {
 		if !priorPaid[did] && !hadPromotionalAccess {
@@ -601,7 +619,10 @@ func (s *Store) ApplySnapshot(ctx context.Context, claim SnapshotClaim, snapshot
 			reconciliation_attempts=0, next_attempt_at=NULL, updated_at=$3
 		WHERE id=$1 AND claimed_generation=$2 AND lease_token=$4
 	`, claim.BillingAccountID, claim.Generation, time.Now().UTC(), claim.LeaseToken)
-	if err != nil || command.RowsAffected() != 1 {
+	if err != nil {
+		return fmt.Errorf("complete subscription snapshot claim: %w", err)
+	}
+	if command.RowsAffected() != 1 {
 		return ErrStaleSnapshot
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -704,18 +725,37 @@ func (s *Store) AcceptRevenueCatEvent(ctx context.Context, event RevenueCatEvent
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 
-	var accountID *uuid.UUID
-	var state string
-	err = tx.QueryRow(ctx, `
-		SELECT id, state FROM billing_accounts WHERE revenuecat_app_user_id=$1 FOR UPDATE
-	`, event.RevenueCatAppUserID).Scan(&accountID, &state)
-	if !errors.Is(err, pgx.ErrNoRows) && err != nil {
+	rows, err := tx.Query(ctx, `
+		SELECT id, state FROM billing_accounts WHERE revenuecat_app_user_id=ANY($1::uuid[])
+		ORDER BY id FOR UPDATE
+	`, event.CustomerIDs)
+	if err != nil {
 		return false, fmt.Errorf("map RevenueCat event account: %w", err)
 	}
+	var mapped, active []uuid.UUID
+	for rows.Next() {
+		var accountID uuid.UUID
+		var state string
+		if err := rows.Scan(&accountID, &state); err != nil {
+			rows.Close()
+			return false, fmt.Errorf("scan RevenueCat event account: %w", err)
+		}
+		mapped = append(mapped, accountID)
+		if state == "active" {
+			active = append(active, accountID)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("read RevenueCat event accounts: %w", err)
+	}
+	var accountID *uuid.UUID
+	if len(mapped) == 1 {
+		accountID = &mapped[0]
+	}
 	outcome := "ignored_unmapped"
-	if err == nil && state == "active" {
+	if len(active) > 0 {
 		outcome = "reconciliation_queued"
-	} else if err == nil {
+	} else if len(mapped) > 0 {
 		outcome = "ignored_closed"
 	}
 	command, err := tx.Exec(ctx, `
@@ -733,13 +773,13 @@ func (s *Store) AcceptRevenueCatEvent(ctx context.Context, event RevenueCatEvent
 		}
 		return false, nil
 	}
-	if outcome == "reconciliation_queued" {
+	if len(active) > 0 {
 		if _, err := tx.Exec(ctx, `
 			UPDATE billing_accounts
 			SET requested_generation=requested_generation+1,
 				reconciliation_requested_at=$2, next_attempt_at=$2, updated_at=$2
-			WHERE id=$1 AND state='active'
-		`, accountID, acceptedAt); err != nil {
+			WHERE id=ANY($1::uuid[]) AND state='active'
+		`, active, acceptedAt); err != nil {
 			return false, fmt.Errorf("queue RevenueCat event reconciliation: %w", err)
 		}
 	}

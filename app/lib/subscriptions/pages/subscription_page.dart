@@ -65,7 +65,6 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
   SubscriptionOperationNotice? _notice;
   Did? _visibleDid;
   String? _conflictingAccountLabel;
-  Future<SubscriptionOperationNotice?> Function()? _pendingRetry;
   late final ProviderContainer _operationContainer;
   late final SubscriptionPendingOperationController _pendingOperations;
 
@@ -113,7 +112,6 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     if (_visibleDid != activeDid) {
       _visibleDid = activeDid;
       _notice = null;
-      _pendingRetry = null;
       _conflictingAccountLabel = null;
     }
     if (widget.featureTier != null &&
@@ -130,8 +128,13 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
       return const SizedBox.shrink();
     }
     final model = ref.watch(subscriptionPageModelProvider);
-    final pendingOperation = ref.watch(subscriptionPendingOperationProvider);
-    final operationBlocked = _busy || pendingOperation != null;
+    final operations = ref.watch(subscriptionPendingOperationProvider);
+    final pendingOperation = operations[activeDid];
+    final nativeInFlight = operations.values.any(
+      (operation) => !operation.canReconcile,
+    );
+    final operationBlocked =
+        _busy || pendingOperation != null || nativeInFlight;
     final featureTier = widget.featureTier;
     if (featureTier != null &&
         !_featureStarted &&
@@ -177,9 +180,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     }
     return switch (model) {
       AsyncData(:final value) => SubscriptionPageView(
-        pendingOperation: pendingOperation?.ownerDid == value.access.did
-            ? pendingOperation
-            : null,
+        pendingOperation: operations[value.access.did],
         model: SubscriptionPageModel(
           access: value.access,
           billingAvailability: value.billingAvailability,
@@ -189,7 +190,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
           conflictingAccountLabel: _conflictingAccountLabel,
           operationNotice:
               _notice ??
-              (pendingOperation?.ownerDid == value.access.did &&
+              (value.access.did == activeDid &&
                       pendingOperation?.canReconcile == true &&
                       !_busy
                   ? SubscriptionOperationNotice.pending
@@ -199,9 +200,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
           onCancelCheckout: operationBlocked ? null : _cancelPendingCheckout,
           onRestore: operationBlocked ? null : _restore,
           onManage: operationBlocked ? null : _manage,
-          onRefresh:
-              _busy ||
-                  (pendingOperation != null && !pendingOperation.canReconcile)
+          onRefresh: _busy || pendingOperation?.canReconcile == false
               ? null
               : _refresh,
         ),
@@ -270,6 +269,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
       SubscriptionOperationNotice? notice;
       try {
         notice = await action();
+      } on BillingAccountGuardException catch (error, stack) {
+        if (error.ownerSessionChanged) return;
+        diagnostics.report(error, stack, operation: 'billing.action');
+        notice = SubscriptionOperationNotice.providerFailure;
       } on ApiUnauthorized {
         notice = SubscriptionOperationNotice.unauthorized;
       } on ApiException catch (error, stack) {
@@ -335,22 +338,21 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
 
   Future<void> _refresh() async {
     if (_busy) return;
-    final pendingOperation = ref.read(subscriptionPendingOperationProvider);
-    final registry = ref.read(sessionRegistryProvider).value;
-    if (pendingOperation != null &&
-        pendingOperation.canReconcile &&
-        registry?.activeLease?.session.account.did ==
-            pendingOperation.ownerDid) {
+    final did = ref
+        .read(sessionRegistryProvider)
+        .value
+        ?.activeLease
+        ?.session
+        .account
+        .did;
+    final pendingOperation = ref.read(
+      subscriptionPendingOperationProvider,
+    )[did];
+    if (pendingOperation != null && pendingOperation.canReconcile) {
       await _run(() => _reconcilePending(pendingOperation));
       return;
     }
     if (pendingOperation != null) return;
-    final retry = _pendingRetry;
-    if (retry != null && !_busy) {
-      await _run(retry);
-      return;
-    }
-    _pendingRetry = null;
     setState(() => _notice = null);
     ref.invalidate(subscriptionPageModelProvider);
     final lease = ref.read(sessionRegistryProvider).value?.activeLease?.session;
@@ -383,13 +385,14 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
   }
 
   void _purchase(SubscriptionTier tier) {
+    if (_busy) return;
     final registry = ref.read(sessionRegistryProvider).value;
     final ownerDid = registry?.activeLease?.session.account.did;
     if (ownerDid == null || !_pendingOperations.beginPurchase(ownerDid, tier)) {
       return;
     }
     final operationId = _operationContainer
-        .read(subscriptionPendingOperationProvider)!
+        .read(subscriptionPendingOperationProvider)[ownerDid]!
         .operationId;
     unawaited(
       _run(() async {
@@ -420,7 +423,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                 _pendingOperations.recordPaywallRestore(operationId, before),
             readAccess: _readAssignedAccess,
           );
-          return await _handlePurchaseResult(
+          return _handlePurchaseResult(
             await controller.purchase(tier),
             operationId,
           );
@@ -432,17 +435,13 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     );
   }
 
-  Future<SubscriptionOperationNotice?> _handlePurchaseResult(
+  SubscriptionOperationNotice? _handlePurchaseResult(
     SubscriptionPurchaseResult result,
     Object operationId,
-  ) async {
+  ) {
     if (result.outcome != SubscriptionPurchaseOutcome.pending) {
       _pendingOperations.clear(operationId);
     }
-    final retry = result.retry;
-    _pendingRetry = retry == null
-        ? null
-        : () async => await _handlePurchaseResult(await retry(), operationId);
     return switch (result.outcome) {
       SubscriptionPurchaseOutcome.completed =>
         result.state?.subscriptions.any(
@@ -465,6 +464,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
         SubscriptionOperationNotice.storeAccountConflict,
       SubscriptionPurchaseOutcome.existingStoreSubscription =>
         SubscriptionOperationNotice.existingStoreSubscription,
+      SubscriptionPurchaseOutcome.paymentPending =>
+        SubscriptionOperationNotice.paymentPending,
       SubscriptionPurchaseOutcome.providerError =>
         SubscriptionOperationNotice.providerFailure,
       SubscriptionPurchaseOutcome.anomaly =>
@@ -475,13 +476,14 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
   }
 
   void _restore() {
+    if (_busy) return;
     final registry = ref.read(sessionRegistryProvider).value;
     final ownerDid = registry?.activeLease?.session.account.did;
     if (ownerDid == null || !_pendingOperations.beginRestore(ownerDid)) {
       return;
     }
     final operationId = _operationContainer
-        .read(subscriptionPendingOperationProvider)!
+        .read(subscriptionPendingOperationProvider)[ownerDid]!
         .operationId;
     unawaited(
       _run(() async {
@@ -499,7 +501,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             onProviderConfirmed: (before) =>
                 _pendingOperations.recordRestore(operationId, before),
           );
-          return await _handleRestoreResult(
+          return _handleRestoreResult(
             await controller.restore(),
             operationId,
           );
@@ -511,17 +513,13 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     );
   }
 
-  Future<SubscriptionOperationNotice?> _handleRestoreResult(
+  SubscriptionOperationNotice? _handleRestoreResult(
     SubscriptionRestoreResult result,
     Object operationId,
-  ) async {
+  ) {
     if (result.outcome != SubscriptionRestoreOutcome.pending) {
       _pendingOperations.clear(operationId);
     }
-    final retry = result.retry;
-    _pendingRetry = retry == null
-        ? null
-        : () async => await _handleRestoreResult(await retry(), operationId);
     return switch (result.outcome) {
       SubscriptionRestoreOutcome.completed ||
       SubscriptionRestoreOutcome.cancelled => null,
@@ -540,8 +538,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
   Future<SubscriptionOperationNotice?> _reconcilePending(
     PendingSubscriptionOperation pending,
   ) async {
-    final dependencies = await _ownerDependencies();
-    return await switch (pending.kind) {
+    final dependencies = await _ownerDependencies(ownerDid: pending.ownerDid);
+    return switch (pending.kind) {
       PendingSubscriptionOperationKind.purchase => _handlePurchaseResult(
         await SubscriptionPurchaseController(
           ownerGuard: dependencies.guard,
@@ -609,13 +607,14 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
   }
 
   void _manage() {
+    if (_busy) return;
     final registry = ref.read(sessionRegistryProvider).value;
     final ownerDid = registry?.activeLease?.session.account.did;
     if (ownerDid == null || !_pendingOperations.beginCustomerCenter(ownerDid)) {
       return;
     }
     final operationId = _operationContainer
-        .read(subscriptionPendingOperationProvider)!
+        .read(subscriptionPendingOperationProvider)[ownerDid]!
         .operationId;
     unawaited(
       _run(() async {
@@ -670,7 +669,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             onProviderMutationConfirmed: () =>
                 _pendingOperations.recordCustomerCenterMutation(operationId),
           );
-          return await _handleCustomerCenterResult(
+          return _handleCustomerCenterResult(
             await coordinator.present(),
             operationId,
           );
@@ -682,18 +681,13 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     );
   }
 
-  Future<SubscriptionOperationNotice?> _handleCustomerCenterResult(
+  SubscriptionOperationNotice? _handleCustomerCenterResult(
     CustomerCenterResult result,
     Object operationId,
-  ) async {
+  ) {
     if (result.outcome != CustomerCenterOutcome.pending) {
       _pendingOperations.clear(operationId);
     }
-    final retry = result.retry;
-    _pendingRetry = retry == null
-        ? null
-        : () async =>
-              await _handleCustomerCenterResult(await retry(), operationId);
     return switch (result.outcome) {
       CustomerCenterOutcome.completed ||
       CustomerCenterOutcome.refreshed ||
@@ -719,11 +713,15 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
       bool allowNativeTierChanges,
     })
   >
-  _ownerDependencies() async {
+  _ownerDependencies({Did? ownerDid}) async {
     final registry = _operationContainer
         .read(sessionRegistryProvider)
         .requireValue;
-    final activeLease = registry.activeLease!;
+    final activeLease = registry.activeLease;
+    if (activeLease == null ||
+        (ownerDid != null && activeLease.session.account.did != ownerDid)) {
+      throw const BillingAccountGuardException('owner_session_changed');
+    }
     final lease = activeLease.session;
     final diagnostics = SubscriptionDiagnostics(
       reporter: _operationContainer.read(errorReporterProvider),
@@ -1270,7 +1268,8 @@ class _TierCard extends StatelessWidget {
         ),
       );
     }
-    if (model.operationNotice == SubscriptionOperationNotice.pending) {
+    if (model.operationNotice == SubscriptionOperationNotice.pending ||
+        model.operationNotice == SubscriptionOperationNotice.paymentPending) {
       return null;
     }
     final current = state.subscriptions
@@ -1402,6 +1401,8 @@ class _OperationNotice extends StatelessWidget {
             : l10n.subscriptionsStoreAccountConflictKnown(accountLabel!),
       SubscriptionOperationNotice.existingStoreSubscription =>
         l10n.subscriptionsExistingStoreSubscription,
+      SubscriptionOperationNotice.paymentPending =>
+        l10n.subscriptionsStatusPending,
       SubscriptionOperationNotice.providerFailure =>
         l10n.subscriptionsProviderFailure,
       SubscriptionOperationNotice.unauthorized =>

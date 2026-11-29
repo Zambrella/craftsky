@@ -149,10 +149,11 @@ reconciliation and never directly unlocks a feature.
 
 ### Retained direct Stripe checkouts
 
-The following operation-recovery rules apply to sessions created by the older
-direct AppView checkout endpoints. Those endpoints retain their original strict
-Managed Payments validation. Migration `000127` preserves embedded versus hosted
-arguments so uncertain retries cannot change Stripe idempotency parameters.
+`POST /v1/billing/web-checkout` resumes an attempt AppView already recorded.
+New web purchases start through the RevenueCat Web SDK. Recovery retains its
+strict Managed Payments validation. Migration `000127` preserves embedded versus
+hosted arguments so uncertain retries can reuse the original Stripe idempotency
+parameters.
 
 `POST /v1/billing/web-checkout/cancel` accepts no customer/session identifier or
 request body. It resolves the authenticated account's original operation and
@@ -167,9 +168,9 @@ reuse its stored request and Stripe idempotency key after an uncertain response.
 The migration's rollback refuses a nonempty checkout-operation table; recovery
 records for potentially payable sessions must not disappear during rollback.
 Checkout and portal dispatch serialize with suspension changes through a
-moderation-standing lock bounded to 30 seconds; the pending operation commits
-separately before provider I/O. Read-only reconciliation of a known session
-remains available while suspended or awaiting deletion.
+moderation-standing lock bounded to 30 seconds. Recovery uses the operation
+committed before the original provider request. Read-only reconciliation of a
+known session remains available while suspended or awaiting deletion.
 A different tier while an existing checkout remains payable returns
 `web_checkout_pending`. Only a provider-observed expired session releases an
 unused checkout. After completed payment, another checkout also requires
