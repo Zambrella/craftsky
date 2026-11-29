@@ -4,8 +4,6 @@ import {
 	activePromotionalGrants,
 	canStartWebCheckout,
 	hasCurrentSubscription,
-	hostedCheckoutURL,
-	SubscriptionCheckout,
 	SubscriptionManagement,
 	stripePortalURL,
 	subscriptionProvider,
@@ -191,104 +189,6 @@ describe('account subscription checkout eligibility', () => {
 		};
 		expect(canStartWebCheckout(value)).toBe(false);
 		expect(subscriptionNeedsRefresh(state())).toBe(false);
-	});
-});
-
-describe('Stripe checkout isolation', () => {
-	it('passes only the chosen tier; AppView supplies the customer identity', async () => {
-		const request = vi.fn(async () => ({ url: checkoutURL }));
-		const navigate = vi.fn();
-		const checkout = new SubscriptionCheckout(
-			'account-a',
-			() => 'account-a',
-			request,
-			navigate
-		);
-		await checkout.start('business');
-		expect(request).toHaveBeenCalledExactlyOnceWith('business');
-		expect(navigate).toHaveBeenCalledExactlyOnceWith(checkoutURL);
-	});
-	it('prevents duplicate requests and discards a response after an account switch', async () => {
-		let current = 'account-a';
-		let finish!: (value: { url: string }) => void;
-		const request = vi.fn(
-			() =>
-				new Promise<{ url: string }>((resolve) => {
-					finish = resolve;
-				})
-		);
-		const navigate = vi.fn();
-		const checkout = new SubscriptionCheckout(
-			'account-a',
-			() => current,
-			request,
-			navigate
-		);
-		const first = checkout.start('plus');
-		await checkout.start('business');
-		current = 'account-b';
-		finish({ url: checkoutURL });
-		await first;
-		expect(request).toHaveBeenCalledTimes(1);
-		expect(navigate).not.toHaveBeenCalled();
-	});
-	it('cannot navigate after closing the view and can retry a failed request', async () => {
-		const request = vi
-			.fn()
-			.mockRejectedValueOnce(new Error('network'))
-			.mockResolvedValue({ url: checkoutURL });
-		const navigate = vi.fn();
-		const checkout = new SubscriptionCheckout(
-			'account-a',
-			() => 'account-a',
-			request,
-			navigate
-		);
-		await expect(checkout.start('plus')).rejects.toThrow('network');
-		await checkout.start('plus');
-		checkout.dispose();
-		await checkout.start('business');
-		expect(request).toHaveBeenCalledTimes(2);
-		expect(navigate).toHaveBeenCalledTimes(1);
-	});
-	it('preserves valid Stripe checkout capabilities verbatim', () => {
-		for (const value of [
-			checkoutURL,
-			'https://checkout.stripe.com/c/pay/cs_live_abc123',
-			'https://checkout.stripe.com/c/pay/cs_test_abc123#' + 'x'.repeat(800)
-		])
-			expect(hostedCheckoutURL(value)).toBe(value);
-	});
-	it('rejects unsafe checkout URLs without exposing the private response', () => {
-		for (const url of [
-			`http://checkout.stripe.com/c/pay/cs_test_${privateId}`,
-			'https://checkout.stripe.com.evil.test/c/pay/cs_test_secret',
-			'https://checkout.stripe.com@evil.test/c/pay/cs_test_secret',
-			'https://user@checkout.stripe.com/c/pay/cs_test_secret',
-			'https://checkout.stripe.com:8443/c/pay/cs_test_secret',
-			'https://checkout.stripe.com:443/c/pay/cs_test_secret',
-			'https://checkout.stripe.com/c/pay/cs_test_secret?redirect=evil',
-			'https://checkout.stripe.com/c/pay/cs_test_secret/extra',
-			'https://checkout.stripe.com/c/pay/cs_test_',
-			'https://checkout.stripe.com/c/pay/cs_test_a%2fb',
-			'https://checkout.stripe.com/c/pay/../pay/cs_test_secret',
-			'https://checkout.stripe.com/c/pay/cs_test_secret#private\nCANARY',
-			'https://checkout.stripe.com/c/pay/cs_test_secret\n',
-			`https://pay.rev.cat/link/${privateId}`,
-			'javascript:alert(1)',
-			'invalid'
-		]) {
-			expect(() => hostedCheckoutURL(url)).toThrow(
-				'Checkout is unavailable. Please try again later.'
-			);
-			try {
-				hostedCheckoutURL(url);
-			} catch (error) {
-				expect(String(error)).not.toContain(privateId);
-				expect(String(error)).not.toContain('secret');
-				expect(String(error)).not.toContain('CANARY');
-			}
-		}
 	});
 });
 

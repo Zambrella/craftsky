@@ -28,6 +28,9 @@ func (s *Store) CancelPendingWebCheckout(ctx context.Context, did syntax.DID, no
 		}
 		op, err := s.readCheckoutOperation(ctx, conn, state.BillingAccountID)
 		if errors.Is(err, pgx.ErrNoRows) {
+			if state.WebCheckoutPending {
+				return ErrWebCheckoutUnavailable
+			}
 			return nil
 		}
 		if err != nil {

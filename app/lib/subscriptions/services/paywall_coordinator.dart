@@ -13,6 +13,7 @@ enum PaywallOutcome {
   storeAccountConflict,
   planChangeUnavailable,
   existingStoreSubscription,
+  paymentPending,
 }
 
 final class PaywallCoordinator {
@@ -93,6 +94,9 @@ final class PaywallCoordinator {
             DirectPaywallResult.error => PaywallOutcome.providerError,
             DirectPaywallResult.storeAccountConflict =>
               PaywallOutcome.storeAccountConflict,
+            DirectPaywallResult.existingStoreSubscription =>
+              PaywallOutcome.existingStoreSubscription,
+            DirectPaywallResult.paymentPending => PaywallOutcome.paymentPending,
           };
         },
         isCurrent: () => _operationIsCurrent(owner),

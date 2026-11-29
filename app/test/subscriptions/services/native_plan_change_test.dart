@@ -8,6 +8,7 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const purchases = MethodChannel('purchases_flutter');
+  const ui = MethodChannel('purchases_ui_flutter');
   const ownership = MethodChannel('social.craftsky/store_ownership');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -60,7 +61,85 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
     messenger
       ..setMockMethodCallHandler(purchases, null)
+      ..setMockMethodCallHandler(ui, null)
       ..setMockMethodCallHandler(ownership, null);
+  });
+
+  Future<DirectPaywallResult> dismissAfterCallbacks(
+    List<MethodCall> callbacks,
+  ) async {
+    messenger.setMockMethodCallHandler(ui, (call) async {
+      final arguments = call.arguments as Map<Object?, Object?>;
+      final presentationId = arguments['presentationId'];
+      for (final callback in callbacks) {
+        await messenger.handlePlatformMessage(
+          'com.revenuecat.purchasesui/PresentedPaywall/$presentationId',
+          const StandardMethodCodec().encodeMethodCall(callback),
+          (_) {},
+        );
+      }
+      return 'CANCELLED';
+    });
+    const service = NativeRevenueCatService();
+    return await service.presentPaywall((await service.getOffering(target))!);
+  }
+
+  for (final (code, result) in [
+    (
+      PurchasesErrorCode.productAlreadyPurchasedError,
+      DirectPaywallResult.existingStoreSubscription,
+    ),
+    (
+      PurchasesErrorCode.receiptAlreadyInUseError,
+      DirectPaywallResult.storeAccountConflict,
+    ),
+    (
+      PurchasesErrorCode.paymentPendingError,
+      DirectPaywallResult.paymentPending,
+    ),
+  ]) {
+    test('paywall distinguishes ${code.name} on dismissal', () async {
+      expect(
+        await dismissAfterCallbacks([
+          MethodCall('onPurchaseError', {
+            'code': code.index,
+            'message': '',
+            'underlyingErrorMessage': '',
+          }),
+        ]),
+        result,
+      );
+    });
+  }
+
+  test('paywall preserves completed restore before dismissal', () async {
+    expect(
+      await dismissAfterCallbacks([
+        MethodCall('onRestoreCompleted', _customer('PLAY_STORE')),
+      ]),
+      DirectPaywallResult.restored,
+    );
+  });
+
+  test('a pending purchase can follow an empty paywall restore', () async {
+    expect(
+      await dismissAfterCallbacks([
+        MethodCall('onRestoreCompleted', {
+          ..._customer('PLAY_STORE'),
+          'activeSubscriptions': const <String>[],
+          'entitlements': const {
+            'all': <String, dynamic>{},
+            'active': <String, dynamic>{},
+          },
+        }),
+        MethodCall('onPurchaseError', {
+          'code': PurchasesErrorCode.paymentPendingError.index,
+          'message': '',
+          'underlyingErrorMessage': '',
+        }),
+      ]),
+      DirectPaywallResult.paymentPending,
+    );
   });
 
   test(

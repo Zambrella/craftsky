@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { onMount, onDestroy, getContext, untrack } from 'svelte';
 	import type { CraftskyAPI } from '#lib/api/client.ts';
-	import { APIError } from '#lib/api/client.ts';
 	import { message } from '../settings/model';
 	import { UserFacingError } from '#lib/user-facing-error.ts';
 	import { isCanceled } from '#lib/api/error-message.ts';
 	import { reportFailure } from '../diagnostics/client';
 	import RevenueCatPaywall from '../settings/RevenueCatPaywall.svelte';
 	import type { WebPaywallDetails } from '../settings/revenuecat-paywall';
-	import { subscriptionNeedsRefresh } from '../settings/subscription-checkout';
+	import {
+		readBillingState,
+		reconcileBillingState
+	} from '../settings/billing-state-read';
 	import {
 		subscriptionAccessContext,
 		type SubscriptionAccessState
@@ -38,23 +40,8 @@
 			throw new DOMException('Account changed', 'AbortError');
 	}
 	async function reconcile() {
+		await reconcileBillingState(api.billing, current);
 		current();
-		await api.billing.get().catch((error: unknown) => {
-			if (error instanceof APIError && error.status === 404)
-				return api.billing.ensure();
-			throw error;
-		});
-		current();
-		await api.billing.reconcile();
-		current();
-		let state = await api.billing.get();
-		current();
-		for (let i = 0; i < 15 && subscriptionNeedsRefresh(state); i++) {
-			await new Promise((resolve) => setTimeout(resolve, 500));
-			current();
-			state = await api.billing.get();
-			current();
-		}
 		const publish = shared.beginRead(owner);
 		const access = await api.billing.access();
 		current();
@@ -67,6 +54,7 @@
 	}
 	async function prepare() {
 		try {
+			await readBillingState(api.billing, current);
 			const access = await reconcile();
 			current();
 			if (

@@ -430,6 +430,7 @@ func TestScheduledDowngradeSerializesMappedPendingTierWithoutChangingAccess(t *t
 	ctx := context.Background()
 	store := subscriptions.NewStore(pool)
 	owner := syntax.DID("did:plc:scheduled-downgrade")
+	testdb.InsertActiveOwners(t, pool, owner)
 	account, _, err := store.EnsureAccount(ctx, owner)
 	if err != nil {
 		t.Fatal(err)

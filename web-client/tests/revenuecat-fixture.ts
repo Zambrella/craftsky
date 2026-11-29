@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-export async function mockRevenueCat(page: Page) {
+export async function mockRevenueCat(page: Page, offeringsAvailable = true) {
 	// Replace the dynamically loaded provider SDK, not the CraftSky UI/coordinator.
 	// Live sandbox renders are checked separately; no network purchase is made here.
 	const chunks = fileURLToPath(
@@ -23,7 +23,7 @@ export async function mockRevenueCat(page: Page) {
    export const LogLevel={Silent:'silent'};
    export class Purchases {
     static setLogLevel(){} static configure(options){window.fixtureIdentity=options;return new Purchases();}
-    async getOfferings(){return {all:{plus:{identifier:'plus',availablePackages:[{identifier:'$rc_monthly'}]},business:{identifier:'business',availablePackages:[{identifier:'$rc_monthly'}]}}};}
+    async getOfferings(){return ${offeringsAvailable ? "{all:{plus:{identifier:'plus',availablePackages:[{identifier:'$rc_monthly'}]},business:{identifier:'business',availablePackages:[{identifier:'$rc_monthly'}]}}}" : '{all:{}}'};}
     close(){this.target?.replaceChildren();}
     async purchase(params){return new Promise((resolve,reject)=>{
      const title=document.createElement('h3');title.textContent='Stripe checkout';

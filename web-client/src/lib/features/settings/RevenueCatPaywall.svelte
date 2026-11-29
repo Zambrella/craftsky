@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy, untrack, tick } from 'svelte';
+	import { UserFacingError } from '#lib/user-facing-error.ts';
 	import {
 		RevenueCatPaywall,
 		type WebPaywallDetails
@@ -19,13 +20,17 @@
 		target: HTMLDivElement,
 		purchaseTarget: HTMLDivElement;
 	let checkoutOpen = $state(false);
-	let loading = $state(true),
-		error = $state('');
+	let loading = $state(true);
+	let error = $state('');
+	let presentationFailed = $state(false);
+	let completed = $state(false);
 	let active = true;
 	const paywall = untrack(
 		() => new RevenueCatPaywall(details, beforePurchase, () => active)
 	);
 	function close() {
+		if (!active) return;
+		active = false;
 		paywall.close();
 		onClose();
 	}
@@ -58,7 +63,10 @@
 				() => {
 					loading = false;
 				},
-				onComplete,
+				() => {
+					completed = true;
+					onComplete();
+				},
 				close,
 				(message) => {
 					if (active) error = message;
@@ -83,11 +91,14 @@
 					}
 				}
 			)
-			.catch(() => {
+			.catch((cause: unknown) => {
 				if (active) {
 					loading = false;
+					presentationFailed = true;
 					error =
-						'This subscription option is unavailable right now. Please close this window and try again.';
+						cause instanceof UserFacingError
+							? cause.message
+							: 'This subscription option is unavailable right now. Please try again.';
 				}
 			});
 		return () => {
@@ -112,12 +123,15 @@
 		close();
 	}}
 >
-	{#if checkoutOpen}
+	{#if checkoutOpen || loading || presentationFailed || completed}
 		<div class="checkout-controls">
-			<button type="button" onclick={close}>Close checkout</button>
+			<button type="button" onclick={close}
+				>{checkoutOpen ? 'Close checkout' : 'Close'}</button
+			>
 		</div>
 	{/if}
 	{#if loading}<p role="status">Loading subscription details…</p>{/if}
+	{#if completed}<p role="status">Checking subscription status…</p>{/if}
 	{#if error}<p role="alert">{error}</p>{/if}
 	<div class="paywall-host" hidden={checkoutOpen} bind:this={target}></div>
 	<div

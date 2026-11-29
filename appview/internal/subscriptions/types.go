@@ -152,6 +152,10 @@ type CompleteSnapshot struct {
 	Complete      bool
 }
 
+// RevenueCat requires a nonempty status for present resources. An empty
+// status retains a historical identity without representing current billing.
+const absentSubscriptionStatus = ""
+
 // SnapshotClaim fences application of a fetched provider snapshot to one reconciliation lease and generation.
 type SnapshotClaim struct {
 	BillingAccountID    uuid.UUID
@@ -162,8 +166,8 @@ type SnapshotClaim struct {
 
 // RevenueCatEvent contains the minimal webhook identity needed to deduplicate and schedule reconciliation.
 type RevenueCatEvent struct {
-	ID                  string
-	Type                string
-	RevenueCatAppUserID uuid.UUID
-	OccurredAt          time.Time
+	ID          string
+	Type        string
+	CustomerIDs []uuid.UUID
+	OccurredAt  time.Time
 }

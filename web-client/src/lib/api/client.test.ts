@@ -73,18 +73,12 @@ describe('AppView wire contracts', () => {
 		expect(request().json).toEqual({ tier: 'business' });
 	});
 
-	it('starts account-owned embedded checkout without customer identifiers', async () => {
-		const { api, request } = setup({
-			clientSecret: 'cs_test_fixture_secret_capability',
-			publishableKey: 'pk_test_fixture'
-		});
-		await api.billing.checkout('business');
-		expect(request().url).toBe('/api/appview/v1/billing/web-checkout');
+	it('cancels a retained checkout without customer or session identifiers', async () => {
+		const { api, request } = setup({ status: 'canceled' });
+		await api.billing.cancelCheckout();
+		expect(request().url).toBe('/api/appview/v1/billing/web-checkout/cancel');
 		expect(request().method).toBe('POST');
-		expect(request().json).toEqual({
-			tier: 'business',
-			presentation: 'embedded'
-		});
+		expect(request().body).toBeUndefined();
 	});
 	it('requests account-owned management without accepting a provider customer ID', async () => {
 		const { api, request } = setup({

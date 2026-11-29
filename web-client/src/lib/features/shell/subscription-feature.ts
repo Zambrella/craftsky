@@ -29,6 +29,9 @@ export function useSubscriptionFeature() {
 		);
 	}
 	return {
+		get access() {
+			return access?.();
+		},
 		allowed,
 		async readAccess(request: () => Promise<SubscriptionAccess>) {
 			const publish = shared?.beginRead();

@@ -42,7 +42,7 @@ func registerSubscriptionRoutes(routes subscriptionRouteBundle) {
 	))
 	routes.mux.Handle("POST /v1/billing/web-checkout", routes.middleware.wrap(
 		mustPolicy("POST", "/v1/billing/web-checkout"),
-		api.CreateWebSubscriptionCheckoutHandler(routes.store, now),
+		api.ResumeWebSubscriptionCheckoutHandler(routes.store, now),
 	))
 	routes.mux.Handle("POST /v1/billing/web-paywall", routes.middleware.wrap(
 		mustPolicy("POST", "/v1/billing/web-paywall"),

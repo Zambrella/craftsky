@@ -25,6 +25,27 @@ import 'package:material_ui/material_ui.dart';
 import '../../test_support/recording_error_reporter.dart';
 
 void main() {
+  testWidgets('store payment pending lets the user refresh status', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    harness.service.paywall = () async => DirectPaywallResult.paymentPending;
+    addTearDown(harness.dispose);
+    await harness.pump(tester);
+
+    await _tap(tester, 'purchase');
+    await tester.pumpAndSettle();
+    expect(find.text('Payment or reconciliation is pending'), findsOneWidget);
+    expect(harness.pending, isNull);
+    expect(harness.api.generation, 2);
+
+    await tester.tap(find.text('Refresh status'));
+    await tester.pumpAndSettle();
+    expect(find.text('Payment or reconciliation is pending'), findsNothing);
+    expect(harness.service.effectCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('pending Stripe payment opens portal instead of native billing', (
     tester,
   ) async {
@@ -269,7 +290,7 @@ void main() {
       expect(harness.pending, isNull);
       expect(harness.api.generation, 2);
       expect(
-        find.textContaining('This store already has a subscription'),
+        find.textContaining('Your store reports an existing subscription'),
         findsOneWidget,
       );
       expect(
@@ -496,7 +517,7 @@ final class _Harness {
       .read(subscriptionAccessProvider(registry.activeLease!.session))
       .requireValue;
   PendingSubscriptionOperation? get pending =>
-      container.read(subscriptionPendingOperationProvider);
+      container.read(subscriptionPendingOperationProvider)[registry.activeDid];
 
   Future<void> pump(WidgetTester tester, {bool featureEntry = false}) async {
     await tester.pumpWidget(
@@ -580,6 +601,7 @@ final class _Api implements SubscriptionApi, SubscriptionManagementApi {
     revenueCatAppUserId: _customer,
     requestedGeneration: generation,
     reconciledGeneration: generation,
+    reconciledAt: DateTime.now(),
     reconciliationStale: false,
     subscriptions: tier == SubscriptionTier.free
         ? []

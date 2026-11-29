@@ -9,7 +9,9 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
+	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/testdb"
 )
 
@@ -207,5 +209,104 @@ func TestApplyCompleteSnapshotsIsFencedIdempotentAndFailClosed(t *testing.T) {
 	}
 	if len(observer.anomalies) != 8 || observer.anomalies[len(observer.anomalies)-1] != 0 {
 		t.Fatalf("committed snapshot anomaly observations = %v", observer.anomalies)
+	}
+}
+
+func TestSnapshotRetiresAbsentBillingWithoutReleasingItsOwnerIdentity(t *testing.T) {
+	ctx := t.Context()
+	pool := testdb.WithMigratedSchema(t)
+	store := NewStore(pool)
+	owner := syntax.DID("did:plc:missing-subscription-owner")
+	other := syntax.DID("did:plc:missing-subscription-other")
+	testdb.InsertActiveOwners(t, pool, owner, other)
+	account, _, err := store.EnsureAccount(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := NewCatalog(CatalogConfig{
+		ProjectID: "project", AppIDs: []string{"apple"},
+		Products: map[string]ProductMapping{"prod-plus": {AppID: "apple", Tier: TierPlus}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim := func() SnapshotClaim {
+		t.Helper()
+		claim, ok, err := store.ClaimReconciliation(ctx, time.Now().Add(time.Second), time.Minute)
+		if err != nil || !ok {
+			t.Fatalf("claim reconciliation = %t, error %v", ok, err)
+		}
+		return claim
+	}
+	end := time.Now().Add(24 * time.Hour)
+	initial := CompleteSnapshot{Complete: true, Subscriptions: []ProviderSubscriptionSnapshot{{
+		ID: "sub-plus", ProductID: "prod-plus", Store: "app_store", Environment: "production", Status: "active",
+		GivesAccess: true, PendingPayment: true, AutoRenewalStatus: "will_renew", EndsAt: &end,
+	}}}
+	if err := store.ApplySnapshot(ctx, claim(), initial, catalog); err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.OwnerState(ctx, owner, time.Now())
+	if err != nil || !errors.Is(checkoutPreflight(before, time.Now()), ErrSubscriptionAlreadyExists) {
+		t.Fatalf("initial checkout preflight = %v, owner read error %v", checkoutPreflight(before, time.Now()), err)
+	}
+	if err := store.RequestReconciliation(ctx, account.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ApplySnapshot(ctx, claim(), CompleteSnapshot{Complete: true}, catalog); err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.OwnerState(ctx, owner, time.Now())
+	if err != nil || len(state.Subscriptions) != 0 || len(state.Licenses) != 0 || checkoutPreflight(state, time.Now()) != nil {
+		t.Fatalf("reconciled checkout state = %+v, error %v", state, err)
+	}
+	access, err := store.SelfAccess(ctx, owner, time.Now())
+	if err != nil || access.AllowsPlus() {
+		t.Fatalf("reconciled access = %+v, error %v", access, err)
+	}
+	if _, _, err := store.EnsureAccount(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ApplySnapshot(ctx, claim(), initial, catalog); !errors.Is(err, ErrStaleSnapshot) {
+		t.Fatalf("apply another owner's provider identity = %v, want stale snapshot", err)
+	}
+
+	participant := NewDeletionParticipant()
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		_, err := participant.BeginDeletion(ctx, tx, owner, time.Now())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ApplySnapshot(ctx, claim(), CompleteSnapshot{Complete: true}, catalog); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RequestReconciliation(ctx, account.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	confirm := func() error {
+		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			closed, err := participant.ConfirmDeletion(ctx, tx, owner, time.Now())
+			if err == nil && !closed {
+				t.Error("expected a billing account closure")
+			}
+			return err
+		})
+	}
+	if err := confirm(); !errors.Is(err, ErrProviderBillingMustBeResolved) {
+		t.Fatalf("deletion with a newer pending reconciliation = %v", err)
+	}
+	if err := store.ApplySnapshot(ctx, claim(), CompleteSnapshot{Complete: true}, catalog); err != nil {
+		t.Fatal(err)
+	}
+	if err := confirm(); err != nil {
+		t.Fatalf("deletion after the authoritative empty snapshot: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE owner_lifecycles SET state='deleting',generation=2,transitioned_at=now(),updated_at=now() WHERE owner_did=$1`, owner); err != nil {
+		t.Fatal(err)
+	}
+	oldSession := ownerlifecycle.WithExpectedGeneration(ctx, 1)
+	if _, _, err := store.EnsureAccount(oldSession, owner); !errors.Is(err, ownerlifecycle.ErrOwnerNotActive) {
+		t.Fatalf("stale request after billing closure = %v, want inactive owner", err)
 	}
 }

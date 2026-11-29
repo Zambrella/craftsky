@@ -25,9 +25,6 @@ var ErrSubscriptionAlreadyExists = errors.New("subscription already exists")
 var ErrWebCheckoutPending = errors.New("another subscription checkout is pending")
 var ErrWebManagementUnavailable = errors.New("web subscription management unavailable")
 
-// This identifies the only failed dispatch with a proven absent remote effect.
-var errCheckoutStandingDenied = fmt.Errorf("checkout standing denied: %w", ErrWebCheckoutUnavailable)
-
 type CheckoutRequest struct {
 	Embedded    bool
 	OperationID uuid.UUID
@@ -264,7 +261,7 @@ func (s *Store) withCheckoutStanding(ctx context.Context, conn *pgxpool.Conn, di
 		return err
 	}
 	if suspended {
-		return errCheckoutStandingDenied
+		return ErrWebCheckoutUnavailable
 	}
 	if err := callback(effectCtx); err != nil {
 		return err
@@ -340,7 +337,7 @@ func (s *Store) recoverCheckoutEffect(ctx context.Context, conn *pgxpool.Conn, s
 	return session, false, nil
 }
 func (s *Store) WebCheckoutURL(ctx context.Context, did syntax.DID, tier Tier, now time.Time) (string, error) {
-	session, err := s.startWebCheckout(ctx, did, tier, now, false)
+	session, err := s.resumeWebCheckout(ctx, did, tier, now, false)
 	if err != nil {
 		return "", err
 	}
@@ -363,7 +360,7 @@ func (s *Store) EmbeddedWebCheckout(ctx context.Context, did syntax.DID, tier Ti
 	if !strings.HasPrefix(s.checkoutConfig.PublishableKey, prefix) {
 		return EmbeddedCheckout{}, ErrWebCheckoutUnavailable
 	}
-	session, err := s.startWebCheckout(ctx, did, tier, now, true)
+	session, err := s.resumeWebCheckout(ctx, did, tier, now, true)
 	if err != nil {
 		return EmbeddedCheckout{}, err
 	}
@@ -373,7 +370,9 @@ func (s *Store) EmbeddedWebCheckout(ctx context.Context, did syntax.DID, tier Ti
 	return EmbeddedCheckout{session.ClientSecret, s.checkoutConfig.PublishableKey}, nil
 }
 
-func (s *Store) startWebCheckout(ctx context.Context, did syntax.DID, tier Tier, now time.Time, embedded bool) (result CheckoutSession, err error) {
+// resumeWebCheckout serves only attempts persisted by the old Stripe flow.
+// An unknown provider outcome can still be replayed with its original key.
+func (s *Store) resumeWebCheckout(ctx context.Context, did syntax.DID, tier Tier, now time.Time, embedded bool) (result CheckoutSession, err error) {
 	if s.checkoutProvider == nil || !tier.Paid() {
 		return result, ErrWebCheckoutUnavailable
 	}
@@ -383,71 +382,44 @@ func (s *Store) startWebCheckout(ctx context.Context, did syntax.DID, tier Tier,
 			return err
 		}
 		op, err := s.readCheckoutOperation(ctx, conn, state.BillingAccountID)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		if err == nil {
-			session, resolved, err := s.recoverCheckout(ctx, conn, did, state, op, now)
-			if err != nil {
-				return err
+		if errors.Is(err, pgx.ErrNoRows) {
+			if state.WebCheckoutPending {
+				return ErrWebCheckoutPending
 			}
-			if !resolved {
-				if op.Embedded != embedded {
-					return ErrWebCheckoutPending
-				}
-				if session.Status == "complete" {
-					return ErrSubscriptionAlreadyExists
-				}
-				if err := checkoutPreflight(state, now); err != nil {
-					return err
-				}
-				if op.Tier != tier {
-					return ErrWebCheckoutPending
-				}
-				if !session.ExpiresAt.After(now) {
-					return ErrWebCheckoutUnavailable
-				}
-				result = session
-				return nil
-			}
+			return ErrWebCheckoutUnavailable
 		}
-		// The checkout fence is shared across environments. Recovering an old
-		// operation may have cleared this environment's pending flag, but an
-		// unresolved operation elsewhere must still block a new payable session.
-		var pending bool
-		if err := conn.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM billing_web_checkouts WHERE billing_account_id=$1)`, state.BillingAccountID).Scan(&pending); err != nil {
-			return fmt.Errorf("read remaining checkout operations: %w", err)
-		}
-		if pending {
-			return ErrWebCheckoutPending
-		}
-		if err := checkoutPreflight(state, now); err != nil {
-			return err
-		}
-		price := s.checkoutConfig.PlusPriceID
-		if tier == TierBusiness {
-			price = s.checkoutConfig.BusinessPriceID
-		}
-		op = checkoutOperation{CheckoutRequest: CheckoutRequest{OperationID: uuid.New(), CustomerID: state.RevenueCatAppUserID, AccountID: s.checkoutConfig.AccountID, PriceID: price, SuccessURL: s.checkoutConfig.SuccessURL, CancelURL: s.checkoutConfig.CancelURL, Embedded: embedded}, Tier: tier, CreatedAt: now}
-		if _, err := conn.Exec(ctx, `INSERT INTO billing_web_checkouts(billing_account_id,environment,operation_id,tier,stripe_account_id,price_id,success_url,cancel_url,created_at,embedded) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, state.BillingAccountID, s.accessEnvironment, op.OperationID, tier, op.AccountID, price, op.SuccessURL, op.CancelURL, now, embedded); err != nil {
-			return err
-		}
-		session, _, err := s.recoverCheckout(ctx, conn, did, state, op, now)
 		if err != nil {
-			if errors.Is(err, errCheckoutStandingDenied) {
-				// This operation was just inserted and the standing guard proved
-				// no provider dispatch occurred. Previous uncertain operations
-				// never enter this branch and must remain recoverable.
-				cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				defer cancel()
-				return errors.Join(err, s.deleteCheckoutOperation(cleanup, conn, state.BillingAccountID))
-			}
 			return err
+		}
+		session, resolved, err := s.recoverCheckout(ctx, conn, did, state, op, now)
+		if err != nil {
+			return err
+		}
+		if resolved {
+			// The current operation was removed. A retained operation in another
+			// billing environment can still hold the account's pending flag.
+			var pending bool
+			if err := conn.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM billing_web_checkouts WHERE billing_account_id=$1)`, state.BillingAccountID).Scan(&pending); err != nil {
+				return fmt.Errorf("read remaining checkout operations: %w", err)
+			}
+			if pending {
+				return ErrWebCheckoutPending
+			}
+			return ErrWebCheckoutUnavailable
+		}
+		if op.Embedded != embedded {
+			return ErrWebCheckoutPending
 		}
 		if session.Status == "complete" {
 			return ErrSubscriptionAlreadyExists
 		}
-		if session.Status != "open" || !session.ExpiresAt.After(now) {
+		if err := checkoutPreflight(state, now); err != nil {
+			return err
+		}
+		if op.Tier != tier {
+			return ErrWebCheckoutPending
+		}
+		if !session.ExpiresAt.After(now) {
 			return ErrWebCheckoutUnavailable
 		}
 		result = session

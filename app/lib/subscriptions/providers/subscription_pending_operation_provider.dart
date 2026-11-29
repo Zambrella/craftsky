@@ -97,110 +97,123 @@ final class PendingSubscriptionOperation {
 final subscriptionPendingOperationProvider =
     NotifierProvider<
       SubscriptionPendingOperationController,
-      PendingSubscriptionOperation?
+      Map<Did, PendingSubscriptionOperation>
     >(SubscriptionPendingOperationController.new);
 
 final class SubscriptionPendingOperationController
-    extends Notifier<PendingSubscriptionOperation?> {
+    extends Notifier<Map<Did, PendingSubscriptionOperation>> {
   @override
-  PendingSubscriptionOperation? build() => null;
+  Map<Did, PendingSubscriptionOperation> build() => const {};
 
-  bool beginPurchase(Did ownerDid, SubscriptionTier tier) {
-    if (state != null) return false;
-    state = PendingSubscriptionOperation.purchaseInFlight(
-      ownerDid,
-      tier,
-      Object(),
-    );
+  bool beginPurchase(Did ownerDid, SubscriptionTier tier) => _begin(
+    PendingSubscriptionOperation.purchaseInFlight(ownerDid, tier, Object()),
+  );
+
+  bool beginRestore(Did ownerDid) => _begin(
+    PendingSubscriptionOperation.restoreInFlight(ownerDid, Object()),
+  );
+
+  bool beginCustomerCenter(Did ownerDid) => _begin(
+    PendingSubscriptionOperation.customerCenterInFlight(ownerDid, Object()),
+  );
+
+  bool _begin(PendingSubscriptionOperation operation) {
+    // Reconciliation is account-specific. A native purchase or restore
+    // still holds the shared SDK until its native work finishes.
+    if (state.containsKey(operation.ownerDid) ||
+        state.values.any((current) => !current.canReconcile)) {
+      return false;
+    }
+    _record(operation);
     return true;
   }
 
-  bool beginRestore(Did ownerDid) {
-    if (state != null) return false;
-    state = PendingSubscriptionOperation.restoreInFlight(ownerDid, Object());
-    return true;
+  void _record(PendingSubscriptionOperation operation) {
+    state = Map.unmodifiable({...state, operation.ownerDid: operation});
   }
 
-  bool beginCustomerCenter(Did ownerDid) {
-    if (state != null) return false;
-    state = PendingSubscriptionOperation.customerCenterInFlight(
-      ownerDid,
-      Object(),
-    );
-    return true;
-  }
+  PendingSubscriptionOperation? _find(Object operationId) => state.values
+      .where((operation) => identical(operation.operationId, operationId))
+      .firstOrNull;
 
   void recordPurchase(
     Object operationId,
     SubscriptionTier tier,
     BillingState beforeProvider,
   ) {
-    final current = state;
+    final current = _find(operationId);
     if (current == null ||
-        !identical(current.operationId, operationId) ||
         current.kind != PendingSubscriptionOperationKind.purchase ||
         current.phase != PendingSubscriptionOperationPhase.nativeInFlight ||
         current.tier != tier) {
       return;
     }
-    state = PendingSubscriptionOperation.purchasePending(
-      current.ownerDid,
-      tier,
-      beforeProvider,
-      operationId,
+    _record(
+      PendingSubscriptionOperation.purchasePending(
+        current.ownerDid,
+        tier,
+        beforeProvider,
+        operationId,
+      ),
     );
   }
 
   void recordRestore(Object operationId, BillingState beforeProvider) {
-    final current = state;
+    final current = _find(operationId);
     if (current == null ||
-        !identical(current.operationId, operationId) ||
         current.kind != PendingSubscriptionOperationKind.restore ||
         current.phase != PendingSubscriptionOperationPhase.nativeInFlight) {
       return;
     }
-    state = PendingSubscriptionOperation.restorePending(
-      current.ownerDid,
-      beforeProvider,
-      operationId,
+    _record(
+      PendingSubscriptionOperation.restorePending(
+        current.ownerDid,
+        beforeProvider,
+        operationId,
+      ),
     );
   }
 
   void recordPaywallRestore(Object operationId, BillingState beforeProvider) {
-    final current = state;
+    final current = _find(operationId);
     if (current == null ||
-        !identical(current.operationId, operationId) ||
         current.kind != PendingSubscriptionOperationKind.purchase ||
         current.phase != PendingSubscriptionOperationPhase.nativeInFlight) {
       return;
     }
-    state = PendingSubscriptionOperation.restorePending(
-      current.ownerDid,
-      beforeProvider,
-      operationId,
+    _record(
+      PendingSubscriptionOperation.restorePending(
+        current.ownerDid,
+        beforeProvider,
+        operationId,
+      ),
     );
   }
 
   void recordCustomerCenterMutation(Object operationId) {
-    final current = state;
+    final current = _find(operationId);
     if (current == null ||
-        !identical(current.operationId, operationId) ||
         current.kind != PendingSubscriptionOperationKind.customerCenter ||
         current.phase != PendingSubscriptionOperationPhase.nativeInFlight) {
       return;
     }
-    state = PendingSubscriptionOperation.customerCenterPending(
-      current.ownerDid,
-      operationId,
+    _record(
+      PendingSubscriptionOperation.customerCenterPending(
+        current.ownerDid,
+        operationId,
+      ),
     );
   }
 
   void clear(Object operationId) {
-    if (identical(state?.operationId, operationId)) state = null;
+    final current = _find(operationId);
+    if (current == null) return;
+    state = Map.unmodifiable({...state}..remove(current.ownerDid));
   }
 
   void clearUnconfirmed(Object operationId) {
-    if (state?.phase == PendingSubscriptionOperationPhase.nativeInFlight) {
+    if (_find(operationId)?.phase ==
+        PendingSubscriptionOperationPhase.nativeInFlight) {
       clear(operationId);
     }
   }

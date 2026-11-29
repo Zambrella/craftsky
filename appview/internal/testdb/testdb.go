@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -93,6 +94,17 @@ func WithMigratedSchema(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("apply exact production migrations: %v", err)
 	}
 	return pool
+}
+
+// InsertActiveOwners adds active owner lifecycles to a migrated test schema.
+func InsertActiveOwners(t *testing.T, pool *pgxpool.Pool, owners ...syntax.DID) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO owner_lifecycles(owner_did,state,generation,auth_epoch,transition_reason,transitioned_at,created_at,updated_at)
+		SELECT owner,'active',1,1,'test',now(),now(),now() FROM unnest($1::text[]) AS owner
+	`, owners); err != nil {
+		t.Fatalf("insert active test owners: %v", err)
+	}
 }
 
 func withIsolatedSchema(t *testing.T, includePublic bool) *pgxpool.Pool {

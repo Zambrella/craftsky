@@ -13,6 +13,7 @@ import (
 	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/middleware"
 	"social.craftsky/appview/internal/observability"
+	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/subscriptions"
 )
 
@@ -44,7 +45,6 @@ func GetWebSubscriptionPricesHandler(store WebPriceStore) http.Handler {
 			envelope.WriteError(w, http.StatusServiceUnavailable, "web_prices_unavailable", "subscription prices are unavailable", middleware.GetRunID(r.Context()), nil)
 			return
 		}
-		w.Header().Set("Cache-Control", "no-store")
 		envelope.WriteJSON(w, http.StatusOK, map[string]any{"items": prices})
 	})
 }
@@ -131,6 +131,9 @@ func RequestSubscriptionReconciliationHandler(store BillingAccountStore, now fun
 }
 
 func subscriptionOwnerScope(w http.ResponseWriter, r *http.Request) (syntax.DID, bool) {
+	// Billing responses can include private customer identifiers and checkout
+	// capabilities. Prevent caches from retaining those or stale access state.
+	w.Header().Set("Cache-Control", "no-store")
 	owner, ok := middleware.GetDID(r.Context())
 	if !ok || owner == "" {
 		envelope.WriteError(w, http.StatusInternalServerError, "missing_authenticated_scope", "authenticated account scope missing", middleware.GetRunID(r.Context()), nil)
@@ -141,6 +144,10 @@ func subscriptionOwnerScope(w http.ResponseWriter, r *http.Request) (syntax.DID,
 
 func writeBillingAccountError(w http.ResponseWriter, r *http.Request, err error) {
 	runID := middleware.GetRunID(r.Context())
+	if errors.Is(err, ownerlifecycle.ErrOwnerNotActive) || errors.Is(err, ownerlifecycle.ErrGenerationChanged) {
+		envelope.WriteError(w, http.StatusNotFound, "profile_not_found", "profile not found", runID, nil)
+		return
+	}
 	if errors.Is(err, subscriptions.ErrBillingAccountNotFound) {
 		envelope.WriteError(w, http.StatusNotFound, "billing_account_not_found", "billing account not found", runID, nil)
 		return
@@ -153,7 +160,7 @@ type WebSubscriptionCheckoutStore interface {
 	WebCheckoutURL(context.Context, syntax.DID, subscriptions.Tier, time.Time) (string, error)
 }
 
-func CreateWebSubscriptionCheckoutHandler(store WebSubscriptionCheckoutStore, now func() time.Time) http.Handler {
+func ResumeWebSubscriptionCheckoutHandler(store WebSubscriptionCheckoutStore, now func() time.Time) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		owner, ok := subscriptionOwnerScope(w, r)
 		if !ok {
@@ -198,7 +205,6 @@ func CreateWebSubscriptionCheckoutHandler(store WebSubscriptionCheckoutStore, no
 			}
 			return
 		}
-		w.Header().Set("Cache-Control", "no-store")
 		envelope.WriteJSON(w, http.StatusOK, result)
 	})
 }
@@ -231,7 +237,6 @@ func CreateWebSubscriptionManagementHandler(store WebSubscriptionManagementStore
 			}
 			return
 		}
-		w.Header().Set("Cache-Control", "no-store")
 		envelope.WriteJSON(w, http.StatusOK, map[string]string{"url": destination})
 	})
 }
@@ -256,14 +261,16 @@ func CancelPendingWebCheckoutHandler(store WebCheckoutCancellationStore, now fun
 		}
 
 		if err := store.CancelPendingWebCheckout(r.Context(), owner, now()); err != nil {
-			if errors.Is(err, subscriptions.ErrSubscriptionAlreadyExists) {
-				envelope.WriteError(w, 409, "subscription_already_exists", "payment already completed; refresh subscription status", middleware.GetRunID(r.Context()), nil)
-			} else {
+			switch {
+			case errors.Is(err, subscriptions.ErrSubscriptionAlreadyExists):
+				envelope.WriteError(w, http.StatusConflict, "subscription_already_exists", "payment already completed; refresh subscription status", middleware.GetRunID(r.Context()), nil)
+			case errors.Is(err, subscriptions.ErrWebCheckoutUnavailable):
+				envelope.WriteError(w, http.StatusServiceUnavailable, "web_checkout_unavailable", "checkout cancellation is unavailable", middleware.GetRunID(r.Context()), nil)
+			default:
 				writeBillingAccountError(w, r, err)
 			}
 			return
 		}
-		w.Header().Set("Cache-Control", "no-store")
 		envelope.WriteJSON(w, 200, map[string]string{"status": "canceled"})
 	})
 }
@@ -303,7 +310,6 @@ func PrepareWebPaywallHandler(store WebPaywallStore, now func() time.Time) http.
 			envelope.WriteError(w, status, code, "subscription checkout cannot open yet", middleware.GetRunID(r.Context()), nil)
 			return
 		}
-		w.Header().Set("Cache-Control", "no-store")
 		envelope.WriteJSON(w, 200, result)
 	})
 }

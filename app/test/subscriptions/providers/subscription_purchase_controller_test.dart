@@ -10,6 +10,72 @@ import 'package:craftsky_app/subscriptions/services/paywall_coordinator.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'pending store payment requests a refresh without confirming purchase',
+    () async {
+      final api = _ScriptedApi([_state(7, 7)]);
+      var confirmed = false;
+      final result = await _controller(
+        api,
+        presentPaywall: (_, _) async => PaywallOutcome.paymentPending,
+        onProviderConfirmed: (_, _) => confirmed = true,
+      ).purchase(SubscriptionTier.plus);
+
+      expect(result.outcome, SubscriptionPurchaseOutcome.paymentPending);
+      expect(api.reconciliationCalls, 1);
+      expect(confirmed, isFalse);
+    },
+  );
+
+  test(
+    'stale native preflight refreshes and blocks a new web purchase',
+    () async {
+      final api = _ScriptedApi([
+        _state(7, 7).copyWith(
+          reconciledAt: _now.subtract(const Duration(minutes: 6)),
+        ),
+        _state(8, 8, licenses: [_pair('new', store: 'stripe')]),
+      ]);
+      var presentations = 0;
+      final result = await _controller(
+        api,
+        nativeStore: 'app_store',
+        presentPaywall: (_, _) async {
+          presentations++;
+          return PaywallOutcome.reconcile;
+        },
+      ).purchase(SubscriptionTier.plus);
+
+      expect(result.outcome, SubscriptionPurchaseOutcome.notEligible);
+      expect(api.reconciliationCalls, 1);
+      expect(presentations, 0);
+    },
+  );
+
+  test(
+    'native preflight refuses snapshots still missing a fresh timestamp',
+    () async {
+      final api = _ScriptedApi([
+        _state(7, 7).copyWith(reconciledAt: null),
+        _state(8, 8).copyWith(
+          reconciledAt: _now.add(const Duration(minutes: 2)),
+        ),
+      ]);
+      var presentations = 0;
+      final result = await _controller(
+        api,
+        presentPaywall: (_, _) async {
+          presentations++;
+          return PaywallOutcome.reconcile;
+        },
+      ).purchase(SubscriptionTier.plus);
+
+      expect(result.outcome, SubscriptionPurchaseOutcome.failed);
+      expect(api.reconciliationCalls, 1);
+      expect(presentations, 0);
+    },
+  );
+
   for (final restoredTier in [SubscriptionTier.free, SubscriptionTier.plus]) {
     test(
       'restoring ${restoredTier.name} from Business paywall confirms restore '
@@ -745,6 +811,7 @@ SubscriptionPurchaseController _controller(
           assignedTier: SubscriptionTier.plus,
         ),
     maxReconciliationAttempts: 3,
+    clock: () => _now,
   );
 }
 
@@ -766,6 +833,8 @@ SessionRegistry _beneficiaryActiveRegistry() =>
       handle: 'bob.test',
     );
 
+final _now = DateTime.utc(2026, 11, 29, 12);
+
 BillingState _state(
   int requested,
   int reconciled, {
@@ -778,6 +847,7 @@ BillingState _state(
   revenueCatAppUserId: revenueCatAppUserId,
   requestedGeneration: requested,
   reconciledGeneration: reconciled,
+  reconciledAt: _now,
   reconciliationStale: requested > reconciled,
   subscriptions: [
     ...licenses.map((value) => value.subscription),
