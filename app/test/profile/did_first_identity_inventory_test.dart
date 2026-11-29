@@ -85,11 +85,12 @@ void main() {
       ],
     ),
     'authored post cache publication': (
-      source: 'lib/feed/providers/author_post_cache.dart',
-      behaviorTest: 'test/feed/providers/user_posts_provider_test.dart',
+      source: 'lib/feed/providers/profile_pins_provider.dart',
+      behaviorTest: 'test/feed/providers/profile_pins_provider_test.dart',
       didContracts: [
-        'Iterable<Did> authorPostCacheIds',
-        '[post.author.did]',
+        '_refreshProfileList(ProfilePinSlot slot, Did did)',
+        'userPostsProvider(did,',
+        'userProjectsProvider(did,',
       ],
     ),
   };
@@ -139,7 +140,7 @@ void main() {
       'lib/profile/providers/user_profile_provider.dart',
     ).readAsStringSync();
     final postPublication = File(
-      'lib/feed/providers/author_post_cache.dart',
+      'lib/feed/providers/profile_pins_provider.dart',
     ).readAsStringSync();
 
     expect(

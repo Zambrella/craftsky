@@ -8,18 +8,13 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 class FollowerGrowthChart extends StatelessWidget {
-  const new({
-    required this.growth,
-    required this.period,
-    super.key,
-  });
+  const new({required this.growth, super.key});
 
   final FollowerGrowth growth;
-  final FollowerGrowthPeriod period;
 
   @override
   Widget build(BuildContext context) {
-    final chartPoints = _chartPoints(growth.points);
+    final chartPoints = _chartPoints();
     final observed = chartPoints.where((point) => point.count != null).toList();
     if (observed.isEmpty) return const SizedBox.shrink();
 
@@ -37,19 +32,19 @@ class FollowerGrowthChart extends StatelessWidget {
       ((minimum - yInterval) / yInterval).floor() * yInterval,
     );
     final maximumY = ((maximum + yInterval) / yInterval).ceil() * yInterval;
-    final missingCount = growth.points.length - observed.length;
+    final missingCount = growth.missingDayCount;
     final label = [
       _periodLabel(l10n),
       l10n.growthLatestCount(
         formatFollowerCount(observed.last.count!, locale),
       ),
-      _changeLabel(l10n, locale),
+      followerGrowthChangeLabel(growth.netChange, l10n, locale),
       l10n.growthChartRange(
         formatFollowerGrowthDate(growth.rangeStart, locale),
         formatFollowerGrowthDate(growth.rangeEnd, locale),
       ),
-      l10n.growthFreshnessCopy,
       if (missingCount > 0) l10n.growthMissingDays(missingCount),
+      l10n.growthFreshnessCopy,
     ].join('. ');
     final lineColor = theme.colorScheme.primary;
 
@@ -69,7 +64,9 @@ class FollowerGrowthChart extends StatelessWidget {
                   textDirection: TextDirection.ltr,
                   textScaler: textScaler,
                 )..layout();
-                return painter.width;
+                final width = painter.width;
+                painter.dispose();
+                return width;
               }
 
               final maximumReserved = constraints.maxWidth * 0.45;
@@ -223,15 +220,13 @@ class FollowerGrowthChart extends StatelessWidget {
     );
   }
 
-  List<FollowerGrowthPoint> _chartPoints(
-    List<FollowerGrowthPoint> points,
-  ) {
-    if (period != FollowerGrowthPeriod.oneYear) return points;
+  List<FollowerGrowthPoint> _chartPoints() {
+    if (growth.period != FollowerGrowthPeriod.oneYear) return growth.points;
 
     final monthly = <FollowerGrowthPoint>[];
     DateTime? month;
     int? latestCount;
-    for (final point in points) {
+    for (final point in growth.points) {
       final pointMonth = DateTime.utc(point.date.year, point.date.month);
       if (month != null && pointMonth != month) {
         monthly.add(FollowerGrowthPoint(date: month, count: latestCount));
@@ -247,25 +242,28 @@ class FollowerGrowthChart extends StatelessWidget {
   }
 
   String _formatAxisDate(DateTime date, String locale) =>
-      period == FollowerGrowthPeriod.oneYear
+      growth.period == FollowerGrowthPeriod.oneYear
       ? DateFormat.yMMM(locale).format(date)
       : formatFollowerGrowthDate(date, locale);
 
-  String _periodLabel(AppLocalizations l10n) => switch (period) {
+  String _periodLabel(AppLocalizations l10n) => switch (growth.period) {
     FollowerGrowthPeriod.sevenDays => l10n.growthPeriodSevenDays,
     FollowerGrowthPeriod.thirtyDays => l10n.growthPeriodThirtyDays,
     FollowerGrowthPeriod.oneYear => l10n.growthPeriodOneYear,
   };
-
-  String _changeLabel(AppLocalizations l10n, String locale) =>
-      switch (growth.netChange) {
-        null => l10n.growthInsufficientHistory,
-        final change when change > 0 => l10n.growthChangeUp(
-          formatFollowerCount(change, locale),
-        ),
-        final change when change < 0 => l10n.growthChangeDown(
-          formatFollowerCount(-change, locale),
-        ),
-        _ => l10n.growthNoChange,
-      };
 }
+
+String followerGrowthChangeLabel(
+  int? netChange,
+  AppLocalizations l10n,
+  String locale,
+) => switch (netChange) {
+  null => l10n.growthInsufficientHistory,
+  final change when change > 0 => l10n.growthChangeUp(
+    formatFollowerCount(change, locale),
+  ),
+  final change when change < 0 => l10n.growthChangeDown(
+    formatFollowerCount(-change, locale),
+  ),
+  _ => l10n.growthNoChange,
+};

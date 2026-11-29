@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { captureScrollAnchor } from '#lib/scroll-anchor.ts';
-	import { reloadPages } from '#lib/pagination.ts';
+	import { appendPage, reloadPages } from '#lib/pagination.ts';
 	import { goto } from '$app/navigation';
 	import { contextMenu } from './context-menu';
 	import { subscriptionsEnabled } from '../shell/release-config';
@@ -8,7 +8,12 @@
 	import PlusActionIcon from '../shell/PlusActionIcon.svelte';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import type { CraftskyAPI, SavedItem, SavedFolder } from '#lib/api/client.ts';
+	import {
+		APIError,
+		type CraftskyAPI,
+		type SavedItem,
+		type SavedFolder
+	} from '#lib/api/client.ts';
 	import { Work } from './work.svelte';
 	import Status from './Status.svelte';
 	import MemberPost from './MemberPost.svelte';
@@ -62,6 +67,9 @@
 	const inFolder = $derived(hasPlus && !!folderId);
 	const overview = $derived(hasPlus && !folderId);
 	let reloadRequested = false;
+	let listRequest: AbortController | undefined;
+	let folderRevision = 0;
+	const itemKey = (item: SavedItem) => item.post.uri ?? item;
 
 	async function editFolder(mode: 'create' | 'rename') {
 		if (!(await premium.require('Folders'))) return;
@@ -72,48 +80,76 @@
 		folderDialog.showModal();
 	}
 	async function loadFolders() {
-		if (!hasPlus) return;
+		if (!hasPlus || folderWork.busy) return;
+		const revision = folderRevision;
 		await folderWork.run(
 			() => allFolders(api),
 			(value) => {
-				if (hasPlus) folders = value;
+				if (hasPlus && revision === folderRevision) folders = value;
 			}
 		);
+		if (hasPlus && revision !== folderRevision) void loadFolders();
 	}
 	async function load(more = false) {
 		if (work.busy) {
-			if (!more) reloadRequested = true;
+			if (!more) {
+				reloadRequested = true;
+				listRequest?.abort();
+			}
 			return;
 		}
+		if (more && !cursor) return;
 		const useFolders = hasPlus;
+		const after = more ? cursor : null;
+		const minimumItems = items.length;
+		const request = new AbortController();
+		listRequest = request;
 		loadingMore = more;
-		await Promise.all([
-			work.run(
-				async () => {
-					const fetchPage = (next?: string | null) =>
-						api.saved.list({
-							cursor: next,
-							folderId: useFolders && folderId ? folderId : undefined,
-							unfiled: useFolders && !folderId,
-							sort
-						});
-					return more
-						? fetchPage(cursor)
-						: reloadPages(fetchPage, 1, (item) => item.post.uri, items.length);
-				},
-				(value) => {
-					if (useFolders !== hasPlus) return;
-					items = more ? [...items, ...value.items] : value.items;
-					cursor = value.cursor || null;
+		await work.run(
+			async () => {
+				const fetchPage = (next?: string | null) => {
+					request.signal.throwIfAborted();
+					return api.saved.list({
+						cursor: next,
+						folderId: useFolders && folderId ? folderId : undefined,
+						unfiled: useFolders && !folderId,
+						sort,
+						signal: request.signal
+					});
+				};
+				if (after) {
+					try {
+						return { result: await fetchPage(after), append: true };
+					} catch (error) {
+						if (!(error instanceof APIError) || error.code !== 'invalid_cursor')
+							throw error;
+					}
 				}
-			),
-			!more && useFolders ? loadFolders() : undefined
-		]);
+				return {
+					result: await reloadPages(fetchPage, 1, itemKey, minimumItems),
+					append: false
+				};
+			},
+			({ result, append }) => {
+				if (request.signal.aborted || useFolders !== hasPlus) return;
+				items = append
+					? appendPage(items, result.items, itemKey)
+					: result.items;
+				cursor = result.cursor || null;
+			}
+		);
+		// Retry through load() to capture a new cursor, entitlement and signal.
+		work.retry = undefined;
+		listRequest = undefined;
 		loadingMore = false;
 		if (reloadRequested) {
 			reloadRequested = false;
 			void load();
 		}
+	}
+	function dropSaved(removed: SavedItem) {
+		const key = itemKey(removed);
+		items = items.filter((item) => itemKey(item) !== key);
 	}
 	async function saveFolder() {
 		if (!(await premium.require('Folders'))) return;
@@ -127,10 +163,11 @@
 					: api.saved.renameFolder(folderId, name);
 			},
 			(folder) => {
-				folders =
-					mode === 'create'
-						? [...folders, folder]
-						: folders.map((value) => (value.id === folder.id ? folder : value));
+				folderRevision++;
+				if (hasPlus)
+					folders = folders.some((value) => value.id === folder.id)
+						? folders.map((value) => (value.id === folder.id ? folder : value))
+						: [...folders, folder];
 				folderDialog.close();
 			},
 			mode === 'create' ? 'Folder created.' : 'Folder renamed.',
@@ -154,11 +191,14 @@
 	$effect(() => {
 		const unlocked = hasPlus;
 		untrack(() => {
+			folderRevision++;
 			if (!unlocked) folders = [];
+			else void loadFolders();
 			void load();
 		});
 	});
 	onDestroy(() => {
+		listRequest?.abort();
 		work.dispose();
 		folderWork.dispose();
 		mutation.dispose();
@@ -225,14 +265,19 @@
 		{/if}
 	</div>
 </div>
-<Status {work} skeleton="management" reload={() => load()} />
+<Status
+	{work}
+	skeleton="management"
+	reload={() => load()}
+	showLoading={!loadingMore}
+/>
 {#if hasPlus && folderWork.error}
 	<div class="folder-failure" role="alert">
 		<span>Folders couldn't load.</span>
 		<button disabled={folderWork.busy} onclick={loadFolders}>Retry</button>
 	</div>
 {/if}
-{#if overview && (items.length || folders.length)}
+{#if overview && (items.length || folders.length || cursor)}
 	<section class="folders-overview" aria-labelledby="folders-heading">
 		<div class="saved-section-heading">
 			<h2 id="folders-heading">Folders</h2>
@@ -248,13 +293,13 @@
 	</section>
 {/if}
 <div bind:this={savedElement} class="saved-posts-section">
-	{#if items.length && !inFolder}
+	{#if (items.length || cursor) && !inFolder}
 		<div class="saved-section-heading saved-list-heading">
 			<h2>{overview ? 'Unfiled' : 'Saved posts'}</h2>
 			{@render sortMenu()}
 		</div>
 	{/if}
-	{#each items as item (item.post.uri)}
+	{#each items as item (itemKey(item))}
 		<div data-scroll-anchor={item.post.uri}>
 			<MemberPost
 				value={item.post}
@@ -262,14 +307,18 @@
 				{did}
 				savedAt={item.savedAt}
 				savedFolderId={item.folderId}
-				onMoved={() => load()}
+				onMoved={(newFolderId) => {
+					if (hasPlus && newFolderId !== (folderId || null)) dropSaved(item);
+					void load();
+				}}
 				onRemove={() => {
-					items = items.filter((old) => old !== item);
+					dropSaved(item);
+					if (work.busy) void load();
 				}}
 			/>
 		</div>
 	{:else}
-		{#if !work.busy && !work.error && !folderWork.busy && !folderWork.error && (!overview || !folders.length)}
+		{#if !cursor && !work.busy && !work.error && !folderWork.busy && !folderWork.error && (!overview || !folders.length)}
 			<EmptyState
 				fill
 				title={inFolder ? 'Nothing saved yet' : 'Saved posts'}

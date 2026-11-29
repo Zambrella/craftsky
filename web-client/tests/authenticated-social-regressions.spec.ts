@@ -368,6 +368,66 @@ test('pin controls use the actual slot state and exclude replies', async ({
 		replyCard.getByRole('link', { name: 'Quote post', exact: true })
 	).toHaveCount(0);
 });
+test('a successful pin refreshes the profile order and pinned attribution', async ({
+	page
+}) => {
+	const recent = post('recent', 'MOST_RECENT_POST');
+	const older = post('older', 'OLDER_POST_TO_PIN');
+	let pinned = false;
+	await page.route('**/api/appview/v1/profiles/me/pins', (route) =>
+		route.fulfill({ json: {} })
+	);
+	await page.route('**/api/appview/v1/profiles/*/posts*', (route) =>
+		route.fulfill({
+			json: pinned
+				? { items: [older, recent], pinnedPostUri: older.uri }
+				: { items: [recent, older] }
+		})
+	);
+	await page.route('**/api/appview/v1/posts/*/older/pin', (route) => {
+		pinned = true;
+		return route.fulfill({ json: { standardPostUri: older.uri } });
+	});
+
+	await page.goto('/profiles/did%3Aplc%3Aalice?tab=posts');
+	const cards = page.locator('.member-post');
+	await expect(cards.first()).toContainText('MOST_RECENT_POST');
+	const target = cards.filter({ hasText: 'OLDER_POST_TO_PIN' });
+	await target.locator('summary[aria-label="More post actions"]').click();
+	await target.getByRole('button', { name: 'Pin', exact: true }).click();
+	await expect(cards.first()).toContainText('OLDER_POST_TO_PIN');
+	await expect(target.getByText('Pinned post', { exact: true })).toBeVisible();
+	await expect(page.getByText('Pinned post', { exact: true })).toHaveCount(1);
+});
+test('profile pagination restarts after its pin cursor becomes stale', async ({
+	page
+}) => {
+	const original = post('original', 'OLD_PROFILE_PAGE');
+	const recent = post('recent', 'LATEST_PROFILE_POST');
+	let initial = true;
+	await page.route('**/api/appview/v1/profiles/*/posts*', (route) => {
+		const cursor = new URL(route.request().url()).searchParams.get('cursor');
+		if (cursor === 'previous-pin')
+			return route.fulfill({ status: 400, json: { error: 'invalid_cursor' } });
+		if (initial) {
+			initial = false;
+			return route.fulfill({
+				json: { items: [original], cursor: 'previous-pin' }
+			});
+		}
+		return route.fulfill({
+			json: { items: [recent], pinnedPostUri: recent.uri }
+		});
+	});
+	await page.goto('/profiles/did%3Aplc%3Aalice?tab=posts');
+	await expect(
+		page.getByText('LATEST_PROFILE_POST', { exact: true })
+	).toBeVisible();
+	await expect(page.getByText('Pinned post', { exact: true })).toBeVisible();
+	await expect(page.getByText('OLD_PROFILE_PAGE', { exact: true })).toHaveCount(
+		0
+	);
+});
 test('a profile Message destination opens the selected recipient conversation', async ({
 	page
 }) => {

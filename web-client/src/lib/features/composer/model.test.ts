@@ -6,6 +6,7 @@ import {
 	scheduledLocalDate,
 	scheduledUTCDate,
 	scheduleWindow,
+	validScheduleDate,
 	defaultProject,
 	editChanges,
 	freezeWrite,
@@ -20,6 +21,27 @@ import { newDraft } from '../drafts/store.ts';
 import type { JsonObject, PostEditSeed } from '#lib/api/client.ts';
 
 describe('composer data contracts', () => {
+	it('validates the full scheduling window before staging', () => {
+		const now = Date.parse('2026-11-29T12:00:25Z');
+		expect(validScheduleDate('2026-11-29T12:05:25Z', now)).toBe(false);
+		expect(validScheduleDate('2026-11-29T12:05:00Z', now)).toBe(false);
+		expect(validScheduleDate('2026-11-29T12:06:00Z', now)).toBe(true);
+		expect(validScheduleDate('2026-12-27T12:01:00Z', now)).toBe(false);
+	});
+	it('applies the scheduled image limit only to scheduled submissions', () => {
+		const draft = newDraft('did:plc:maker');
+		draft.text = 'Five photos';
+		draft.images = Array.from({ length: 5 }, (_, index) => ({
+			id: String(index),
+			name: 'Photo',
+			mime: 'image/jpeg',
+			alt: 'A scarf'
+		}));
+		expect(validateDraft(draft, true)).toContain(
+			'Scheduled posts can contain up to four images.'
+		);
+		expect(validateDraft(draft)).toEqual([]);
+	});
 	it('preserves historical import identity when freezing a normalized project payload', () => {
 		const draft = newDraft('did:plc:maker', 'project');
 		draft.text = 'My original caption';

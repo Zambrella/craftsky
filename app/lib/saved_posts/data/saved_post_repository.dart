@@ -4,7 +4,13 @@ import 'package:craftsky_app/saved_posts/models/saved_post_folder.dart';
 
 /// Typed saved-post surface consumed by providers and UI orchestration.
 abstract interface class SavedPostRepository {
-  Future<SavedPostState> save(Post post, {required String? folderId});
+  /// Omit the assignment for ordinary saves. Explicitly clear it for moves
+  /// to Unfiled.
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  });
 
   Future<void> unsave(Post post);
 

@@ -51,6 +51,7 @@
 		Publications,
 		publicationsContext
 	} from '../social/publications.svelte';
+	import { profilePins } from '../social/pins.svelte';
 	import { reportFailure } from '../diagnostics/client.ts';
 	import {
 		clearInstagramPostSession,
@@ -268,6 +269,10 @@
 	);
 
 	setContext('craftsky-api', api);
+	$effect(() => {
+		const access = subscriptionAccess.confirmed;
+		if (access && !access.givesAccess) untrack(() => profilePins(api).clear());
+	});
 	let drawer = $state(false),
 		accountMenu = $state(false),
 		error = $state(''),
@@ -464,7 +469,8 @@
 		await tick();
 		if (!dead && trigger?.isConnected) trigger.focus({ preventScroll: true });
 	}
-	setContext('craftsky-access', () => subscriptionAccess.value);
+	setContext('craftsky-access', () => subscriptionAccess.confirmed);
+	setContext('craftsky-refresh-access', () => refreshAccess(true));
 	const nav = [
 		['home', 'Home', '/feed'],
 		['search', 'Search', '/search'],

@@ -99,19 +99,29 @@ func NewProfilePinStore(pool *pgxpool.Pool, options ...ProfilePinStoreOptions) *
 	return result
 }
 
-func (s *ProfilePinStore) requirePaidMutation(ctx context.Context, tx pgx.Tx, owner syntax.DID) error {
+func (s *ProfilePinStore) guardMutation(ctx context.Context, tx pgx.Tx, owner syntax.DID) error {
+	if err := ownerlifecycle.GuardPrivateMutationTx(ctx, tx, owner, nil); err != nil {
+		return fmt.Errorf("profile pin authorization: %w", err)
+	}
 	if !s.requirePlus {
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, subscriptions.AccessFenceKey(owner)); err != nil {
-		return err
+		return fmt.Errorf("lock profile pin access: %w", err)
+	}
+	return s.requirePaidAccess(ctx, tx, owner)
+}
+
+func (s *ProfilePinStore) requirePaidAccess(ctx context.Context, tx pgx.Tx, owner syntax.DID) error {
+	if !s.requirePlus {
+		return nil
 	}
 	var paid bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (
 		SELECT 1 FROM appview_effective_subscription_access($2)
 		WHERE owner_did=$1 AND gives_access
 	)`, owner, s.accessEnvironment).Scan(&paid); err != nil {
-		return err
+		return fmt.Errorf("read profile pin access: %w", err)
 	}
 	if !paid {
 		return subscriptions.ErrFeatureAccessRequired
@@ -120,7 +130,7 @@ func (s *ProfilePinStore) requirePaidMutation(ctx context.Context, tx pgx.Tx, ow
 }
 
 func (s *ProfilePinStore) Read(ctx context.Context, owner syntax.DID) (ProfilePinState, error) {
-	return s.readState(ctx, s.pool, owner)
+	return s.readState(ctx, s.pool, owner, s.requirePlus)
 }
 
 func (s *ProfilePinStore) ReadProfileListPin(
@@ -187,10 +197,7 @@ func (s *ProfilePinStore) Pin(
 		return ProfilePinMutationResult{}, fmt.Errorf("profile pin begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := ownerlifecycle.GuardPrivateMutationTx(ctx, tx, owner, nil); err != nil {
-		return ProfilePinMutationResult{}, fmt.Errorf("profile pin authorization: %w", err)
-	}
-	if err := s.requirePaidMutation(ctx, tx, owner); err != nil {
+	if err := s.guardMutation(ctx, tx, owner); err != nil {
 		return ProfilePinMutationResult{}, err
 	}
 
@@ -268,14 +275,7 @@ func (s *ProfilePinStore) Pin(
 		return ProfilePinMutationResult{}, fmt.Errorf("profile pin current state: %w", err)
 	}
 
-	state, err := s.readState(ctx, tx, owner)
-	if err != nil {
-		return ProfilePinMutationResult{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return ProfilePinMutationResult{}, fmt.Errorf("profile pin commit: %w", err)
-	}
-	return ProfilePinMutationResult{State: state, Slot: slot, Operation: operation}, nil
+	return s.commitMutation(ctx, tx, owner, slot, operation)
 }
 
 func (s *ProfilePinStore) Unpin(
@@ -292,10 +292,7 @@ func (s *ProfilePinStore) Unpin(
 		return ProfilePinMutationResult{}, fmt.Errorf("profile unpin begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := ownerlifecycle.GuardPrivateMutationTx(ctx, tx, owner, nil); err != nil {
-		return ProfilePinMutationResult{}, fmt.Errorf("profile unpin authorization: %w", err)
-	}
-	if err := s.requirePaidMutation(ctx, tx, owner); err != nil {
+	if err := s.guardMutation(ctx, tx, owner); err != nil {
 		return ProfilePinMutationResult{}, err
 	}
 
@@ -315,12 +312,27 @@ func (s *ProfilePinStore) Unpin(
 		return ProfilePinMutationResult{}, fmt.Errorf("profile unpin delete: %w", err)
 	}
 
-	state, err := s.readState(ctx, tx, owner)
+	return s.commitMutation(ctx, tx, owner, slot, operation)
+}
+
+func (s *ProfilePinStore) commitMutation(
+	ctx context.Context,
+	tx pgx.Tx,
+	owner syntax.DID,
+	slot ProfilePinSlot,
+	operation ProfilePinOperation,
+) (ProfilePinMutationResult, error) {
+	state, err := s.readState(ctx, tx, owner, false)
 	if err != nil {
 		return ProfilePinMutationResult{}, err
 	}
+	// Timed grants can expire while a mutation waits for a target or slot lock,
+	// even though reconciliation cannot change access while we hold the fence.
+	if err := s.requirePaidAccess(ctx, tx, owner); err != nil {
+		return ProfilePinMutationResult{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
-		return ProfilePinMutationResult{}, fmt.Errorf("profile unpin commit: %w", err)
+		return ProfilePinMutationResult{}, fmt.Errorf("profile pin commit: %w", err)
 	}
 	return ProfilePinMutationResult{State: state, Slot: slot, Operation: operation}, nil
 }
@@ -342,7 +354,7 @@ func (s *ProfilePinStore) observeProfilePinMutation(
 			errorClass = "forbidden"
 		case errors.Is(err, ErrProfilePinTargetNotFound):
 			errorClass = "not_found"
-		case errors.Is(err, ErrProfilePinNotAllowed):
+		case errors.Is(err, ErrProfilePinNotAllowed), errors.Is(err, subscriptions.ErrFeatureAccessRequired):
 			errorClass = "policy"
 		default:
 			result = "error"
@@ -372,14 +384,14 @@ type profilePinQuerier interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }
 
-func (s *ProfilePinStore) readState(ctx context.Context, q profilePinQuerier, owner syntax.DID) (ProfilePinState, error) {
+func (s *ProfilePinStore) readState(ctx context.Context, q profilePinQuerier, owner syntax.DID, filterByAccess bool) (ProfilePinState, error) {
 	query := `
 		SELECT slot, post_uri
 		FROM profile_pins
 		WHERE owner_did = $1
 	`
 	args := []any{owner}
-	if s.requirePlus {
+	if filterByAccess {
 		query += ` AND EXISTS (SELECT 1 FROM appview_effective_subscription_access($2) WHERE owner_did=$1 AND gives_access)`
 		args = append(args, s.accessEnvironment)
 	}

@@ -74,6 +74,7 @@ export interface Draft {
 		text: string;
 		facets: JsonObject[];
 		patterns?: JsonObject[];
+		crafts?: JsonObject[];
 	};
 	/** Device-private scheduling choice; never part of a public post payload. */
 	scheduleLater?: boolean;

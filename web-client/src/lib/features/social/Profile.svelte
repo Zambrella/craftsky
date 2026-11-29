@@ -2,7 +2,7 @@
 	import BusinessIdentityIcon from './BusinessIdentityIcon.svelte';
 	import ProfileShaderBackground from './ProfileShaderBackground.svelte';
 	import { profileShaderStyle } from './profile-background-shader.ts';
-	import { appendPage } from '#lib/pagination.ts';
+	import { appendPage, reloadPages } from '#lib/pagination.ts';
 	import { reportConfirmation } from '../moderation/report-confirmation';
 	import {
 		signInContext,
@@ -18,9 +18,11 @@
 	import { contextMenu } from './context-menu';
 	import { getContext, onMount, onDestroy, untrack } from 'svelte';
 	import { Publications, publicationsContext } from './publications.svelte';
+	import { profilePins } from './pins.svelte';
 	import { page } from '$app/state';
 	import {
 		CraftskyAPI,
+		APIError,
 		newOperationKey,
 		type Profile,
 		type PostPresentation,
@@ -33,6 +35,7 @@
 	import MemberPost from './MemberPost.svelte';
 	import ReportForm from '../moderation/ReportForm.svelte';
 	import type { ReportSubmission } from '#lib/api/types.ts';
+	import type { ProfilePostPage } from '#lib/api/types.ts';
 	import BusinessSummary from './BusinessSummary.svelte';
 	import ProductCard from './ProductCard.svelte';
 	import BusinessEventCard from './BusinessEventCard.svelte';
@@ -45,6 +48,7 @@
 	import LoadMore from '#lib/LoadMore.svelte';
 	import { profileTabs, tabLabel, joinedAge } from './presentation';
 	import { profileStyle, texture, safeLink } from './model';
+	type PostTab = 'posts' | 'projects' | 'comments' | 'reposts';
 	let {
 		api,
 		session,
@@ -56,13 +60,15 @@
 		id: string;
 		initial?: {
 			profile: Profile;
-			posts: { items: PostPresentation[]; cursor?: string | null };
+			posts: ProfilePostPage;
 			events: { items: BusinessEvent[]; cursor?: string | null };
 			tab: string;
 		};
 	} = $props();
 	const snapshot = untrack(() => initial);
 	const guest = $derived(api.audience === 'guest');
+	const pins = $derived(profilePins(api));
+	let seenPins = untrack(() => ({ ...pins.changes }));
 	const requestSignIn = getContext<RequestSignIn | undefined>(signInContext);
 	const work = new Work('social.Profile.action');
 	const followWork = new Work('social.Profile.action');
@@ -78,6 +84,7 @@
 			posts: PostPresentation[];
 			events: BusinessEvent[];
 			cursor?: string | null;
+			pinnedPostUri?: string;
 		}
 	>();
 	let loadedTab: string | undefined = snapshot?.tab;
@@ -100,6 +107,7 @@
 		if (identityElement) updateHeader();
 	});
 	let posts = $state<PostPresentation[]>(snapshot?.posts.items || []),
+		pinnedPostUri = $state(snapshot?.posts.pinnedPostUri),
 		events = $state<BusinessEvent[]>(snapshot?.events.items || []),
 		cursor = $state<string | null | undefined>(
 			snapshot?.tab === 'events'
@@ -134,7 +142,7 @@
 			? page.url.searchParams.get('tab')!
 			: tabs[0]
 	);
-	const displayedPosts = $derived(
+	const mergedPosts = $derived(
 		publications?.merge(
 			posts,
 			(post) =>
@@ -148,6 +156,17 @@
 							: false)
 		) || posts
 	);
+	const displayedPosts = $derived.by(() => {
+		if (!pinnedPostUri) return mergedPosts;
+		const index = mergedPosts.findIndex((post) => post.uri === pinnedPostUri);
+		return index > 0
+			? [
+					mergedPosts[index],
+					...mergedPosts.slice(0, index),
+					...mergedPosts.slice(index + 1)
+				]
+			: mergedPosts;
+	});
 	let generation = 0;
 	onMount(() => {
 		hydrated = true;
@@ -174,8 +193,13 @@
 		if (!profileDid) return;
 		untrack(() => {
 			if (current === loadedTab) return;
-			if (loadedTab && contentWork.hasLoaded && !contentWork.error)
-				tabPages.set(loadedTab, { posts, events, cursor });
+			if (
+				loadedTab &&
+				contentWork.hasLoaded &&
+				!contentWork.busy &&
+				!contentWork.error
+			)
+				tabPages.set(loadedTab, { posts, events, cursor, pinnedPostUri });
 			loadedTab = current;
 			const revision = ++generation;
 			contentWork.dispose();
@@ -183,6 +207,7 @@
 			contentWork = pending;
 			const cached = tabPages.get(current);
 			cursor = cached?.cursor;
+			pinnedPostUri = cached?.pinnedPostUri;
 			posts = cached?.posts || [];
 			events = cached?.events || [];
 			if (cached || current === 'about' || current === 'products') {
@@ -203,25 +228,78 @@
 				);
 			else
 				void pending.run(
-					() => api.profiles.posts(id, current as 'posts'),
+					() => api.profiles.posts(id, current as PostTab),
 					(value) => {
-						if (revision === generation) {
-							publications?.observe(value.items);
-							posts = value.items;
-							cursor = value.cursor;
-						}
+						if (revision === generation) acceptPosts(value);
 					},
 					undefined,
 					'social.Profile.profiles.posts'
 				);
 		});
 	});
+	$effect(() => {
+		if (!profileDid || profileDid !== session?.did) return;
+		const changes = { ...pins.changes };
+		untrack(() => {
+			if (seenPins.standard !== changes.standard) invalidatePinTab('posts');
+			if (seenPins.project !== changes.project) invalidatePinTab('projects');
+			seenPins = changes;
+		});
+	});
+	function invalidatePinTab(affected: 'posts' | 'projects') {
+		tabPages.delete(affected);
+		if (loadedTab !== affected) return;
+		const revision = ++generation;
+		contentWork.dispose();
+		const pending = new Work('social.Profile.action');
+		pending.hasLoaded = true;
+		contentWork = pending;
+		const count = posts.length;
+		void pending.run(
+			() => refreshPosts(affected, count),
+			(value) => {
+				if (revision === generation) acceptPosts(value);
+			},
+			undefined,
+			'social.Profile.profiles.posts'
+		);
+	}
+	function acceptPosts(value: ProfilePostPage) {
+		publications?.observe(value.items);
+		posts = value.items;
+		cursor = value.cursor;
+		pinnedPostUri = value.pinnedPostUri;
+	}
+	async function refreshPosts(current: PostTab, count: number) {
+		const revision = generation;
+		const target = api;
+		const author = id;
+		let pinned: string | undefined;
+		const result = await reloadPages(
+			async (after) => {
+				if (revision !== generation)
+					throw new DOMException('Profile changed', 'AbortError');
+				const value = await target.profiles.posts(author, current, {
+					cursor: after
+				});
+				if (!after) pinned = value.pinnedPostUri;
+				return value;
+			},
+			1,
+			postKey,
+			count
+		);
+		return { ...result, pinnedPostUri: pinned };
+	}
+	const postKey = (post: PostPresentation) => post.uri ?? post;
 	function more() {
 		if (!cursor) return;
 		const revision = generation;
-		if (tab === 'events')
+		const current = tab;
+		const after = cursor;
+		if (current === 'events')
 			void contentWork.run(
-				() => api.business.profileEvents(id, { cursor }),
+				() => api.business.profileEvents(id, { cursor: after }),
 				(value) => {
 					if (revision !== generation) return;
 					events = [...events, ...value.items];
@@ -232,11 +310,28 @@
 			);
 		else
 			void contentWork.run(
-				() => api.profiles.posts(id, tab as 'posts', { cursor }),
+				async () => {
+					try {
+						const value = await api.profiles.posts(id, current as PostTab, {
+							cursor: after
+						});
+						return {
+							items: appendPage(posts, value.items, postKey),
+							cursor: value.cursor,
+							pinnedPostUri
+						};
+					} catch (error) {
+						if (
+							revision !== generation ||
+							!(error instanceof APIError) ||
+							error.code !== 'invalid_cursor'
+						)
+							throw error;
+						return refreshPosts(current as PostTab, posts.length);
+					}
+				},
 				(value) => {
-					if (revision !== generation) return;
-					posts = appendPage(posts, value.items, (post) => post.uri ?? post);
-					cursor = value.cursor;
+					if (revision === generation) acceptPosts(value);
 				},
 				undefined,
 				'social.Profile.more'
@@ -693,6 +788,7 @@
 							>{/if}{/each}
 				</section>{:else}{#each displayedPosts as post, i (`${'uri' in post ? post.uri : i}`)}<MemberPost
 						value={post}
+						pinned={!!pinnedPostUri && post.uri === pinnedPostUri}
 						flat={tab === 'comments'}
 						{api}
 						did={session?.did}

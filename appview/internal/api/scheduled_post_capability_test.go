@@ -51,9 +51,7 @@ func (scheduledPostReader) Get(context.Context, syntax.DID, uuid.UUID) (schedule
 	return scheduledposts.Resource{}, nil
 }
 
-type scheduledPostUpdater struct {
-	scheduledPostReader
-}
+type scheduledPostUpdater struct{}
 
 func (scheduledPostUpdater) Update(context.Context, scheduledposts.UpdateParams) (scheduledposts.UpdateResult, error) {
 	return scheduledposts.UpdateResult{}, nil

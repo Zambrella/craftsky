@@ -38,7 +38,7 @@ void main() {
   });
 
   testWidgets(
-    'AT-008 Business Settings entries hide during access refresh',
+    'AT-008 Business entries hide and Growth locks during access refresh',
     (
       tester,
     ) async {
@@ -84,6 +84,8 @@ void main() {
         tester.element(find.byType(SettingsPage)),
       );
       expect(find.widgetWithText(SettingsRowTile, 'Products'), findsOneWidget);
+      final growthRow = find.widgetWithText(SettingsRowTile, 'Growth');
+      expect(tester.widget<SettingsRowTile>(growthRow).locked, isFalse);
       final lease = container
           .read(sessionRegistryProvider)
           .requireValue
@@ -104,6 +106,7 @@ void main() {
       expect(find.widgetWithText(SettingsRowTile, 'Events'), findsNothing);
       expect(find.widgetWithText(SettingsRowTile, 'Products'), findsNothing);
       expect(find.text('Explore subscriptions'), findsNothing);
+      expect(tester.widget<SettingsRowTile>(growthRow).locked, isTrue);
       pending.complete(
         SubscriptionAccess(
           did: lease.account.did,
@@ -115,6 +118,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.widgetWithText(SettingsRowTile, 'Products'), findsOneWidget);
       expect(find.text('Your CraftSky subscription'), findsOneWidget);
+      expect(tester.widget<SettingsRowTile>(growthRow).locked, isFalse);
     },
     skip: !subscriptionsEnabled,
   );

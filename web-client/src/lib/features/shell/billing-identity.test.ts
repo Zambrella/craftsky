@@ -60,6 +60,7 @@ describe('active browser billing identity', () => {
 		expect(billing.ensure).toHaveBeenCalledOnce();
 		expect(billing.access).not.toHaveBeenCalled();
 		expect(shared.value).toEqual(access());
+		expect(shared.confirmed).toEqual(access());
 		ready.resolve(state);
 		await first;
 		expect(billing.access).toHaveBeenCalledOnce();
@@ -77,6 +78,7 @@ describe('active browser billing identity', () => {
 			await identity.synchronize();
 			expect(report).toHaveBeenCalledExactlyOnceWith(error);
 			expect(shared.value).toEqual(access());
+			expect(shared.confirmed).toEqual(access());
 			if (failure === 'ensure') expect(billing.access).not.toHaveBeenCalled();
 		}
 	});

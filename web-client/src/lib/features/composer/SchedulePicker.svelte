@@ -5,7 +5,11 @@
 	import PlusActionIcon from '../shell/PlusActionIcon.svelte';
 	import { subscriptionsEnabled } from '../shell/release-config';
 	import { useSubscriptionFeature } from '../shell/subscription-feature';
-	import { scheduledLocalDate, scheduleWindow } from './model';
+	import {
+		scheduledLocalDate,
+		scheduleWindow,
+		validScheduleDate
+	} from './model';
 	let {
 		owner,
 		later,
@@ -77,14 +81,7 @@
 	}
 	function apply() {
 		if (disabled || !allowed || full) return;
-		const date = new Date(selected),
-			window = scheduleWindow();
-		if (
-			!selected ||
-			!Number.isFinite(date.getTime()) ||
-			date.getTime() < window.earliest ||
-			date.getTime() > window.latest
-		) {
+		if (!validScheduleDate(selected)) {
 			fieldError(
 				'Publish date and time',
 				'Choose a whole-minute time from 5 minutes through 28 days from now',

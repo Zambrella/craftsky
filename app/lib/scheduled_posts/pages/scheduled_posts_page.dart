@@ -10,6 +10,7 @@ import 'package:craftsky_app/scheduled_posts/models/scheduled_post_row_model.dar
 import 'package:craftsky_app/scheduled_posts/providers/scheduled_post_repository_provider.dart';
 import 'package:craftsky_app/scheduled_posts/providers/scheduled_posts_provider.dart';
 import 'package:craftsky_app/scheduled_posts/widgets/scheduled_media_thumbnail.dart';
+import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
 import 'package:craftsky_app/shared/widgets/action_progress.dart';
 import 'package:craftsky_app/shared/widgets/async_action_builder.dart';
 import 'package:craftsky_app/shared/widgets/craftsky_empty_state.dart';
@@ -61,12 +62,30 @@ class ScheduledPostsPage extends ConsumerWidget {
             mediaId: mediaId,
           ),
           onEdit: (item) async {
-            final repository = await ref.read(
-              accountScheduledPostRepositoryProvider(account).future,
+            final operation = ActiveAccountOperation.fromWidget(
+              ref,
+              activeLease,
             );
-            if (!_isActiveLeaseCurrent(ref, activeLease)) return;
-            final detail = await repository.get(item.id);
+            final ScheduledPostDetail detail;
+            try {
+              final repository = await operation.step(
+                () => ref.read(
+                  accountScheduledPostRepositoryProvider(account).future,
+                ),
+              );
+              detail = await operation.step(() => repository.get(item.id));
+            } on Object {
+              if (context.mounted && operation.isCurrent) {
+                context.showError(l10n.scheduledPostsLoadError);
+                ref.invalidate(scheduledPostsProvider(account));
+              }
+              return;
+            }
             if (!context.mounted || !_isActiveLeaseCurrent(ref, activeLease)) {
+              return;
+            }
+            if (detail.status == ScheduledPostStatus.publishing) {
+              ref.invalidate(scheduledPostsProvider(account));
               return;
             }
             if (item.kind == ScheduledPostKind.project) {
@@ -82,8 +101,6 @@ class ScheduledPostsPage extends ConsumerWidget {
                 scheduledOwner: activeLease,
               );
             }
-            if (!_isActiveLeaseCurrent(ref, activeLease)) return;
-            await ref.read(scheduledPostsProvider(account).notifier).refresh();
           },
           onDelete: (item) async {
             final confirmed = await showCraftskyConfirmDialog(
@@ -93,14 +110,27 @@ class ScheduledPostsPage extends ConsumerWidget {
               confirmLabel: l10n.scheduledPostsDeleteAction,
               cancelLabel: l10n.languageCancel,
             );
-            if (!confirmed || !_isActiveLeaseCurrent(ref, activeLease)) return;
-            final repository = await ref.read(
-              accountScheduledPostRepositoryProvider(account).future,
+            if (!confirmed || !context.mounted) return;
+            final operation = ActiveAccountOperation.fromWidget(
+              ref,
+              activeLease,
             );
-            if (!_isActiveLeaseCurrent(ref, activeLease)) return;
-            await repository.delete(item.id);
-            if (!_isActiveLeaseCurrent(ref, activeLease)) return;
-            await ref.read(scheduledPostsProvider(account).notifier).refresh();
+            try {
+              final repository = await operation.step(
+                () => ref.read(
+                  accountScheduledPostRepositoryProvider(account).future,
+                ),
+              );
+              await operation.step(() => repository.delete(item.id));
+              operation.publish(
+                () => ref.invalidate(scheduledPostsProvider(account)),
+              );
+            } on Object {
+              if (context.mounted && operation.isCurrent) {
+                context.showError(l10n.scheduledPostDeleteError);
+                ref.invalidate(scheduledPostsProvider(account));
+              }
+            }
           },
         ),
         AsyncError() => _ScheduledPostsError(

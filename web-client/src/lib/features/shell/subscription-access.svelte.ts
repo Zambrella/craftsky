@@ -5,6 +5,7 @@ export const subscriptionAccessContext = Symbol('subscription-access');
 /** Confirmed AppView access shared by one browser account's feature controls. */
 export class SubscriptionAccessState {
 	value = $state<SubscriptionAccess>();
+	private checking = $state(true);
 	private active = true;
 	private revision = 0;
 	private checkedAt: number | undefined;
@@ -16,9 +17,13 @@ export class SubscriptionAccessState {
 	) {}
 
 	/** Capture before reading so an older boot or refresh cannot replace newer state. */
-	beginRead(account = this.account): (value: SubscriptionAccess) => boolean {
+	beginRead(
+		account = this.account,
+		{ background = false } = {}
+	): (value: SubscriptionAccess) => boolean {
 		if (!this.isCurrent(account)) return () => false;
 		const revision = ++this.revision;
+		if (!background) this.checking = true;
 		return (value) => {
 			if (
 				!this.isCurrent(account) ||
@@ -28,13 +33,21 @@ export class SubscriptionAccessState {
 				return false;
 			this.value = value;
 			this.checkedAt = Date.now();
+			this.checking = false;
 			return true;
 		};
 	}
 
+	get confirmed() {
+		if (this.checking || !this.isCurrent(this.account) || this.needsRefresh())
+			return undefined;
+		return this.value;
+	}
+
 	/** Dates request a server refresh; paid grace/renewal access remains provider-owned. */
 	needsRefresh(now = Date.now()): boolean {
-		if (this.checkedAt === undefined || !this.value) return true;
+		if (this.checking || this.checkedAt === undefined || !this.value)
+			return true;
 		const endsAt = Date.parse(this.value.accessEndsAt || '');
 		return (
 			now - this.checkedAt >= 5 * 60_000 ||
@@ -45,6 +58,7 @@ export class SubscriptionAccessState {
 
 	dispose() {
 		this.active = false;
+		this.checking = true;
 		this.revision++;
 	}
 

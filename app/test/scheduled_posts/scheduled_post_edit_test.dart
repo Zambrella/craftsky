@@ -29,7 +29,9 @@ import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/shared/rich_text/facet_generator.dart';
 import 'package:craftsky_app/shared/rich_text/providers/facet_suggestion_providers.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
+import 'package:craftsky_app/subscriptions/pages/subscription_page.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
+import 'package:craftsky_app/subscriptions/providers/subscription_page_model_provider.dart';
 import 'package:craftsky_app/subscriptions/subscription_build_config.dart';
 import 'package:craftsky_app/subscriptions/widgets/plus_feature_lock.dart';
 import 'package:craftsky_app/theme/brand_colors.dart';
@@ -82,6 +84,9 @@ void main() {
                 assignedTier: tier == SubscriptionTier.plus ? tier : null,
               ),
             ),
+            subscriptionPageModelProvider.overrideWith(
+              (ref) => Completer<SubscriptionPageModel>().future,
+            ),
             activeLanguagePreferencesProvider.overrideWith(
               (ref) => const LanguagePreferences(
                 primaryLanguage: 'en',
@@ -109,17 +114,23 @@ void main() {
       await tester.ensureVisible(schedule);
       await tester.pumpAndSettle();
       await tester.tap(find.byType(PlusFeatureLock));
-      await tester.pumpAndSettle();
 
-      if (subscriptionsEnabled && tier == SubscriptionTier.plus) {
+      if (subscriptionsEnabled && tier == SubscriptionTier.free) {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        final page = tester.widget<SubscriptionPage>(
+          find.byType(SubscriptionPage),
+        );
+        expect(page.featureTier, SubscriptionTier.plus);
+        expect(find.text('Schedule for later'), findsNothing);
+        expect(find.byType(DatePickerDialog), findsNothing);
+      } else if (subscriptionsEnabled) {
+        await tester.pumpAndSettle();
         expect(find.text('Schedule for later'), findsOneWidget);
       } else {
+        await tester.pumpAndSettle();
         expect(
-          find.text(
-            subscriptionsEnabled
-                ? 'Scheduled posts requires Plus'
-                : 'Scheduled posts is coming soon',
-          ),
+          find.text('Scheduled posts is coming soon'),
           findsOneWidget,
         );
         expect(find.text('Schedule for later'), findsNothing);

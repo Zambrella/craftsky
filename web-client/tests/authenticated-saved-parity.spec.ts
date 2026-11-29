@@ -301,6 +301,43 @@ test('folder page has app-bar sorting and native rename flow without an extra co
 	expect(state.writes.at(-1)?.body).toEqual({ name: 'Patterns' });
 });
 
+test('an outstanding folder read cannot overwrite a confirmed rename', async ({
+	page
+}) => {
+	const state = await catalog(page);
+	const started = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	let reads = 0;
+	await page.route('**/api/appview/v1/saved-post-folders?*', async (route) => {
+		if (++reads > 1) return route.fallback();
+		const snapshot = state.folders;
+		started.resolve();
+		await release.promise;
+		await route.fulfill({ json: { items: snapshot, cursor: null } });
+	});
+	try {
+		await page.goto('/saved/folder?folder=knitting');
+		await started.promise;
+		await page.getByLabel('Folder actions', { exact: true }).click();
+		await page
+			.getByRole('button', { name: 'Rename folder', exact: true })
+			.click();
+		const dialog = page.getByRole('dialog', { name: 'Rename folder' });
+		await dialog.getByRole('textbox', { name: 'Folder name' }).fill('Patterns');
+		await dialog.getByRole('button', { name: 'Rename folder' }).click();
+		await expect(
+			page.getByRole('heading', { name: 'Patterns', level: 1 })
+		).toBeVisible();
+		release.resolve();
+		await expect.poll(() => reads).toBe(2);
+		await expect(
+			page.getByRole('heading', { name: 'Patterns', level: 1 })
+		).toBeVisible();
+	} finally {
+		release.resolve();
+	}
+});
+
 for (const removeSaves of [false, true])
 	test(`deleting a folder ${removeSaves ? 'deletes its saves' : 'keeps its saves unfiled'}`, async ({
 		page
@@ -411,6 +448,197 @@ test('folder loading failure still allows saving outside a folder', async ({
 	await expect(
 		page.getByRole('button', { name: 'Saved', exact: true })
 	).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('moving a saved post to No folder clears its assignment', async ({
+	page
+}) => {
+	const state = await catalog(page);
+	const writes: unknown[] = [];
+	await page.route('**/api/appview/v1/posts/**/filed/saves', (route) => {
+		const body: { folderId?: string | null } = route.request().postDataJSON();
+		writes.push(body);
+		if (Object.hasOwn(body, 'folderId'))
+			state.items = state.items.map((item) =>
+				item.folderId === 'knitting'
+					? { ...item, folderId: body.folderId ?? null }
+					: item
+			);
+		return route.fulfill({
+			json: { savedAt: timestamp, folderId: state.items[1].folderId }
+		});
+	});
+	await page.goto('/saved/folder?folder=knitting');
+	const row = page
+		.locator('[data-scroll-anchor]')
+		.filter({ hasText: 'Saved reference filed' });
+	await row.getByLabel('Saved post actions', { exact: true }).click();
+	await row.getByRole('button', { name: 'Move', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Move saved post' });
+	const picker = dialog.getByRole('combobox', { name: 'Folder', exact: true });
+	await expect(picker).toHaveValue('Knitting');
+	await picker.click();
+	await dialog.getByRole('option', { name: 'No folder', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Move', exact: true }).click();
+	await expect(dialog).not.toBeVisible();
+	expect(writes).toEqual([{ folderId: null }]);
+	await expect(page.getByText('Saved reference filed')).toHaveCount(0);
+	await page.getByRole('link', { name: 'Back to saved posts' }).click();
+	await expect(page.getByText('Saved reference filed')).toBeVisible();
+});
+
+test('retrying a saved folder assignment after access lapses sends no write', async ({
+	page
+}) => {
+	const state = await catalog(page);
+	const value = post('save-retry', { viewerHasSaved: false });
+	await page.route('**/api/appview/v1/feed/timeline*', (route) =>
+		route.fulfill({
+			json: { items: [{ itemKey: 'save-retry', post: value }] }
+		})
+	);
+	const writes: unknown[] = [];
+	await page.route('**/api/appview/v1/posts/**/save-retry/saves', (route) => {
+		writes.push(route.request().postDataJSON());
+		return route.fulfill({
+			status: 503,
+			json: { error: 'temporarily_unavailable' }
+		});
+	});
+	await page.goto('/feed');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Save post' });
+	await expect(
+		dialog
+			.getByRole('button', { name: 'New folder' })
+			.locator('[data-plus-badge]')
+	).toHaveCount(0);
+	const picker = dialog.getByRole('combobox', { name: 'Folder' });
+	await picker.click();
+	await dialog.getByRole('option', { name: 'Knitting' }).click();
+	await dialog.getByRole('button', { name: 'Save post', exact: true }).click();
+	const retry = dialog.getByRole('button', { name: 'Retry the same action' });
+	await expect(retry).toHaveCount(1);
+
+	state.tier = 'free';
+	const refresh = page.waitForResponse(
+		'**/api/appview/v1/subscriptions/access'
+	);
+	await page.evaluate(() =>
+		document.dispatchEvent(new Event('visibilitychange'))
+	);
+	await refresh;
+	await expect(picker).toHaveValue('No folder');
+	await retry.click();
+	await expect(retry).toHaveCount(0);
+	expect(writes).toEqual([{ folderId: 'knitting' }]);
+});
+
+test('an empty filtered page remains pageable and an invalid cursor reloads from the start', async ({
+	page
+}) => {
+	await catalog(page);
+	await page.addInitScript(() => {
+		window.IntersectionObserver = class extends window.IntersectionObserver {
+			override observe(target: Element) {
+				if (!target.classList.contains('load-more')) super.observe(target);
+			}
+		};
+	});
+	const started = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	let rejected = false;
+	await page.route('**/api/appview/v1/saved-posts*', async (route) => {
+		const params = new URL(route.request().url()).searchParams;
+		if (params.get('unfiled') !== 'true')
+			return route.fulfill({ json: { items: [], cursor: null } });
+		const cursor = params.get('cursor');
+		if (cursor) {
+			expect(cursor).toBe('expired');
+			started.resolve();
+			await release.promise;
+			rejected = true;
+			await route.fulfill({ status: 400, json: { error: 'invalid_cursor' } });
+		} else
+			await route.fulfill({
+				json: rejected
+					? {
+							items: [
+								{
+									post: post('recovered'),
+									savedAt: timestamp,
+									folderId: null
+								}
+							],
+							cursor: null
+						}
+					: { items: [], cursor: 'expired' }
+			});
+	});
+	try {
+		await page.goto('/saved');
+		const loadMore = page.getByRole('button', { name: 'Load more' });
+		await expect(loadMore).toBeVisible();
+		await expect(
+			page.getByText('Nothing saved yet', { exact: true })
+		).toHaveCount(0);
+		await loadMore.click();
+		await started.promise;
+		const invalidCursor = page.waitForResponse(
+			(response) =>
+				response.status() === 400 &&
+				new URL(response.url()).searchParams.get('cursor') === 'expired'
+		);
+		release.resolve();
+		await invalidCursor;
+		await expect(page.getByText('Saved reference recovered')).toBeVisible();
+		await expect(loadMore).toHaveCount(0);
+	} finally {
+		release.resolve();
+	}
+});
+
+test('an outstanding saved page cannot restore a removed save', async ({
+	page
+}) => {
+	await catalog(page, 'free');
+	const started = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	const old = { post: post('old'), savedAt: timestamp, folderId: null };
+	const fresh = { post: post('fresh'), savedAt: timestamp, folderId: null };
+	let removed = false;
+	await page.route('**/api/appview/v1/posts/**/old/saves', (route) => {
+		expect(route.request().method()).toBe('DELETE');
+		removed = true;
+		return route.fulfill({ status: 204 });
+	});
+	await page.route('**/api/appview/v1/saved-posts*', async (route) => {
+		const cursor = new URL(route.request().url()).searchParams.get('cursor');
+		if (cursor) {
+			started.resolve();
+			await release.promise;
+			// The client may have aborted the superseded request.
+			await route
+				.fulfill({ json: { items: [old], cursor: null } })
+				.catch(() => {});
+		} else
+			await route.fulfill({
+				json: removed
+					? { items: [fresh], cursor: null }
+					: { items: [old], cursor: 'next' }
+			});
+	});
+	try {
+		await page.goto('/saved');
+		await started.promise;
+		await page.getByLabel('Saved post actions', { exact: true }).click();
+		await page.getByRole('button', { name: 'Unsave', exact: true }).click();
+		await expect(page.getByText('Saved reference fresh')).toBeVisible();
+		release.resolve();
+		await expect(page.getByText('Saved reference old')).toHaveCount(0);
+	} finally {
+		release.resolve();
+	}
 });
 
 test('protected saves retain their date and private Move and Unsave actions without content hydration', async ({

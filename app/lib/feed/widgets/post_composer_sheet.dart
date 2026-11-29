@@ -2097,8 +2097,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       repository: () => ref.read(
         accountScheduledPostRepositoryProvider(account).future,
       ),
-      refresh: () =>
-          ref.read(scheduledPostsProvider(account).notifier).refresh(),
+      invalidateList: () => ref.invalidate(scheduledPostsProvider(account)),
       materializeMedia: ref.read(scheduledComposerMediaMaterializerProvider),
     );
   }
@@ -2189,13 +2188,13 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         existing: widget.scheduledPost,
         images: imagesState.images,
         onProgress: _scheduleProgress,
-        payload: (repository, media) => _scheduledPostPayload(
+        payload: (stageMedia, media) => _scheduledPostPayload(
           trimmedText: trimmedText,
           facets: facets,
           media: media,
           previewSelection: previewSelection,
           externalDisposition: externalDisposition,
-          stageMedia: repository.stageMedia,
+          stageMedia: stageMedia,
         ),
       ),
     );
@@ -2221,13 +2220,13 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         existing: existing,
         images: imagesState.images,
         onProgress: _scheduleProgress,
-        payload: (repository, media) => _scheduledPostPayload(
+        payload: (stageMedia, media) => _scheduledPostPayload(
           trimmedText: trimmedText,
           facets: facets,
           media: media,
           previewSelection: previewSelection,
           externalDisposition: externalDisposition,
-          stageMedia: repository.stageMedia,
+          stageMedia: stageMedia,
         ),
       ),
     );

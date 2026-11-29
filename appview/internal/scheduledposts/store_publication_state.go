@@ -44,6 +44,10 @@ func (s *Store) PrepareManualPublication(
 	if len(params.MediaIDs) > 4 || hasDuplicateUUIDs(params.MediaIDs) {
 		return WorkItem{}, errors.New("invalid scheduled post media")
 	}
+	mediaReferences, err := decodeScheduledMediaReferences(params.PayloadBytes)
+	if err != nil || !referencesMatchIDs(mediaReferences, params.MediaIDs) {
+		return WorkItem{}, ErrScheduledMediaInvalid
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return WorkItem{}, err
@@ -64,124 +68,12 @@ func (s *Store) PrepareManualPublication(
 		return WorkItem{}, fmt.Errorf("lock manual scheduled publication: %w", err)
 	}
 
-	var status Status
-	var currentVersion int64
-	if err := tx.QueryRow(ctx, selectScheduledPostForUpdateSQL, params.OwnerDID, params.ID, ownerGeneration).
-		Scan(&status, &currentVersion); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return WorkItem{}, ErrScheduleNotFound
-		}
-		return WorkItem{}, fmt.Errorf("lock manual scheduled post: %w", err)
-	}
-	if !status.AllowsMemberMutation() {
-		return WorkItem{}, ErrMutationLocked
+	if err := lockEditableScheduledPost(ctx, tx, params.OwnerDID, params.ID, ownerGeneration); err != nil {
+		return WorkItem{}, err
 	}
 
-	type attachedMedia struct {
-		id              uuid.UUID
-		objectKey       string
-		ownerGeneration int64
-	}
-	attached := make([]attachedMedia, 0, 4)
-	rows, err := tx.Query(
-		ctx,
-		selectAttachedScheduledMediaForUpdateSQL,
-		params.OwnerDID,
-		params.ID,
-		ownerGeneration,
-	)
-	if err != nil {
-		return WorkItem{}, fmt.Errorf("select manual publication media: %w", err)
-	}
-	for rows.Next() {
-		var media attachedMedia
-		if err := rows.Scan(&media.id, &media.objectKey, &media.ownerGeneration); err != nil {
-			rows.Close()
-			return WorkItem{}, fmt.Errorf("scan manual publication media: %w", err)
-		}
-		attached = append(attached, media)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return WorkItem{}, fmt.Errorf("read manual publication media: %w", err)
-	}
-	rows.Close()
-
-	for _, mediaID := range params.MediaIDs {
-		var state string
-		var scheduleID *uuid.UUID
-		if err := tx.QueryRow(
-			ctx,
-			selectScheduledMediaForClaimSQL,
-			params.OwnerDID,
-			mediaID,
-			ownerGeneration,
-		).Scan(&state, &scheduleID); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return WorkItem{}, ErrScheduledMediaUnavailable
-			}
-			return WorkItem{}, fmt.Errorf("lock manual publication media: %w", err)
-		}
-		if state != "ready" || (scheduleID != nil && *scheduleID != params.ID) {
-			return WorkItem{}, ErrScheduledMediaUnavailable
-		}
-	}
-	if _, err := tx.Exec(
-		ctx,
-		detachScheduledMediaForUpdateSQL,
-		params.OwnerDID,
-		params.ID,
-		ownerGeneration,
-	); err != nil {
-		return WorkItem{}, fmt.Errorf("detach manual publication media: %w", err)
-	}
-	for ordinal, mediaID := range params.MediaIDs {
-		result, err := tx.Exec(
-			ctx,
-			attachScheduledMediaSQL,
-			params.OwnerDID,
-			mediaID,
-			ownerGeneration,
-			params.ID,
-			ordinal,
-		)
-		if err != nil {
-			return WorkItem{}, fmt.Errorf("attach manual publication media: %w", err)
-		}
-		if result.RowsAffected() != 1 {
-			return WorkItem{}, ErrScheduledMediaUnavailable
-		}
-	}
-	retained := make(map[uuid.UUID]struct{}, len(params.MediaIDs))
-	for _, mediaID := range params.MediaIDs {
-		retained[mediaID] = struct{}{}
-	}
-	for _, media := range attached {
-		if _, ok := retained[media.id]; ok {
-			continue
-		}
-		result, err := tx.Exec(
-			ctx,
-			deleteUnclaimedPrivateMediaSQL,
-			params.OwnerDID,
-			media.ownerGeneration,
-			media.id,
-		)
-		if err != nil {
-			return WorkItem{}, fmt.Errorf("delete replaced manual publication media: %w", err)
-		}
-		if result.RowsAffected() != 1 {
-			return WorkItem{}, ErrScheduledMediaUnavailable
-		}
-		if _, err := tx.Exec(
-			ctx,
-			insertCleanupJobSQL,
-			uuid.New(),
-			media.objectKey,
-			params.Now.UTC(),
-		); err != nil {
-			return WorkItem{}, fmt.Errorf("enqueue replaced manual publication media: %w", err)
-		}
+	if err := replaceScheduledMedia(ctx, tx, params, ownerGeneration, mediaReferences); err != nil {
+		return WorkItem{}, err
 	}
 
 	rkey, err := allocatePublicationRkey(

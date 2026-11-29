@@ -23,11 +23,13 @@ type publicationMedia struct {
 }
 
 type publicationSnapshot struct {
-	Payload      []byte
-	FrozenRecord []byte
-	AttemptCount int
-	ScheduledAt  time.Time
-	Media        []publicationMedia
+	Payload        []byte
+	FrozenRecord   []byte
+	Dispatched     bool
+	AcceptedResult []byte
+	AttemptCount   int
+	ScheduledAt    time.Time
+	Media          []publicationMedia
 }
 
 func (s *Store) ClaimBatch(ctx context.Context, limit int, now time.Time) ([]WorkItem, error) {
@@ -67,6 +69,12 @@ func (s *Store) publicationSnapshot(ctx context.Context, claim PublishingClaim) 
 	if err != nil {
 		return publicationSnapshot{}, fmt.Errorf("read publication snapshot: %w", err)
 	}
+	if len(snapshot.FrozenRecord) > 0 {
+		snapshot.Dispatched, snapshot.AcceptedResult, err = readDispatchedPublication(ctx, database, claim)
+		if err != nil {
+			return publicationSnapshot{}, err
+		}
+	}
 	rows, err := database.Query(
 		ctx, selectPublicationMediaSQL, claim.OwnerDID, claim.ID, claim.OwnerGeneration,
 	)
@@ -93,7 +101,31 @@ func (s *Store) publicationSnapshot(ctx context.Context, claim PublishingClaim) 
 	return snapshot, rows.Err()
 }
 
-func (s *Store) failPublication(ctx context.Context, claim PublishingClaim, decision FailureDecision, now time.Time) (Status, error) {
+func readDispatchedPublication(ctx context.Context, database publicationDatabase, claim PublishingClaim) (bool, []byte, error) {
+	var acceptedResult []byte
+	err := database.QueryRow(ctx, selectDispatchedPublicationSQL,
+		claim.OwnerDID, claim.OwnerGeneration, scheduledPublicationOperation, scheduledPublicationCommandKey(claim),
+	).Scan(&acceptedResult)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil, nil
+	}
+	if err != nil {
+		return false, nil, fmt.Errorf("read scheduled publication command state: %w", err)
+	}
+	return true, acceptedResult, nil
+}
+
+func (s *Store) failPublication(ctx context.Context, claim PublishingClaim, decision FailureDecision, now time.Time) (_ Status, failureErr error) {
+	if ctx.Value(publishingEffectConnectionKey{}) == nil {
+		guard, err := s.AcquirePublishingEffect(ctx, claim)
+		if err != nil {
+			return "", err
+		}
+		defer func() {
+			failureErr = errors.Join(failureErr, guard.Release(ctx))
+		}()
+		ctx = guard.bind(ctx)
+	}
 	snapshot, err := s.publicationSnapshot(ctx, claim)
 	if err != nil {
 		return "", err
@@ -103,6 +135,11 @@ func (s *Store) failPublication(ctx context.Context, claim PublishingClaim, deci
 	var needsAt any
 	var needsExpires any
 	if decision.Disposition == FailureNeedsAttention || !eligible || snapshot.AttemptCount >= 6 {
+		if snapshot.Dispatched {
+			// Keep the frozen command recoverable when the PDS result is unknown.
+			// Moving it to Needs attention would allow a new publication or purge.
+			return "", ErrPublicationAmbiguous
+		}
 		status = StatusNeedsAttention
 		nextAttempt = now.UTC()
 		needsAt = now.UTC()

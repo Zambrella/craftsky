@@ -36,7 +36,8 @@ func (store *recordingClaimStore) ClaimBatch(_ context.Context, limit int, now t
 }
 
 type recordingWorkProcessor struct {
-	items []WorkItem
+	items        []WorkItem
+	firstFailure error
 }
 
 type recordingScheduledObserver struct {
@@ -76,7 +77,27 @@ func (*recordingScheduledObserver) ObserveScheduledCleanupQueue(int, time.Durati
 
 func (processor *recordingWorkProcessor) Process(_ context.Context, item WorkItem) error {
 	processor.items = append(processor.items, item)
+	if len(processor.items) == 1 {
+		return processor.firstFailure
+	}
 	return nil
+}
+
+func TestScheduledWorkerContinuesAfterAnAmbiguousPublication(t *testing.T) {
+	t.Parallel()
+	store := &recordingClaimStore{items: []WorkItem{
+		{ID: uuid.New(), OwnerGeneration: 1},
+		{ID: uuid.New(), OwnerGeneration: 1},
+	}}
+	processor := &recordingWorkProcessor{firstFailure: ErrPublicationAmbiguous}
+	worker, err := NewWorker(WorkerOptions{Store: store, Processor: processor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	processed, err := worker.ProcessBatch(t.Context())
+	if err != nil || processed != 2 || len(processor.items) != 2 {
+		t.Fatalf("processed %d claimed items, attempted %d: %v", processed, len(processor.items), err)
+	}
 }
 
 func TestWorkerProcessesBoundedBatchWithoutHTTP(t *testing.T) {

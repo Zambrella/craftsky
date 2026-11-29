@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
-	"social.craftsky/appview/internal/observability"
+	"net/url"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -11,6 +11,7 @@ import (
 	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/followergrowth"
 	"social.craftsky/appview/internal/middleware"
+	"social.craftsky/appview/internal/observability"
 )
 
 type FollowerGrowthReader interface {
@@ -20,9 +21,9 @@ type FollowerGrowthReader interface {
 func GetFollowerGrowthHandler(reader FollowerGrowthReader, now func() time.Time) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		runID := middleware.GetRunID(r.Context())
-		query := r.URL.Query()
-		values, exists := query["period"]
-		if len(query) != 1 || !exists || len(values) != 1 {
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		values := query["period"]
+		if err != nil || len(query) != 1 || len(values) != 1 {
 			envelope.WriteError(w, http.StatusBadRequest, "invalid_period", "period must be one of 7d, 30d, or 1y", runID, nil)
 			return
 		}

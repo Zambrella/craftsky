@@ -58,13 +58,14 @@
 									);
 									return undefined;
 								}),
-								premium.readAccess(api.billing.access).catch((error) => {
-									void reportFailure(
-										error,
-										'settings.SettingsWorkspace.access'
-									);
-									return undefined;
-								})
+								premium.access
+									? undefined
+									: premium.readAccess(api.billing.access).catch((error) => {
+											void reportFailure(
+												error,
+												'settings.SettingsWorkspace.access'
+											);
+										})
 							])
 						: [];
 				return { policy, me };

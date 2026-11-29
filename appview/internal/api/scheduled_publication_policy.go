@@ -33,6 +33,30 @@ func ValidateScheduledPublication(
 	if err := policy.RequireCurrentMember(ctx, owner); err != nil {
 		return err
 	}
+	request, err := scheduledPostPolicyRequest(payload, limits)
+	if err != nil {
+		return err
+	}
+	mentioned, err := mentionedDIDs(request)
+	if err != nil {
+		return err
+	}
+	for _, subject := range mentioned {
+		if err := policy.AuthorizeDirectedInteraction(
+			ctx,
+			owner,
+			subject,
+			relationships.OperationMentionCreate,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Scheduled media is referenced privately; role, type, and size of actual bytes
+// are checked by the scheduled post store and publisher.
+func scheduledPostPolicyRequest(payload scheduledposts.Payload, limits MediaLimits) (PostCreateRequest, error) {
 	request := PostCreateRequest{
 		Text:      payload.Text,
 		Sponsored: payload.Sponsored,
@@ -42,8 +66,13 @@ func ValidateScheduledPublication(
 	}
 	if len(payload.Project) > 0 {
 		if err := json.Unmarshal(payload.Project, &request.Project); err != nil {
-			return err
+			return PostCreateRequest{}, &FieldError{Code: "validation_failed", Fields: map[string]string{
+				"payload.project": "must be a valid project",
+			}}
 		}
+	}
+	if (payload.Kind == scheduledposts.PostKindProject) != (request.Project != nil) {
+		return PostCreateRequest{}, scheduledposts.ErrIneligibleScheduledPost
 	}
 	for _, media := range payload.Media {
 		image := PostImage{
@@ -62,22 +91,17 @@ func ValidateScheduledPublication(
 		}
 		request.Images = append(request.Images, image)
 	}
-	if err := ValidatePostCreateWithLimits(request, limits); err != nil {
-		return err
-	}
-	mentioned, err := mentionedDIDs(request)
-	if err != nil {
-		return err
-	}
-	for _, subject := range mentioned {
-		if err := policy.AuthorizeDirectedInteraction(
-			ctx,
-			owner,
-			subject,
-			relationships.OperationMentionCreate,
-		); err != nil {
-			return err
+	if external := payload.External; external != nil {
+		request.Embed = &EmbedRequest{External: &ExternalEmbedRequest{
+			URI: external.URI, Title: external.Title, Description: external.Description,
+		}}
+		if external.ThumbMediaID != "" {
+			request.Embed.External.Thumb = map[string]any{
+				"$type":    "blob",
+				"ref":      map[string]any{"$link": "bafkreie3w2xq7u6rs5szu6vllsq5xh7y7uv3f6blql6uz4ep6txv6m4o6a"},
+				"mimeType": "image/jpeg", "size": 1,
+			}
 		}
 	}
-	return nil
+	return request, ValidatePostCreateWithLimits(request, limits)
 }

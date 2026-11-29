@@ -2696,8 +2696,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       repository: () => ref.read(
         accountScheduledPostRepositoryProvider(account).future,
       ),
-      refresh: () =>
-          ref.read(scheduledPostsProvider(account).notifier).refresh(),
+      invalidateList: () => ref.invalidate(scheduledPostsProvider(account)),
       materializeMedia: ref.read(scheduledComposerMediaMaterializerProvider),
     );
   }

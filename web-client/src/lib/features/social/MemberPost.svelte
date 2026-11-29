@@ -63,6 +63,7 @@
 		detail = false,
 		flat = false,
 		initialImageCid,
+		pinned = false,
 		savedAt,
 		savedFolderId,
 		onRemove = () => {},
@@ -76,10 +77,11 @@
 		detail?: boolean;
 		flat?: boolean;
 		initialImageCid?: string;
+		pinned?: boolean;
 		savedAt?: string;
 		savedFolderId?: string | null;
 		onRemove?: () => void;
-		onMoved?: () => void;
+		onMoved?: (folderId: string | null) => void;
 	} = $props();
 	const guest = $derived(api.audience === 'guest');
 	const requestSignIn = getContext<RequestSignIn | undefined>(signInContext);
@@ -88,7 +90,7 @@
 	);
 	const dialogId = $props.id();
 	const plus = $derived(premium.allowed());
-	const pins = profilePins(untrack(() => api));
+	const pins = $derived(profilePins(api));
 	let post = $state<Post | undefined>(
 		untrack(() => (visible(value) ? value : undefined))
 	);
@@ -156,8 +158,9 @@
 		folderOpen = false;
 	});
 	$effect(() => {
-		if (plus && post && post.author.did === did && pinSlot(post))
-			void pins.load().catch(() => {});
+		if (!post || post.author.did !== did || !pinSlot(post)) return;
+		const state = pins;
+		if (plus) untrack(() => void state.load().catch(() => {}));
 	});
 	$effect(() => {
 		const open = folderOpen;
@@ -249,28 +252,43 @@
 			}
 		);
 	}
-	async function save(folderId?: string, move = false) {
+	async function save(folderId?: string | null) {
 		if (!savedAddress || (!post && !savedAt)) return;
-		const p = post;
 		const address = savedAddress;
-		const wasSaved = !!savedAt || !!p?.viewerHasSaved;
-		const isSaved = !!folderId || move || !wasSaved;
-		await action<unknown>(
+		const captured = revision;
+		const isCurrent = () => !dead && captured === revision;
+		await action(
 			'post.save',
-			() =>
-				!isSaved
-					? api.saved.unsave(address.did, address.rkey)
-					: api.saved.save(address.did, address.rkey, folderId),
-			() => {
-				if (p)
+			async () => {
+				if (folderId !== undefined && !premium.allowed()) {
+					await premium.require('Folders');
+					return;
+				}
+				if (!isCurrent()) return;
+				try {
+					return await api.saved.save(address.did, address.rkey, folderId);
+				} catch (error) {
+					if (
+						folderId !== undefined &&
+						error instanceof APIError &&
+						error.code === 'subscription_required' &&
+						isCurrent()
+					)
+						void premium.refresh?.();
+					throw error;
+				}
+			},
+			(result) => {
+				if (!result) return;
+				if (post)
 					post = {
-						...p,
-						viewerHasSaved: isSaved,
-						viewerSavedFolderId: folderId
+						...post,
+						viewerHasSaved: true,
+						viewerSavedFolderId: result.folderId
 					};
 				folderDialog?.close();
-				notify(isSaved ? 'Post saved.' : 'Post removed from saved posts.');
-				if (savedAt && move) onMoved();
+				notify('Post saved.');
+				if (savedAt) onMoved(result.folderId ?? null);
 			}
 		);
 	}
@@ -337,7 +355,12 @@
 		void action(
 			'post.unsave',
 			() => api.saved.unsave(address.did, address.rkey),
-			onRemove
+			() => {
+				if (savedAt) onRemove();
+				else if (post)
+					post = { ...post, viewerHasSaved: false, viewerSavedFolderId: null };
+				notify('Post removed from saved posts.');
+			}
 		);
 	}
 	function canonicalLink() {
@@ -487,14 +510,33 @@
 		);
 	}
 	async function togglePin() {
-		if (!post || !(await premium.require('Pin'))) return;
-		const p = post,
-			was = pins.isPinned(p);
-		void action(
+		const p = post;
+		const store = pins;
+		const captured = revision;
+		if (!p || p.author.did !== did || !(await premium.require('Pin'))) return;
+		const isCurrent = () => !dead && captured === revision && store === pins;
+		if (!isCurrent()) return;
+		const desired = !store.isPinned(p);
+		await action(
 			'post.togglePin',
-			() => pins.set(p, !was),
-			() => {
-				message = was ? 'Unpinned.' : 'Pinned to profile.';
+			async () => {
+				try {
+					await store.load();
+					if (!isCurrent() || !premium.allowed()) return false;
+					return await store.set(p, desired);
+				} catch (error) {
+					if (
+						error instanceof APIError &&
+						error.code === 'subscription_required'
+					) {
+						store.clear();
+						if (isCurrent()) void premium.refresh?.();
+					}
+					throw error;
+				}
+			},
+			(changed) => {
+				if (changed) message = desired ? 'Pinned to profile.' : 'Unpinned.';
 			}
 		);
 	}
@@ -587,7 +629,7 @@
 {/snippet}
 
 {#snippet feedback()}
-	{#if message}<Snackbar
+	{#if !folderOpen && message}<Snackbar
 			{message}
 			warning={messageError}
 			support={message === reportConfirmation && !messageError}
@@ -600,7 +642,7 @@
 					>Retry the same action</button
 				>{/if}
 		</Snackbar>{/if}
-	{#if !message && retry}<p class="action-recovery">
+	{#if !folderOpen && !message && retry}<p class="action-recovery">
 			This action still needs confirmation. <button
 				type="button"
 				disabled={busy}
@@ -644,6 +686,9 @@
 		role="presentation"
 	>
 		{#if !guest}<LikeReaction bind:this={heart} host={cardElement} />{/if}
+		{#if pinned}<div class="pin-attribution">
+				<Icon name="pin" size={16} />Pinned post
+			</div>{/if}
 		{#if reason && !savedAt}<a
 				class="repost-attribution"
 				href={'/profiles/' + encodeURIComponent(reason.did)}
@@ -799,7 +844,7 @@
 							: 'Save post'}
 						aria-pressed={post.viewerHasSaved}
 						disabled={busy || !!retry}
-						onclick={() => (post!.viewerHasSaved ? save() : chooseFolder())}
+						onclick={() => (post!.viewerHasSaved ? unsave() : chooseFolder())}
 						><Icon
 							name="saved"
 							size={22}
@@ -858,12 +903,11 @@
 									href={`/compose/edit?did=${encodeURIComponent(post.author.did)}&rkey=${encodeURIComponent(post.rkey)}`}
 									><Icon name="edit" />Edit</a
 								>
-								{#if pinSlot(post) && (!plus || pins.value)}<button
-										disabled={busy || !!retry || pins.busy}
+								{#if pinSlot(post)}<button
+										disabled={busy || !!retry || pins.isPending(post)}
 										onclick={togglePin}
-										><PlusActionIcon name="pin" locked={!plus} />{pins.isPinned(
-											post
-										)
+										><PlusActionIcon name="pin" locked={!plus} />{plus &&
+										pins.isPinned(post)
 											? 'Unpin'
 											: 'Pin'}</button
 									>{/if}
@@ -924,7 +968,7 @@
 			class="stack"
 			onsubmit={(event) => {
 				event.preventDefault();
-				void save(selectedFolder || undefined, true);
+				void save(selectedFolder || (folderMode === 'move' ? null : undefined));
 			}}
 		>
 			<h2 id={dialogId + '-save-title'}>
@@ -1008,6 +1052,7 @@
 {/if}
 
 <style>
+	.pin-attribution,
 	.repost-attribution,
 	.network-attribution {
 		display: flex;

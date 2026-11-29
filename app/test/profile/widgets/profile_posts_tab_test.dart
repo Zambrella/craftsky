@@ -17,7 +17,9 @@ import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/shared/widgets/craftsky_skeleton.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
+import 'package:craftsky_app/subscriptions/pages/subscription_page.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
+import 'package:craftsky_app/subscriptions/providers/subscription_page_model_provider.dart';
 import 'package:craftsky_app/subscriptions/subscription_build_config.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
@@ -206,7 +208,7 @@ void main() {
     });
 
     testWidgets(
-      'AT-007 Free profile pin menu opens Plus explanation instead of pinning',
+      'AT-007 Free profile pin menu opens the Plus prompt without pinning',
       (tester) async {
         var pinCalls = 0;
         final post = _post('standard');
@@ -231,22 +233,32 @@ void main() {
             secureSessionRegistryStorageProvider.overrideWithValue(
               _ProfilePinRegistryStorage(),
             ),
+            subscriptionPageModelProvider.overrideWith(
+              (ref) => Completer<SubscriptionPageModel>().future,
+            ),
           ],
         );
         await tester.pumpAndSettle();
         await tester.tap(find.byIcon(CraftskyIconsBold.more));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Pin post'));
-        await tester.pumpAndSettle();
-        expect(
-          find.text(
-            subscriptionsEnabled
-                ? 'Subscribe to Plus or Business to use Pin post.'
-                : "Pin post isn't available yet. "
-                      "We'll let you know when it launches.",
-          ),
-          findsOneWidget,
-        );
+        if (subscriptionsEnabled) {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          final page = tester.widget<SubscriptionPage>(
+            find.byType(SubscriptionPage),
+          );
+          expect(page.featureTier, SubscriptionTier.plus);
+        } else {
+          await tester.pumpAndSettle();
+          expect(
+            find.text(
+              "Pin post isn't available yet. "
+              "We'll let you know when it launches.",
+            ),
+            findsOneWidget,
+          );
+        }
         expect(pinCalls, 0);
       },
     );

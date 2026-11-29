@@ -193,7 +193,11 @@ final class _DialogSavedPostRepository implements SavedPostRepository {
   }
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) {
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) {
     saveCalls++;
     throw UnimplementedError();
   }

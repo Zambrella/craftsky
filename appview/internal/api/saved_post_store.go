@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -23,20 +22,34 @@ var (
 )
 
 type SavedPostStoreOptions struct {
-	Now func() time.Time
+	Now         func() time.Time
+	RequirePlus func(context.Context, pgx.Tx, syntax.DID) error
 }
 
 type SavedPostStore struct {
-	pool *pgxpool.Pool
-	now  func() time.Time
+	pool        *pgxpool.Pool
+	now         func() time.Time
+	requirePlus func(context.Context, pgx.Tx, syntax.DID) error
 }
 
 func NewSavedPostStore(pool *pgxpool.Pool, options ...SavedPostStoreOptions) *SavedPostStore {
-	now := time.Now
-	if len(options) > 0 && options[0].Now != nil {
-		now = options[0].Now
+	store := &SavedPostStore{pool: pool, now: time.Now}
+	if len(options) > 0 {
+		if options[0].Now != nil {
+			store.now = options[0].Now
+		}
+		store.requirePlus = options[0].RequirePlus
 	}
-	return &SavedPostStore{pool: pool, now: now}
+	return store
+}
+
+func (s *SavedPostStore) commitMutation(ctx context.Context, tx pgx.Tx, owner syntax.DID, requiresPlus bool) error {
+	if requiresPlus && s.requirePlus != nil {
+		if err := s.requirePlus(ctx, tx, owner); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *SavedPostStore) Save(ctx context.Context, owner syntax.DID, postURI syntax.ATURI, assignment FolderAssignment) (SaveMutationResult, error) {
@@ -65,13 +78,7 @@ func (s *SavedPostStore) Save(ctx context.Context, owner syntax.DID, postURI syn
 	existing, err := readSavedPostState(ctx, tx, owner, postURI)
 	switch {
 	case err == nil:
-		if !assignment.Present {
-			if err := tx.Commit(ctx); err != nil {
-				return SaveMutationResult{}, fmt.Errorf("saved post save commit: %w", err)
-			}
-			return SaveMutationResult{State: existing}, nil
-		}
-		changed := !sameOptionalString(existing.FolderID, desiredFolderID)
+		changed := assignment.Present && !sameOptionalString(existing.FolderID, desiredFolderID)
 		if changed {
 			if err := tx.QueryRow(ctx, `
 				UPDATE saved_posts
@@ -82,7 +89,7 @@ func (s *SavedPostStore) Save(ctx context.Context, owner syntax.DID, postURI syn
 				return SaveMutationResult{}, fmt.Errorf("saved post save update: %w", err)
 			}
 		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := s.commitMutation(ctx, tx, owner, assignment.Present); err != nil {
 			return SaveMutationResult{}, fmt.Errorf("saved post save commit: %w", err)
 		}
 		return SaveMutationResult{State: existing, Changed: changed}, nil
@@ -99,7 +106,7 @@ func (s *SavedPostStore) Save(ctx context.Context, owner syntax.DID, postURI syn
 	`, owner, postURI, desiredFolderValue, savedAt).Scan(&created.SavedAt, &created.FolderID); err != nil {
 		return SaveMutationResult{}, fmt.Errorf("saved post save insert: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := s.commitMutation(ctx, tx, owner, assignment.Present); err != nil {
 		return SaveMutationResult{}, fmt.Errorf("saved post save commit: %w", err)
 	}
 	return SaveMutationResult{State: created, Created: true}, nil
@@ -164,7 +171,7 @@ func (s *SavedPostStore) CreateFolder(ctx context.Context, owner syntax.DID, nam
 	); err != nil {
 		return SavedPostFolder{}, fmt.Errorf("saved post folder create: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := s.commitMutation(ctx, tx, owner, true); err != nil {
 		return SavedPostFolder{}, fmt.Errorf("saved post folder create commit: %w", err)
 	}
 	return folder, nil
@@ -206,7 +213,7 @@ func (s *SavedPostStore) RenameFolder(ctx context.Context, owner syntax.DID, fol
 	if err != nil {
 		return SavedPostFolder{}, fmt.Errorf("saved post folder rename: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := s.commitMutation(ctx, tx, owner, true); err != nil {
 		return SavedPostFolder{}, fmt.Errorf("saved post folder rename commit: %w", err)
 	}
 	return folder, nil
@@ -227,6 +234,20 @@ func (s *SavedPostStore) DeleteFolder(ctx context.Context, owner syntax.DID, fol
 	}
 
 	if mode == SavedPostFolderRemoveSaves {
+		// Serialize with the key-share lock taken by a save assigning this folder.
+		// Otherwise a concurrent assignment can slip past the DELETE and get unfiled.
+		var locked uuid.UUID
+		err := tx.QueryRow(ctx, `
+			SELECT id FROM saved_post_folders
+			WHERE owner_did = $1 AND id = $2
+			FOR UPDATE
+		`, owner, parsed).Scan(&locked)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("saved post folder delete lock: %w", err)
+		}
 		if _, err := tx.Exec(ctx, `
 			DELETE FROM saved_posts
 			WHERE owner_did = $1 AND folder_id = $2
@@ -240,7 +261,7 @@ func (s *SavedPostStore) DeleteFolder(ctx context.Context, owner syntax.DID, fol
 	`, owner, parsed); err != nil {
 		return fmt.Errorf("saved post folder delete: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := s.commitMutation(ctx, tx, owner, true); err != nil {
 		return fmt.Errorf("saved post folder delete commit: %w", err)
 	}
 	return nil
@@ -274,7 +295,7 @@ func (s *SavedPostStore) ListFolders(ctx context.Context, owner syntax.DID, limi
 		folderID = parsed
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT id::text, name, created_at, updated_at
+		SELECT id::text, name, created_at, updated_at, lower(name)
 		FROM saved_post_folders
 		WHERE owner_did = $1
 		  AND ($2::text IS NULL OR (lower(name), id) > ($2::text, $3::uuid))
@@ -286,12 +307,17 @@ func (s *SavedPostStore) ListFolders(ctx context.Context, owner syntax.DID, limi
 	}
 	defer rows.Close()
 	folders := make([]SavedPostFolder, 0, limit+1)
+	var cursorName string
 	for rows.Next() {
 		var folder SavedPostFolder
-		if err := rows.Scan(&folder.ID, &folder.Name, &folder.CreatedAt, &folder.UpdatedAt); err != nil {
+		var rowFoldedName string
+		if err := rows.Scan(&folder.ID, &folder.Name, &folder.CreatedAt, &folder.UpdatedAt, &rowFoldedName); err != nil {
 			return nil, "", fmt.Errorf("saved post folder list scan: %w", err)
 		}
 		folders = append(folders, folder)
+		if len(folders) == limit {
+			cursorName = rowFoldedName
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, "", fmt.Errorf("saved post folder list iter: %w", err)
@@ -301,7 +327,7 @@ func (s *SavedPostStore) ListFolders(ctx context.Context, owner syntax.DID, limi
 	}
 	folders = folders[:limit]
 	last := folders[len(folders)-1]
-	next, err := EncodeSavedPostFolderCursor(strings.ToLower(last.Name), last.ID)
+	next, err := EncodeSavedPostFolderCursor(cursorName, last.ID)
 	if err != nil {
 		return nil, "", fmt.Errorf("saved post folder cursor: %w", err)
 	}

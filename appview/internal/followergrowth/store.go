@@ -38,37 +38,28 @@ func NewStore(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool}
 }
 
-// Read returns owner history for a bounded response range.
+// Read returns owner history as of the end of the response range. A new
+// snapshot can commit after a request computes its range just before midnight.
 func (s *Store) Read(ctx context.Context, owner syntax.DID, dateRange DateRange) (History, error) {
 	rows, err := s.pool.Query(ctx, `
-		WITH owner_history AS (
-			SELECT snapshot_date, follower_count, captured_at
+		WITH bounds AS (
+			SELECT MIN(snapshot_date) AS available_from, MAX(snapshot_date) AS latest_date
 			FROM follower_growth_snapshots
-			WHERE profile_did = $1
-		), metadata AS (
-			SELECT MIN(snapshot_date) AS available_from
-			FROM owner_history
-		), latest AS (
-			SELECT snapshot_date, follower_count, captured_at
-			FROM owner_history
-			ORDER BY snapshot_date DESC
-			LIMIT 1
-		), ranged AS (
-			SELECT snapshot_date, follower_count, captured_at
-			FROM owner_history
-			WHERE snapshot_date >= $2 AND snapshot_date <= $3
+			WHERE profile_did = $1 AND snapshot_date <= $3
 		)
 		SELECT
-			metadata.available_from,
+			bounds.available_from,
 			latest.snapshot_date,
 			latest.follower_count,
 			latest.captured_at,
 			ranged.snapshot_date,
 			ranged.follower_count,
 			ranged.captured_at
-		FROM metadata
-		LEFT JOIN latest ON true
-		LEFT JOIN ranged ON true
+		FROM bounds
+		LEFT JOIN follower_growth_snapshots AS latest
+			ON latest.profile_did = $1 AND latest.snapshot_date = bounds.latest_date
+		LEFT JOIN follower_growth_snapshots AS ranged
+			ON ranged.profile_did = $1 AND ranged.snapshot_date BETWEEN $2 AND $3
 		ORDER BY ranged.snapshot_date
 	`, owner, dateRange.Start, dateRange.End)
 	if err != nil {

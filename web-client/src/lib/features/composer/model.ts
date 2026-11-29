@@ -163,6 +163,11 @@ export function scheduleWindow(now = Date.now()): {
 		latest: Math.floor((now + 28 * 86_400_000) / 60_000) * 60_000
 	};
 }
+export function validScheduleDate(value: string, now = Date.now()): boolean {
+	const time = new Date(value).getTime();
+	const { earliest, latest } = scheduleWindow(now);
+	return time % 60_000 === 0 && time >= earliest && time <= latest;
+}
 export { graphemeCount as textLength } from '#lib/text.ts';
 export function validateText(
 	text: string,
@@ -189,7 +194,9 @@ export function validateDraft(draft: Draft, scheduling = false): string[] {
 		!validateText(draft.text, postLimits.text.graphemes, postLimits.text.bytes)
 	)
 		errors.push('Posts can contain up to 2,000 characters.');
-	if (draft.images.length > postLimits.imageCount)
+	if (scheduling && draft.images.length > 4)
+		errors.push('Scheduled posts can contain up to four images.');
+	else if (draft.images.length > postLimits.imageCount)
 		errors.push('Choose up to eight images.');
 	if (draft.images.some((image) => !validateText(image.alt, 1000, 10000)))
 		errors.push('Image descriptions can contain up to 1,000 characters.');

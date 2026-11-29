@@ -203,7 +203,7 @@ class SettingsPage extends ConsumerWidget {
               ),
               label: l10n.settingsGrowth,
               leading: CraftskyIcons.trending,
-              locked: subscriptionAccess?.value?.allowsPlus != true,
+              locked: !subscriptionsEnabled || !hasPaidAccess,
               onTap: () => const FollowerGrowthRoute().go(context),
             ),
           ),

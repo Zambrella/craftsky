@@ -305,8 +305,11 @@ final class _ControlledSavedPostRepository implements SavedPostRepository {
   int unsaveCalls = 0;
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) =>
-      saveCompleter?.future ?? Future.value(saveResult);
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) => saveCompleter?.future ?? Future.value(saveResult);
 
   @override
   Future<void> unsave(Post post) {
