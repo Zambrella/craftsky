@@ -1,5 +1,9 @@
 # Web Client Changelog
 
+## 1.16.1 - 2026-11-30
+
+- Show subscription plans during the billing check and refresh checkout availability as soon as the account is current.
+
 ## 1.16.0 - 2026-11-30
 
 - Enable Plus and Business subscriptions in the web release candidate.
