@@ -155,6 +155,20 @@
 			? subscriptionTier(billing, managedSubscription)
 			: undefined
 	);
+	function managementGuidance(store: string) {
+		switch (store) {
+			case 'app_store':
+				return 'Manage or change your subscription in the App Store using the Apple Account you subscribed with.';
+			case 'play_store':
+				return 'Manage or change your subscription in Google Play using the Google Account you subscribed with.';
+			case 'stripe':
+				return 'Manage or change your subscription through the Stripe billing portal.';
+			case 'test_store':
+				return 'This RevenueCat Test Store subscription expires automatically after its test renewals.';
+			default:
+				return 'Manage your subscription through the store or service where you subscribed.';
+		}
+	}
 	const willRenew = $derived(
 		!!managedSubscription &&
 			managedTier === access?.effectiveTier &&
@@ -356,6 +370,9 @@
 				{willRenew ? 'Renews on' : 'Access until'}
 				{dateTime(accessDate)}
 			</p>{/if}
+		{#if managedSubscription}
+			<p class="muted">{managementGuidance(managedSubscription.store)}</p>
+		{/if}
 	</section>
 	{#each promotionalGrants as grant (grant.id)}
 		<section

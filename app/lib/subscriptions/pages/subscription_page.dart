@@ -633,14 +633,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             owner,
             dependencies.api.getBillingAccount,
           );
-          final current = state.subscriptions
-              .where(
-                (sub) =>
-                    sub.givesAccess ||
-                    (sub.store == 'stripe' && sub.pendingPayment),
-              )
-              .toList();
-          if (current.length == 1 && current.single.store == 'stripe') {
+          if (_managedSubscription(state)?.store == 'stripe') {
             final api = dependencies.api;
             if (api is! SubscriptionManagementApi) {
               throw DiagnosticStateError('Subscription management unavailable');
@@ -941,6 +934,10 @@ class _AccessCard extends StatelessWidget {
     final date = renewing
         ? candidates.single.currentPeriodEndsAt ?? access.accessEndsAt
         : access.accessEndsAt;
+    final current = billing == null ? null : _managedSubscription(billing);
+    final detailStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
     return CraftskyCard(
       key: const ValueKey('subscription-access-card'),
       clipBehavior: Clip.none,
@@ -960,9 +957,20 @@ class _AccessCard extends StatelessWidget {
               renewing
                   ? l10n.subscriptionsRenewsOn(expiry(endsAt))
                   : l10n.subscriptionsAccessUntil(expiry(endsAt)),
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: detailStyle,
+            ),
+          ],
+          if (current != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              switch (current.store) {
+                'app_store' => l10n.subscriptionsManageAppStore,
+                'play_store' => l10n.subscriptionsManageGooglePlay,
+                'stripe' => l10n.subscriptionsManageStripe,
+                'test_store' => l10n.subscriptionsManageTestStore,
+                _ => l10n.subscriptionsManageOriginalProvider,
+              },
+              style: detailStyle,
             ),
           ],
         ],
@@ -1281,19 +1289,13 @@ class _TierCard extends StatelessWidget {
         model.operationNotice == SubscriptionOperationNotice.paymentPending) {
       return null;
     }
-    final current = state.subscriptions
-        .where(
-          (subscription) =>
-              subscription.givesAccess ||
-              (subscription.store == 'stripe' && subscription.pendingPayment),
-        )
-        .toList();
-    if (current.length == 1) {
+    final current = _managedSubscription(state);
+    if (current != null) {
       final currentLicense = state.licenses
-          .where((license) => license.subscriptionId == current.single.id)
+          .where((license) => license.subscriptionId == current.id)
           .firstOrNull;
       if (currentLicense != null) {
-        if (!current.single.givesAccess && currentLicense.tier != tier) {
+        if (!current.givesAccess && currentLicense.tier != tier) {
           return null;
         }
         return (
@@ -1513,6 +1515,15 @@ class _ActionButtonChild extends StatelessWidget {
     );
   }
 }
+
+BillingSubscription? _managedSubscription(BillingState state) => state
+    .subscriptions
+    .where(
+      (subscription) =>
+          subscription.givesAccess ||
+          (subscription.store == 'stripe' && subscription.pendingPayment),
+    )
+    .singleOrNull;
 
 String _tierLabel(AppLocalizations l10n, SubscriptionTier tier) =>
     switch (tier) {

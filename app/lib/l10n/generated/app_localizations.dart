@@ -8713,6 +8713,36 @@ abstract class AppLocalizations {
   /// **'Manage'**
   String get subscriptionsManage;
 
+  /// Management instructions for a subscription purchased through the App Store.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage or change your subscription in the App Store using the Apple Account you subscribed with.'**
+  String get subscriptionsManageAppStore;
+
+  /// Management instructions for a subscription purchased through Google Play.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage or change your subscription in Google Play using the Google Account you subscribed with.'**
+  String get subscriptionsManageGooglePlay;
+
+  /// Management instructions for a subscription purchased through Stripe.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage or change your subscription through the Stripe billing portal.'**
+  String get subscriptionsManageStripe;
+
+  /// Management information for a RevenueCat Test Store subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'This RevenueCat Test Store subscription expires automatically after its test renewals.'**
+  String get subscriptionsManageTestStore;
+
+  /// Management instructions when the billing provider has no specific guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your subscription through the store or service where you subscribed.'**
+  String get subscriptionsManageOriginalProvider;
+
   /// Refresh AppView subscription state.
   ///
   /// In en, this message translates to:

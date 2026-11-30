@@ -113,7 +113,34 @@ void main() {
     expect(find.text('Current access: Standard'), findsOneWidget);
     expect(find.textContaining('Access until'), findsNothing);
     expect(find.textContaining('Renews on'), findsNothing);
+    expect(
+      find.textContaining('Manage or change your subscription'),
+      findsNothing,
+    );
   });
+
+  for (final (store, message) in [
+    (
+      'app_store',
+      'Manage or change your subscription in the App Store using the Apple Account you subscribed with.',
+    ),
+    (
+      'play_store',
+      'Manage or change your subscription in Google Play using the Google Account you subscribed with.',
+    ),
+    (
+      'test_store',
+      'This RevenueCat Test Store subscription expires automatically after its test renewals.',
+    ),
+  ]) {
+    testWidgets('shows management guidance for $store', (tester) async {
+      await _pump(tester, _model(store: store));
+
+      expect(find.text(message), findsOneWidget);
+      expect(find.text('Manage'), findsOneWidget);
+      expect(find.text('Upgrade'), findsOneWidget);
+    });
+  }
 
   for (final tier in [SubscriptionTier.plus, SubscriptionTier.business]) {
     testWidgets(
@@ -353,7 +380,12 @@ void main() {
       expect(find.text('Manage'), findsOneWidget);
       expect(find.text('Upgrade'), findsOneWidget);
       expect(find.textContaining('web'), findsNothing);
-      expect(find.textContaining('Stripe'), findsNothing);
+      expect(
+        find.text(
+          'Manage or change your subscription through the Stripe billing portal.',
+        ),
+        findsOneWidget,
+      );
     },
   );
   testWidgets(

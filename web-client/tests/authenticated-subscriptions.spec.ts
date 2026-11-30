@@ -451,6 +451,51 @@ test('hides purchases while Stripe payment or a canceled native subscription is 
 	}
 });
 
+for (const [store, message] of [
+	[
+		'app_store',
+		'Manage or change your subscription in the App Store using the Apple Account you subscribed with.'
+	],
+	[
+		'play_store',
+		'Manage or change your subscription in Google Play using the Google Account you subscribed with.'
+	],
+	[
+		'stripe',
+		'Manage or change your subscription through the Stripe billing portal.'
+	],
+	[
+		'test_store',
+		'This RevenueCat Test Store subscription expires automatically after its test renewals.'
+	]
+] as const)
+	test(`shows management guidance for ${store}`, async ({ page }) => {
+		await billingFixture(
+			page,
+			[
+				{
+					id: 'current',
+					productId: 'plus',
+					store,
+					status: 'active',
+					givesAccess: true,
+					pendingPayment: false,
+					anomaly: 'none'
+				}
+			],
+			true,
+			{ grants: [], effectiveTier: 'plus' }
+		);
+
+		await page.goto('/settings/subscriptions');
+		await expect(page.getByText(message, { exact: true })).toBeVisible();
+		for (const name of ['Manage', 'Upgrade']) {
+			const action = page.getByRole('button', { name, exact: true });
+			if (store === 'test_store') await expect(action).toBeDisabled();
+			else await expect(action).toBeEnabled();
+		}
+	});
+
 test('pending Stripe payment can be managed without claiming active access or offering another plan', async ({
 	page
 }) => {
@@ -1142,6 +1187,9 @@ test('Standard access hides the expired subscription end date', async ({
 		page.getByRole('heading', { name: 'Current access: Standard' })
 	).toBeVisible();
 	await expect(page.getByText(/Access until|Renews on/)).toHaveCount(0);
+	await expect(
+		page.getByText('Manage or change your subscription', { exact: false })
+	).toHaveCount(0);
 });
 
 test('an expired previous Plus row cannot supply the active Business date or badge', async ({

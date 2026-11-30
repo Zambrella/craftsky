@@ -5011,6 +5011,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subscriptionsManage => 'Manage';
 
   @override
+  String get subscriptionsManageAppStore =>
+      'Manage or change your subscription in the App Store using the Apple Account you subscribed with.';
+
+  @override
+  String get subscriptionsManageGooglePlay =>
+      'Manage or change your subscription in Google Play using the Google Account you subscribed with.';
+
+  @override
+  String get subscriptionsManageStripe =>
+      'Manage or change your subscription through the Stripe billing portal.';
+
+  @override
+  String get subscriptionsManageTestStore =>
+      'This RevenueCat Test Store subscription expires automatically after its test renewals.';
+
+  @override
+  String get subscriptionsManageOriginalProvider =>
+      'Manage your subscription through the store or service where you subscribed.';
+
+  @override
   String get subscriptionsRefresh => 'Refresh status';
 
   @override
