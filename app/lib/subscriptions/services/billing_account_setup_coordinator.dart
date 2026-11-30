@@ -19,14 +19,15 @@ final class BillingAccountSetupException implements Exception {
 final class BillingAccountSetupCoordinator {
   const new({
     required this.readRegistry,
-    required this.setCustomer,
+    required this.rememberCustomer,
     required this.api,
     required this.revenueCat,
     this.diagnostics = const SubscriptionDiagnostics(),
   });
 
   final SessionRegistry Function() readRegistry;
-  final Future<void> Function(String did, String appUserId) setCustomer;
+  final void Function(AccountSessionLease session, String appUserId)
+  rememberCustomer;
   final SubscriptionApi api;
   final RevenueCatIdentityService revenueCat;
   final SubscriptionDiagnostics diagnostics;
@@ -41,11 +42,7 @@ final class BillingAccountSetupCoordinator {
     requireCurrent();
     final state = await api.ensureBillingAccount();
     requireCurrent();
-    await setCustomer(
-      lease.session.account.did.value,
-      state.revenueCatAppUserId,
-    );
-    requireCurrent();
+    rememberCustomer(lease.session, state.revenueCatAppUserId);
     if (revenueCat.availability == BillingAvailability.available) {
       try {
         await RevenueCatIdentityGuard(revenueCat).dispatch(

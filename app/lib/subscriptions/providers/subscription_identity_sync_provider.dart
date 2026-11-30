@@ -6,6 +6,7 @@ import 'package:craftsky_app/auth/providers/active_account_initialization_provid
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart'
     show sessionRegistryProvider;
 import 'package:craftsky_app/shared/observability/error_reporter_provider.dart';
+import 'package:craftsky_app/subscriptions/providers/billing_customer_cache_provider.dart';
 import 'package:craftsky_app/subscriptions/providers/revenuecat_service_provider.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_repository_provider.dart';
@@ -90,9 +91,7 @@ subscriptionIdentitySyncProvider = FutureProvider.autoDispose
           if (!isCurrent()) return;
           await BillingAccountSetupCoordinator(
             readRegistry: readRegistry,
-            setCustomer: ref
-                .read(sessionRegistryProvider.notifier)
-                .setBillingCustomer,
+            rememberCustomer: ref.read(billingCustomerCacheProvider).remember,
             api: api,
             revenueCat: ref.read(revenueCatServiceProvider),
             diagnostics: diagnostics,

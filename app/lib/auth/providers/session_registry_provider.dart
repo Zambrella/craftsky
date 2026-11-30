@@ -59,11 +59,6 @@ class SessionRegistry extends _$SessionRegistry {
   Future<void> clearAccountDeletion(String jobId) =>
       _mutate((current) => current.clearAccountDeletion(jobId));
 
-  Future<void> setBillingCustomer(String did, String revenueCatAppUserId) =>
-      _mutate(
-        (current) => current.setBillingCustomer(did, revenueCatAppUserId),
-      );
-
   Future<void> invalidate(AccountSessionLease lease) {
     return removeConfirmed(lease);
   }

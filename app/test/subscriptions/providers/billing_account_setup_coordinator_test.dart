@@ -9,37 +9,47 @@ import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('customer ID is persisted before SDK identity changes', () async {
-    var registry = _aliceRegistry();
-    final events = <String>[];
-    await BillingAccountSetupCoordinator(
-      readRegistry: () => registry,
-      setCustomer: (did, id) async {
-        registry = registry.setBillingCustomer(did, id);
-        events.add('persist');
-      },
-      api: _FakeSubscriptionApi(
-        ensure: () async {
-          events.add('ensure');
-          return _billingState();
+  test(
+    'customer ID is available in memory before SDK identity changes',
+    () async {
+      final registry = _aliceRegistry();
+      String? rememberedId;
+      final events = <String>[];
+      await BillingAccountSetupCoordinator(
+        readRegistry: () => registry,
+        rememberCustomer: (session, id) {
+          expect(session, registry.activeLease!.session);
+          rememberedId = id;
+          events.add('remember');
         },
-      ),
-      revenueCat: _FakeRevenueCat(events),
-    ).setup(registry.activeLease!);
-    expect(events.take(4), ['ensure', 'persist', 'identity-read', 'identify']);
-    expect(registry.billingCustomers.values.single, _revenueCatAppUserId);
-  });
+        api: _FakeSubscriptionApi(
+          ensure: () async {
+            events.add('ensure');
+            return _billingState();
+          },
+        ),
+        revenueCat: _FakeRevenueCat(events),
+      ).setup(registry.activeLease!);
+      expect(events.take(4), [
+        'ensure',
+        'remember',
+        'identity-read',
+        'identify',
+      ]);
+      expect(rememberedId, _revenueCatAppUserId);
+    },
+  );
   test(
     'account switch during ensure cannot bind the result to the next DID',
     () async {
       var registry = _aliceRegistry();
       final response = Completer<BillingState>();
-      var persists = 0;
+      var remembered = 0;
       final events = <String>[];
       final operation = BillingAccountSetupCoordinator(
         readRegistry: () => registry,
-        setCustomer: (_, _) async {
-          persists++;
+        rememberCustomer: (_, _) {
+          remembered++;
         },
         api: _FakeSubscriptionApi(ensure: () => response.future),
         revenueCat: _FakeRevenueCat(events),
@@ -54,40 +64,26 @@ void main() {
         operation,
         throwsA(isA<BillingAccountSetupException>()),
       );
-      expect(persists, 0);
+      expect(remembered, 0);
       expect(events, isEmpty);
     },
   );
-  test('failed persistence prevents SDK identification', () async {
-    final registry = _aliceRegistry();
-    final events = <String>[];
-    await expectLater(
-      BillingAccountSetupCoordinator(
-        readRegistry: () => registry,
-        setCustomer: (_, _) async => throw StateError('storage unavailable'),
-        api: _FakeSubscriptionApi(ensure: () async => _billingState()),
-        revenueCat: _FakeRevenueCat(events),
-      ).setup(registry.activeLease!),
-      throwsStateError,
-    );
-    expect(events, isEmpty);
-  });
-
   test(
     'store conflict preserves the authenticated AppView billing state',
     () async {
-      var registry = _aliceRegistry();
+      final registry = _aliceRegistry();
+      String? rememberedId;
       final events = <String>[];
       final state = await BillingAccountSetupCoordinator(
         readRegistry: () => registry,
-        setCustomer: (did, id) async {
-          registry = registry.setBillingCustomer(did, id);
+        rememberCustomer: (_, id) {
+          rememberedId = id;
         },
         api: _FakeSubscriptionApi(ensure: () async => _billingState()),
         revenueCat: _ConflictingRevenueCat(events),
       ).setup(registry.activeLease!);
       expect(state.revenueCatAppUserId, _revenueCatAppUserId);
-      expect(registry.billingCustomers.values.single, _revenueCatAppUserId);
+      expect(rememberedId, _revenueCatAppUserId);
       expect(events, ['ownership']);
     },
   );

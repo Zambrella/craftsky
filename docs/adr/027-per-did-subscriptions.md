@@ -33,6 +33,10 @@ device recover the same UUID through authenticated AppView requests. Activating
 an account synchronizes SDK identity when ownership checks allow; it never
 transfers purchases or access.
 
+Flutter retains AppView-issued UUIDs in memory for the signed-in sessions that
+have loaded billing. The secure session snapshot omits billing UUIDs. The active
+session and native store ownership checks still apply to SDK operations.
+
 When the subscription integration is enabled, eligible accounts that have
 completed onboarding synchronize billing identity when they become active:
 after sign-in, account switching and session restoration on launch. This is

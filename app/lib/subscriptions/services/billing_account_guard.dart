@@ -17,16 +17,17 @@ final class BillingAccountLease {
 }
 
 final class BillingAccountGuard {
-  const new(this._readRegistry);
+  const new(this._readRegistry, this._readCustomer);
 
   final SessionRegistry Function() _readRegistry;
+  final String? Function(AccountSessionLease) _readCustomer;
 
   BillingAccountLease capture() {
     final registry = _readRegistry();
     final activeLease = registry.activeLease;
     final appUserId = activeLease == null
         ? null
-        : registry.billingCustomers[activeLease.session.account.did];
+        : _readCustomer(activeLease.session);
     if (activeLease == null || appUserId == null) {
       throw const BillingAccountGuardException('active_account_required');
     }
@@ -103,8 +104,7 @@ final class BillingAccountGuard {
   void _requireCurrent(BillingAccountLease lease) {
     final registry = _readRegistry();
     if (!registry.isCurrent(lease.activeLease) ||
-        registry.billingCustomers[lease.activeLease.session.account.did] !=
-            lease.revenueCatAppUserId) {
+        _readCustomer(lease.activeLease.session) != lease.revenueCatAppUserId) {
       throw const BillingAccountGuardException('owner_session_changed');
     }
   }

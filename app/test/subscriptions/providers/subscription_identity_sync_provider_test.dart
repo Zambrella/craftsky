@@ -16,6 +16,7 @@ import 'package:craftsky_app/shared/api/providers/dio_provider.dart';
 import 'package:craftsky_app/subscriptions/data/subscription_api_client.dart';
 import 'package:craftsky_app/subscriptions/models/billing_state.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
+import 'package:craftsky_app/subscriptions/providers/billing_customer_cache_provider.dart';
 import 'package:craftsky_app/subscriptions/providers/revenuecat_service_provider.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_identity_sync_provider.dart';
@@ -45,7 +46,7 @@ void main() {
   });
 
   test(
-    'sign-in identifies after account readiness and persists its UUID',
+    'sign-in identifies after account readiness using an in-memory UUID',
     () async {
       final harness = _Harness();
       addTearDown(harness.dispose);
@@ -56,10 +57,11 @@ void main() {
       expect(harness.api.calls, [_did('alice')]);
       expect(harness.service.identified, [_uuid('alice')]);
       expect(
-        harness.registry.billingCustomers[_key('alice').did],
+        harness.customerFor('alice'),
         _uuid('alice'),
       );
-      expect(harness.service.persistedBeforeIdentify, isTrue);
+      expect(harness.service.rememberedBeforeIdentify, isTrue);
+      expect(harness.registry.toJson(), isNot(contains(_uuid('alice'))));
     },
   );
 
@@ -74,6 +76,25 @@ void main() {
     expect(harness.api.calls, [_did('alice')]);
     expect(harness.service.identified, [_uuid('alice')]);
   });
+
+  test(
+    'sign-out drops the in-memory customer for the retired session',
+    () async {
+      final harness = _Harness(initial: _registry('alice'));
+      addTearDown(harness.dispose);
+      harness.start();
+      await harness.settle();
+      final session = harness.registry.activeLease!.session;
+      final cache = harness.container.read(billingCustomerCacheProvider);
+      expect(cache.customerFor(session), _uuid('alice'));
+
+      await harness.container
+          .read(sessionRegistryProvider.notifier)
+          .removeConfirmed(session);
+
+      expect(cache.customerFor(session), isNull);
+    },
+  );
 
   test(
     'switching retained accounts uses their distinct permanent UUIDs',
@@ -91,7 +112,8 @@ void main() {
         _uuid('bob'),
         _uuid('alice'),
       ]);
-      expect(harness.registry.billingCustomers, hasLength(2));
+      expect(harness.customerFor('alice'), _uuid('alice'));
+      expect(harness.customerFor('bob'), _uuid('bob'));
     },
   );
 
@@ -130,7 +152,8 @@ void main() {
     delayed.complete(_state('alice'));
     await harness.settle();
     expect(harness.service.identified, [_uuid('bob')]);
-    expect(harness.registry.billingCustomers.keys, [_key('bob').did]);
+    expect(harness.customerFor('alice'), isNull);
+    expect(harness.customerFor('bob'), _uuid('bob'));
   });
 
   test('standalone setup retains its real repository and Dio '
@@ -169,7 +192,7 @@ void main() {
       delayed.complete(_state('alice'));
       await harness.settle();
       expect(harness.service.identified, isEmpty);
-      expect(harness.registry.billingCustomers, isEmpty);
+      expect(harness.customerFor('alice'), isNull);
     },
   );
 
@@ -184,7 +207,7 @@ void main() {
       harness.start();
       await harness.settle();
       expect(
-        harness.registry.billingCustomers[_key('alice').did],
+        harness.customerFor('alice'),
         _uuid('alice'),
       );
       expect(harness.service.identity, _uuid('bob'));
@@ -204,7 +227,7 @@ void main() {
     await harness.settle();
     expect(harness.api.calls, [_did('alice')]);
     expect(
-      harness.registry.billingCustomers[_key('alice').did],
+      harness.customerFor('alice'),
       _uuid('alice'),
     );
     expect(harness.service.ownershipChecks, isEmpty);
@@ -248,7 +271,7 @@ void main() {
       await entered.future;
       harness.start();
       await harness.settle();
-      expect(harness.registry.billingCustomers[_key('bob').did], _uuid('bob'));
+      expect(harness.customerFor('bob'), _uuid('bob'));
       expect(harness.service.identified, isEmpty);
       await harness.signIn('charlie');
       await harness.settle();
@@ -385,7 +408,13 @@ final class _Harness {
         revenueCatServiceProvider.overrideWithValue(service),
       ],
     );
-    service.hasCustomer = (id) => registry.billingCustomers.values.contains(id);
+    service.hasCustomer = (id) {
+      final session = registry.activeLease!.session;
+      return container
+              .read(billingCustomerCacheProvider)
+              .customerFor(session) ==
+          id;
+    };
   }
   final api = _Api();
   final service = _Service();
@@ -394,6 +423,13 @@ final class _Harness {
   ProviderSubscription<void>? listener;
   SessionRegistry get registry =>
       container.read(sessionRegistryProvider).requireValue;
+  String? customerFor(String name) {
+    final lease = registry.leaseFor(_key(name));
+    return lease == null
+        ? null
+        : container.read(billingCustomerCacheProvider).customerFor(lease);
+  }
+
   void start() => listener = container.listen(
     activeAccountSubscriptionIdentitySyncProvider,
     (_, _) {},
@@ -506,7 +542,7 @@ final class _Service implements RevenueCatService, NativeStoreOwnershipService {
   final ownershipWaits = <String, Future<void>>{};
   String? identity;
   bool available = true;
-  bool persistedBeforeIdentify = true;
+  bool rememberedBeforeIdentify = true;
   bool Function(String)? hasCustomer;
   @override
   BillingAvailability get availability => available
@@ -534,8 +570,8 @@ final class _Service implements RevenueCatService, NativeStoreOwnershipService {
       : RevenueCatIdentity.identified(identity!);
   @override
   Future<void> identify(String appViewUuid) async {
-    persistedBeforeIdentify =
-        persistedBeforeIdentify && (hasCustomer?.call(appViewUuid) ?? true);
+    rememberedBeforeIdentify =
+        rememberedBeforeIdentify && (hasCustomer?.call(appViewUuid) ?? true);
     identity = appViewUuid;
     identified.add(appViewUuid);
   }

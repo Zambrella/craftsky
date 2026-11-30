@@ -9,7 +9,6 @@ import 'package:craftsky_app/profile/models/profile_customisation.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:uuid/uuid.dart';
 
 class AccountLimitReached implements Exception {
   const new();
@@ -32,15 +31,10 @@ class SessionRegistry {
     Map<String, String> routingBindings = const {},
     this.pendingHandoff,
     this.pendingAccountDeletion,
-    Map<String, String> billingCustomers = const {},
   }) : activeDid = activeDid == null ? null : Did.parse(activeDid),
        sessions = Map.unmodifiable({
          for (final MapEntry(key: did, value: session) in sessions.entries)
            Did.parse(did): session,
-       }),
-       billingCustomers = Map.unmodifiable({
-         for (final entry in billingCustomers.entries)
-           Did.parse(entry.key): _billingCustomerId(entry.value),
        }),
        routingBindings = Map.unmodifiable({
          for (final MapEntry(key: did, value: binding)
@@ -56,7 +50,10 @@ class SessionRegistry {
     sessions: const {},
   );
 
-  factory fromJson(String source) {
+  factory fromJson(String source) => decodeSnapshot(source).registry;
+
+  static ({SessionRegistry registry, bool hasObsoleteBillingIdentity})
+  decodeSnapshot(String source) {
     final decoded = jsonDecode(source);
     if (decoded is! Map<String, Object?>) {
       throw const FormatException('Invalid session registry');
@@ -64,6 +61,7 @@ class SessionRegistry {
     final schemaVersion = decoded['schemaVersion'];
     if (schemaVersion != 2 &&
         schemaVersion != 3 &&
+        schemaVersion != 4 &&
         schemaVersion != currentSchemaVersion) {
       throw const FormatException('Unsupported session registry version');
     }
@@ -78,7 +76,7 @@ class SessionRegistry {
       'pendingAccountDeletion',
       'sessions',
       if (schemaVersion == 3) 'billingOwner',
-      if (schemaVersion == currentSchemaVersion) 'billingCustomers',
+      if (schemaVersion == 4) 'billingCustomers',
     });
 
     final rawSessions = decoded['sessions'];
@@ -174,40 +172,6 @@ class SessionRegistry {
       throw const FormatException('Invalid pending account deletion');
     }
 
-    // Older installs reserved a single payer. Preserve its private customer ID
-    // for that DID only; it grants no authority over another account.
-    final billingCustomers = <String, String>{};
-    final rawCustomers = decoded['billingCustomers'];
-    if (rawCustomers != null) {
-      if (rawCustomers is! Map<String, Object?>) {
-        throw const FormatException('Invalid billing customers');
-      }
-      for (final entry in rawCustomers.entries) {
-        Did.parse(entry.key);
-        if (entry.value is! String) {
-          throw const FormatException('Invalid billing customer');
-        }
-        billingCustomers[entry.key] = _billingCustomerId(
-          entry.value! as String,
-        );
-      }
-    }
-    if (schemaVersion == 3 && decoded['billingOwner'] != null) {
-      final legacy = decoded['billingOwner'];
-      if (legacy is! Map<String, Object?> || legacy['did'] is! String) {
-        throw const FormatException('Invalid legacy billing customer');
-      }
-      _requireOnlyKeys(legacy, {'did', 'revenueCatAppUserId'});
-      final did = Did.parse(legacy['did']! as String).value;
-      final id = legacy['revenueCatAppUserId'];
-      if (id != null) {
-        if (id is! String) {
-          throw const FormatException('Invalid billing customer');
-        }
-        billingCustomers[did] = _billingCustomerId(id);
-      }
-    }
-
     final nextSessionGeneration = _requiredPositiveInt(
       decoded,
       'nextSessionGeneration',
@@ -220,7 +184,7 @@ class SessionRegistry {
       }
     }
 
-    return SessionRegistry(
+    final registry = SessionRegistry(
       nextSessionGeneration: nextSessionGeneration,
       nextUseOrdinal: nextUseOrdinal,
       activationGeneration: _requiredNonNegativeInt(
@@ -232,11 +196,16 @@ class SessionRegistry {
       routingBindings: routingBindings,
       pendingHandoff: pendingHandoff,
       pendingAccountDeletion: pendingAccountDeletion,
-      billingCustomers: billingCustomers,
+    );
+    return (
+      registry: registry,
+      hasObsoleteBillingIdentity:
+          decoded.containsKey('billingOwner') ||
+          decoded.containsKey('billingCustomers'),
     );
   }
 
-  static const currentSchemaVersion = 4;
+  static const currentSchemaVersion = 5;
   static const maxRetainedAccounts = 5;
   static const _unchanged = Object();
 
@@ -248,7 +217,6 @@ class SessionRegistry {
   final Map<Did, String> routingBindings;
   final PendingHandoff? pendingHandoff;
   final PendingAccountDeletion? pendingAccountDeletion;
-  final Map<Did, String> billingCustomers;
 
   List<StoredSession> get orderedSessions {
     final ordered = sessions.values.toList()
@@ -351,29 +319,6 @@ class SessionRegistry {
     final pending = pendingAccountDeletion;
     if (pending == null || pending.jobId != jobId) return this;
     return _copyWith(pendingAccountDeletion: null);
-  }
-
-  SessionRegistry setBillingCustomer(String did, String revenueCatAppUserId) {
-    final parsedDid = Did.parse(did);
-    if (activeDid != parsedDid || !sessions.containsKey(parsedDid)) {
-      throw DiagnosticStateError(
-        'Billing customer requires the active account',
-      );
-    }
-    final id = _billingCustomerId(revenueCatAppUserId);
-    final existing = billingCustomers[parsedDid];
-    if (existing != null && existing != id) {
-      throw DiagnosticStateError('Billing customer identity changed');
-    }
-    if (existing == id) return this;
-    return _copyWith(billingCustomers: {...billingCustomers, parsedDid: id});
-  }
-
-  static String _billingCustomerId(String value) {
-    if (!Uuid.isValidUUID(fromString: value)) {
-      throw const FormatException('Invalid RevenueCat app user ID');
-    }
-    return value;
   }
 
   /// Stores the entire inactive handoff receipt in the same secure snapshot as
@@ -630,10 +575,6 @@ class SessionRegistry {
     },
     'pendingHandoff': pendingHandoff?.toMap(),
     'pendingAccountDeletion': pendingAccountDeletion?.toMap(),
-    'billingCustomers': {
-      for (final entry in billingCustomers.entries)
-        entry.key.value: entry.value,
-    },
     'sessions': {
       for (final MapEntry(key: did, value: session) in sessions.entries)
         did: {
@@ -659,7 +600,6 @@ class SessionRegistry {
     Map<Did, String>? routingBindings,
     Object? pendingHandoff = _unchanged,
     Object? pendingAccountDeletion = _unchanged,
-    Map<Did, String>? billingCustomers,
   }) {
     final resolvedActiveDid = identical(activeDid, _unchanged)
         ? this.activeDid
@@ -689,10 +629,6 @@ class SessionRegistry {
       },
       pendingHandoff: resolvedPendingHandoff,
       pendingAccountDeletion: resolvedPendingAccountDeletion,
-      billingCustomers: {
-        for (final entry in (billingCustomers ?? this.billingCustomers).entries)
-          entry.key.value: entry.value,
-      },
     );
   }
 

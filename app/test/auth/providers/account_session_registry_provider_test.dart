@@ -202,29 +202,4 @@ void main() {
         .removeConfirmed(lease);
     expect(storage.value.routingBindings, isEmpty);
   });
-
-  test('durably persists the active account customer identity', () async {
-    final original = SessionRegistry.empty().upsertAndActivate(
-      token: 'token-alice',
-      did: 'did:plc:alice',
-      handle: 'alice.test',
-    );
-    final storage = _FakeRegistryStorage(original);
-    final container = ProviderContainer.test(
-      overrides: [
-        secureSessionRegistryStorageProvider.overrideWithValue(storage),
-      ],
-    );
-    await container.read(sessionRegistryProvider.future);
-    await container
-        .read(sessionRegistryProvider.notifier)
-        .setBillingCustomer(
-          'did:plc:alice',
-          '20000000-0000-4000-8000-000000000001',
-        );
-    expect(
-      storage.value.billingCustomers.values.single,
-      '20000000-0000-4000-8000-000000000001',
-    );
-  });
 }

@@ -76,10 +76,12 @@ class SecureSessionRegistryStorage implements SessionRegistryStorage {
 
   @override
   Future<SessionRegistry> read() async {
+    final ({SessionRegistry registry, bool hasObsoleteBillingIdentity})
+    snapshot;
     try {
       final source = await _backend.read(storageKey);
       if (source == null) return SessionRegistry.empty();
-      return SessionRegistry.fromJson(source);
+      snapshot = SessionRegistry.decodeSnapshot(source);
     } on Object catch (error, stackTrace) {
       _log.severe(
         const DiagnosticMessage(
@@ -109,6 +111,27 @@ class SecureSessionRegistryStorage implements SessionRegistryStorage {
       );
       return SessionRegistry.empty();
     }
+    if (snapshot.hasObsoleteBillingIdentity) {
+      try {
+        await write(snapshot.registry);
+      } on SessionRegistryStorageException catch (error, stackTrace) {
+        // Preserve the signed-in sessions. The next registry write also drops
+        // the obsolete fields.
+        unawaited(
+          _reporter.captureException(
+            error,
+            stackTrace: stackTrace,
+            context: const ReportContext(
+              feature: 'SecureTokenStorage',
+              operation: 'session.storage.write',
+              classification: 'storage.unavailable',
+              safeDiagnostics: {'failureStage': 'storage_write'},
+            ),
+          ),
+        );
+      }
+    }
+    return snapshot.registry;
   }
 
   @override

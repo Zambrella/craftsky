@@ -1,4 +1,5 @@
 import 'package:craftsky_app/auth/models/account_key.dart';
+import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/models/session_registry.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/subscriptions/data/subscription_api_client.dart';
@@ -8,6 +9,11 @@ import 'package:craftsky_app/subscriptions/providers/subscription_purchase_contr
 import 'package:craftsky_app/subscriptions/services/billing_account_guard.dart';
 import 'package:craftsky_app/subscriptions/services/paywall_coordinator.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+String? _customerFor(AccountSessionLease lease) =>
+    lease.account.did.value == 'did:plc:alice'
+    ? '20000000-0000-4000-8000-000000000001'
+    : null;
 
 void main() {
   test(
@@ -791,7 +797,7 @@ SubscriptionPurchaseController _controller(
 }) {
   final registry = readRegistry ?? _ownerRegistry;
   return SubscriptionPurchaseController(
-    ownerGuard: BillingAccountGuard(registry),
+    ownerGuard: BillingAccountGuard(registry, _customerFor),
     api: api,
     nativeStore: nativeStore,
     allowNativeTierChanges: allowNativeTierChanges,
@@ -815,16 +821,11 @@ SubscriptionPurchaseController _controller(
   );
 }
 
-SessionRegistry _ownerRegistry() => SessionRegistry.empty()
-    .upsertAndActivate(
-      token: 'alice-token',
-      did: 'did:plc:alice',
-      handle: 'alice.test',
-    )
-    .setBillingCustomer(
-      'did:plc:alice',
-      '20000000-0000-4000-8000-000000000001',
-    );
+SessionRegistry _ownerRegistry() => SessionRegistry.empty().upsertAndActivate(
+  token: 'alice-token',
+  did: 'did:plc:alice',
+  handle: 'alice.test',
+);
 
 SessionRegistry _beneficiaryActiveRegistry() =>
     _ownerRegistry().upsertAndActivate(

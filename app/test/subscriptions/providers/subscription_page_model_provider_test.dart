@@ -210,7 +210,11 @@ void main() {
       expect(second.access.effectiveTier, SubscriptionTier.business);
       expect(second.billingState?.revenueCatAppUserId, bob.revenueCatAppUserId);
       expect(revenueCat.appUserId, bob.revenueCatAppUserId);
-      expect(storage.value.billingCustomers, hasLength(2));
+      expect(
+        storage.value.toJson(),
+        isNot(contains(alice.revenueCatAppUserId)),
+      );
+      expect(storage.value.toJson(), isNot(contains(bob.revenueCatAppUserId)));
       expect(bob.ownerReads, 1);
     },
   );
@@ -279,10 +283,6 @@ SessionRegistry _registry() => SessionRegistry.empty()
       token: 'alice-token',
       did: 'did:plc:alice',
       handle: 'alice.test',
-    )
-    .setBillingCustomer(
-      'did:plc:alice',
-      '20000000-0000-4000-8000-000000000001',
     );
 
 final class _Storage implements SessionRegistryStorage {

@@ -1,3 +1,4 @@
+import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/models/session_registry.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
 import 'package:craftsky_app/subscriptions/services/billing_account_guard.dart';
@@ -5,6 +6,11 @@ import 'package:craftsky_app/subscriptions/services/paywall_coordinator.dart';
 import 'package:craftsky_app/subscriptions/services/revenuecat_identity_guard.dart';
 import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+String? _customerFor(AccountSessionLease lease) =>
+    lease.account.did.value == 'did:plc:alice'
+    ? '20000000-0000-4000-8000-000000000001'
+    : null;
 
 void main() {
   test(
@@ -36,7 +42,7 @@ void main() {
         result: DirectPaywallResult.purchased,
         hasActiveSubscription: true,
       );
-      const guard = BillingAccountGuard(_ownerRegistry);
+      const guard = BillingAccountGuard(_ownerRegistry, _customerFor);
       final outcome = await PaywallCoordinator(
         service,
         guard,
@@ -172,7 +178,7 @@ void main() {
         );
       },
     );
-    final guard = BillingAccountGuard(() => registry);
+    final guard = BillingAccountGuard(() => registry, _customerFor);
 
     final result = await PaywallCoordinator(
       service,
@@ -201,7 +207,7 @@ void main() {
           );
         },
       );
-      final guard = BillingAccountGuard(() => registry);
+      final guard = BillingAccountGuard(() => registry, _customerFor);
 
       final result = await PaywallCoordinator(
         service,
@@ -220,7 +226,7 @@ Future<PaywallOutcome> _present(
   SubscriptionTier tier,
 ) {
   final registry = _ownerRegistry();
-  final ownerGuard = BillingAccountGuard(() => registry);
+  final ownerGuard = BillingAccountGuard(() => registry, _customerFor);
   return PaywallCoordinator(
     service,
     ownerGuard,
@@ -228,16 +234,11 @@ Future<PaywallOutcome> _present(
   ).present(ownerGuard.capture(), tier);
 }
 
-SessionRegistry _ownerRegistry() => SessionRegistry.empty()
-    .upsertAndActivate(
-      token: 'alice-token',
-      did: 'did:plc:alice',
-      handle: 'alice.test',
-    )
-    .setBillingCustomer(
-      'did:plc:alice',
-      '20000000-0000-4000-8000-000000000001',
-    );
+SessionRegistry _ownerRegistry() => SessionRegistry.empty().upsertAndActivate(
+  token: 'alice-token',
+  did: 'did:plc:alice',
+  handle: 'alice.test',
+);
 
 final class _Offering implements RevenueCatOffering {
   const new(this.identifier, this.packages);

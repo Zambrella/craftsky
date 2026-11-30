@@ -6,6 +6,7 @@ import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:craftsky_app/shared/observability/error_reporter_provider.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_page_model.dart';
+import 'package:craftsky_app/subscriptions/providers/billing_customer_cache_provider.dart';
 import 'package:craftsky_app/subscriptions/providers/revenuecat_service_provider.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_repository_provider.dart';
@@ -34,9 +35,7 @@ final FutureProvider<SubscriptionPageModel> subscriptionPageModelProvider =
         accountDid: session.account.did.value,
       );
       final service = ref.watch(revenueCatServiceProvider);
-      final setCustomer = ref
-          .read(sessionRegistryProvider.notifier)
-          .setBillingCustomer;
+      final customers = ref.read(billingCustomerCacheProvider);
       void requireCurrent() {
         if (!ref.mounted ||
             !ref.read(sessionRegistryProvider).requireValue.isCurrent(lease)) {
@@ -53,7 +52,7 @@ final FutureProvider<SubscriptionPageModel> subscriptionPageModelProvider =
           requireCurrent();
           return ref.read(sessionRegistryProvider).requireValue;
         },
-        setCustomer: setCustomer,
+        rememberCustomer: customers.remember,
         api: api,
         revenueCat: service,
         diagnostics: diagnostics,
@@ -70,6 +69,7 @@ final FutureProvider<SubscriptionPageModel> subscriptionPageModelProvider =
             requireCurrent();
             return ref.read(sessionRegistryProvider).requireValue;
           },
+          customers.customerFor,
         );
         final account = guard.capture();
         for (final tier in const [

@@ -471,13 +471,11 @@ final class _Harness {
   new({SubscriptionTier initialTier = SubscriptionTier.free}) {
     api.tier = initialTier;
     service = _Service(api);
-    registry = SessionRegistry.empty()
-        .upsertAndActivate(
-          token: 'alice-token',
-          did: 'did:plc:alice',
-          handle: 'alice.test',
-        )
-        .setBillingCustomer('did:plc:alice', _customer);
+    registry = SessionRegistry.empty().upsertAndActivate(
+      token: 'alice-token',
+      did: 'did:plc:alice',
+      handle: 'alice.test',
+    );
     container = ProviderContainer.test(
       retry: (_, _) => null,
       overrides: [

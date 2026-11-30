@@ -1,3 +1,4 @@
+import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/models/session_registry.dart';
 import 'package:craftsky_app/subscriptions/data/subscription_api_client.dart';
 import 'package:craftsky_app/subscriptions/models/billing_state.dart';
@@ -6,6 +7,11 @@ import 'package:craftsky_app/subscriptions/providers/customer_center_coordinator
 import 'package:craftsky_app/subscriptions/services/billing_account_guard.dart';
 import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+String? _customerFor(AccountSessionLease lease) =>
+    lease.account.did.value == 'did:plc:alice'
+    ? '20000000-0000-4000-8000-000000000001'
+    : null;
 
 void main() {
   for (final error in [
@@ -216,7 +222,7 @@ CustomerCenterCoordinator _coordinator(
   bool Function()? isForeground,
   SessionRegistry Function()? readRegistry,
 }) => CustomerCenterCoordinator(
-  ownerGuard: BillingAccountGuard(readRegistry ?? _registry),
+  ownerGuard: BillingAccountGuard(readRegistry ?? _registry, _customerFor),
   api: api,
   revenueCat: service,
   wait: (_) async {},
@@ -225,16 +231,11 @@ CustomerCenterCoordinator _coordinator(
   maxReconciliationAttempts: 3,
 );
 
-SessionRegistry _registry() => SessionRegistry.empty()
-    .upsertAndActivate(
-      token: 'alice-token',
-      did: 'did:plc:alice',
-      handle: 'alice.test',
-    )
-    .setBillingCustomer(
-      'did:plc:alice',
-      '20000000-0000-4000-8000-000000000001',
-    );
+SessionRegistry _registry() => SessionRegistry.empty().upsertAndActivate(
+  token: 'alice-token',
+  did: 'did:plc:alice',
+  handle: 'alice.test',
+);
 
 SessionRegistry _beneficiaryActiveRegistry() => _registry().upsertAndActivate(
   token: 'bob-token',

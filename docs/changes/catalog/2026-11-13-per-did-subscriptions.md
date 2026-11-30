@@ -95,14 +95,14 @@ ADR 027 replaces the separate billing-holder and cross-DID licence assignment
 model: each account owns its private RevenueCat UUID and subscription. Optional
 identity synchronization runs on account activation without blocking sign-in;
 native operations retain store-ownership, session and final-dispatch guards.
+Flutter uses the UUID returned by AppView in memory and drops it from existing
+secure session snapshots.
 
 Locked paid features open their required paywall in place on Flutter and web.
 Web paywalls open as bottom sheets, expanding to the larger Stripe checkout
 modal on purchase selection and returning to the sheet on provider cancellation.
-The web sheet dismisses on outside clicks and uses only provider chrome; the larger checkout retains its own
-Close checkout control and allows up to 1200px for Stripe desktop checkout.
-There is no outer sheet header or manual refresh
-and last-checked footer.
+The web sheet dismisses on outside clicks and uses provider chrome. The larger
+checkout retains its own Close checkout control and allows up to 1200px on desktop.
 Web checkout uses the same published RevenueCat paywalls as native, with Stripe
 Managed Payments preferred and ordinary billing fallback accepted. Both shared
 paywalls published corrected account-ownership and billing copy on 15 November

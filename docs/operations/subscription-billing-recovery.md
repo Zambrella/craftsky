@@ -1,8 +1,9 @@
 # Subscription identity and recovery
 
 Subscriptions belong to one CraftSky DID. AppView stores one stable private
-RevenueCat customer UUID for that DID. Each installation may cache UUIDs for
-its signed-in DIDs, but AppView is the identity and paid-access authority.
+RevenueCat customer UUID for that DID. Flutter keeps the UUID in memory for
+signed-in sessions that have loaded billing. AppView is the identity and
+paid-access authority.
 There is no billing-holder selection or licence assignment. See
 [ADR 027](../adr/027-per-did-subscriptions.md).
 
@@ -15,6 +16,11 @@ restore and management operations. An account switch invalidates delayed UI
 results; it never reassigns provider transactions. Keep RevenueCat configured
 with **Keep with original App User ID** for production and sandbox. Do not use
 anonymous checkout, redemption links or receipt transfers.
+
+Flutter discards older cached billing UUIDs when loading the secure session
+snapshot. After a local database reset, sign in again to obtain the current
+AppView identity. Preserve the production AppView mapping when recovering
+existing purchases.
 
 With the existing subscription integration flag enabled, customer setup starts
 after an account becomes active and its onboarding and eligibility checks have

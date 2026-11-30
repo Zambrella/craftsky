@@ -18,6 +18,7 @@ import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_page_model.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_presentation.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_rules.dart';
+import 'package:craftsky_app/subscriptions/providers/billing_customer_cache_provider.dart';
 import 'package:craftsky_app/subscriptions/providers/customer_center_coordinator.dart';
 import 'package:craftsky_app/subscriptions/providers/revenuecat_service_provider.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
@@ -370,15 +371,22 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
         .read(sessionRegistryProvider)
         .requireValue;
     _conflictingAccountLabel = null;
-    for (final entry in registry.billingCustomers.entries) {
+    final customers = _operationContainer.read(billingCustomerCacheProvider);
+    for (final session in registry.sessions.values) {
+      final customer = customers.customerFor(
+        AccountSessionLease(
+          account: AccountKey(session.did.value),
+          sessionGeneration: session.sessionGeneration,
+        ),
+      );
+      if (customer == null) continue;
       final matches =
-          entry.value == conflict.ownerAppUserId ||
-          sha256.convert(utf8.encode(entry.value)).toString() ==
+          customer == conflict.ownerAppUserId ||
+          sha256.convert(utf8.encode(customer)).toString() ==
               conflict.ownerHash;
-      final session = registry.sessions[entry.key];
-      if (matches && session != null) {
+      if (matches) {
         _conflictingAccountLabel =
-            '@${session.handle.value} (${entry.key.value})';
+            '@${session.handle.value} (${session.did.value})';
         break;
       }
     }
@@ -749,6 +757,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
           }
           return current;
         },
+        _operationContainer.read(billingCustomerCacheProvider).customerFor,
       ),
       diagnostics: diagnostics,
       service: service,

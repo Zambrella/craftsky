@@ -1,4 +1,5 @@
 import 'package:craftsky_app/auth/models/account_key.dart';
+import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/models/session_registry.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/subscriptions/data/subscription_api_client.dart';
@@ -8,6 +9,11 @@ import 'package:craftsky_app/subscriptions/providers/subscription_restore_contro
 import 'package:craftsky_app/subscriptions/services/billing_account_guard.dart';
 import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+String? _customerFor(AccountSessionLease lease) =>
+    lease.account.did.value == 'did:plc:alice'
+    ? '20000000-0000-4000-8000-000000000001'
+    : null;
 
 void main() {
   test(
@@ -310,7 +316,7 @@ SubscriptionRestoreController _controller(
   SessionRegistry Function()? readRegistry,
   void Function(BillingState)? onProviderConfirmed,
 }) => SubscriptionRestoreController(
-  ownerGuard: BillingAccountGuard(readRegistry ?? _registry),
+  ownerGuard: BillingAccountGuard(readRegistry ?? _registry, _customerFor),
   api: api,
   revenueCat: service,
   wait: (_) async {},
@@ -320,16 +326,11 @@ SubscriptionRestoreController _controller(
   maxReconciliationAttempts: 3,
 );
 
-SessionRegistry _registry() => SessionRegistry.empty()
-    .upsertAndActivate(
-      token: 'alice-token',
-      did: 'did:plc:alice',
-      handle: 'alice.test',
-    )
-    .setBillingCustomer(
-      'did:plc:alice',
-      '20000000-0000-4000-8000-000000000001',
-    );
+SessionRegistry _registry() => SessionRegistry.empty().upsertAndActivate(
+  token: 'alice-token',
+  did: 'did:plc:alice',
+  handle: 'alice.test',
+);
 
 SessionRegistry _beneficiaryActiveRegistry() => _registry().upsertAndActivate(
   token: 'bob-token',
