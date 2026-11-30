@@ -1,5 +1,10 @@
 # App Changelog
 
+## 1.16.1+26 - 2026-11-30
+
+- Check pending subscription status more frequently so plans become available sooner.
+- Fix opening the subscription paywall on Android.
+
 ## 1.16.0+25 - 2026-11-30
 
 - Enable Plus and Business subscriptions in the iOS and Android release builds.
