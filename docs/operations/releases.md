@@ -172,7 +172,7 @@ Set optional `PUBLIC_SENTRY_*` and public Firebase web configuration in ignored
 `web-client/config/.env.production.local` (copy its matching example), or in the
 build shell environment. Set `PUBLIC_SENTRY_ENVIRONMENT=production`. Development
 settings in `.env.development.local` are excluded from production builds. Runtime AppView/subscription settings come
-from the Worker config. The default subscription flag is `false`. If reporting
+from the Worker config, which enables subscriptions. If reporting
 is enabled, upload the exact candidate's private source maps before promotion:
 
 ```sh

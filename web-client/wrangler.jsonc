@@ -12,6 +12,6 @@
 	"upload_source_maps": false,
 	"vars": {
 		"APPVIEW_ORIGIN": "https://appview.craftsky.social",
-		"SUBSCRIPTIONS_ENABLED": "false"
+		"SUBSCRIPTIONS_ENABLED": "true"
 	}
 }

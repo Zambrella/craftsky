@@ -19,8 +19,8 @@ Local development enables subscriptions by default. Flutter's development
 examples select the RevenueCat Test Store and include its public SDK key;
 AppView's `dev.env` selects sandbox access, the Test Store/Stripe sandbox catalog
 and one-minute reconciliation. The web development server enables billing unless
-explicitly overridden. Production mobile profiles and Worker defaults stay
-disabled; the Go loader's production default is unchanged.
+explicitly overridden. The production mobile profile example and Worker config
+enable subscriptions. Existing local mobile profiles retain their explicit values.
 
 Provider secrets remain required in ignored AppView inputs. Current checkout
 configuration can be validated with `just config-check`. Existing local files
