@@ -229,7 +229,7 @@
 			read,
 			(value) => {
 				apply(value);
-				shouldReconcile = value.billing.webCheckoutAvailable;
+				shouldReconcile = value.billing.webCheckoutAvailable === true;
 			},
 			'settings.Billing.load'
 		);
