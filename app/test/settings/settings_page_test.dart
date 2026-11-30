@@ -17,7 +17,10 @@ import 'package:craftsky_app/settings/widgets/settings_row_tile.dart';
 import 'package:craftsky_app/settings/widgets/sign_out_tile.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
+import 'package:craftsky_app/subscriptions/pages/subscription_page.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
+import 'package:craftsky_app/subscriptions/providers/subscription_page_model_provider.dart';
+import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:craftsky_app/subscriptions/subscription_build_config.dart';
 import 'package:craftsky_app/subscriptions/widgets/plus_feature_lock.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
@@ -126,6 +129,11 @@ void main() {
   testWidgets('AT-007 Free customisation row shows a labelled Plus lock', (
     tester,
   ) async {
+    final access = SubscriptionAccess(
+      did: Did.parse('did:plc:test'),
+      effectiveTier: SubscriptionTier.free,
+      givesAccess: false,
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -139,11 +147,11 @@ void main() {
               ),
             ),
           ),
-          subscriptionAccessProvider.overrideWith(
-            (ref, lease) async => SubscriptionAccess(
-              did: Did.parse('did:plc:test'),
-              effectiveTier: SubscriptionTier.free,
-              givesAccess: false,
+          subscriptionAccessProvider.overrideWith((ref, lease) async => access),
+          subscriptionPageModelProvider.overrideWith(
+            (ref) => SubscriptionPageModel(
+              access: access,
+              billingAvailability: BillingAvailability.unavailable,
             ),
           ),
         ],
@@ -156,25 +164,28 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    const label = subscriptionsEnabled
+        ? 'Customisation requires Plus'
+        : 'Customisation is coming soon';
+    final lock = find.ancestor(
+      of: find.text('Customisation'),
+      matching: find.byType(PlusFeatureLock),
+    );
+    expect(find.bySemanticsLabel(label), findsOneWidget);
     expect(
-      find.byType(PlusTierIcon),
-      subscriptionsEnabled ? findsWidgets : findsNothing,
+      find.descendant(of: lock, matching: find.byType(PlusTierIcon)),
+      subscriptionsEnabled ? findsOneWidget : findsNothing,
     );
-    await tester.tap(
-      find.ancestor(
-        of: find.text('Customisation'),
-        matching: find.byType(PlusFeatureLock),
-      ),
-    );
+    await tester.tap(lock);
     await tester.pumpAndSettle();
-    expect(
-      find.text(
-        subscriptionsEnabled
-            ? 'Customisation requires Plus'
-            : 'Customisation is coming soon',
-      ),
-      findsOneWidget,
-    );
+    if (subscriptionsEnabled) {
+      final page = tester.widget<SubscriptionPage>(
+        find.byType(SubscriptionPage),
+      );
+      expect(page.featureTier, SubscriptionTier.plus);
+    } else {
+      expect(find.text(label), findsOneWidget);
+    }
   });
 
   for (final accountType in AccountType.values) {

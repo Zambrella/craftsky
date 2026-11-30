@@ -144,9 +144,10 @@ fvm exec just app-analyze
 fvm exec just app-test
 ```
 
-`app-test` prepares Rive's native libraries for the host platform before running
-tests, including after `flutter clean`. For repeated focused runs after setup,
-you can run `flutter test <test-path>` directly from `app/`.
+`app-test` prepares Rive's native libraries for the host platform and runs the
+suite with subscriptions enabled. For repeated focused runs after setup, use
+`flutter test --dart-define=SUBSCRIPTIONS_ENABLED=true <test-path>` from `app/`.
+Use `--dart-define=SUBSCRIPTIONS_ENABLED=false` for the disabled configuration.
 
 Riverpod checks use the pinned `riverpod_lint` analyzer plugin in
 [`analysis_options.yaml`](analysis_options.yaml), so `app-analyze` also checks

@@ -208,16 +208,20 @@ jobs:
         # A cached package marker skips copying libraries into this checkout.
         run: dart run rive_native:setup --clean --platform linux
 
-      - name: Test
+      - name: Test with subscriptions enabled
         working-directory: app
-        run: flutter test
+        run: flutter test --dart-define=SUBSCRIPTIONS_ENABLED=true
 
-      - name: Test enabled subscription feature entry
+      - name: Test subscription-disabled behavior
         working-directory: app
         run: >-
-          flutter test --dart-define=SUBSCRIPTIONS_ENABLED=true
+          flutter test --dart-define=SUBSCRIPTIONS_ENABLED=false
+          test/feed/widgets/composer_metadata_controls_test.dart
+          test/router/settings_routes_test.dart
+          test/saved_posts/widgets/save_post_dialog_test.dart
+          test/saved_posts/widgets/saved_post_row_test.dart
+          test/settings/settings_page_test.dart
           test/subscriptions/subscription_feature_lock_test.dart
-          test/subscriptions/pages/subscription_operation_lifecycle_test.dart
 
   status:
     name: Service status checks
