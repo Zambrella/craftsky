@@ -105,7 +105,7 @@ RevenueCat product IDs** (`prod...`) to that app and tier in
 their store identifier; that identifier belongs in the corresponding
 `STRIPE_*_PRICE_ID` setting, not the RevenueCat product mapping. Use actual
 provider read-back for both identifiers.
-Attach each tier's entitlement and shared `paid` entitlement. Configure external
+Attach each product to its `plus` or `business` entitlement. Configure external
 purchase tracking to read `app_user_id` metadata, recognize paid invoices and
 reject incomplete, unpaid/delinquent and paused imports. The same UUID must be
 present in Checkout Session metadata and subscription metadata. Disable anonymous

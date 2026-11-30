@@ -214,6 +214,31 @@ void main() {
     },
   );
   test(
+    'a retired shared entitlement cannot authorize plan replacement',
+    () async {
+      final customer = _customer('PLAY_STORE');
+      final entitlements = customer['entitlements'] as Map<String, dynamic>;
+      final active = entitlements['active'] as Map<String, dynamic>;
+      final marker = {
+        ...(active['plus'] as Map<String, dynamic>),
+        'identifier': 'paid',
+      };
+      customer['entitlements'] = {
+        'all': {'paid': marker},
+        'active': {'paid': marker},
+      };
+      customerOverride = customer;
+      const service = NativeRevenueCatService();
+      final offering = await service.getOffering(target);
+
+      await expectLater(
+        service.changePlan(offering!, isCurrent: () => current),
+        throwsA(isA<NativePlanChangeUnavailableException>()),
+      );
+      expect(calls.where((call) => call.method == 'purchasePackage'), isEmpty);
+    },
+  );
+  test(
     'promo-only and multiple paid plans cannot replace a fallback',
     () async {
       for (final mode in [

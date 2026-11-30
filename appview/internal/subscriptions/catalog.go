@@ -66,8 +66,7 @@ func (c *Catalog) Authorize(projectID, environment, productID string) (ProductMa
 	return mapping, true
 }
 
-// AuthorizePromotional maps trusted project entitlements, not store products.
-// The shared paid marker does not specify a capability tier by itself.
+// AuthorizePromotional maps trusted project tier entitlements, not store products.
 func (c *Catalog) AuthorizePromotional(environment string, entitlements []ProviderEntitlementSnapshot) (Tier, bool) {
 	if c == nil || environment != "production" || environment != c.environment {
 		return TierFree, false

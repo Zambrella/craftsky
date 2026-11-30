@@ -138,7 +138,7 @@ func TestPromotionalGrantsAuthorizeEntitlementsExpireAndRevokeWithoutPaidRows(t 
 func TestPromotionalGrantsCannotUseUnknownSharedOrForeignEntitlementsOrSandbox(t *testing.T) {
 	f := newPromotionalFixture(t)
 	for _, test := range []struct{ name, key, project, environment string }{
-		{"shared", "paid", "project", "production"},
+		{"retired_shared_marker", "paid", "project", "production"},
 		{"unknown", "future", "project", "production"},
 		{"foreign", "business", "another-project", "production"},
 		{"sandbox", "business", "project", "sandbox"},

@@ -42,7 +42,8 @@
     "embedded Checkout modal",
     "RevenueCat web paywalls",
     "recovery-only direct Stripe checkout",
-    "Managed Payments fallback"
+    "Managed Payments fallback",
+    "shared paid entitlement retirement"
   ],
   "summary": "Subscriptions and promotional access belong to individual accounts, with guarded native identity and durable Stripe Managed Payments checkout.",
   "currentDocs": [
@@ -113,6 +114,8 @@ no longer start one. Promotional grants
 are separate access sources with expiry/revocation and valid paid overlap. Both
 clients allow an early subscription and explain immediate billing; remaining
 complimentary time is not added to the paid term.
+
+RevenueCat’s shared `paid` entitlement was archived.
 
 The implementation review corrected malformed-provider access loss, stale shared
 access, disposed-operation handling and native duplicate-purchase hazards.

@@ -4,6 +4,22 @@ Date: 2026-11-13. This records live read-back during implementation, not a
 successful deployment or end-to-end purchase test. Product direction is
 [ADR 027](../../adr/027-per-did-subscriptions.md).
 
+## Shared paid entitlement retired on 30 November 2026
+
+The maintainer approved archiving the shared `paid` entitlement before the
+subscription launch. The CraftSky project had no hosted purchase links, funnels,
+experiments or targeting rules that depended on it. Neither published paywall
+referenced it. AppView continues to reconcile paid access from subscription
+records. Flutter plan changes use purchase records or the `plus` and `business`
+tier entitlements when purchase records are unavailable.
+
+RevenueCat required detaching the 11 product links from `paid` before archiving
+it. Read-back showed `paid` inactive with no products, the same five Plus and six
+Business product associations, and both tier offerings still linked to their
+published paywalls. The setup sections below preserve the historical catalog
+evidence. Use the [billing runbook](../../operations/subscription-billing-recovery.md)
+for current provisioning.
+
 ## Provider decision: Paddle rejected CraftSky
 
 On 13 November 2026 the maintainer supplied Paddle's domain-review email for

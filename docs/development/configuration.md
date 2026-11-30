@@ -53,9 +53,9 @@ before creating sessions; retained checkout attempts cannot be moved to another
 merchant by rotating configuration.
 
 RevenueCat must use its **Stripe Billing** integration, with each Stripe price
-mapped to the intended tier and shared `paid` entitlement. For external purchase
-tracking, use `app_user_id` metadata detection, paid-invoice recognition and the
-documented Stripe webhook events/signing secret. RevenueCat Billing and its
+mapped to the corresponding `plus` or `business` entitlement. For external
+purchase tracking, use `app_user_id` metadata detection, paid-invoice recognition
+and the documented Stripe webhook events/signing secret. RevenueCat Billing and its
 Stripe processing connection are a different product and do not provide
 Managed Payments. RevenueCat web paywalls prefer Managed Payments when available
 and may fall back to ordinary Stripe Billing, as approved on 15 November 2026.

@@ -1,4 +1,5 @@
 import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
+import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
 import 'package:craftsky_app/subscriptions/services/revenuecat_bootstrap.dart';
 import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:flutter/foundation.dart';
@@ -370,7 +371,12 @@ String _activePaidProduct(CustomerInfo customer, Store expectedStore) {
               ),
             )
       : customer.entitlements.active.values
-            .where((value) => value.store != Store.promotional)
+            .where(
+              (value) =>
+                  value.store != Store.promotional &&
+                  (value.identifier == SubscriptionTier.plus.name ||
+                      value.identifier == SubscriptionTier.business.name),
+            )
             .map(
               (value) => (
                 product: value.productIdentifier,
