@@ -826,6 +826,15 @@ class SubscriptionPageView extends StatelessWidget {
       ];
     }
     return [
+      if (state.reconciliationStale ||
+          state.requestedGeneration > state.reconciledGeneration) ...[
+        _MessageCard(
+          body: l10n.subscriptionsStatusPending,
+          action: l10n.subscriptionsRefresh,
+          onAction: model.onRefresh,
+        ),
+        const SizedBox(height: 16),
+      ],
       if (state.webCheckoutPending) ...[
         _MessageCard(
           body: l10n.subscriptionsCheckoutPendingBody,

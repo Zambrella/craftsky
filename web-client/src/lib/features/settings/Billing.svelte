@@ -223,15 +223,19 @@
 	async function reconciled() {
 		return readAccess(await reconcileBillingState(api.billing, requireCurrent));
 	}
-	function load() {
-		return work.load(
-			async () => {
-				const state = await readBillingState(api.billing, requireCurrent);
-				return state.webCheckoutAvailable ? reconciled() : readAccess(state);
+	async function load() {
+		let shouldReconcile = false;
+		await work.load(
+			read,
+			(value) => {
+				apply(value);
+				shouldReconcile = value.billing.webCheckoutAvailable;
 			},
-			apply,
 			'settings.Billing.load'
 		);
+		if (active && shouldReconcile) {
+			await work.run(reconciled, apply, '', 'settings.Billing.refresh');
+		}
 	}
 	function refresh() {
 		void loadPrices();
@@ -314,8 +318,22 @@
 			)
 				void load();
 		}, 5 * 60_000);
+		const pendingRefresh = window.setInterval(() => {
+			if (
+				!document.hidden &&
+				!paywallDetails &&
+				!work.loading &&
+				!work.busy &&
+				!work.retry &&
+				billing?.webCheckoutAvailable &&
+				subscriptionNeedsRefresh(billing)
+			) {
+				void work.run(read, apply, '', 'settings.Billing.refresh');
+			}
+		}, 5_000);
 		return () => {
 			window.clearInterval(timer);
+			window.clearInterval(pendingRefresh);
 			window.removeEventListener('pageshow', restored);
 			document.removeEventListener('visibilitychange', visible);
 		};
@@ -402,9 +420,7 @@
 		</div>
 	{/if}
 	{#if subscriptionNeedsRefresh(billing)}
-		<p class="notice">
-			Your subscription status is still being checked. Please wait a moment.
-		</p>
+		<p class="notice" role="status">Checking billing status…</p>
 	{/if}
 	{#if currentSubscriptions.some((subscription) => subscription.pendingPayment)}
 		<p class="notice">

@@ -23,6 +23,38 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../test_support/recording_error_reporter.dart';
 
 void main() {
+  testWidgets('billing refreshes promptly while reconciliation is pending', (
+    tester,
+  ) async {
+    final api = _Api('did:plc:alice', SubscriptionTier.free)
+      ..reconciliationPending = true;
+    final container = ProviderContainer.test(
+      overrides: [
+        secureSessionRegistryStorageProvider.overrideWithValue(
+          _Storage(_registry()),
+        ),
+        subscriptionRepositoryProvider.overrideWith((_, _) async => api),
+      ],
+    );
+    await container.read(sessionRegistryProvider.future);
+    final listener = container.listen(subscriptionPageModelProvider, (_, _) {});
+    final initial = await container.read(subscriptionPageModelProvider.future);
+    expect(initial.billingState?.reconciliationStale, isTrue);
+
+    api.reconciliationPending = false;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    final refreshed = await container.read(
+      subscriptionPageModelProvider.future,
+    );
+    expect(refreshed.billingState?.reconciliationStale, isFalse);
+    expect(api.ownerReads, 2);
+    await tester.pump(const Duration(seconds: 5));
+    expect(api.ownerReads, 2);
+    listener.close();
+    container.dispose();
+  });
+
   testWidgets('billing refreshes at a grant expiry before paid access ends', (
     tester,
   ) async {
@@ -314,6 +346,7 @@ final class _Api implements SubscriptionApi {
   final SubscriptionTier tier;
   final String revenueCatAppUserId;
   int ownerReads = 0;
+  bool reconciliationPending = false;
   List<PromotionalGrant> promotionalGrants = [];
   final Future<void>? accessGate;
   final Future<void>? ownerGate;
@@ -340,8 +373,8 @@ final class _Api implements SubscriptionApi {
       billingAccountId: '10000000-0000-4000-8000-000000000001',
       revenueCatAppUserId: revenueCatAppUserId,
       requestedGeneration: 1,
-      reconciledGeneration: 1,
-      reconciliationStale: false,
+      reconciledGeneration: reconciliationPending ? 0 : 1,
+      reconciliationStale: reconciliationPending,
       subscriptions: [],
       licenses: [],
       promotionalGrants: promotionalGrants,

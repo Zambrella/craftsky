@@ -96,11 +96,18 @@ final FutureProvider<SubscriptionPageModel> subscriptionPageModelProvider =
       }
       requireCurrent();
       final refresh = Timer(
-        subscriptionRefreshDelay(ref.read(subscriptionAccessClockProvider)(), [
-          for (final grant in state.promotionalGrants) grant.expiresAt,
-          for (final subscription in state.subscriptions)
-            if (subscription.givesAccess) subscription.currentPeriodEndsAt,
-        ]),
+        state.reconciliationStale ||
+                state.requestedGeneration > state.reconciledGeneration
+            ? const Duration(seconds: 5)
+            : subscriptionRefreshDelay(
+                ref.read(subscriptionAccessClockProvider)(),
+                [
+                  for (final grant in state.promotionalGrants) grant.expiresAt,
+                  for (final subscription in state.subscriptions)
+                    if (subscription.givesAccess)
+                      subscription.currentPeriodEndsAt,
+                ],
+              ),
         ref.invalidateSelf,
       );
       ref.onDispose(refresh.cancel);

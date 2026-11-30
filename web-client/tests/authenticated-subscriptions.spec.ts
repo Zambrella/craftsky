@@ -120,6 +120,43 @@ const grant: BillingPromotionalGrant = {
 	expiresAt: '2032-05-20T12:00:00Z'
 };
 
+test('shows plans while billing is checked and unlocks checkout when it catches up', async ({
+	page
+}) => {
+	await billingFixture(page);
+	let pending = true;
+	let reads = 0;
+	await page.route(`**${appview}/billing/account`, (route) => {
+		reads++;
+		return route.fulfill({
+			json: {
+				billingAccountId: 'account',
+				revenueCatAppUserId: privateId,
+				requestedGeneration: 1,
+				reconciledGeneration: pending ? 0 : 1,
+				reconciliationStale: pending,
+				reconciledAt: pending ? null : new Date().toISOString(),
+				webCheckoutAvailable: true,
+				subscriptions: [],
+				licenses: []
+			}
+		});
+	});
+	await page.goto('/settings/subscriptions');
+	await expect(page.getByText('Checking billing status…')).toBeVisible();
+	await expect(
+		page.getByRole('region', { name: 'CraftSky Plus', exact: true })
+	).toBeVisible();
+	const details = page.getByRole('button', { name: 'View Plus details' });
+	await expect(details).toHaveCount(0);
+	await expect
+		.poll(() => reads, { timeout: 15_000 })
+		.toBeGreaterThanOrEqual(17);
+	pending = false;
+	await expect(details).toBeEnabled({ timeout: 8_000 });
+	await expect(page.getByText('Checking billing status…')).toHaveCount(0);
+});
+
 test('a failed billing reload after shared access changes waits for an explicit retry', async ({
 	page
 }) => {
