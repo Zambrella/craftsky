@@ -1,5 +1,14 @@
 # AppView Changelog
 
+## 1.7.0 - 2026-11-30
+
+- feat(web-client): integrate Instagram post imports
+- fix(observability): retain safe triage context for failures
+- feat(instagram-import): integrate imports with post composers
+- fix(appview): use idiomatic Instagram reimport error
+- fix(subscriptions): reconcile billing operations by account
+- fix(paid-features): enforce access across premium features
+
 ## 1.6.1 - 2026-11-26
 
 - fix(search): show recent avatars and limit history to ten
