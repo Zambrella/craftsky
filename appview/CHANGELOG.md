@@ -1,5 +1,9 @@
 # AppView Changelog
 
+## 1.7.1 - 2026-11-30
+
+- Deploy AppView with the rotated RevenueCat credential for first-time billing account reconciliation.
+
 ## 1.7.0 - 2026-11-30
 
 - feat(web-client): integrate Instagram post imports
