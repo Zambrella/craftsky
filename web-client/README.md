@@ -110,8 +110,8 @@ just web-run
 ```
 
 The development server enables subscriptions by default; an explicit
-`SUBSCRIPTIONS_ENABLED=false` shell/profile setting overrides this. Production
-builds and the deployed Worker retain their separate disabled default. Local web
+`SUBSCRIPTIONS_ENABLED=false` shell/profile setting overrides this. The production
+Worker enables subscriptions through its separate runtime binding. Local web
 checkout uses the Stripe sandbox through AppView, not the native RevenueCat Test
 Store dialog. Configure the sandbox Stripe bundle in AppView's ignored files;
 the server accepts HTTP return URLs only on loopback in sandbox mode. No Stripe

@@ -231,7 +231,7 @@ projects:
                 value: "false"
 
               # Backend billing is active independently of the clients'
-              # SUBSCRIPTIONS_ENABLED flags, which remain disabled for release.
+              # SUBSCRIPTIONS_ENABLED flags.
               - key: REVENUECAT_ENABLED
                 value: "true"
               - key: REVENUECAT_ENVIRONMENT
@@ -252,6 +252,20 @@ projects:
                   "prod5c81704246":{"appId":"appb0f4f0db7e","tier":"business"},
                   "prod5a9ce539e5":{"appId":"app4a59f652fd","tier":"plus"},
                   "prod5ed642d29f":{"appId":"app4a59f652fd","tier":"business"}}
+              - key: STRIPE_ACCOUNT_ID
+                value: acct_1UbLE9FQK1kQujob
+              - key: STRIPE_PLUS_PRICE_ID
+                value: price_1UbMpfFQK1kQujobOytxs4NG
+              - key: STRIPE_BUSINESS_PRICE_ID
+                value: price_1UbMpkFQK1kQujobLaeVcGdV
+              - key: STRIPE_CHECKOUT_SUCCESS_URL
+                value: https://app.craftsky.social/settings/subscriptions
+              - key: STRIPE_CHECKOUT_CANCEL_URL
+                value: https://app.craftsky.social/settings/subscriptions
+              - key: STRIPE_BILLING_RETURN_URL
+                value: https://app.craftsky.social/settings/subscriptions
+              - key: STRIPE_PORTAL_CONFIGURATION_ID
+                value: bpc_1UbNE6FQK1kQujoblUUrMz0M
 
         services:
           - type: pserv
@@ -374,6 +388,10 @@ projects:
               - key: REVENUECAT_WEBHOOK_AUTHORIZATION
                 sync: false
               - key: REVENUECAT_WEBHOOK_SIGNING_SECRET
+                sync: false
+              - key: STRIPE_SECRET_KEY
+                sync: false
+              - key: REVENUECAT_WEB_PUBLIC_API_KEY
                 sync: false
               - key: SAFETY_EVIDENCE_S3_ENDPOINT
                 sync: false

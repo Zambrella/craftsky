@@ -122,15 +122,18 @@ void main() {
   for (final (store, message) in [
     (
       'app_store',
-      'Manage or change your subscription in the App Store using the Apple Account you subscribed with.',
+      'Manage or change your subscription in the App Store using the Apple '
+          'Account you subscribed with.',
     ),
     (
       'play_store',
-      'Manage or change your subscription in Google Play using the Google Account you subscribed with.',
+      'Manage or change your subscription in Google Play using the Google '
+          'Account you subscribed with.',
     ),
     (
       'test_store',
-      'This RevenueCat Test Store subscription expires automatically after its test renewals.',
+      'This RevenueCat Test Store subscription expires automatically after '
+          'its test renewals.',
     ),
   ]) {
     testWidgets('shows management guidance for $store', (tester) async {
@@ -382,7 +385,8 @@ void main() {
       expect(find.textContaining('web'), findsNothing);
       expect(
         find.text(
-          'Manage or change your subscription through the Stripe billing portal.',
+          'Manage or change your subscription through the Stripe '
+          'billing portal.',
         ),
         findsOneWidget,
       );
