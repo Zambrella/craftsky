@@ -1,5 +1,11 @@
 # Web Client Changelog
 
+## 1.16.0 - 2026-11-30
+
+- Enable Plus and Business subscriptions in the web release candidate.
+- Show billing management guidance and keep billing identities in memory.
+- Apply subscription access consistently across paid features.
+
 ## 1.15.1 - 2026-11-26
 
 - fix(search): show recent avatars and limit history to ten
