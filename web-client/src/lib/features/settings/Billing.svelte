@@ -350,7 +350,9 @@
 				? 'Standard'
 				: title(access.effectiveTier)}
 		</h2>
-		{#if accessDate}<p class="muted">
+		{#if access.givesAccess && access.effectiveTier !== 'free' && accessDate}<p
+				class="muted"
+			>
 				{willRenew ? 'Renews on' : 'Access until'}
 				{dateTime(accessDate)}
 			</p>{/if}

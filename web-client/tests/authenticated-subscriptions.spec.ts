@@ -1108,6 +1108,42 @@ for (const [autoRenewalStatus, expected] of [
 		await expect(page.getByText(expected, { exact: true })).toBeVisible();
 	});
 
+test('Standard access hides the expired subscription end date', async ({
+	page
+}) => {
+	const expiredAt = '2026-11-15T15:14:00Z';
+	await billingFixture(page, [
+		{
+			id: 'old-plus',
+			tier: 'plus',
+			productId: 'plus',
+			store: 'stripe',
+			status: 'expired',
+			givesAccess: false,
+			pendingPayment: false,
+			anomaly: 'none',
+			currentPeriodEndsAt: expiredAt
+		}
+	]);
+	await page.route(`**${appview}/subscriptions/access`, (route) =>
+		route.fulfill({
+			json: {
+				did: alice.did,
+				effectiveTier: 'free',
+				assignedTier: 'plus',
+				givesAccess: false,
+				accessEndsAt: expiredAt
+			}
+		})
+	);
+
+	await page.goto('/settings/subscriptions');
+	await expect(
+		page.getByRole('heading', { name: 'Current access: Standard' })
+	).toBeVisible();
+	await expect(page.getByText(/Access until|Renews on/)).toHaveCount(0);
+});
+
 test('an expired previous Plus row cannot supply the active Business date or badge', async ({
 	page
 }) => {

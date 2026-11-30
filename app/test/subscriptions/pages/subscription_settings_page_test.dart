@@ -95,6 +95,26 @@ void main() {
     });
   }
 
+  testWidgets('Standard access hides the expired subscription end date', (
+    tester,
+  ) async {
+    final expiredAt = DateTime(2026, 11, 15, 15, 14);
+    await _pump(
+      tester,
+      _model(
+        store: 'app_store',
+        subscriptionStatus: 'expired',
+        paidAccess: false,
+        currentPeriodEndsAt: expiredAt,
+        accessEndsAt: expiredAt,
+      ),
+    );
+
+    expect(find.text('Current access: Standard'), findsOneWidget);
+    expect(find.textContaining('Access until'), findsNothing);
+    expect(find.textContaining('Renews on'), findsNothing);
+  });
+
   for (final tier in [SubscriptionTier.plus, SubscriptionTier.business]) {
     testWidgets(
       'subscribed ${tier.name} retains full cards and provider actions',

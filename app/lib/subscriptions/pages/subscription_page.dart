@@ -954,7 +954,7 @@ class _AccessCard extends StatelessWidget {
             ),
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          if (date case final endsAt?) ...[
+          if (date case final endsAt? when access.allowsPlus) ...[
             const SizedBox(height: 6),
             Text(
               renewing
