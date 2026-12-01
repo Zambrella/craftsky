@@ -44,7 +44,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   _WelcomeAction? _pendingAction;
   String? _authError;
-  final _authErrorKey = GlobalKey();
+  final GlobalKey _authErrorKey = GlobalKey();
 
   final _handleController = TextEditingController();
 
@@ -68,12 +68,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               final errorContext = _authErrorKey.currentContext;
               if (errorContext != null) {
-                unawaited(
-                  Scrollable.ensureVisible(
-                    errorContext,
-                    alignmentPolicy:
-                        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-                  ),
+                Scrollable.ensureVisible(
+                  errorContext,
+                  alignmentPolicy:
+                      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
                 );
               }
             });
