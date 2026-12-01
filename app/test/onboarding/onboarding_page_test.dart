@@ -174,11 +174,30 @@ void main() {
       reason: 'image editing AT-005: onboarding supplies editor',
     );
 
+    ScrollPosition scrollPosition() =>
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+
+    scrollPosition().jumpTo(scrollPosition().maxScrollExtent);
+    expect(scrollPosition().pixels, greaterThan(0));
     await tester.tap(find.text('Next'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Step 2 of 3'), findsOneWidget);
     expect(find.text('What do you make?'), findsOneWidget);
+    expect(scrollPosition().pixels, 0);
 
+    scrollPosition().jumpTo(scrollPosition().maxScrollExtent);
+    expect(scrollPosition().pixels, greaterThan(0));
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 3 of 3'), findsOneWidget);
+    expect(scrollPosition().pixels, 0);
+
+    scrollPosition().jumpTo(scrollPosition().maxScrollExtent);
+    expect(scrollPosition().pixels, greaterThan(0));
+    await tester.tap(find.byIcon(CraftskyIconsBold.back));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+    expect(scrollPosition().pixels, 0);
     await tester.tap(find.byIcon(CraftskyIconsBold.back));
     await tester.pump();
     expect(find.text('Step 1 of 3'), findsOneWidget);

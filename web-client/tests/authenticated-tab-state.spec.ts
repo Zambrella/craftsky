@@ -960,6 +960,27 @@ test('search categories retain loaded results and independent positions without 
 	expect(await input!.evaluate((node) => node.isConnected)).toBe(true);
 });
 
+test('another maker’s search result can be reported from its card', async ({
+	page
+}) => {
+	await page.route('**/api/appview/v1/search/posts?*', (route) =>
+		route.fulfill({
+			json: { items: [networkPosts('reportable')[0].post, posts('own', 1)[0]] }
+		})
+	);
+	await page.goto('/search?q=knitting');
+	const own = page.locator('.member-post').filter({ hasText: 'own 0' });
+	await own.getByLabel('More post actions').click();
+	await expect(own.getByRole('button', { name: 'Report post' })).toHaveCount(0);
+	await own.getByLabel('More post actions').click();
+	const other = page
+		.locator('.member-post')
+		.filter({ hasText: 'reportable 0' });
+	await other.getByLabel('More post actions').click();
+	await other.getByRole('button', { name: 'Report post' }).click();
+	await expect(page.getByRole('dialog', { name: 'Report post' })).toBeVisible();
+});
+
 test('switching away from a loading search tab ignores its late result', async ({
 	page
 }) => {

@@ -165,6 +165,7 @@ class _OnboardingFlowScaffold extends ConsumerWidget {
                     ),
                     Expanded(
                       child: SingleChildScrollView(
+                        key: ValueKey(state.step),
                         padding: EdgeInsets.fromLTRB(
                           24,
                           24,
