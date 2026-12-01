@@ -201,6 +201,9 @@ func (store *Store) CancelIntentParticipant(
 			DELETE FROM oauth_auth_requests
 			WHERE purpose='accountDeletion' AND account_deletion_owner_did=$1
 			  AND account_deletion_job_id=$2 AND request_state<>'exchange_ambiguous'
+			  AND NOT EXISTS (
+			    SELECT 1 FROM oauth_unverified_credentials WHERE request_state=oauth_auth_requests.state
+			  )
 		`, owner, jobID); err != nil {
 			return err
 		}
@@ -351,6 +354,9 @@ func (store *Store) ProfileDepartureParticipant() ownerlifecycle.TransitionParti
 			DELETE FROM oauth_auth_requests
 			WHERE purpose='accountDeletion' AND account_deletion_owner_did=$1
 			  AND account_deletion_job_id=$2 AND request_state<>'exchange_ambiguous'
+			  AND NOT EXISTS (
+			    SELECT 1 FROM oauth_unverified_credentials WHERE request_state=oauth_auth_requests.state
+			  )
 		`, before.Owner, jobID); err != nil {
 			return err
 		}

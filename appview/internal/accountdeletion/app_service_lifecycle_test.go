@@ -4,13 +4,17 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/auth/oauth"
+	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -58,13 +62,13 @@ func TestAppServiceOwnsDeletionCredentialAcrossLifecycle(t *testing.T) {
 		OwnerLifecycles:         owners,
 		EndpointValidator:       deletionTestEndpointValidator{},
 	})
-	starter := &recordingDeletionOAuthStarter{authURL: "https://auth.example/authorize"}
+	flow := newDeletionTestOAuthFlow(t, authStore, owners, deletionStore, owner)
 	metrics := observability.NewInMemoryMetricRecorder()
 	var billingLogs bytes.Buffer
 	billingObserver := observability.New(observability.Config{MetricRecorder: metrics, Logger: slog.New(slog.NewJSONHandler(&billingLogs, nil))})
 	departureCalled := false
 	service, err := NewAppService(AppServiceOptions{
-		Pool: pool, Store: deletionStore, OAuth: starter,
+		Pool: pool, Store: deletionStore, OAuth: flow,
 		Owners: owners, Sessions: sessions, OAuthStore: authStore,
 		DepartureParticipant: func(
 			_ context.Context,
@@ -143,8 +147,10 @@ func TestAppServiceOwnsDeletionCredentialAcrossLifecycle(t *testing.T) {
 	if intent.ConfirmationDID != owner {
 		t.Fatalf("confirmation DID = %s, want %s", intent.ConfirmationDID, owner)
 	}
-	if starter.owner != owner || starter.jobID != jobID || starter.deviceID != "device-delete" {
-		t.Fatalf("OAuth start scope = owner %s job %s device %q", starter.owner, starter.jobID, starter.deviceID)
+	redirect, err := url.Parse(intent.AuthURL)
+	if err != nil || redirect.Host != "auth.example" || redirect.Path != "/oauth/authorize" ||
+		redirect.Query().Get("request_uri") != "urn:request:deletion" {
+		t.Fatalf("invalid deletion authorization redirect: %v", err)
 	}
 	if intent.Warning == nil {
 		t.Fatal("billing owner deletion intent omitted warning")
@@ -169,49 +175,37 @@ func TestAppServiceOwnsDeletionCredentialAcrossLifecycle(t *testing.T) {
 		t.Fatalf("originating operation generation = %d, want 1", operationGeneration)
 	}
 
-	var attempt auth.CallbackAttempt
-	var proof string
-	err = owners.WithExistingAuth(ctx, owner, func(authCtx context.Context, authority ownerlifecycle.Lifecycle) error {
-		requestCtx := auth.WithAccountDeletionAuthRequestAuthority(
-			authCtx, owner, authority.Generation, authority.AuthEpoch, jobID, "device-delete",
-		)
-		request := oauth.AuthRequestData{
-			State: "deletion-parent", RequestURI: "urn:request:deletion-parent",
-			AccountDID: &owner, AuthServerURL: "https://auth.example",
-			AuthServerTokenEndpoint: "https://auth.example/oauth/token",
-		}
-		if err := authStore.SaveAuthRequestInfo(requestCtx, request); err != nil {
-			return err
-		}
-		attemptID, err := authStore.BeginExchange(authCtx, request.State)
-		if err != nil {
-			return err
-		}
-		attempt = auth.CallbackAttempt{
-			State: request.State, AttemptID: attemptID, Owner: owner,
-			OwnerGeneration: authority.Generation, AuthEpoch: authority.AuthEpoch,
-			Purpose: auth.AccountDeletionOAuthPurpose,
-		}
-		callbackCtx := auth.WithCallbackAttempt(authCtx, attempt)
-		if err := authStore.SaveSession(callbackCtx, deletionOAuthSession(owner, request.State)); err != nil {
-			return err
-		}
-		result, err := service.CompleteAttempt(callbackCtx, auth.AccountDeletionAuthRequest{
-			Purpose: auth.AccountDeletionOAuthPurpose, JobID: jobID.String(), Owner: owner,
-		}, attempt)
-		if err != nil {
-			return err
-		}
-		if result.Proof == "" {
-			return errors.New("empty deletion proof")
-		}
-		proof = result.Proof
-		return nil
-	})
-	if err != nil {
+	var state string
+	if err := pool.QueryRow(ctx, `
+		SELECT state FROM oauth_auth_requests
+		WHERE account_deletion_owner_did=$1 AND account_deletion_job_id=$2
+	`, owner, jobID).Scan(&state); err != nil {
 		t.Fatal(err)
 	}
-	assertDeletionAuthState(t, pool, owner, attempt.State, "deletion_only")
+	params := url.Values{"state": {state}, "iss": {"https://auth.example"}, "code": {"deletion-code"}}
+	var proof string
+	finalize := func(callbackCtx context.Context, result auth.OAuthCallbackResult) error {
+		completion, err := service.CompleteAttempt(callbackCtx, auth.AccountDeletionAuthRequest{
+			Purpose: result.Metadata.Purpose, JobID: result.Metadata.JobID.String(), Owner: result.Metadata.Owner,
+		}, result.Attempt)
+		if err != nil {
+			return err
+		}
+		if completion.Proof == "" || completion.JobID != jobID.String() {
+			return errors.New("invalid deletion proof handoff")
+		}
+		proof = completion.Proof
+		return nil
+	}
+	if err := flow.CompleteCallback(ctx, params, finalize); err != nil {
+		t.Fatalf("complete deletion OAuth: %v", err)
+	}
+	if err := flow.CompleteCallback(ctx, params, finalize); !errors.Is(err, auth.ErrOAuthFlowInvalid) {
+		t.Fatalf("replayed deletion callback = %v, want invalid OAuth flow", err)
+	}
+	assertDeletionAuthState(t, pool, owner, state, "deletion_only")
+	assertCount(t, pool, `SELECT count(*) FROM oauth_unverified_credentials WHERE request_state=$1`, state, 0)
+	assertCount(t, pool, `SELECT count(*) FROM craftsky_sessions WHERE oauth_session_id=$1`, state, 0)
 	var credentialGeneration int64
 	if err := pool.QueryRow(ctx, `
 		SELECT deletion_credential_generation
@@ -300,25 +294,25 @@ func TestAppServiceOwnsDeletionCredentialAcrossLifecycle(t *testing.T) {
 		}
 	}
 	assertDeletionAuthState(t, pool, owner, "ordinary-parent", "revocation_pending")
-	assertDeletionAuthState(t, pool, owner, attempt.State, "deletion_only")
+	assertDeletionAuthState(t, pool, owner, state, "deletion_only")
 	var boundSession string
 	if err := pool.QueryRow(ctx, `
 		SELECT deletion_oauth_session_id FROM account_deletion_operations WHERE id=$1
 	`, jobID).Scan(&boundSession); err != nil {
 		t.Fatal(err)
 	}
-	if boundSession != attempt.State {
-		t.Fatalf("accepted credential = %q, want %q", boundSession, attempt.State)
+	if boundSession != state {
+		t.Fatalf("accepted credential = %q, want %q", boundSession, state)
 	}
 	if err := sessions.RevokeAllForDID(ctx, owner); err != nil {
 		t.Fatal(err)
 	}
 	assertDeletionLifecycle(t, pool, owner, "deleting", 3, 3)
-	assertDeletionAuthState(t, pool, owner, attempt.State, "deletion_only")
+	assertDeletionAuthState(t, pool, owner, state, "deletion_only")
 	var deletionEpoch int64
 	if err := pool.QueryRow(ctx, `
 		SELECT auth_epoch FROM oauth_sessions WHERE account_did=$1 AND session_id=$2
-	`, owner, attempt.State).Scan(&deletionEpoch); err != nil {
+	`, owner, state).Scan(&deletionEpoch); err != nil {
 		t.Fatal(err)
 	}
 	if deletionEpoch != 3 {
@@ -340,7 +334,7 @@ func TestAppServiceOwnsDeletionCredentialAcrossLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertDeletionLifecycle(t, pool, owner, "departed", 4, 4)
-	assertDeletionAuthState(t, pool, owner, attempt.State, "revocation_pending")
+	assertDeletionAuthState(t, pool, owner, state, "revocation_pending")
 	assertCount(t, pool, `SELECT count(*) FROM account_deletion_operations WHERE id=$1`, jobID, 0)
 }
 
@@ -479,6 +473,23 @@ func TestCancelDeletionIntentRestoresOrdinarySessionAndRevokesOnlyDeletionCreden
 	`, jobID); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(ctx, `
+		WITH failed_request AS (
+			INSERT INTO oauth_auth_requests(
+				state,data,purpose,account_deletion_owner_did,account_deletion_job_id,
+				owner_did,owner_generation,auth_epoch,request_uri,request_state,
+				handoff_mode,device_id,resource_server_origin,authorization_server_issuer,
+				exchange_attempt_id,exchange_started_at,exchange_finished_at,consumed_at
+			) VALUES('failed-deletion-oauth','{}','accountDeletion',$1,$2,$1,4,1,
+				'urn:request:failed-deletion','cleanup_pending','verified_link','device-cancel',
+				'https://pds.example','https://auth.example',gen_random_uuid(),now(),now(),now())
+			RETURNING state
+		)
+		INSERT INTO oauth_unverified_credentials(request_state,data,status,eligible_at,expires_at)
+		SELECT state,'{}','pending',now(),now()+interval '1 hour' FROM failed_request
+	`, owner, jobID); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := service.CancelIntent(ctx, intent.JobID, owner); err != nil {
 		t.Fatal(err)
@@ -492,6 +503,7 @@ func TestCancelDeletionIntentRestoresOrdinarySessionAndRevokesOnlyDeletionCreden
 	}
 	assertCount(t, pool, `SELECT count(*) FROM account_deletion_operations WHERE id=$1`, jobID, 0)
 	assertCount(t, pool, `SELECT count(*) FROM billing_licenses WHERE assigned_did=$1`, owner, 1)
+	assertCount(t, pool, `SELECT count(*) FROM oauth_unverified_credentials WHERE request_state=$1`, "failed-deletion-oauth", 1)
 
 	secondIntent, err := service.CreateIntent(ctx, CreateIntentParams{Owner: owner, DeviceID: "device-cancel"})
 	if err != nil {
@@ -562,12 +574,80 @@ func (deletionTestEndpointValidator) ValidateOAuthEndpoint(_ context.Context, is
 	return endpointURL, nil
 }
 
-func deletionOAuthSession(owner syntax.DID, sessionID string) oauth.ClientSessionData {
-	return oauth.ClientSessionData{
-		AccountDID: owner, SessionID: sessionID,
-		HostURL: "https://pds.example", AuthServerURL: "https://auth.example",
-		AuthServerTokenEndpoint: "https://auth.example/oauth/token",
+func newDeletionTestOAuthFlow(
+	t *testing.T,
+	store *auth.PostgresAuthStore,
+	owners *ownerlifecycle.Store,
+	deletions *Store,
+	owner syntax.DID,
+) *auth.OAuthFlowService {
+	t.Helper()
+	const pds, issuer = "https://pds.example", "https://auth.example"
+	client := &http.Client{Transport: deletionOAuthTransport(func(request *http.Request) (*http.Response, error) {
+		status := http.StatusOK
+		var body string
+		switch request.URL.String() {
+		case pds + "/.well-known/oauth-protected-resource":
+			body = `{"authorization_servers":["https://auth.example"]}`
+		case issuer + "/.well-known/oauth-authorization-server":
+			body = `{
+				"issuer":"https://auth.example",
+				"authorization_endpoint":"https://auth.example/oauth/authorize",
+				"token_endpoint":"https://auth.example/oauth/token",
+				"response_types_supported":["code"],
+				"grant_types_supported":["authorization_code","refresh_token"],
+				"code_challenge_methods_supported":["S256"],
+				"token_endpoint_auth_methods_supported":["none","private_key_jwt"],
+				"token_endpoint_auth_signing_alg_values_supported":["ES256"],
+				"scopes_supported":["atproto"],
+				"authorization_response_iss_parameter_supported":true,
+				"require_pushed_authorization_requests":true,
+				"pushed_authorization_request_endpoint":"https://auth.example/oauth/par",
+				"dpop_signing_alg_values_supported":["ES256"],
+				"client_id_metadata_document_supported":true
+			}`
+		case issuer + "/oauth/par":
+			status = http.StatusCreated
+			body = `{"request_uri":"urn:request:deletion","expires_in":60}`
+		case issuer + "/oauth/token":
+			body = fmt.Sprintf(`{"sub":%q,"scope":"atproto","access_token":"access","refresh_token":"refresh"}`, owner)
+		default:
+			return nil, fmt.Errorf("unexpected OAuth fixture request to %s", request.URL)
+		}
+		return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	config := oauth.NewPublicConfig("https://appview.example/oauth-client-metadata.json",
+		"https://appview.example/oauth/callback", []string{"atproto"})
+	directory := identity.NewMockDirectory()
+	directory.Insert(identity.Identity{
+		DID: owner, Handle: "alice.example",
+		Services: map[string]identity.ServiceEndpoint{
+			"atproto_pds": {Type: "AtprotoPersonalDataServer", URL: pds},
+		},
+	})
+	flow, err := auth.NewOAuthFlowService(auth.OAuthFlowServiceOptions{
+		App: &oauth.ClientApp{
+			Client: client, Config: &config, Dir: directory, Resolver: &oauth.Resolver{Client: client},
+		},
+		Store: store, Owners: owners, DeletionRequests: deletions,
+		AuthorityVerifier: deletionOAuthAuthority{DID: owner, PDSOrigin: pds, IssuerOrigin: issuer},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
+	return flow
+}
+
+type deletionOAuthTransport func(*http.Request) (*http.Response, error)
+
+func (transport deletionOAuthTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return transport(request)
+}
+
+type deletionOAuthAuthority auth.OAuthAuthority
+
+func (authority deletionOAuthAuthority) ResolveCurrent(context.Context, syntax.DID) (auth.OAuthAuthority, error) {
+	return auth.OAuthAuthority(authority), nil
 }
 
 func assertDeletionLifecycle(

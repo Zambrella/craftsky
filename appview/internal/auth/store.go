@@ -141,11 +141,7 @@ func (s *PostgresAuthStore) QuarantineCallbackCredential(
 	session oauth.ClientSessionData,
 	eligibleAt time.Time,
 ) error {
-	purpose := LoginOAuthPurpose
-	if attempt, ok := callbackAttemptFromContext(ctx); ok && attempt.State == state && attempt.AttemptID == attemptID && attempt.Purpose == ChatOAuthPurpose {
-		purpose = ChatOAuthPurpose
-	}
-	return s.quarantineCallbackCredential(ctx, state, attemptID, session, eligibleAt, purpose)
+	return s.quarantineCallbackCredential(ctx, state, attemptID, session, eligibleAt, ownerCallbackPurpose(ctx, state, attemptID))
 }
 
 func (s *PostgresAuthStore) quarantineCallbackCredential(
@@ -221,11 +217,17 @@ func (s *PostgresAuthStore) MarkCallbackCredentialForCleanup(
 	state string,
 	attemptID uuid.UUID,
 ) error {
-	purpose := LoginOAuthPurpose
-	if attempt, ok := callbackAttemptFromContext(ctx); ok && attempt.State == state && attempt.AttemptID == attemptID && attempt.Purpose == ChatOAuthPurpose {
-		purpose = ChatOAuthPurpose
+	return s.markCallbackCredentialForCleanup(ctx, state, attemptID, ownerCallbackPurpose(ctx, state, attemptID))
+}
+
+func ownerCallbackPurpose(ctx context.Context, state string, attemptID uuid.UUID) OAuthPurpose {
+	if attempt, ok := callbackAttemptFromContext(ctx); ok && attempt.State == state && attempt.AttemptID == attemptID {
+		switch attempt.Purpose {
+		case ChatOAuthPurpose, AccountDeletionOAuthPurpose:
+			return attempt.Purpose
+		}
 	}
-	return s.markCallbackCredentialForCleanup(ctx, state, attemptID, purpose)
+	return LoginOAuthPurpose
 }
 
 func (s *PostgresAuthStore) markCallbackCredentialForCleanup(
@@ -1117,10 +1119,8 @@ func insertAuthRequest(
 		owner = metadata.Owner
 		generation = metadata.OwnerGeneration
 		epoch = metadata.AuthEpoch
-		if metadata.Purpose == LoginOAuthPurpose || metadata.Purpose == ChatOAuthPurpose {
-			resource = metadata.ResourceServerOrigin
-			authIssuer = metadata.AuthorizationServerIssuer
-		}
+		resource = metadata.ResourceServerOrigin
+		authIssuer = metadata.AuthorizationServerIssuer
 		if metadata.Purpose == AccountDeletionOAuthPurpose {
 			deletionOwner = metadata.Owner
 			deletionJob = metadata.JobID
