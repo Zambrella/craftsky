@@ -200,9 +200,9 @@ test('onboarding keeps one editor across steps, uses fixed actions and retains u
 	await expect(
 		page.getByRole('heading', { name: 'Make it yours' })
 	).toBeInViewport();
-	await scroller.evaluate((element) => {
-		element.scrollTop = 0;
-	});
+	expect(
+		await scroller.evaluate((element) => element.scrollTop)
+	).toBeGreaterThan(0);
 
 	const next = page.getByRole('button', { name: 'Next', exact: true });
 	await expect(next).toBeInViewport();
@@ -210,13 +210,25 @@ test('onboarding keeps one editor across steps, uses fixed actions and retains u
 	await expect(
 		page.getByRole('heading', { name: 'What do you make?' })
 	).toBeVisible();
+	await expect
+		.poll(() => scroller.evaluate((element) => element.scrollTop))
+		.toBe(0);
 	await page.screenshot({
 		path: test.info().outputPath('onboarding-crafts.png')
 	});
+	await scroller.evaluate((element) => {
+		element.scrollTop = element.scrollHeight;
+	});
+	expect(
+		await scroller.evaluate((element) => element.scrollTop)
+	).toBeGreaterThan(0);
 	await next.click();
 	await expect(
 		page.getByRole('button', { name: 'Finish', exact: true })
 	).toBeDisabled();
+	await expect
+		.poll(() => scroller.evaluate((element) => element.scrollTop))
+		.toBe(0);
 	await page.screenshot({
 		path: test.info().outputPath('onboarding-guidelines.png')
 	});

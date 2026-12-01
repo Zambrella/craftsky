@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:craftsky_app/auth/models/auth_state.dart';
+import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/feed/widgets/post_card.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/moderation/widgets/report_flow.dart';
 import 'package:craftsky_app/profile/models/profile_account_summary.dart';
 import 'package:craftsky_app/profile/models/profile_handle.dart';
 import 'package:craftsky_app/profile/providers/recent_members_provider.dart';
@@ -442,7 +445,7 @@ class _SearchInputHeader extends StatelessWidget {
   }
 }
 
-class _PostList extends StatelessWidget {
+class _PostList extends ConsumerWidget {
   const new({
     required this.posts,
     required this.emptyState,
@@ -458,7 +461,8 @@ class _PostList extends StatelessWidget {
   final VoidCallback onNearEnd;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authSessionProvider).value;
     return AutoPaginatedSliverList(
       itemCount: posts.length,
       emptyState: emptyState,
@@ -477,6 +481,9 @@ class _PostList extends StatelessWidget {
             did: post.author.did,
             rkey: post.rkey,
           ).push<void>(context),
+          onReport: auth is SignedIn && post.author.did != auth.did
+              ? () => showPostReportSheet(context, ref, post)
+              : null,
         );
       },
     );

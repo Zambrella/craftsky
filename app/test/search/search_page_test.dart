@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/bootstrap.dart';
 import 'package:craftsky_app/business/models/business_profile.dart';
 import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
+import 'package:craftsky_app/moderation/widgets/report_subject_sheet.dart';
 import 'package:craftsky_app/profile/models/profile.dart';
 import 'package:craftsky_app/profile/models/profile_account_summary.dart';
 import 'package:craftsky_app/profile/models/profile_customisation.dart';
@@ -36,11 +38,50 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../fakes/auth_session_fakes.dart';
 import '../test_support/member_browsing_context.dart';
 import 'fakes/fake_search_repository.dart';
 
 void main() {
   setUpAll(initializeMappers);
+
+  for (final tab in [SearchResultsTab.posts, SearchResultsTab.projects]) {
+    testWidgets('can report another maker’s ${tab.name} result', (
+      tester,
+    ) async {
+      final items = [
+        _post('other'),
+        _post('own', did: 'did:plc:test'),
+      ];
+      await tester.pumpWidget(
+        _searchPageApp(
+          home: SearchPage(q: 'knitting', tab: tab),
+          signedIn: true,
+          repository: FakeSearchRepository(
+            onSearchPosts: ({required q, limit, cursor}) async =>
+                SearchPostPage(items: items),
+            onSearchProjects: ({required q, limit, cursor}) async =>
+                SearchPostPage(items: items),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final menus = find.byTooltip('More actions');
+      await tester.tap(menus.last);
+      await tester.pumpAndSettle();
+      expect(find.text('Copy link'), findsOneWidget);
+      expect(find.text('Report post'), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      await tester.tap(menus.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Report post'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReportSubjectSheet), findsOneWidget);
+    });
+  }
 
   for (final (query, expectedTab) in [
     ('@alice', SearchResultsTab.profiles),
@@ -849,6 +890,7 @@ void main() {
 
 Widget _searchPageApp({
   required Widget home,
+  bool signedIn = false,
   FakeSearchRepository? repository,
   GoRouter? router,
   List<String> crafts = const [],
@@ -857,6 +899,7 @@ Widget _searchPageApp({
   return ProviderScope(
     overrides: [
       testMemberBrowsingOverride,
+      if (signedIn) authSessionProvider.overrideWith(SignedInAuthSession.new),
       // This override belongs to the test harness's root ProviderScope.
       // ignore: riverpod_lint/scoped_providers_should_specify_dependencies
       userProfileProvider(
@@ -931,8 +974,8 @@ class _SearchProfile extends UserProfile {
   }) async => Profile(did: did.value, handle: 'test.test', crafts: crafts);
 }
 
-Post _post(String rkey) => PostMapper.fromMap({
-  'uri': 'at://did:plc:alice/social.craftsky.feed.post/$rkey',
+Post _post(String rkey, {String did = 'did:plc:alice'}) => PostMapper.fromMap({
+  'uri': 'at://$did/social.craftsky.feed.post/$rkey',
   'cid': 'bafy_$rkey',
   'rkey': rkey,
   'text': 'search result $rkey',
@@ -947,7 +990,7 @@ Post _post(String rkey) => PostMapper.fromMap({
   'viewerHasReplied': false,
   'createdAt': '2026-05-04T18:23:45.000Z',
   'indexedAt': '2026-05-04T18:23:47.000Z',
-  'author': {'did': 'did:plc:alice', 'handle': 'alice.craftsky.social'},
+  'author': {'did': did, 'handle': 'alice.craftsky.social'},
 });
 
 class _LocalizedApp extends StatelessWidget {
