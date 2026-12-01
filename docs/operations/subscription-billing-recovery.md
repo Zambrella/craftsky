@@ -115,6 +115,13 @@ authorization and signing configuration; inspect its environment filters and
 restrict development receivers before accepting live events. See
 [provider setup](../changes/2026-11-13-per-did-subscriptions/provider-setup.md).
 
+For TestFlight, include sandbox events in delivery to the production AppView
+webhook. Keep `REVENUECAT_ENVIRONMENT=production` and use the existing Apple App
+Store product mappings. RevenueCat reports TestFlight purchases as Apple sandbox
+transactions, the same classification used for other Apple sandbox purchases.
+Existing purchases are evaluated on the next account refresh or scheduled
+reconciliation. [RevenueCat webhook setup](https://www.revenuecat.com/docs/integrations/webhooks)
+
 New purchases use RevenueCat's Web SDK. Attach the Stripe app's Plus/Business
 products to the respective existing offering's `$rc_monthly` package, alongside
 the native products. The same published paywalls render on mobile and web.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -30,8 +31,8 @@ func NewStore(pool *pgxpool.Pool, observers ...BillingObserver) *Store {
 	return NewStoreForEnvironment(pool, "production", observers...)
 }
 
-// NewStoreForEnvironment creates a store whose access reads are isolated to one
-// RevenueCat environment. Production and sandbox state must never be combined.
+// NewStoreForEnvironment selects the billing environment. Production also
+// recognizes mapped Apple sandbox subscriptions, including TestFlight.
 func NewStoreForEnvironment(pool *pgxpool.Pool, environment string, observers ...BillingObserver) *Store {
 	if environment != "sandbox" {
 		environment = "production"
@@ -191,7 +192,11 @@ func (s *Store) ownerStateUsing(ctx context.Context, db billingStateBeginner, ow
 	rows, err := tx.Query(ctx, `
 		SELECT id,product_id,store,status,gives_access,pending_payment,auto_renewal_status,
 			current_period_starts_at,current_period_ends_at,ends_at,anomaly,mapped_tier,pending_mapped_tier
-		FROM provider_subscriptions WHERE billing_account_id=$1 AND environment=$2 AND store<>'promotional' AND status<>$3 ORDER BY created_at,id
+		FROM provider_subscriptions
+		WHERE billing_account_id=$1
+		  AND appview_subscription_environment_matches($2,environment,store,app_id)
+		  AND store<>'promotional' AND status<>$3
+		ORDER BY created_at,id
 	`, account.ID, s.accessEnvironment, absentSubscriptionStatus)
 	if err != nil {
 		return BillingState{}, fmt.Errorf("read owner subscriptions: %w", err)
@@ -216,7 +221,9 @@ func (s *Store) ownerStateUsing(ctx context.Context, db billingStateBeginner, ow
 		SELECT license.id,subscription.id,license.tier,license.assigned_did,license.assigned_at,license.assignable,license.anomaly
 		FROM billing_licenses license
 		JOIN provider_subscriptions subscription ON subscription.id=license.provider_subscription_id
-		WHERE subscription.billing_account_id=$1 AND subscription.environment=$2 AND subscription.store<>'promotional' AND subscription.status<>$3
+		WHERE subscription.billing_account_id=$1
+		  AND appview_subscription_environment_matches($2,subscription.environment,subscription.store,subscription.app_id)
+		  AND subscription.store<>'promotional' AND subscription.status<>$3
 		ORDER BY license.created_at,license.id
 	`, account.ID, s.accessEnvironment, absentSubscriptionStatus)
 	if err != nil {
@@ -281,7 +288,7 @@ func scanBillingAccount(row billingAccountRow) (BillingAccount, error) {
 }
 
 const effectiveLicenseAccessSQL = `subscription.gives_access
-	AND subscription.environment=$2
+	AND appview_subscription_environment_matches($2,subscription.environment,subscription.store,subscription.app_id)
 	AND subscription.store<>'promotional'
 	AND subscription.app_id IS NOT NULL
 	AND subscription.mapped_tier=license.tier
@@ -459,7 +466,7 @@ func (s *Store) ApplySnapshot(ctx context.Context, claim SnapshotClaim, snapshot
 		allowed  bool
 	}
 	mapped := make([]mappedSubscription, 0, len(snapshot.Subscriptions))
-	candidates := make([]LicenseCandidate, 0, len(snapshot.Subscriptions))
+	candidatesByEnvironment := make(map[string][]LicenseCandidate)
 	seen := make([]string, 0, len(snapshot.Subscriptions))
 	promotional := make([]ProviderSubscriptionSnapshot, 0)
 	for _, provider := range snapshot.Subscriptions {
@@ -467,7 +474,7 @@ func (s *Store) ApplySnapshot(ctx context.Context, claim SnapshotClaim, snapshot
 			promotional = append(promotional, provider)
 			continue
 		}
-		mapping, allowed := catalog.Authorize(catalog.projectID, provider.Environment, provider.ProductID)
+		mapping, allowed := catalog.Authorize(catalog.projectID, provider.Environment, provider.Store, provider.ProductID)
 		item := mappedSubscription{snapshot: provider, mapping: mapping, allowed: allowed}
 		mapped = append(mapped, item)
 		seen = append(seen, provider.ID)
@@ -477,13 +484,18 @@ func (s *Store) ApplySnapshot(ctx context.Context, claim SnapshotClaim, snapshot
 		candidate := LicenseCandidate{
 			SubscriptionID: provider.ID, Tier: mapping.Tier, GivesAccess: provider.GivesAccess,
 		}
-		candidates = append(candidates, candidate)
+		candidatesByEnvironment[provider.Environment] = append(candidatesByEnvironment[provider.Environment], candidate)
 	}
 	if err := applyPromotionalGrants(ctx, tx, claim, promotional, catalog); err != nil {
 		return err
 	}
-	decisions := ClassifySnapshotAnomalies(candidates)
-	anomalyCount := len(mapped) - len(candidates)
+	// The Apple sandbox and live stores can each hold a subscription for the
+	// same customer. Only concurrent purchases within an environment conflict.
+	decisions := make(map[string]LicenseDecision)
+	for _, candidates := range candidatesByEnvironment {
+		maps.Copy(decisions, ClassifySnapshotAnomalies(candidates))
+	}
+	anomalyCount := len(mapped) - len(decisions)
 	for _, decision := range decisions {
 		if decision.Anomaly != AnomalyNone {
 			anomalyCount++
@@ -507,7 +519,7 @@ func (s *Store) ApplySnapshot(ctx context.Context, claim SnapshotClaim, snapshot
 		if item.allowed {
 			appID = item.mapping.AppID
 			mappedTier = item.mapping.Tier
-			if pending, ok := catalog.Authorize(catalog.projectID, item.snapshot.Environment, item.snapshot.PendingProductID); ok && pending.AppID == item.mapping.AppID {
+			if pending, ok := catalog.Authorize(catalog.projectID, item.snapshot.Environment, item.snapshot.Store, item.snapshot.PendingProductID); ok && pending.AppID == item.mapping.AppID {
 				pendingMappedTier = pending.Tier
 			}
 			providerAnomaly = anomalyValue(decisions[item.snapshot.ID].Anomaly)

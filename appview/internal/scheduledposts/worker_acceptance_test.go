@@ -16,7 +16,7 @@ import (
 func TestClaimedScheduledPostCannotAppendAfterAccessLossCommits(t *testing.T) {
 	pool := newScheduledPostStoreTestPool(t)
 	ctx := context.Background()
-	if err := testdb.ApplyMigrations(ctx, pool, "000076_subscription_accounts.up.sql", "000126_billing_promotional_grants.up.sql"); err != nil {
+	if err := testdb.ApplyMigrations(ctx, pool, "000076_subscription_accounts.up.sql", "000126_billing_promotional_grants.up.sql", "000135_testflight_subscription_access.up.sql"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -28,7 +28,7 @@ func TestClaimedScheduledPostCannotAppendAfterAccessLossCommits(t *testing.T) {
 	accountID := uuid.MustParse("10000000-0000-4000-8000-000000000091")
 	for _, query := range []string{
 		`INSERT INTO billing_accounts(id,owner_did,revenuecat_app_user_id) VALUES ('10000000-0000-4000-8000-000000000091','did:plc:alice','20000000-0000-4000-8000-000000000091')`,
-		`INSERT INTO provider_subscriptions(id,billing_account_id,project_id,revenuecat_subscription_id,product_id,app_id,store,environment,status,gives_access,mapped_tier,accepted_generation) VALUES ('30000000-0000-4000-8000-000000000091','10000000-0000-4000-8000-000000000091','project','sub','plus','app','app_store','production','active',true,'plus',1)`,
+		`INSERT INTO provider_subscriptions(id,billing_account_id,project_id,revenuecat_subscription_id,product_id,app_id,store,environment,status,gives_access,mapped_tier,accepted_generation) VALUES ('30000000-0000-4000-8000-000000000091','10000000-0000-4000-8000-000000000091','project','sub','plus','app','app_store','sandbox','active',true,'plus',1)`,
 		`INSERT INTO billing_licenses(provider_subscription_id,tier,assigned_did,assigned_at) VALUES ('30000000-0000-4000-8000-000000000091','plus','did:plc:alice',now())`,
 	} {
 		if _, err := pool.Exec(ctx, query); err != nil {
@@ -99,7 +99,7 @@ func TestClaimedScheduledPostCannotAppendAfterAccessLossCommits(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE billing_accounts SET requested_generation=2,claimed_generation=2,lease_token=$2,lease_expires_at=now()+interval '1 hour' WHERE id=$1`, accountID, token); err != nil {
 		t.Fatal(err)
 	}
-	err = access.ApplySnapshot(ctx, subscriptions.SnapshotClaim{BillingAccountID: accountID, Generation: 2, LeaseToken: token}, subscriptions.CompleteSnapshot{Complete: true, Subscriptions: []subscriptions.ProviderSubscriptionSnapshot{{ID: "sub", ProductID: "plus", Store: "app_store", Environment: "production", Status: "expired", GivesAccess: false}}}, catalog)
+	err = access.ApplySnapshot(ctx, subscriptions.SnapshotClaim{BillingAccountID: accountID, Generation: 2, LeaseToken: token}, subscriptions.CompleteSnapshot{Complete: true, Subscriptions: []subscriptions.ProviderSubscriptionSnapshot{{ID: "sub", ProductID: "plus", Store: "app_store", Environment: "sandbox", Status: "expired", GivesAccess: false}}}, catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestClaimedScheduledPostCannotAppendAfterAccessLossCommits(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE billing_accounts SET requested_generation=3,claimed_generation=3,lease_token=$2,lease_expires_at=now()+interval '1 hour' WHERE id=$1`, accountID, token); err != nil {
 		t.Fatal(err)
 	}
-	if err := access.ApplySnapshot(ctx, subscriptions.SnapshotClaim{BillingAccountID: accountID, Generation: 3, LeaseToken: token}, subscriptions.CompleteSnapshot{Complete: true, Subscriptions: []subscriptions.ProviderSubscriptionSnapshot{{ID: "sub", ProductID: "plus", Store: "app_store", Environment: "production", Status: "active", GivesAccess: true}}}, catalog); err != nil {
+	if err := access.ApplySnapshot(ctx, subscriptions.SnapshotClaim{BillingAccountID: accountID, Generation: 3, LeaseToken: token}, subscriptions.CompleteSnapshot{Complete: true, Subscriptions: []subscriptions.ProviderSubscriptionSnapshot{{ID: "sub", ProductID: "plus", Store: "app_store", Environment: "sandbox", Status: "active", GivesAccess: true}}}, catalog); err != nil {
 		t.Fatal(err)
 	}
 	now = futureDue.Add(-time.Second)

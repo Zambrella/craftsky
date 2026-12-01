@@ -370,7 +370,7 @@ These are package-specific historical limits and questions. Check later evidence
 | [AppView account-assigned subscription foundation](catalog/2026-09-07-account-subscriptions.md) | implemented | archived | billing, account-deletion | The recorded backend foundation delegates store lifecycle interpretation to RevenueCat while AppView owns private billing identities, licenses, DID assignment and access. |
 | [Flutter subscription purchase, restore and assignment](catalog/2026-09-10-flutter-subscriptions.md) | implemented | archived | billing, account-isolation | The recorded mobile slice adds subscription purchase/restore, reconciliation and account-assignment UI on the AppView billing foundation. |
 | [Subscription-aware feature access](catalog/2026-09-28-subscription-feature-access.md) | implemented | archived | access-control, lifecycle | Applied server-authoritative subscription access to saved collections, Business controls and cached owner-event presentation. |
-| [Account-owned subscriptions, Stripe checkout and promotional access](catalog/2026-11-13-per-did-subscriptions.md) | implemented | active | billing, authentication | Subscriptions and promotional access belong to individual accounts, with guarded native identity and durable Stripe Managed Payments checkout. |
+| [Account-owned subscriptions, Stripe checkout and promotional access](catalog/2026-11-13-per-did-subscriptions.md) | implemented | active | billing, authentication | Subscriptions and promotional access belong to individual accounts, with guarded native identity, TestFlight access and durable Stripe Managed Payments checkout. |
 
 ## threads
 

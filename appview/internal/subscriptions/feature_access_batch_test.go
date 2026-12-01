@@ -32,7 +32,7 @@ func TestFeatureAccessBatchUsesSameEnvironmentAndProviderCriteriaAsSelfAccess(t 
 		store *Store
 		want  Tier
 	}{
-		{"production", NewStore(pool), TierFree},
+		{"production", NewStore(pool), TierBusiness},
 		{"sandbox", NewStoreForEnvironment(pool, "sandbox"), TierBusiness},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

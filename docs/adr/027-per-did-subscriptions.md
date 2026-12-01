@@ -149,8 +149,13 @@ behaviour requires real store sandbox validation before enabling purchases.
 ## Implementation and data boundaries
 
 AppView remains authoritative for paid features, including scheduling and
-business access. Provider events, reconciliation, refunds, expiry and deletion
-remain server workflows. Billing stays private in Postgres; no Lexicon/PDS data
+business access. Production AppView accepts RevenueCat-verified Apple App Store
+sandbox subscriptions for configured products, including purchases from
+TestFlight. They follow the ordinary subscription lifecycle and retain their
+sandbox environment in billing records. An active live subscription takes
+precedence when both environments have active subscriptions for the same owner.
+Provider events, reconciliation, refunds, expiry and deletion remain server
+workflows. Billing stays private in Postgres; no Lexicon/PDS data
 changes are needed. Internal billing/customer and licence projection rows may
 remain as implementation details, but a projection can grant access only to its
 customer's owner DID and cannot be reassigned.
