@@ -1,5 +1,9 @@
 # AppView Changelog
 
+## 1.7.3 - 2026-12-01
+
+- fix(auth): bind account deletion OAuth authority
+
 ## 1.7.2 - 2026-12-01
 
 - fix(subscriptions): ignore retired shared entitlement
