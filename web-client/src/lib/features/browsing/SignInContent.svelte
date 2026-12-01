@@ -1,9 +1,9 @@
 <script lang="ts">
-	import Snackbar from '#lib/features/social/Snackbar.svelte';
-	import { fieldError } from '#lib/field-validation.ts';
+	import { clearFieldError, fieldError } from '#lib/field-validation.ts';
 	import HandleInput from '#lib/HandleInput.svelte';
 	import { page } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	type AuthAction = 'login' | 'register';
 	let {
 		onExplore,
 		embedded = false,
@@ -15,14 +15,18 @@
 	} = $props();
 	let handle = $state(''),
 		busy = $state(false),
-		message = $state(''),
 		ready = $state(false);
+	let failure = $state<{ action: AuthAction; message: string }>();
+	let errorNotice = $state<HTMLParagraphElement>();
+	let signInForm: HTMLFormElement;
 	onMount(() => {
 		ready = true;
 	});
-	async function start(kind: 'login' | 'register') {
+	async function start(kind: AuthAction) {
 		busy = true;
-		message = '';
+		failure = undefined;
+		const input = signInForm.querySelector('input');
+		if (input) clearFieldError(input);
 		try {
 			const response = await fetch('/api/auth/start', {
 				method: 'POST',
@@ -31,24 +35,45 @@
 			});
 			const result = await response.json();
 			if (!response.ok) {
-				if (response.status === 400 || response.status === 422)
+				if (
+					kind === 'login' &&
+					(response.status === 400 || response.status === 422) &&
 					fieldError(
 						'Your Atmosphere Handle',
-						result.message || 'Enter a valid handle.'
-					);
-				else
-					message =
-						result.message || 'Sign-in is unavailable. Please try again.';
+						result.message || 'Enter a valid handle.',
+						signInForm
+					)
+				)
+					return;
+				failure = {
+					action: kind,
+					message: result.message || 'Sign-in is unavailable. Please try again.'
+				};
 				return;
 			}
 			window.location.assign(result.authUrl);
 		} catch {
-			message = 'Could not connect. Please try again.';
+			failure = {
+				action: kind,
+				message: 'Could not connect. Please try again.'
+			};
 		} finally {
 			busy = false;
+			if (failure) {
+				await tick();
+				errorNotice?.scrollIntoView({ block: 'nearest' });
+			}
 		}
 	}
 </script>
+
+{#snippet authError(action: AuthAction)}
+	{#if failure?.action === action}
+		<p bind:this={errorNotice} role="alert" class="notice auth-error">
+			{failure.message}
+		</p>
+	{/if}
+{/snippet}
 
 <div class="welcome-scaffold" class:embedded>
 	<section class="auth-card">
@@ -69,11 +94,13 @@
 			onclick={() => start('register')}
 			disabled={busy || !ready}>{busy ? 'Redirecting…' : 'Register'}</button
 		>
+		{@render authError('register')}
 		<p class="registration-handoff">
 			You'll create your account with Bluesky, then return to CraftSky.
 		</p>
 		<div class="welcome-divider"><span>Or</span></div>
 		<form
+			bind:this={signInForm}
 			onsubmit={(e) => {
 				e.preventDefault();
 				start('login');
@@ -83,6 +110,7 @@
 				class="button secondary-sign-in"
 				disabled={busy || !ready}>{busy ? 'Redirecting…' : 'Sign in'}</button
 			>
+			{@render authError('login')}
 		</form>
 		<details class="atmosphere-explainer">
 			<summary>What is an Atmosphere account?</summary>
@@ -108,11 +136,6 @@
 				>Privacy Policy</a
 			>.
 		</p>
-		{#if message}<Snackbar
-				{message}
-				warning
-				onDismiss={() => (message = '')}
-			/>{/if}
 	</section>
 </div>
 
@@ -208,6 +231,12 @@
 	.secondary-sign-in:hover {
 		background: var(--paper);
 		color: var(--ink);
+	}
+	.auth-error {
+		margin: 0;
+	}
+	.register + .auth-error {
+		margin-top: 8px;
 	}
 	.atmosphere-explainer {
 		margin-top: 24px;

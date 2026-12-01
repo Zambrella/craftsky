@@ -43,6 +43,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   static final Uri _privacyUri = Uri.parse('https://craftsky.social/privacy');
 
   _WelcomeAction? _pendingAction;
+  String? _authError;
+  final GlobalKey _authErrorKey = GlobalKey();
 
   final _handleController = TextEditingController();
 
@@ -58,7 +60,22 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     ref.listen(authControllerProvider, (previous, next) {
       if (previous case AsyncLoading()) {
         if (next case AsyncError(:final error)) {
-          context.showError(_messageFor(l10n, error));
+          final message = _messageFor(l10n, error);
+          if (!widget.embedded) {
+            context.showError(message);
+          } else if (_pendingAction != null) {
+            setState(() => _authError = message);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              final errorContext = _authErrorKey.currentContext;
+              if (errorContext != null) {
+                Scrollable.ensureVisible(
+                  errorContext,
+                  alignmentPolicy:
+                      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+                );
+              }
+            });
+          }
         }
       }
     });
@@ -71,6 +88,22 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     final swatches = theme.extension<BrandSwatchTheme>()!;
     final shadows = theme.extension<BrandShadowTheme>()!;
     final busy = ref.watch(authControllerProvider) is AsyncLoading;
+    final authError = _authError;
+    final errorNotice = authError == null
+        ? null
+        : Padding(
+            key: _authErrorKey,
+            padding: EdgeInsets.only(top: spacing.sp2),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                authError,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.error,
+                ),
+              ),
+            ),
+          );
 
     final form = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,6 +129,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             child: Text(l10n.welcomeRegisterAction),
           ),
         ),
+        if (_pendingAction == _WelcomeAction.register && errorNotice != null)
+          errorNotice,
         SizedBox(height: spacing.sp2),
         Text(
           l10n.welcomeRegistrationHandoff,
@@ -124,6 +159,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             child: Text(l10n.welcomeSignInAction),
           ),
         ),
+        if (_pendingAction == _WelcomeAction.signIn && errorNotice != null)
+          errorNotice,
         SizedBox(height: spacing.sp5),
         _AtmosphereExplainer(l10n: l10n),
         if (widget.onExplore != null) ...[
@@ -203,7 +240,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   void _signIn() {
     if (ref.read(authControllerProvider).isLoading) return;
     widget.onStartAuth?.call();
-    setState(() => _pendingAction = _WelcomeAction.signIn);
+    setState(() {
+      _authError = null;
+      _pendingAction = _WelcomeAction.signIn;
+    });
     unawaited(
       ref
           .read(authControllerProvider.notifier)
@@ -214,7 +254,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   void _startRegistration() {
     if (ref.read(authControllerProvider).isLoading) return;
     widget.onStartAuth?.call();
-    setState(() => _pendingAction = _WelcomeAction.register);
+    setState(() {
+      _authError = null;
+      _pendingAction = _WelcomeAction.register;
+    });
     unawaited(ref.read(authControllerProvider.notifier).startRegistration());
   }
 
