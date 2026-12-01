@@ -121,5 +121,9 @@ class _Profile extends UserProfile {
   new(this.pending);
   final Future<Profile> pending;
   @override
-  Future<Profile> build(Did did, {BrowsingContext? audience}) => pending;
+  Future<Profile> build(
+    Did did, {
+    BrowsingContext? audience,
+    Object? readScope,
+  }) => pending;
 }

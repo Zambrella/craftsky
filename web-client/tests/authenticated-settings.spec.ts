@@ -310,10 +310,36 @@ test('notification changes patch only the chosen category and field', async ({
 	await expect(moderation.getByRole('combobox')).toHaveCount(0);
 	expect(requests.every((row) => row.owner === alice.did)).toBe(true);
 });
-test('business profile saves preserve products and unknown catalog values with a CID precondition', async ({
+test('business details saves with the latest CID and preserves products and unknown catalog values', async ({
 	page
 }) => {
-	await page.goto('/settings/business');
+	await page.goto('/settings');
+	const profile = await page.request.get('/api/appview/v1/profiles/me');
+	await expect(profile).toBeOK();
+	const { business } = await profile.json();
+	expect(business.cid).toBe('business-cid-0');
+	const updated = await fetch('http://127.0.0.1:19847/__test/control', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({
+			owners: {
+				alice: {
+					business: {
+						...business,
+						cid: 'business-cid-after-product-edit',
+						products: [{ ...business.products[0], title: 'Updated blue wool' }]
+					}
+				}
+			}
+		})
+	});
+	expect(updated.ok).toBe(true);
+	await page
+		.getByRole('link', { name: 'Business details', exact: true })
+		.click();
+	await expect(page.getByLabel('Tagline', { exact: true })).toHaveValue(
+		'Original tagline'
+	);
 	await page
 		.getByLabel('Tagline', { exact: true })
 		.fill('Small batch colour for your next project');
@@ -324,7 +350,7 @@ test('business profile saves preserve products and unknown catalog values with a
 	const request = (await calls()).find(
 		(row) => row.method === 'PUT' && row.path === '/v1/profiles/me/business'
 	);
-	expect(request?.ifMatch).toBe('business-cid-0');
+	expect(request?.ifMatch).toBe('business-cid-after-product-edit');
 	expect(request?.key).toMatch(/^[0-9a-f-]{36}$/);
 	expect(request?.body).toMatchObject({
 		businessTypes: ['dyer'],

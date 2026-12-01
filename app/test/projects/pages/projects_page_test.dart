@@ -1623,5 +1623,9 @@ class _TestUserProfile extends UserProfile {
   new(this.profile);
   final Future<Profile> profile;
   @override
-  Future<Profile> build(Did did, {BrowsingContext? audience}) => profile;
+  Future<Profile> build(
+    Did did, {
+    BrowsingContext? audience,
+    Object? readScope,
+  }) => profile;
 }

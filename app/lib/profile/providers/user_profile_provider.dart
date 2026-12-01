@@ -22,14 +22,19 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'user_profile_provider.g.dart';
 
-/// Single source of truth for a user's profile, keyed by DID.
+/// Loads a user's profile, keyed by DID and browsing audience.
 ///
+/// A route can pass a stable [readScope] to load its own editing baseline.
 /// Accepted writes are composed through the shared record overlay while the
 /// AppView projection catches up; this provider remains read-only.
 @riverpod
 class UserProfile extends _$UserProfile {
   @override
-  Future<Profile> build(Did did, {BrowsingContext? audience}) async {
+  Future<Profile> build(
+    Did did, {
+    BrowsingContext? audience,
+    Object? readScope,
+  }) async {
     final read = await ContentReadGuard.captureWhenReady(ref);
     read.requireCurrent(discarded: const ApiCanceled());
     if (audience != null && read.context != audience) {
