@@ -1,5 +1,11 @@
 # Web Client Changelog
 
+## 1.16.2 - 2026-12-01
+
+- fix(profile): use the latest business record version
+- fix(search): expose reporting on search results
+- fix(auth): show sign-in failures inside guest dialogs
+
 ## 1.16.1 - 2026-11-30
 
 - Show subscription plans during the billing check and refresh checkout availability as soon as the account is current.
