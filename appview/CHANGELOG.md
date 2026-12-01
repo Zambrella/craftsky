@@ -1,5 +1,10 @@
 # AppView Changelog
 
+## 1.7.2 - 2026-12-01
+
+- fix(subscriptions): ignore retired shared entitlement
+- fix(subscriptions): include Apple sandbox access in production
+
 ## 1.7.1 - 2026-11-30
 
 - Deploy AppView with the rotated RevenueCat credential for first-time billing account reconciliation.
