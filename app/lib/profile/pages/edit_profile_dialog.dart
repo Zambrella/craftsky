@@ -118,6 +118,7 @@ class EditProfileDialog extends ConsumerStatefulWidget {
 }
 
 class _EditProfileDialogState extends ConsumerState<EditProfileDialog> {
+  final _businessReadScope = Object();
   Profile? _snapshot;
   Profile? _businessFormSnapshot;
   AccountSessionLease? _businessFormLease;
@@ -138,10 +139,13 @@ class _EditProfileDialogState extends ConsumerState<EditProfileDialog> {
       _snapshot = null;
       return const _EditProfileLoadingScaffold();
     }
-    if (_snapshot?.did != myDid) _snapshot = null;
-    final profileAsync = ref.watch(
-      userProfileProvider(myDid, audience: ref.read(browsingContextProvider)),
+    final profileProvider = userProfileProvider(
+      myDid,
+      audience: audience,
+      readScope: widget.businessDetails ? _businessReadScope : null,
     );
+    final profileAsync = ref.watch(profileProvider);
+    if (_snapshot?.did != myDid) _snapshot = null;
     final lease = ref
         .watch(sessionRegistryProvider)
         .value
@@ -150,7 +154,9 @@ class _EditProfileDialogState extends ConsumerState<EditProfileDialog> {
     if (_businessFormLease != lease) {
       _businessFormLease = lease;
       _businessFormSnapshot = null;
+      if (widget.businessDetails) _snapshot = null;
     }
+    final formKey = ValueKey((myDid, widget.businessDetails ? audience : null));
     SubscriptionAccess? confirmedAccess;
     var businessAccessConfirmed = false;
     VoidCallback? retryBusinessAccess;
@@ -212,7 +218,7 @@ class _EditProfileDialogState extends ConsumerState<EditProfileDialog> {
     }
     if (_snapshot case final value?) {
       return _EditProfileForm(
-        key: ValueKey((myDid, widget.businessDetails)),
+        key: formKey,
         businessDetails: widget.businessDetails,
         profile: present(value),
         businessAccessConfirmed: businessAccessConfirmed,
@@ -223,7 +229,7 @@ class _EditProfileDialogState extends ConsumerState<EditProfileDialog> {
     }
     return switch (profileAsync) {
       AsyncValue(:final value?) => _EditProfileForm(
-        key: ValueKey((myDid, widget.businessDetails)),
+        key: formKey,
         businessDetails: widget.businessDetails,
         profile: present(value),
         businessAccessConfirmed: businessAccessConfirmed,
@@ -235,12 +241,7 @@ class _EditProfileDialogState extends ConsumerState<EditProfileDialog> {
         appBar: AppBar(),
         body: ProfilePageError(
           error: error,
-          onRetry: () => ref.invalidate(
-            userProfileProvider(
-              myDid,
-              audience: ref.read(browsingContextProvider),
-            ),
-          ),
+          onRetry: () => ref.invalidate(profileProvider),
         ),
       ),
       _ => const _EditProfileLoadingScaffold(),

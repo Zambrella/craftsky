@@ -18,8 +18,11 @@ class _Profile extends UserProfile {
   new(this.crafts);
   final List<String> crafts;
   @override
-  Future<Profile> build(Did did, {BrowsingContext? audience}) async =>
-      Profile(did: did.value, handle: 'test.test', crafts: crafts);
+  Future<Profile> build(
+    Did did, {
+    BrowsingContext? audience,
+    Object? readScope,
+  }) async => Profile(did: did.value, handle: 'test.test', crafts: crafts);
 }
 
 void main() {

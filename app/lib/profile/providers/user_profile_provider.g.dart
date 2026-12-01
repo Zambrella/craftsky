@@ -8,27 +8,31 @@ part of 'user_profile_provider.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Single source of truth for a user's profile, keyed by DID.
+/// Loads a user's profile, keyed by DID and browsing audience.
 ///
+/// A route can pass a stable [readScope] to load its own editing baseline.
 /// Accepted writes are composed through the shared record overlay while the
 /// AppView projection catches up; this provider remains read-only.
 
 @ProviderFor(UserProfile)
 final userProfileProvider = UserProfileFamily._();
 
-/// Single source of truth for a user's profile, keyed by DID.
+/// Loads a user's profile, keyed by DID and browsing audience.
 ///
+/// A route can pass a stable [readScope] to load its own editing baseline.
 /// Accepted writes are composed through the shared record overlay while the
 /// AppView projection catches up; this provider remains read-only.
 final class UserProfileProvider
     extends $AsyncNotifierProvider<UserProfile, Profile> {
-  /// Single source of truth for a user's profile, keyed by DID.
+  /// Loads a user's profile, keyed by DID and browsing audience.
   ///
+  /// A route can pass a stable [readScope] to load its own editing baseline.
   /// Accepted writes are composed through the shared record overlay while the
   /// AppView projection catches up; this provider remains read-only.
   UserProfileProvider._({
     required UserProfileFamily super.from,
-    required (Did, {BrowsingContext? audience}) super.argument,
+    required (Did, {BrowsingContext? audience, Object? readScope})
+    super.argument,
   }) : super(
          retry: null,
          name: r'userProfileProvider',
@@ -62,10 +66,11 @@ final class UserProfileProvider
   }
 }
 
-String _$userProfileHash() => r'8f0f46e552971ddc6a738590076a7201bec56920';
+String _$userProfileHash() => r'87e76934284050c42f011b511fc01a50ee8a96dd';
 
-/// Single source of truth for a user's profile, keyed by DID.
+/// Loads a user's profile, keyed by DID and browsing audience.
 ///
+/// A route can pass a stable [readScope] to load its own editing baseline.
 /// Accepted writes are composed through the shared record overlay while the
 /// AppView projection catches up; this provider remains read-only.
 
@@ -76,7 +81,7 @@ final class UserProfileFamily extends $Family
           AsyncValue<Profile>,
           Profile,
           FutureOr<Profile>,
-          (Did, {BrowsingContext? audience})
+          (Did, {BrowsingContext? audience, Object? readScope})
         > {
   UserProfileFamily._()
     : super(
@@ -87,29 +92,43 @@ final class UserProfileFamily extends $Family
         isAutoDispose: true,
       );
 
-  /// Single source of truth for a user's profile, keyed by DID.
+  /// Loads a user's profile, keyed by DID and browsing audience.
   ///
+  /// A route can pass a stable [readScope] to load its own editing baseline.
   /// Accepted writes are composed through the shared record overlay while the
   /// AppView projection catches up; this provider remains read-only.
 
-  UserProfileProvider call(Did did, {BrowsingContext? audience}) =>
-      UserProfileProvider._(argument: (did, audience: audience), from: this);
+  UserProfileProvider call(
+    Did did, {
+    BrowsingContext? audience,
+    Object? readScope,
+  }) => UserProfileProvider._(
+    argument: (did, audience: audience, readScope: readScope),
+    from: this,
+  );
 
   @override
   String toString() => r'userProfileProvider';
 }
 
-/// Single source of truth for a user's profile, keyed by DID.
+/// Loads a user's profile, keyed by DID and browsing audience.
 ///
+/// A route can pass a stable [readScope] to load its own editing baseline.
 /// Accepted writes are composed through the shared record overlay while the
 /// AppView projection catches up; this provider remains read-only.
 
 abstract class _$UserProfile extends $AsyncNotifier<Profile> {
-  late final _$args = ref.$arg as (Did, {BrowsingContext? audience});
+  late final _$args =
+      ref.$arg as (Did, {BrowsingContext? audience, Object? readScope});
   Did get did => _$args.$1;
   BrowsingContext? get audience => _$args.audience;
+  Object? get readScope => _$args.readScope;
 
-  FutureOr<Profile> build(Did did, {BrowsingContext? audience});
+  FutureOr<Profile> build(
+    Did did, {
+    BrowsingContext? audience,
+    Object? readScope,
+  });
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
@@ -124,7 +143,11 @@ abstract class _$UserProfile extends $AsyncNotifier<Profile> {
             >;
     return element.handleCreate(
       ref,
-      () => build(_$args.$1, audience: _$args.audience),
+      () => build(
+        _$args.$1,
+        audience: _$args.audience,
+        readScope: _$args.readScope,
+      ),
     );
   }
 }

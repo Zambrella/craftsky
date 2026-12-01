@@ -78,7 +78,11 @@ class _Profile extends UserProfile {
   final Future<Profile>? profile;
   final Future<Profile> Function()? readProfile;
   @override
-  Future<Profile> build(Did did, {BrowsingContext? audience}) =>
+  Future<Profile> build(
+    Did did, {
+    BrowsingContext? audience,
+    Object? readScope,
+  }) =>
       readProfile?.call() ??
       profile ??
       Future.value(

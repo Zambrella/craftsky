@@ -72,6 +72,7 @@ Future<void> _pumpEditDialog(
   BusinessRepository? businessRepository,
   bool businessAccess = false,
   bool businessDetails = false,
+  VoidCallback? afterSharedProfileLoad,
   Future<SubscriptionAccess> Function(Did did)? loadAccess,
   ProfileImageFailure? imageFailure,
   Object? imageException,
@@ -133,8 +134,16 @@ Future<void> _pumpEditDialog(
           theme: AppTheme.lightThemeData,
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: Builder(
-            builder: (context) {
+          home: Consumer(
+            builder: (context, ref, _) {
+              if (afterSharedProfileLoad != null) {
+                final audience = ref.watch(browsingContextProvider);
+                if (audience.viewerDid case final did?) {
+                  ref.watch(
+                    userProfileProvider(Did.parse(did), audience: audience),
+                  );
+                }
+              }
               return Scaffold(
                 body: Center(
                   child: ElevatedButton(
@@ -154,6 +163,10 @@ Future<void> _pumpEditDialog(
       ),
     ),
   );
+  if (afterSharedProfileLoad != null) {
+    await tester.pumpAndSettle();
+    afterSharedProfileLoad();
+  }
   await tester.tap(find.text('Open'));
   await tester.pumpAndSettle();
 }
@@ -1302,6 +1315,54 @@ void main() {
       },
     );
 
+    testWidgets('business details opens with a fresh record version', (
+      tester,
+    ) async {
+      var current = _seedProfile.copyWith(
+        accountType: AccountType.business,
+        business: _businessDeclaration,
+      );
+      final fresh = current.copyWith(
+        business: _businessDeclaration.copyWith(
+          cid: Cid.parse(
+            'bafyreifbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+          ),
+        ),
+      );
+      var reads = 0;
+      final repo = FakeProfileRepository(
+        onFetchMe: () async {
+          reads++;
+          return current;
+        },
+      );
+      final business = _RecordingBusinessRepository(
+        acceptOnlyCid: fresh.business!.cid,
+      );
+      await _pumpEditDialog(
+        tester,
+        repo: repo,
+        businessRepository: business,
+        businessDetails: true,
+        afterSharedProfileLoad: () {
+          expect(reads, 1);
+          // A product save can advance the shared record version without
+          // changing any of the fields shown in Business Details.
+          current = fresh;
+        },
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Thoughtful classes'),
+        'My edited tagline',
+      );
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ChunkyButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(business.expectedCids, [fresh.business!.cid]);
+      expect(find.text('Open'), findsOneWidget);
+    });
+
     testWidgets(
       'business conflict refresh keeps edits and adopts untouched newer fields',
       (tester) async {
@@ -1722,10 +1783,11 @@ final _businessDeclaration = BusinessProfile(
 
 final class _RecordingBusinessRepository extends Fake
     implements BusinessRepository {
-  new({this.failFirst = false, this.firstError});
+  new({this.failFirst = false, this.firstError, this.acceptOnlyCid});
 
   final bool failFirst;
   final Exception? firstError;
+  final Cid? acceptOnlyCid;
   final expectedCids = <Cid?>[];
   final bodies = <Map<String, dynamic>>[];
   final operationKeys = <String>[];
@@ -1741,6 +1803,9 @@ final class _RecordingBusinessRepository extends Fake
     expectedCids.add(expectedCid);
     bodies.add(body);
     operationKeys.add(operationKey);
+    if (acceptOnlyCid != null && expectedCid != acceptOnlyCid) {
+      throw const ApiBadRequest('pds_record_conflict');
+    }
     if (putCalls == 1 && firstError != null) throw firstError!;
     if (failFirst && putCalls == 1) throw Exception('business failed');
     return RecordMutationResult(
