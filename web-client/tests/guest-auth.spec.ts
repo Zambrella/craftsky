@@ -1,4 +1,27 @@
 import { test, expect } from '@playwright/test';
+
+test('a sign-in service error is visible inside the guest dialog', async ({
+	page
+}) => {
+	await page.route('**/api/auth/start', (route) =>
+		route.fulfill({
+			status: 503,
+			json: { error: 'unavailable', message: 'Try again.' }
+		})
+	);
+	await page.goto('/sign-in');
+	const modal = page.getByRole('dialog', { name: 'Join CraftSky' });
+	await modal
+		.getByRole('combobox', { name: 'Your Atmosphere Handle' })
+		.fill('alice.test');
+	await modal.getByRole('button', { name: 'Sign in', exact: true }).click();
+	const error = modal
+		.locator('form')
+		.getByRole('alert')
+		.filter({ hasText: 'Try again.' });
+	await expect(error).toBeInViewport();
+});
+
 test('AT-006 explicit sign in opens a modal over home and preserves a public auth return', async ({
 	page
 }) => {
@@ -68,6 +91,9 @@ for (const entry of ['link', 'banner'] as const) {
 		});
 		await modal.getByRole('button', { name: 'Register', exact: true }).click();
 		await expect.poll(() => returned).toBe('/profiles/optout.test');
+		await expect(
+			modal.getByRole('alert').filter({ hasText: 'Try again.' })
+		).toBeInViewport();
 		await modal.getByRole('button', { name: 'Explore CraftSky' }).click();
 		await expect(modal).not.toBeVisible();
 	});
