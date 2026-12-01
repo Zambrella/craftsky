@@ -1,5 +1,13 @@
 # App Changelog
 
+## 1.16.2+27 - 2026-12-01
+
+- fix(subscriptions): ignore retired shared entitlement
+- fix(profile): use the latest business record version
+- fix(search): expose reporting on search results
+- fix(auth): show sign-in failures inside guest dialogs
+- fix(auth): resolve welcome dialog analyzer diagnostics
+
 ## 1.16.1+26 - 2026-11-30
 
 - Check pending subscription status more frequently so plans become available sooner.
