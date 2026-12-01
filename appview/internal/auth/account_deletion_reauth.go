@@ -117,17 +117,21 @@ func WithAccountDeletionAuthRequestAuthority(
 	owner syntax.DID,
 	ownerGeneration int64,
 	authEpoch int64,
+	resourceServerOrigin string,
+	authorizationServerIssuer string,
 	jobID uuid.UUID,
 	deviceID string,
 ) context.Context {
 	return context.WithValue(ctx, authRequestMetadataContextKey{}, AuthRequestMetadata{
-		Purpose:         AccountDeletionOAuthPurpose,
-		Owner:           owner,
-		OwnerGeneration: ownerGeneration,
-		AuthEpoch:       authEpoch,
-		JobID:           jobID,
-		HandoffMode:     HandoffVerifiedLink,
-		DeviceID:        deviceID,
+		Purpose:                   AccountDeletionOAuthPurpose,
+		Owner:                     owner,
+		OwnerGeneration:           ownerGeneration,
+		AuthEpoch:                 authEpoch,
+		ResourceServerOrigin:      resourceServerOrigin,
+		AuthorizationServerIssuer: authorizationServerIssuer,
+		JobID:                     jobID,
+		HandoffMode:               HandoffVerifiedLink,
+		DeviceID:                  deviceID,
 	})
 }
 
@@ -175,7 +179,10 @@ func (metadata AuthRequestMetadata) valid() bool {
 			metadata.RegistrationProviderOrigin == "" && metadata.RegistrationIssuer == ""
 	case AccountDeletionOAuthPurpose:
 		return metadata.JobID != uuid.Nil && ((metadata.HandoffMode == HandoffVerifiedLink && metadata.LoopbackURI == "") || (metadata.HandoffMode == HandoffBrowser && validStoredBrowserCompletion(metadata.LoopbackURI, BrowserDeletionCompletionPath))) &&
-			metadata.hasOwnerAuthority() && metadata.RegistrationProviderOrigin == "" &&
+			metadata.hasOwnerAuthority() &&
+			strings.TrimSpace(metadata.ResourceServerOrigin) != "" &&
+			strings.TrimSpace(metadata.AuthorizationServerIssuer) != "" &&
+			metadata.RegistrationProviderOrigin == "" &&
 			metadata.RegistrationIssuer == ""
 	case RegistrationOAuthPurpose:
 		return metadata.JobID == uuid.Nil && metadata.Owner == "" &&

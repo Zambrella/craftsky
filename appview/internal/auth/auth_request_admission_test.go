@@ -98,6 +98,7 @@ func TestRegistrationReservationSharesHardCapacityWithEveryAuthRequestPurpose(t 
 	}
 	deletionCtx := auth.WithAccountDeletionAuthRequestAuthority(
 		ctx, deletionOwner, 1, 1,
+		"https://pds.example.com", "https://bsky.social",
 		uuid.MustParse("10000000-0000-4000-8000-000000000006"), "device-reservation-deletion",
 	)
 	if err := store.SaveAuthRequestInfo(deletionCtx, oauth.AuthRequestData{
@@ -466,6 +467,7 @@ func TestProviderRegistrationPreservesLoginAndDeletionAmbiguityRetentionAndCapac
 	)
 	deletionContext := auth.WithAccountDeletionAuthRequestAuthority(
 		ctx, deletionOwner, 1, 1,
+		"https://pds.example.com", "https://bsky.social",
 		uuid.MustParse("10000000-0000-4000-8000-000000000016"), "device-retained-deletion",
 	)
 	for _, request := range []struct {

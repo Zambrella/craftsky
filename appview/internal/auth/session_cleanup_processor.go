@@ -255,8 +255,9 @@ func (processor *OAuthRevocationProcessor) claimCallbackCredentials(
 		SELECT request.state,credential.data,credential.cleanup_attempts,credential.created_at
 		FROM oauth_auth_requests request
 		JOIN oauth_unverified_credentials credential ON credential.request_state=request.state
-		WHERE request.purpose IN ('login','registration')
-		  AND request.request_state IN ('exchange_started','cleanup_pending')
+		WHERE request.purpose IN ('login','registration','accountDeletion')
+		  AND (request.request_state IN ('exchange_started','cleanup_pending')
+		       OR (request.purpose='accountDeletion' AND request.request_state='revoked'))
 		  AND credential.status IN ('held','pending')
 		  AND credential.eligible_at<=$1
 		  AND COALESCE(credential.cleanup_next_attempt_at,credential.eligible_at)<=$1
@@ -291,8 +292,9 @@ func (processor *OAuthRevocationProcessor) claimCallbackCredentials(
 		if _, err := tx.Exec(ctx, `
 			UPDATE oauth_auth_requests
 			SET request_state='cleanup_pending',exchange_finished_at=COALESCE(exchange_finished_at,$2)
-			WHERE state=$1 AND purpose IN ('login','registration')
-			  AND request_state IN ('exchange_started','cleanup_pending')
+			WHERE state=$1 AND purpose IN ('login','registration','accountDeletion')
+			  AND (request_state IN ('exchange_started','cleanup_pending')
+			       OR (purpose='accountDeletion' AND request_state='revoked'))
 		`, claim.State, now); err != nil {
 			return nil, err
 		}

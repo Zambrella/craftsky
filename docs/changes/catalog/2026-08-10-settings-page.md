@@ -54,6 +54,8 @@ The package records Settings expansion and the explicitly owner-authorized perma
 
 The review’s opening verdict is historical: its later Section 9 is the approved correction verdict. Execution records real PostgreSQL/MinIO late-effect scenarios, migration and broad client/backend checks. A finite remote settlement bound was not demonstrated, so unknown object outcomes remain reconciliation work.
 
+The deletion OAuth regression test uses the AppView start, callback and confirmation paths with PostgreSQL and a mock provider. Migration 000136 allows new deletion requests to retain the original PDS and issuer for callback verification. Earlier requests that lack the binding require fresh authorization. [Deletion lifecycle test](../../../appview/internal/accountdeletion/app_service_lifecycle_test.go)
+
 Historical evidence: [05-implementation-plan.md](../../../docs/changes/2026-08-10-settings-page/05-implementation-plan.md); [06-implementation-review.md — Evidence and traceability](../../../docs/changes/2026-08-10-settings-page/06-implementation-review.md#evidence-and-traceability).
 
 ## Current entry points

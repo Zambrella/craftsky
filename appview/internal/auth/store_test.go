@@ -111,6 +111,7 @@ func withAuthSchema(t *testing.T) *pgxpool.Pool {
 		"000066_pds_migration_identity.up.sql",
 		"000111_direct_messaging.up.sql",
 		"000112_browser_oauth_handoff.up.sql",
+		"000136_account_deletion_oauth_authority.up.sql",
 	} {
 		migration, err := testdb.ReadMigration(path)
 		if err != nil {
@@ -391,7 +392,8 @@ func TestStoreBindsExactDeletionCredentialWithoutMintingChild(t *testing.T) {
 	}
 	err := owners.WithExistingAuth(context.Background(), owner, func(authCtx context.Context, authority ownerlifecycle.Lifecycle) error {
 		requestCtx := auth.WithAccountDeletionAuthRequestAuthority(
-			authCtx, owner, authority.Generation, authority.AuthEpoch, operationID, "device-delete",
+			authCtx, owner, authority.Generation, authority.AuthEpoch,
+			"https://pds.example.com", "https://bsky.social", operationID, "device-delete",
 		)
 		if err := store.SaveAuthRequestInfo(requestCtx, oauth.AuthRequestData{
 			State: state, RequestURI: "urn:request:deletion-bind", AccountDID: &owner,
@@ -826,6 +828,7 @@ func TestStoreSavesAccountDeletionAuthRequestMetadataAtomically(t *testing.T) {
 	seedOwnerLifecycle(t, pool, owner, "deletion_pending")
 	ctx := auth.WithAccountDeletionAuthRequestAuthority(
 		context.Background(), owner, 1, 1,
+		"https://pds.example.com", "https://bsky.social",
 		uuid.MustParse("10000000-0000-4000-8000-000000000091"), "device-deletion",
 	)
 	info := oauth.AuthRequestData{
