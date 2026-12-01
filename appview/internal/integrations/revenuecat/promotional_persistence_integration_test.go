@@ -2,22 +2,12 @@ package revenuecat
 
 import (
 	"net/http"
-	"os"
 	"testing"
 	"time"
 
 	"social.craftsky/appview/internal/subscriptions"
 	"social.craftsky/appview/internal/testdb"
 )
-
-func promotionalGrantSchema(t *testing.T) string {
-	t.Helper()
-	schema, err := os.ReadFile("../../../migrations/000126_billing_promotional_grants.up.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(schema)
-}
 
 func TestProviderPromotionalGrantReconcilesSeparateAccessAndPaidOverlap(t *testing.T) {
 	pool := testdb.WithMigratedSchema(t)

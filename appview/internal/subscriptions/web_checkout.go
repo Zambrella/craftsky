@@ -559,8 +559,8 @@ func subscriptionBlocksCheckout(sub BillingSubscription, now time.Time) bool {
 }
 
 // selectAccountSubscription chooses the sole legacy projection for this DID.
-// Active subscriptions take precedence over history. Ambiguous concurrent
-// subscriptions retain a projection for support visibility but grant no access.
+// Active subscriptions take precedence over history, with live access preferred
+// when a customer also has active Apple sandbox access.
 func selectAccountSubscription(subs []ProviderSubscriptionSnapshot, catalog *Catalog) string {
 	var selected *ProviderSubscriptionSnapshot
 	for i := range subs {
@@ -568,10 +568,10 @@ func selectAccountSubscription(subs []ProviderSubscriptionSnapshot, catalog *Cat
 		if candidate.Store == "promotional" {
 			continue
 		}
-		if _, ok := catalog.Authorize(catalog.projectID, candidate.Environment, candidate.ProductID); !ok {
+		if _, ok := catalog.Authorize(catalog.projectID, candidate.Environment, candidate.Store, candidate.ProductID); !ok {
 			continue
 		}
-		if selected == nil || (candidate.GivesAccess && !selected.GivesAccess) || (candidate.GivesAccess == selected.GivesAccess && laterSubscription(*candidate, *selected)) {
+		if selected == nil || preferSubscription(*candidate, *selected) {
 			selected = candidate
 		}
 	}
@@ -579,6 +579,16 @@ func selectAccountSubscription(subs []ProviderSubscriptionSnapshot, catalog *Cat
 		return ""
 	}
 	return selected.ID
+}
+
+func preferSubscription(candidate, selected ProviderSubscriptionSnapshot) bool {
+	if candidate.GivesAccess != selected.GivesAccess {
+		return candidate.GivesAccess
+	}
+	if candidate.GivesAccess && candidate.Environment != selected.Environment {
+		return candidate.Environment == "production"
+	}
+	return laterSubscription(candidate, selected)
 }
 
 func laterSubscription(a, b ProviderSubscriptionSnapshot) bool {

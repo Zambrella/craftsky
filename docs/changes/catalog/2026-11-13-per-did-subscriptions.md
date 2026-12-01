@@ -25,6 +25,7 @@
     "webCheckoutPending",
     "app_user_id",
     "Test Store local development",
+    "TestFlight subscription access",
     "web feature upgrade prompts",
     "direct feature paywalls",
     "Plus action icons",
@@ -45,7 +46,7 @@
     "Managed Payments fallback",
     "shared paid entitlement retirement"
   ],
-  "summary": "Subscriptions and promotional access belong to individual accounts, with guarded native identity and durable Stripe Managed Payments checkout.",
+  "summary": "Subscriptions and promotional access belong to individual accounts, with guarded native identity, TestFlight access and durable Stripe Managed Payments checkout.",
   "currentDocs": [
     "docs/adr/027-per-did-subscriptions.md",
     "docs/architecture.md",

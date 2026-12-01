@@ -49,8 +49,12 @@ func NewCatalog(config CatalogConfig) (*Catalog, error) {
 	return catalog, nil
 }
 
-func (c *Catalog) Authorize(projectID, environment, productID string) (ProductMapping, bool) {
-	if c == nil || projectID != c.projectID || environment != c.environment {
+func (c *Catalog) Authorize(projectID, environment, store, productID string) (ProductMapping, bool) {
+	if c == nil || projectID != c.projectID {
+		return ProductMapping{}, false
+	}
+	// TestFlight purchases appear as Apple App Store sandbox transactions.
+	if environment != c.environment && !(c.environment == "production" && environment == "sandbox" && store == "app_store") {
 		return ProductMapping{}, false
 	}
 	mapping, ok := c.products[productID]

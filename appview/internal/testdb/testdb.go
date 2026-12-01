@@ -62,13 +62,13 @@ func WithSchema(t *testing.T, ddl string) *pgxpool.Pool {
 }
 
 // WithSubscriptionAccessSchema extends a focused fixture that already defines
-// the billing account tables with the exact promotional-access migration.
+// the billing account tables with the exact effective-access migrations.
 func WithSubscriptionAccessSchema(t *testing.T, ddl string) *pgxpool.Pool {
 	t.Helper()
 	pool := WithSchema(t, ddl)
 	ctx, cancel := context.WithTimeout(t.Context(), setupTimeout)
 	defer cancel()
-	if err := ApplyMigrations(ctx, pool, "000126_billing_promotional_grants.up.sql"); err != nil {
+	if err := ApplyMigrations(ctx, pool, "000126_billing_promotional_grants.up.sql", "000135_testflight_subscription_access.up.sql"); err != nil {
 		t.Fatalf("apply subscription access schema: %v", err)
 	}
 	return pool

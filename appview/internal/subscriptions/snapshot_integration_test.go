@@ -76,6 +76,9 @@ func TestApplyCompleteSnapshotsIsFencedIdempotentAndFailClosed(t *testing.T) {
 	if err := store.ApplySnapshot(ctx, claim(2), second, catalog); err != nil {
 		t.Fatalf("apply second snapshot: %v", err)
 	}
+	if access, err := store.SelfAccess(ctx, beneficiary, time.Now()); err != nil || access.EffectiveTier != TierBusiness {
+		t.Fatalf("live Business with active Apple sandbox Plus = %+v, error %v", access, err)
+	}
 	if err := store.ApplySnapshot(ctx, SnapshotClaim{BillingAccountID: account.ID, Generation: 1, LeaseToken: uuid.New()}, first, catalog); !errors.Is(err, ErrStaleSnapshot) {
 		t.Fatalf("older snapshot error = %v, want ErrStaleSnapshot", err)
 	}
@@ -98,13 +101,13 @@ func TestApplyCompleteSnapshotsIsFencedIdempotentAndFailClosed(t *testing.T) {
 		JOIN provider_subscriptions subscription ON subscription.id=license.provider_subscription_id
 		WHERE subscription.revenuecat_subscription_id='sub-business-new'
 	`).Scan(&assigned); err != nil || assigned == nil || *assigned != beneficiary.String() {
-		t.Fatalf("new subscription assignment = %v, error %v; want nil", assigned, err)
+		t.Fatalf("live subscription assignment = %v, error %v; want %s", assigned, err, beneficiary)
 	}
 	var unsupportedLicenses int
 	if err := pool.QueryRow(ctx, `
 		SELECT count(*) FROM billing_licenses license
 		JOIN provider_subscriptions subscription ON subscription.id=license.provider_subscription_id
-		WHERE subscription.revenuecat_subscription_id IN ('sub-sandbox','sub-unknown','sub-bad-app')
+		WHERE subscription.revenuecat_subscription_id IN ('sub-unknown','sub-bad-app')
 	`).Scan(&unsupportedLicenses); err != nil || unsupportedLicenses != 0 {
 		t.Fatalf("unsupported production licenses = %d, error %v", unsupportedLicenses, err)
 	}
@@ -158,7 +161,7 @@ func TestApplyCompleteSnapshotsIsFencedIdempotentAndFailClosed(t *testing.T) {
 
 	for generation, unsupported := range []ProviderSubscriptionSnapshot{
 		{ID: "sub-plus-old", ProductID: "prod-unknown", Store: "app_store", Environment: "production", Status: "active", GivesAccess: true},
-		{ID: "sub-plus-old", ProductID: "prod-plus", Store: "app_store", Environment: "sandbox", Status: "active", GivesAccess: true},
+		{ID: "sub-plus-old", ProductID: "prod-plus", Store: "test_store", Environment: "sandbox", Status: "active", GivesAccess: true},
 	} {
 		if err := store.ApplySnapshot(ctx, claim(int64(generation+6)), CompleteSnapshot{
 			Complete: true, Subscriptions: []ProviderSubscriptionSnapshot{unsupported},
