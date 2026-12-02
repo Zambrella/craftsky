@@ -197,7 +197,7 @@ test('jump to top has a circular touch target and respects reduced motion', asyn
 	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
 
-test('followed profile uses muted Unfollow and opens paginated mutual followers on a separate page', async ({
+test('followed profile themes Unfollow and opens paginated mutual followers on a separate page', async ({
 	page
 }, testInfo) => {
 	const person = {
@@ -207,6 +207,7 @@ test('followed profile uses muted Unfollow and opens paginated mutual followers 
 		crafts: ['knitting'],
 		isCraftskyProfile: true,
 		viewerIsFollowing: true,
+		customisation: { colour: 'seafoam' },
 		mutualFollowerCount: 3,
 		projectCount: 2,
 		postsLast7Days: 3,
@@ -251,7 +252,7 @@ test('followed profile uses muted Unfollow and opens paginated mutual followers 
 	await page.goto('/profiles/did%3Aplc%3Abob');
 	const unfollow = page.getByRole('button', { name: 'Unfollow', exact: true });
 	await expect(unfollow).toBeVisible();
-	await expect(unfollow).toHaveCSS('background-color', 'rgb(228, 232, 252)');
+	await expect(unfollow).toHaveCSS('background-color', 'rgb(221, 240, 234)');
 	await expect(page.locator('.profile-links button')).toHaveCount(0);
 	await testInfo.attach('followed-profile', {
 		body: await page.screenshot({
