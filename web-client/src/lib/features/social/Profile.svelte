@@ -988,7 +988,6 @@
 		gap: 8px;
 	}
 	.profile-actions .following {
-		background: var(--primary-soft);
 		color: var(--ink);
 	}
 	.profile-actions .icon-button {
@@ -1108,10 +1107,6 @@
 		min-height: 48px;
 		padding: 10px 24px;
 		font-size: 16px;
-		background: light-dark(
-			var(--profile-soft, var(--primary-soft)),
-			var(--surface)
-		);
 		border: 1.5px solid var(--ink);
 		box-shadow: 3px 3px var(--shadow);
 		color: var(--ink);
@@ -1119,6 +1114,12 @@
 	.profile-actions .settings-action,
 	.profile-actions .message-action {
 		border-radius: 50%;
+	}
+	.profile-actions .following,
+	.profile-actions > .secondary-button,
+	.profile-actions .settings-action,
+	.profile-actions .message-action,
+	.profile-actions summary.icon-button {
 		background: light-dark(
 			var(--profile-soft, var(--primary-soft)),
 			var(--surface)
@@ -1128,10 +1129,6 @@
 		border: 0;
 		box-shadow: none;
 		border-radius: 50%;
-		background: light-dark(
-			var(--profile-soft, var(--primary-soft)),
-			var(--surface)
-		);
 		width: 40px;
 		height: 40px;
 	}
