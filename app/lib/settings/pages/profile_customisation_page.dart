@@ -11,8 +11,12 @@ import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
 import 'package:craftsky_app/profile/widgets/profile_customisation_theme.dart';
 import 'package:craftsky_app/profile/widgets/profile_header_background.dart';
 import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
+import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
+import 'package:craftsky_app/subscriptions/subscription_build_config.dart';
+import 'package:craftsky_app/subscriptions/widgets/plus_feature_lock.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
 import 'package:craftsky_app/theme/craftsky_dialog.dart';
+import 'package:craftsky_app/theme/plus_tier_icon.dart';
 import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -95,6 +99,48 @@ class _LoadedCustomisationPageState
     final l10n = AppLocalizations.of(context);
     final notifier = ref.read(profileCustomisationEditorProvider.notifier);
     final draft = widget.value.draft;
+    final lease = ref.watch(
+      sessionRegistryProvider.select(
+        (state) => state.value?.activeLease?.session,
+      ),
+    );
+    final access = subscriptionsEnabled && lease != null
+        ? ref.watch(subscriptionAccessProvider(lease))
+        : null;
+    final confirmedAccess = switch (access) {
+      AsyncData(:final value, isLoading: false, hasError: false)
+          when value.did == widget.value.profileDid =>
+        value,
+      _ => null,
+    };
+    final canSave = confirmedAccess?.allowsPlus == true;
+    final saveLabel = l10n.profileCustomisationSave;
+    final saveText = Text(
+      saveLabel,
+      semanticsLabel: canSave
+          ? null
+          : subscriptionsEnabled
+          ? l10n.plusFeatureRequired(saveLabel)
+          : l10n.plusFeatureComingSoon(saveLabel),
+    );
+
+    void saveOrShowPlus() {
+      if (canSave) {
+        unawaited(notifier.save());
+        return;
+      }
+      unawaited(
+        showPlusFeaturePrompt(
+          context,
+          l10n.profileCustomisationTitle,
+          free: confirmedAccess != null,
+          onRetry: lease == null
+              ? null
+              : () => ref.invalidate(subscriptionAccessProvider(lease)),
+        ),
+      );
+    }
+
     return PopScope<Object?>(
       canPop: !widget.value.isDirty || widget.isSaving,
       onPopInvokedWithResult: (didPop, _) async {
@@ -163,7 +209,7 @@ class _LoadedCustomisationPageState
                       order: const NumericFocusOrder(80),
                       child: ChunkyButton(
                         onPressed: widget.value.isDirty && !widget.isSaving
-                            ? () => unawaited(notifier.save())
+                            ? saveOrShowPlus
                             : null,
                         child: widget.isSaving
                             ? const SizedBox.square(
@@ -172,7 +218,16 @@ class _LoadedCustomisationPageState
                                   strokeWidth: 2,
                                 ),
                               )
-                            : Text(l10n.profileCustomisationSave),
+                            : canSave
+                            ? saveText
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const PlusTierIcon(size: 18),
+                                  const SizedBox(width: 8),
+                                  saveText,
+                                ],
+                              ),
                       ),
                     ),
                   ],

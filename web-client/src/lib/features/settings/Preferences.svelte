@@ -1,5 +1,7 @@
 <script lang="ts">
 	import ProfileShaderBackground from '../social/ProfileShaderBackground.svelte';
+	import PlusTierIcon from '../shell/PlusTierIcon.svelte';
+	import { subscriptionsEnabled } from '../shell/release-config';
 	import { useSubscriptionFeature } from '../shell/subscription-feature';
 	const premium = useSubscriptionFeature();
 	import { profileShaderStyle } from '../social/profile-background-shader.ts';
@@ -77,8 +79,7 @@
 		}
 	);
 	let pattern = $derived(texture({ colour, profileBackground: background }));
-	let loadedPlus = $state(false);
-	const allowsPlus = $derived(premium.allowed('plus', loadedPlus));
+	const allowsPlus = $derived(premium.allowed());
 	let canSetPolicy = $state(false),
 		chatState = $state('disabled');
 	let incoming = $state<'everyone' | 'following' | 'nobody'>('everyone'),
@@ -107,12 +108,8 @@
 			);
 		if (section === 'customisation')
 			return work.load(
-				() =>
-					Promise.all([
-						api.profiles.me(),
-						premium.readAccess(() => api.billing.access())
-					]),
-				([profile, access]) => {
+				() => api.profiles.me(),
+				(profile) => {
 					loaded = true;
 					const custom = effectiveCustomisation(profile.customisation);
 					colour = custom.colour;
@@ -121,7 +118,6 @@
 					savedBackground = background;
 					profileAvatar = profile.avatar || '';
 					profileName = profile.displayName || '';
-					loadedPlus = access.givesAccess && access.effectiveTier !== 'free';
 				},
 				'settings.Preferences.load'
 			);
@@ -200,6 +196,11 @@
 	}
 	function saveCustomisation(event: SubmitEvent) {
 		event.preventDefault();
+		if (!customDirty || work.busy || work.retry) return;
+		if (!allowsPlus) {
+			void premium.require('Customisation');
+			return;
+		}
 		const value = { colour, profileBackground: background };
 		void work.run(
 			() =>
@@ -467,81 +468,86 @@
 				>
 			</section>{/if}{/each}
 {:else if !work.loading && loaded && section === 'customisation'}
-	{#if !allowsPlus}<section class="panel">
-			<h2>Make your profile your own</h2>
-			<p>
-				Profile colours and backgrounds are included with CraftSky Plus and
-				Business.
-			</p>
-			<button class="action" onclick={() => premium.require('Customisation')}
-				>Learn about subscriptions</button
+	<form class="stack customisation-form" onsubmit={saveCustomisation}>
+		<fieldset class="form-fields" disabled={work.busy || !!work.retry}>
+			<div
+				class="profile-preview"
+				role="img"
+				aria-label="Profile customisation preview"
+				style={`--chosen-colour:${colours[colour]}`}
 			>
-		</section>
-	{:else}<form class="stack customisation-form" onsubmit={saveCustomisation}>
-			<fieldset class="form-fields" disabled={work.busy || !!work.retry}>
-				<div
-					class="profile-preview"
-					role="img"
-					aria-label="Profile customisation preview"
-					style={`--chosen-colour:${colours[colour]}`}
-				>
-					{#if profileShaderStyle(background) !== undefined}<ProfileShaderBackground
-							style={profileShaderStyle(background)!}
-							{colour}
-						/>{/if}
-					{#if pattern}<div
-							class="preview-pattern"
-							aria-hidden="true"
-							style:mask-image={pattern}
-						></div>{/if}
-					<Avatar
-						author={{
-							did: session.did,
-							handle: session.handle,
-							displayName: profileName,
-							avatar: profileAvatar
-						}}
-						large
-					/>
+				{#if profileShaderStyle(background) !== undefined}<ProfileShaderBackground
+						style={profileShaderStyle(background)!}
+						{colour}
+					/>{/if}
+				{#if pattern}<div
+						class="preview-pattern"
+						aria-hidden="true"
+						style:mask-image={pattern}
+					></div>{/if}
+				<Avatar
+					author={{
+						did: session.did,
+						handle: session.handle,
+						displayName: profileName,
+						avatar: profileAvatar
+					}}
+					large
+				/>
+			</div>
+			<fieldset>
+				<legend>Colour</legend>
+				<div class="pills colour-choices">
+					{#each Object.entries(colours) as [value, hex]}<label
+							class="check"
+							style={colour === value ? `background:${hex};color:white` : ''}
+							><input
+								type="radio"
+								name="colour"
+								bind:group={colour}
+								{value}
+							/>{value === 'lime'
+								? 'Green'
+								: value === 'dusty-pink'
+									? 'Dusty pink'
+									: title(value)}</label
+						>{/each}
 				</div>
-				<fieldset>
-					<legend>Colour</legend>
-					<div class="pills colour-choices">
-						{#each Object.entries(colours) as [value, hex]}<label
-								class="check"
-								style={colour === value ? `background:${hex};color:white` : ''}
-								><input
-									type="radio"
-									name="colour"
-									bind:group={colour}
-									{value}
-								/>{value === 'lime'
-									? 'Green'
-									: value === 'dusty-pink'
-										? 'Dusty pink'
-										: title(value)}</label
-							>{/each}
-					</div>
-				</fieldset>
-				<fieldset>
-					<legend>Profile background</legend>
-					<div class="pills">
-						{#each backgrounds as value}<label class="check"
-								><input
-									type="radio"
-									name="background"
-									bind:group={background}
-									{value}
-								/>{backgroundLabels[value] || title(value)}</label
-							>{/each}
-					</div>
-				</fieldset>
-				<button
-					class="primary customisation-save"
-					disabled={work.busy || !customDirty}>Save</button
-				>
 			</fieldset>
-		</form>{/if}
+			<fieldset>
+				<legend>Profile background</legend>
+				<div class="pills">
+					{#each backgrounds as value}<label class="check"
+							><input
+								type="radio"
+								name="background"
+								bind:group={background}
+								{value}
+							/>{backgroundLabels[value] || title(value)}</label
+						>{/each}
+				</div>
+			</fieldset>
+			{#if !allowsPlus}
+				<span id="customisation-save-description" hidden>
+					{subscriptionsEnabled()
+						? 'Requires CraftSky Plus'
+						: 'Saving is coming soon'}
+				</span>
+			{/if}
+			<button
+				type="submit"
+				class="primary customisation-save"
+				aria-describedby={allowsPlus
+					? undefined
+					: 'customisation-save-description'}
+				disabled={work.busy || !customDirty}
+			>
+				{#if !allowsPlus}<span data-plus-badge><PlusTierIcon size={18} /></span
+					>{/if}
+				Save
+			</button>
+		</fieldset>
+	</form>
 {:else if !work.loading && loaded && section === 'messaging'}
 	<div class="stack messaging-preferences">
 		{#if !connected}<div class="stack">
@@ -686,8 +692,15 @@
 		background: var(--paper-2);
 	}
 	:global(.settings-workspace) .customisation-save {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
 		width: 100%;
 		margin-top: 12px;
+	}
+	.customisation-save [data-plus-badge] {
+		display: flex;
 	}
 	:global(.settings-workspace) .notification-intro {
 		font-size: 16px;

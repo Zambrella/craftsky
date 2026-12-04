@@ -134,27 +134,54 @@ test('free saved posts keeps the badged folder action and opens a cancellable up
 	expect(writes).toBe(0);
 });
 
-test('free settings feature opens the Plus paywall without navigating', async ({
+test('free customisation previews changes and gates Save without writing', async ({
 	page
 }) => {
 	test.skip(!enabled);
 	await access(page, 'free');
+	let writes = 0;
+	await page.route('**/api/appview/v1/profiles/me/customisation', (route) => {
+		writes++;
+		return route.fulfill({ status: 403 });
+	});
 	await page.goto('/settings');
-	for (const name of ['Customisation', 'Growth']) {
-		const feature = page.getByRole('link', { name, exact: true });
-		await expect(feature.locator('[data-plus-badge] svg')).toBeVisible();
-		await expect(feature.locator('[data-plus-badge]')).not.toHaveText('+');
-	}
-	await page.getByRole('link', { name: 'Customisation', exact: true }).click();
+	const feature = page.getByRole('link', {
+		name: 'Customisation',
+		exact: true
+	});
+	await expect(feature.locator('[data-plus-badge]')).toHaveCount(0);
+	await feature.click();
+	await expect(page).toHaveURL(/\/settings\/customisation$/);
+	await expect(page.getByLabel('Profile customisation preview')).toBeVisible();
+	const save = page.getByRole('button', { name: 'Save', exact: true });
+	await expect(save).toBeDisabled();
+	await expect(save.locator('[data-plus-badge] svg')).toBeVisible();
+	const rose = page.getByRole('radio', { name: 'Rose', exact: true });
+	await rose.check();
+	await save.click();
+
 	const modal = page.getByRole('dialog', {
 		name: 'CraftSky Plus',
 		exact: true
 	});
 	await expect(modal).toBeVisible();
-	await expect(page).toHaveURL(/\/settings$/);
 	await page.keyboard.press('Escape');
 	await expect(modal).not.toBeVisible();
-	await page.getByRole('link', { name: 'Growth', exact: true }).click();
+	await expect(save).toBeFocused();
+	await expect(rose).toBeChecked();
+	expect(writes).toBe(0);
+});
+
+test('free Growth still opens the Plus paywall from Settings', async ({
+	page
+}) => {
+	test.skip(!enabled);
+	await access(page, 'free');
+	await page.goto('/settings');
+	const growth = page.getByRole('link', { name: 'Growth', exact: true });
+	await expect(growth.locator('[data-plus-badge] svg')).toBeVisible();
+	await growth.click();
+	await expect(page).toHaveURL(/\/settings$/);
 	await expect(
 		page.getByRole('dialog', { name: 'CraftSky Plus', exact: true })
 	).toBeVisible();
@@ -220,9 +247,15 @@ for (const section of ['customisation', 'growth'] as const)
 			})
 		);
 		await page.goto(`/settings/${section}`);
-		await page
-			.getByRole('button', { name: 'Learn about subscriptions', exact: true })
-			.click();
+		const save = page.getByRole('button', { name: 'Save', exact: true });
+		if (section === 'customisation') {
+			await page.getByRole('radio', { name: 'Rose', exact: true }).check();
+			await save.click();
+		} else {
+			await page
+				.getByRole('button', { name: 'Learn about subscriptions', exact: true })
+				.click();
+		}
 		const paywall = page.getByRole('dialog', {
 			name: 'CraftSky Plus',
 			exact: true
@@ -242,9 +275,16 @@ for (const section of ['customisation', 'growth'] as const)
 				exact: true
 			})
 		).toHaveCount(0);
-		if (section === 'customisation')
-			await expect(page.locator('.customisation-form')).toBeVisible();
-		else await expect(page.getByText(/Latest snapshot.*2026/)).toBeVisible();
+		if (section === 'customisation') {
+			await expect(save.locator('[data-plus-badge]')).toHaveCount(0);
+			await expect(
+				page.getByRole('radio', { name: 'Rose', exact: true })
+			).toBeChecked();
+			await save.click();
+			await expect(
+				page.getByText('Profile customisation saved.')
+			).toBeVisible();
+		} else await expect(page.getByText(/Latest snapshot.*2026/)).toBeVisible();
 	});
 
 test('growth keeps its latest snapshot while switching periods and counts gaps by day', async ({
