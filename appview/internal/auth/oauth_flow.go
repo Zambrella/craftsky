@@ -312,7 +312,8 @@ func (service *OAuthFlowService) startAccountDeletion(ctx context.Context, owner
 		}
 		requestInfo.AccountDID = &identity.DID
 		requestCtx := WithAccountDeletionAuthRequestAuthority(
-			authCtx, owner, authority.Generation, authority.AuthEpoch, jobID, deviceID,
+			authCtx, owner, authority.Generation, authority.AuthEpoch,
+			identity.PDSEndpoint(), serverMetadata.Issuer, jobID, deviceID,
 		)
 		if completionURI != "" {
 			metadata, _ := AuthRequestMetadataFromContext(requestCtx)

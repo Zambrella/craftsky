@@ -53,7 +53,7 @@ async function calls() {
 }
 test.use({ locale: 'fr-FR' });
 test.beforeEach(async ({ page, context }) => {
-	await page.route('https://status.craftsky.social/app.json', (route) =>
+	await page.route('**/api/service-status', (route) =>
 		route.fulfill({ json: { schemaVersion: 2, revision: 'fixture-healthy' } })
 	);
 	await fetch(fixture + '/__test/reset');
@@ -152,7 +152,8 @@ test('keeps existing saved language choices when browser languages differ', asyn
 	expect(
 		(await calls()).filter(
 			(call) =>
-				call.path.endsWith('/preferences/initialize') || call.method === 'PUT'
+				call.path.startsWith('/v1/languages/') &&
+				(call.path.endsWith('/preferences/initialize') || call.method === 'PUT')
 		)
 	).toHaveLength(0);
 });

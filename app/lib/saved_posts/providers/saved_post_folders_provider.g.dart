@@ -50,7 +50,7 @@ final class SavedPostFoldersProvider
   }
 }
 
-String _$savedPostFoldersHash() => r'4c6960a7e0b84e72c2cd03744052f597ee9d48bb';
+String _$savedPostFoldersHash() => r'1506b26fa44f154312cf855858e19bb60da71365';
 
 final class SavedPostFoldersFamily extends $Family
     with

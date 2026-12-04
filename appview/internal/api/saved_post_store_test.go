@@ -601,6 +601,42 @@ func TestSavedPostStoreListsMoreThanOneHundredDuplicateFoldersExactlyOnce(t *tes
 	}
 }
 
+func TestSavedPostStoreFolderCursorUsesDatabaseCaseMapping(t *testing.T) {
+	pool := testdb.WithSchema(t, savedPostStorePreStateDDL)
+	ctx := ownerlifecycle.WithExpectedGeneration(t.Context(), 1)
+	up, err := testdb.ReadMigration("000024_saved_posts.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(up)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		ALTER TABLE saved_post_folders ALTER COLUMN name TYPE text COLLATE "C";
+		INSERT INTO craftsky_profiles (did, record_cid) VALUES ('did:plc:alice', 'alice-cid');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	store := api.NewSavedPostStore(pool)
+	owner := syntax.DID("did:plc:alice")
+	for _, name := range []string{"Ä", "Ö", "Z"} {
+		if _, err := store.CreateFolder(ctx, owner, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var cursor string
+	for _, want := range []string{"Z", "Ä", "Ö"} {
+		folders, next, err := store.ListFolders(ctx, owner, 1, cursor)
+		if err != nil || len(folders) != 1 || folders[0].Name != want {
+			t.Fatalf("page = %v, %v; want one folder named %q", folders, err, want)
+		}
+		cursor = next
+	}
+	if cursor != "" {
+		t.Fatal("last page returned a cursor")
+	}
+}
+
 func TestSavedPostStoreDeleteFolderUnfilesSavesIdempotently(t *testing.T) {
 	pool := testdb.WithSchema(t, savedPostStorePreStateDDL)
 	ctx := ownerlifecycle.WithExpectedGeneration(context.Background(), 1)
@@ -1180,6 +1216,59 @@ func TestSavedPostStoreConcurrentMutationsRemainSerialValid(t *testing.T) {
 	}
 }
 
+func TestSavedPostStoreDeletesSavesAssignedBeforeFolderLock(t *testing.T) {
+	pool := testdb.WithSchema(t, savedPostStorePreStateDDL)
+	ctx := ownerlifecycle.WithExpectedGeneration(t.Context(), 1)
+	up, err := testdb.ReadMigration("000024_saved_posts.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(up)); err != nil {
+		t.Fatal(err)
+	}
+	owner := syntax.DID("did:plc:alice")
+	postURI := syntax.ATURI("at://did:plc:alice/social.craftsky.feed.post/one")
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO craftsky_profiles (did, record_cid) VALUES ('did:plc:alice', 'alice-cid');
+		INSERT INTO craftsky_posts (uri, did, rkey, cid)
+		VALUES ('at://did:plc:alice/social.craftsky.feed.post/one', 'did:plc:alice', 'one', 'post-one');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	store := api.NewSavedPostStore(pool)
+	folder, err := store.CreateFolder(ctx, owner, "Ideas")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assign, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = assign.Rollback(ctx) }()
+	if _, err := assign.Exec(ctx, `
+		SELECT id FROM saved_post_folders WHERE owner_did = $1 AND id = $2 FOR KEY SHARE
+	`, owner, folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	deleted := make(chan error, 1)
+	go func() { deleted <- store.DeleteFolder(ctx, owner, folder.ID, api.SavedPostFolderRemoveSaves) }()
+	waitForSavedPostStoreActivity(t, pool, `wait_event_type='Lock' AND query LIKE '%saved_post_folders%'`)
+	if _, err := assign.Exec(ctx, `
+		INSERT INTO saved_posts (owner_did, post_uri, folder_id, saved_at) VALUES ($1, $2, $3, now())
+	`, owner, postURI, folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := assign.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitForSavedPostResult(t, deleted, "remove-saves folder deletion"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ReadState(ctx, owner, postURI); !errors.Is(err, api.ErrSavedPostNotFound) {
+		t.Fatalf("save remained after remove-saves deletion: %v", err)
+	}
+}
+
 func waitForSavedPostResult[T any](t *testing.T, result <-chan T, description string) T {
 	t.Helper()
 	select {
@@ -1194,26 +1283,31 @@ func waitForSavedPostResult[T any](t *testing.T, result <-chan T, description st
 
 func waitForSavedPostDeleteTrigger(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	waitForSavedPostStoreActivity(t, pool, `wait_event='PgSleep' AND query LIKE '%DELETE FROM saved_posts%'`)
+}
+
+func waitForSavedPostStoreActivity(t *testing.T, pool *pgxpool.Pool, predicate string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	for {
-		var sleeping bool
+		var active bool
 		if err := pool.QueryRow(ctx, `
 			SELECT EXISTS (
 				SELECT 1 FROM pg_stat_activity
 				WHERE datname=current_database()
-				  AND wait_event='PgSleep'
-				  AND query LIKE '%DELETE FROM saved_posts%'
+				  AND application_name=current_setting('application_name')
+				  AND `+predicate+`
 			)
-		`).Scan(&sleeping); err != nil {
+		`).Scan(&active); err != nil {
 			t.Fatal(err)
 		}
-		if sleeping {
+		if active {
 			return
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatal("timed out waiting for controlled saved-post delete trigger")
+			t.Fatal("timed out waiting for saved-post store activity")
 		case <-time.After(5 * time.Millisecond):
 		}
 	}

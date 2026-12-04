@@ -200,6 +200,8 @@ void main() {
     expect(find.textContaining('Craftsky followers'), findsOneWidget);
     expect(find.textContaining('Updated daily'), findsOneWidget);
     expect(find.textContaining('Dates are UTC'), findsOneWidget);
+    expect(find.text('Latest snapshot: 8/2/2026'), findsOneWidget);
+    expect(find.text('Up 5'), findsOneWidget);
     expect(_followerTotal(tester), '42');
     expect(find.text('followers'), findsOneWidget);
     final totalFinder = find.byKey(const ValueKey('follower-total-count'));
@@ -250,10 +252,12 @@ void main() {
     await tester.tap(find.text('7 days'));
     await tester.pumpAndSettle();
     expect(_followerTotal(tester), '42');
+    expect(find.text('Down 2'), findsOneWidget);
 
     await tester.tap(find.text('1 year'));
     await tester.pumpAndSettle();
     expect(_followerTotal(tester), '42');
+    expect(find.text('No change'), findsOneWidget);
   });
 
   testWidgets('shows loading and retries the current account and period', (
@@ -311,6 +315,7 @@ void main() {
       ),
     );
     expect(find.text('No observations in this period'), findsOneWidget);
+    expect(find.text('Latest snapshot: 7/31/2026'), findsOneWidget);
     expect(_followerTotal(tester), '3');
     expect(find.text('No follower history yet'), findsNothing);
   });
@@ -332,6 +337,7 @@ void main() {
       ),
     );
     expect(find.text('History available since 8/2/2026'), findsOneWidget);
+    expect(find.text('Not enough history'), findsOneWidget);
     expect(find.text('2 days have no observation'), findsOneWidget);
 
     await _pumpGrowth(

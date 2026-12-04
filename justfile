@@ -13,6 +13,15 @@ config-status:
 config-reference:
     ./scripts/config reference
 
+# Regenerate the change archive's human index and machine-readable catalogue.
+docs-index:
+    ./scripts/docs update
+
+# Validate every change card/reference and bounded discovery behavior.
+docs-check:
+    python3 -m unittest discover -s scripts -p 'test_docs_catalog.py'
+    ./scripts/docs check
+
 default:
     @just --list
 
@@ -221,13 +230,6 @@ appview-check:
 policy-artifact:
     python3 scripts/generate-policy-artifact.py
 
-# Owner-run full-launch readiness check. Not part of beta builds or deployments.
-online-safety-readiness *ARGS:
-    ./scripts/online-safety-readiness {{ARGS}}
-
-online-safety-readiness-test:
-    python3 -m unittest discover -s scripts -p 'test_online_safety_readiness.py'
-
 web-test-consent:
     npm run --prefix web test:consent
 
@@ -248,11 +250,11 @@ web-whoami:
 web-build:
     npm run --prefix web build
 
-# Check deployment tooling and consent behavior of the built website.
+# Check deployment tooling and browser behavior of the built website.
 web-check: web-build
     python3 -m unittest discover -s scripts -p 'test_web_deploy.py'
     python3 -m unittest discover -s scripts -p 'test_cloudflare_pages_build.py'
-    WEB_TEST_ROOT=dist npm run --prefix web test:consent
+    WEB_TEST_ROOT=dist npm test --prefix web
 
 # Upload a Worker version for preview without changing live traffic.
 web-preview:
@@ -279,13 +281,11 @@ stats-check:
 stats-dry-run:
     npm run --prefix stats deploy:dry-run
 
-# Repository release quality checks, also used for private beta.
-# Run online-safety-readiness separately before full public launch.
+# Repository release quality checks for public and private beta releases.
 public-release-check:
     just appview-check
     just app-analyze
     just app-test
-    just online-safety-readiness-test
     just web-test-consent
 
 # Format and vet Go code on the host.
@@ -445,12 +445,12 @@ app-run-production-android:
     just app-run-production -- -d emulator
 
 app-analyze:
-    cd app && flutter analyze
+    cd app && dart analyze --fatal-infos
 
 app-test *ARGS:
     # Refresh checkout-local libraries even when the pub cache has a setup marker.
     cd app && dart run rive_native:setup --clean --platform {{os()}}
-    cd app && flutter test {{ARGS}}
+    cd app && flutter test --dart-define=SUBSCRIPTIONS_ENABLED=true {{ARGS}}
 
 # Run the device/process integration suite locally without adding it to the
 # fast widget-test path. DEVICE is a Flutter device id from `flutter devices`.
@@ -473,42 +473,6 @@ app-test-e2e DEVICE:
 # No backend/account required; verifies the selected native Patrol runner.
 app-test-e2e-harness DEVICE:
     python3 scripts/app-test-e2e '{{DEVICE}}' --harness
-
-# Install the standalone Instagram importer's checked dependency graph.
-importer-install:
-    npm ci --prefix instagram-importer
-
-# Start the standalone importer with loopback OAuth metadata.
-importer-dev:
-    npm run --prefix instagram-importer dev
-
-# Run the standalone importer's unit and integration test suite.
-importer-test:
-    npm run --prefix instagram-importer test
-
-# Run generated-contract, type, lint, test, and production-build gates.
-importer-check:
-    npm run --prefix instagram-importer generate:check
-    npm run --prefix instagram-importer typecheck
-    npm run --prefix instagram-importer lint
-    npm run --prefix instagram-importer test
-    npm run --prefix instagram-importer build
-
-# Build the production static artifact in instagram-importer/dist/.
-importer-build:
-    npm run --prefix instagram-importer build
-
-# Build a separately configured stable-staging artifact.
-importer-build-staging:
-    npm run --prefix instagram-importer build:staging
-
-# Build a mock-only artifact with a disabled OAuth metadata marker.
-importer-build-preview:
-    npm run --prefix instagram-importer build:preview
-
-# Run Playwright browser integration and acceptance tests.
-importer-test-e2e *ARGS:
-    npm run --prefix instagram-importer test:e2e -- {{ARGS}}
 
 # Build a mobile release with Sentry enabled, then upload its debug symbols.
 _app-build-mobile TARGET ENV:

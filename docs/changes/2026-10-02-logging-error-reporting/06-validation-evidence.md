@@ -452,3 +452,315 @@ See [the triage record](../../development/sentry-triage-2026-10-28.md) for the l
 - No running DTD/Flutter debug session was available for hot reload. Physical iOS/Android behavior, post-release Sentry delivery/symbolication and production recurrence remain **unverified**. No deployment, synthetic production failure, consent/configuration change or production data mutation was performed; only requested Sentry issue statuses changed. Changes remain local and uncommitted.
 
 - Final complete AppView gate: **passed**, including **7246 integration cases / 7261 final race cases**, zero test skips; module/codegen/vet/Staticcheck, source/binary vulnerability scans, production/media image builds, migration checks, media memory checks and service smoke tests. The initial run found an unsupported sensitive stage label in a new fixture; it was corrected to the production `finalization` stage and verified before the final gate. Transcript: `/tmp/craftsky-sentry-appview-check-final.log`; artifacts: `/var/folders/zl/ymtyvzvn6510ld99pymykhy80000gn/T/tmp.yRiLxQLFta/`. Pinned Tap handshake passed; deterministic event injection remains unavailable.
+
+## Client error-handling audit (13 November 2026)
+
+- Reviewed Flutter and Svelte user messages, consumed failure ownership, native
+  cause chains, request correlation and final SDK privacy filtering. Both clients
+  retain reviewed input copy and distinguish offline, expired-session,
+  permission, missing-content, rate-limit and server failures. Account recovery
+  now explains the underlying failure; pre-`runApp` failures have localized retry
+  UI instead of a blank screen.
+- Consumed billing, media/composer, saved-post, business, relationship and
+  notification failures report their original cause and caught stack. Provider
+  acquisition and already-published `AsyncError` controls verify one issue owner.
+  Retired account operations remain cancellation; exhausted retries report once
+  without changing the retry budget or pending/ambiguous state.
+- Actual SDK-serialized fixtures retain native causes, app frames, operation,
+  status/method and valid AppView UUIDv4 correlation. Protected payload, payment,
+  path, credential and private-prose canaries are absent. Browser diagnostics
+  remain opt-in; no consent, replay, tracing or production collection gate changed.
+- Web validation: **541 unit tests**, Svelte checking with zero errors/warnings,
+  ESLint and Prettier passed. **100 browser checks** passed: 22 authenticated
+  diagnostics/field/action cases, 12 public-page cases and 16 guest-report cases
+  on each of Node preview and local Cloudflare Worker. Diagnostic envelopes were
+  intercepted on loopback. The normal build was restored afterward; source maps
+  remained private and no upload occurred. Logs: `/tmp/craftsky-error-web-unit.log`,
+  `/tmp/craftsky-error-web-browser-node-final.log`,
+  `/tmp/craftsky-error-web-browser-worker.log` and the corresponding public/guest
+  browser logs.
+- Complete Flutter suite: **4240 passed / 44 skipped**
+  (`/tmp/craftsky-error-app-tests-clean.log`). Strict whole-app Dart/Riverpod
+  analysis passed (`/tmp/craftsky-error-app-analysis-final2.log`). The initial run exposed
+  four older positive-correlation fixtures using non-UUID IDs; those fixtures and
+  the shared Instagram corpus now use valid UUIDv4 values. All 96 affected tests
+  passed before the final complete rerun. Malformed-ID privacy controls remain.
+- Backend race verification covered 53 tested packages. The full run found only
+  stale release tests from the earlier switch to strict Dart analysis. Their
+  fixtures now stub both Flutter and Dart, verify `dart analyze --fatal-infos`,
+  and propagate analyzer failures without invoking the host SDK. The complete
+  affected `internal/app` package then passed with `-race`; all other packages
+  passed in the full run. Logs: `/tmp/craftsky-error-appview-tests-final.log` and
+  `/tmp/craftsky-error-appview-app-final.log`. Worktree PostgreSQL/MinIO fixtures
+  were stopped afterward, preserving their volumes.
+- The iOS simulator debug build passed. On this thread's iPad simulator, a hot
+  restart applied the final code; the offline recovery message and Retry action
+  were visually and interactively verified. Flutter tooling reported no runtime
+  errors. Screenshot: `/tmp/craftsky-error-account-offline.png`. The test build
+  used local API access and an empty Sentry DSN.
+- Production Sentry inspection was read-only: eight unresolved Flutter issues and
+  one web issue were listed, with representative existing events inspected for
+  diagnostic gaps. No issue status, production data/configuration, deployment,
+  hosted synthetic event or source-map upload changed. Physical iOS/Android and
+  post-release hosted ingestion/symbolication of these changes remain unverified.
+
+## AppView error-handling audit (13 November 2026)
+
+- Reviewed request handlers/middleware, command rejection callbacks, provider
+  adapters, ingestion, private workers, issue ownership and final local/SDK
+  output against the mandatory logging guide. Checked Sentry Go's error-chain
+  [documentation](https://docs.sentry.io/platforms/go/usage/) and the installed
+  `sentry-go`/`sentry-go/slog` 0.49.0 implementations; no SDK upgrade was needed.
+- Added original causes and operation/stage context to missing API failure
+  owners, including notification, Instagram, saved-content, scheduling, billing,
+  moderation, deletion and safety paths. Durable command rejection callbacks
+  report before the terminal response is persisted. Private supporting logs
+  select the initiating account only on actual failures.
+- Corrected two API classifications: invalid notification preferences still
+  return 400 before storage, while storage outages return 500; malformed manual
+  scheduled-publication input now returns 400 instead of 500. No routes,
+  Lexicons, migrations or wire fields changed.
+- Preserved RevenueCat/Instagram transport, read and decode causes and safe
+  upstream status; link-preview upstream rejection now retains its status.
+  Supporting Sentry Logs no longer overwrite AppView response status with a
+  provider status. Removed raw Instagram webhook-body logging and obsolete
+  response-body configuration, including current reference/Blueprint entries.
+  This is a source/configuration change, not a live Blueprint sync.
+- Workers retain consumed failures and original causes when failure persistence
+  also fails. Job/attempt scopes isolate sibling ownership and breadcrumb
+  timelines. Manual publication keeps the HTTP issue owner; periodic retries
+  remain WARN, exhausted failures and unexpected exits remain actionable.
+  Retry timing, queue persistence, fencing and acknowledgement rules are intact.
+- Serialized local and SDK fixtures verify native cause types, SQLSTATE,
+  provider status, request/job references and initiating identity, with protected
+  payload/credential/session/recipient/URL canaries absent. Independent review
+  identified manual-publication duplication, premature safety-email capture and
+  missing chat scope wiring; all three were corrected.
+- Complete focused observability, middleware, Tap and link-preview suites passed
+  (`/tmp/craftsky-appview-error-focused.log`). Go vet, pinned Staticcheck
+  2026.2.1, configuration lint, generated catalogue/reference checks and all 18
+  Python configuration tests passed. Logs:
+  `/tmp/craftsky-appview-error-vet-final.log`,
+  `/tmp/craftsky-appview-error-staticcheck-final.log` and
+  `/tmp/craftsky-appview-error-config.log`.
+- Backend race/integration coverage passed across **53 tested packages** against
+  worktree PostgreSQL and MinIO. The full `just test` run passed 52 packages and
+  found one older API fixture that permitted the initiating account on its issue
+  but excluded it from supporting failure logs. The fixture now validates that
+  account reference only on cause-bearing failure records; payload/token/device
+  canaries and request/metric/transaction exclusions remain checked. Its focused
+  race rerun passed, followed by the complete API package (194.144 seconds) and
+  final Instagram Meta package (2.298 seconds), both with `-race`. Logs:
+  `/tmp/craftsky-appview-error-race-full.log`,
+  `/tmp/craftsky-appview-error-api-privacy-rerun.log` and
+  `/tmp/craftsky-appview-error-api-final.log`. No race failures were reported.
+  Worktree PostgreSQL/MinIO fixtures were stopped afterward, preserving volumes.
+- Production Sentry inspection was read-only: 20 unresolved issues under the
+  actual `prod` environment; `APP-VIEW-2F` retained a typed PDS 502 cause and
+  provider code on release `craftsky-appview@1.3.2`. That upstream failure does
+  not establish an AppView business-logic defect. No issue status, production
+  data/configuration, deployment or hosted synthetic event changed. The full
+  Docker release-image/Tap acceptance gate (`just appview-check`) was not run;
+  post-release hosted collection of the new diagnostics remains unverified.
+  Flutter and web code were unchanged by this backend pass.
+
+### Profile save rejection diagnostics
+
+AppView emits an expected warning for profile saves rejected during decoding
+or validation. Search for `operation=profile.update` with the request UUID or
+initiating account DID. The warning records the HTTP status, API error code,
+stage and up to eight field paths. Link URL rejections distinguish duplicate
+URLs from invalid URLs. Submitted values and arbitrary input keys are excluded.
+
+The handler fixture passed for local logs and serialized Sentry Logs with
+private-value canaries. The full AppView race and integration suite, 16 Flutter
+profile tests, and Dart analysis passed. Hosted collection remains unverified
+until release.
+
+## Android composer playback (24 November 2026)
+
+The original H.264 clip produced poster and cover images and a black playback
+surface on the Android 17 emulator. MediaKit's GPU output logged
+`EGL_BAD_ATTRIBUTE` after attaching a surface. The direct MediaCodec output
+experiment also showed black frames.
+
+Local Android composer previews now use the Flutter `video_player` Android
+backend with the existing Flutter playback controls and lifecycle coordination.
+The original clip rendered moving frames inline and in landscape fullscreen,
+then returned to Video details. A 90-degree rotation fixture displayed moving
+frames in portrait. Android debug and iOS simulator builds compiled, and
+37 focused Flutter video tests passed. Physical-device playback remains
+unverified for this change.
+
+## Android native video probe (24 November 2026)
+
+Android selection now reads local video metadata and a bounded JPEG from
+`MediaMetadataRetriever` through the same channel contract as iOS. The
+background probe reuses the existing cover-frame decoder and returns
+display-oriented dimensions plus duration when available. The existing
+selection reporter receives a stable platform error code on probe failure.
+This replaces the MediaKit screenshot step recorded below.
+
+On the Android 17 emulator, the original 17-second H.264 clip failed on the
+previous build. The rebuilt debug APK attached the same clip, opened Video
+details with a poster and four cover frames, and returned to the composer
+with the attachment selected. A synthetic 640×360 H.264 clip with 90-degree
+rotation metadata opened with the expected portrait poster.
+
+Twenty focused Flutter tests and Dart analysis passed. Hosted Sentry
+delivery and a physical-device release build remain unverified.
+
+## Android video poster diagnostics (24 November 2026)
+
+Sentry issue FLUTTER-APP-5Q recorded three Android selection failures after
+MediaKit returned no poster. The existing selection reporter now includes the
+capture result, allowlisted codec when there is a single source video track,
+dimensions, available duration and rotation, and whether MediaKit reported a
+hardware pixel format. MediaKit's screenshot API does not expose the native
+error code.
+
+The focused Flutter suites passed with 179 tests and one skip. The serialized
+Sentry event retains the exception and stack alongside the new metadata. The
+event and local diagnostic exclude filename and picker URI canaries. Dart
+analysis passed. The full Flutter suite passed with 4,389 tests and 50 skips.
+The AppView race and integration suite passed against the local PostgreSQL
+and MinIO services.
+
+The maintainer reproduced the failure on a local Android emulator. The local
+record includes a null capture result for a 1920×1080 H.264 clip (17,493 ms,
+rotation 0) with no reported hardware pixel format. The pinned MediaKit Android
+controller completes its first-frame wait after sizing the surface, which does
+not establish that a frame is ready for capture. This makes frame readiness a
+plausible cause. The console trace does not contain the native failure code.
+
+The emulator logcat shows two attempts with the same order. MediaKit published
+a nonzero surface reference, then published `wid: 0` from surface cleanup, then
+the selection controller logged the failure. The probe awaits player disposal
+before the selection controller receives the error. The zero reference belongs
+to cleanup and does not establish the video output state at capture time.
+
+Physical Android reproduction, hosted Sentry collection and release
+symbolication remain unverified for the enriched diagnostics.
+
+## Android video selection diagnostics (18 November 2026)
+
+- The shared Flutter selection controller reports unexpected failures for both
+  composers. A local serialized-envelope test confirms one issue with the
+  Android platform, picker code and caught stack, and checks that the local
+  log and Sentry event exclude the selected file's name and URI.
+- The original Android preview-build failure was not reproduced. Delivery
+  from a rebuilt Android preview, hosted Sentry collection and release
+  symbolication remain unverified.
+
+## Sentry issue triage (20 November 2026)
+
+The Sentry CLI returned 58 unresolved groups over the 365-day lookback, with
+no further pages. The inventory covered all environments across 31 AppView
+groups, 26 Flutter groups and one web group. The resolved and archived
+inventory contained another 142 groups over the same lookback. The
+investigation examined 493 retained events across the open groups.
+
+| Sentry groups | Evidence and disposition |
+| --- | --- |
+| APP-VIEW-P, APP-VIEW-1Z | The pinned Indigo resolver could lose a failed HTTPS well-known lookup and proceed with an empty DID when DNS was skipped for `.bsky.social`. A local reproduction confirmed this path. The resolver now carries the error through and still verifies the declared handle against the DID document. Future reports distinguish handle well-known, PLC and DID well-known HTTP failures. The three 1Z follow failures were target DID lookups with no preserved provider status. |
+| APP-VIEW-2C, APP-VIEW-29 | The historical chat errors lacked their provider details. Chat diagnostics now distinguish a failed OAuth refresh from a failed chat RPC and identify DID lookup, protected-resource discovery and authorization-server metadata, with reviewed status and codes. |
+| APP-VIEW-21, APP-VIEW-22, APP-VIEW-25, APP-VIEW-26, APP-VIEW-27, APP-VIEW-28, APP-VIEW-2A, APP-VIEW-2B, APP-VIEW-2D, APP-VIEW-2E, APP-VIEW-2F, APP-VIEW-2W, APP-VIEW-2X, APP-VIEW-2Y, APP-VIEW-1A, APP-VIEW-1B, APP-VIEW-1C | Occurrence histories showed provider 502/503, network, TLS and deadline failures. The three oldest groups came from dev. Existing stages and retry metadata identify the affected chat operations. |
+| APP-VIEW-8, APP-VIEW-2V | The generic 5xx group crossed multiple routes in dev and production. Most production occurrences were prior link-preview failures, before the current handler retained the specific fetch cause. The HTTP fallback now records the v1 error code when it owns the issue. 2V already identifies DNS NXDOMAIN in a link-preview fetch. |
+| APP-VIEW-N, APP-VIEW-Q, APP-VIEW-13, APP-VIEW-16, APP-VIEW-20, APP-VIEW-24, APP-VIEW-H | PDS, transport and Firebase dependency failures. Existing provider status and error types establish the boundary. New AppView diagnostics add the classified request route and distinguish dial, read and write failures and known TLS, response-header and response-body timeout paths. |
+| APP-VIEW-1Y, FLUTTER-APP-4G, FLUTTER-APP-4H | Post reporting returned HTTP 500. Both Flutter groups had a request UUID match with an AppView report-store check constraint failure. Migration 000120 corrected the constraint in AppView 1.3.0. |
+| FLUTTER-APP-4Y | A PDS write returned 401 and cleared the active session while the composer could still build. A regression reproduced the widget failure. Both native composer sheets now tolerate the expected session cancellation. |
+| FLUTTER-APP-51, FLUTTER-APP-57, FLUTTER-APP-58, FLUTTER-APP-59 | Nine iOS occurrences while paused showed `HttpException` without an HTTP response. The original connection failure phase remains unknown. The protected console and native issue now select the exact reviewed Dart HTTP close phase or retain a generic transport explanation. |
+| FLUTTER-APP-52, FLUTTER-APP-53, FLUTTER-APP-54, FLUTTER-APP-55, FLUTTER-APP-4Z, FLUTTER-APP-50, FLUTTER-APP-4M, FLUTTER-APP-4N, FLUTTER-APP-4P | Login or chat failed with an AppView 502/503, a stable response code where available and an AppView request UUID. The provider and route findings above cover the server-side investigations. |
+| FLUTTER-APP-4J, FLUTTER-APP-4S, FLUTTER-APP-4T, FLUTTER-APP-4V, FLUTTER-APP-4W, FLUTTER-APP-4Q | Five 502 responses lacked JSON and AppView correlation. The like action in FLUTTER-APP-4Q timed out waiting for a response and had no AppView request UUID. The reports already distinguish these cases. The responding edge and cause of the delayed write response were not established. |
+| FLUTTER-APP-4R, FLUTTER-APP-4X, FLUTTER-APP-4K | The seven video assertions predate the native player disposal guard shipped in Flutter app 1.12.0+18. The guard and regression test are present in the current checkout. |
+| FLUTTER-APP-56 | The single Android ANR retains both native threads and the lifecycle timeline. The main thread waits during Flutter surface destruction while Impeller's Vulkan raster thread is blocked in `vkDeviceWaitIdle`. The pinned engine still contains this path. |
+| WEB-CLIENT-2 | The source-mapped event ended at the prior settings sign-out handler's generic non-2xx exception. The current browser already uses the typed API transport. The Worker now logs sign-out with its own operation, status, stable code and validated request UUID when available. The historic response status is unknown. |
+
+Local regressions reproduce the identity lookup and composer failures, and
+check retained fields and privacy canaries in serialized diagnostic sinks.
+Flutter analysis was clean and the full suite passed 4,366 tests with 50
+skipped. The web type check and lint passed, and all 615 web tests passed.
+AppView race and integration coverage passed across the full run and two
+package reruns. The full run picked up a chat test that moved after package
+discovery, and the scheduled-posts check found the new MinIO bucket had
+not been initialized. The final chat race suite and the scheduled-posts
+race suite after repository-provided MinIO initialization both passed.
+Device recurrence, native release symbolication and hosted delivery of the
+new fields remain unverified. The worktree contains the changes and live
+Sentry was accessed read-only.
+
+## Sentry issue triage (27 November 2026)
+
+The Sentry CLI returned 92 unresolved groups, with no further issue pages.
+Event pagination yielded 707 occurrences across 40 AppView groups, 51 Flutter
+groups and one web group. The inventory included three dev-only AppView groups
+and three groups containing both production and development events.
+
+### AppView
+
+| APP-VIEW suffixes | Disposition |
+| --- | --- |
+| 1Y | Post-report constraint failures ended before AppView 1.3.0, which shipped migration 000120. |
+| P, 1Z | The current identity resolver propagates a failed HTTPS well-known lookup and records its source boundary. The original upstream response in the follow failures is unknown. |
+| 2C, 29 | AppView 1.5.0 and later identify chat OAuth refresh and metadata discovery stages and retain reviewed provider status and codes. |
+| 8 | The generic 5xx group contains several routes and environments. The current link-preview handler retains the fetch cause. Public profile reads now preserve the resolver cause and classify its stage, covering the latest production occurrence. |
+| 30 | Five PostgreSQL deadlines affected public browsing. All four occurrences with route classification were on guest project search. Diagnostics now identify candidate lookup, author hydration and post enrichment steps. The reason PostgreSQL exceeded the deadline remains unknown. |
+| 25, 26, 32, 37, 38 | Protected causes now include reviewed socket errors and the federated HTTP purpose and failure kind. |
+| 21, 28, 2F, 2W, N, Q | The current events identify upstream PDS failures. All 61 occurrences in 2F were HTTP 502 during chat status fetch, including four on AppView 1.6.1. |
+| 13, 16, 1A, 1B, 1C, 20, 22, 24, 27, 2A, 2B, 2D, 2E, 2X, 2Y, 2Z, 31, 33, 34, 35, 36 | Network, TLS or deadline events. Existing operation, stage and transport diagnostics cover these paths. The three oldest dev-only groups are 1A, 1B and 1C. |
+| 2V | Link-preview diagnostics already identify the DNS name-not-found result. |
+
+### Flutter
+
+| FLUTTER-APP suffixes | Disposition |
+| --- | --- |
+| 5G | Project-feed decoding rejected a DID returned as the author's handle after AppView identity lookup failed. The shared AppView search response now uses the standard `handle.invalid` sentinel and keeps the author DID. |
+| K | Registration previously replaced the underlying failure with a generic outcome. The existing provider owner now receives the original cause, caught stack and a bounded request or browser-launch stage. The UI still uses the existing localized recovery copy. |
+| 5E | The native video player now records whether the source was local or published, the known playback backend and fullscreen state when available. Native error text and source URLs stay out of the reports. |
+| 4G, 4H | The reported HTTP 500s correlate with APP-VIEW-1Y. AppView migration 000120 fixed the underlying constraint. |
+| 4K, 4R, 4X | The playback assertions all came from builds before the native player lifecycle guard in 1.12.0+18. The November 26 occurrence in 4R was from 1.10.0+15. |
+| 4Y | The shared composer language provider now handles the expected account cancellation during composer teardown. |
+| 5Q | Android local video preview moved to native playback in 1.14.1+22. The previously failing H.264 clip passed the local emulator check. |
+| 56 | The Android ANR already includes lifecycle breadcrumbs and native stacks showing a Vulkan wait during surface teardown. The pinned Flutter engine owns that path. |
+| 4J, 4S, 4T, 4V, 4W, 5S, 4Q | The recorded 502 payloads were non-JSON and the like timeout had no response. The existing response-kind and correlation diagnostics cover these cases. |
+| 4M, 4N, 4P, 4Z, 50, 52, 53, 54, 55, 5A, 5F, 5H, 5J, 5K, 5N, 5P, 60, 61 | AppView returned a 502 or 503 with a request UUID. Correlation linked 60 to a PDS 502 on chat read, 5F and 61 to mention identity lookup failures, and eight events in 5H, 5J, 5K and 5N to timeline author-handle resolution failures. The server already records their operation and cause. |
+| 51, 57, 58, 59, 5B, 5C, 5D, 5M, 5R, 5T, 5V, 5W, 5X, 5Y, 5Z | The transport failed before an AppView response was available. The current client records reviewed connection-close phases. Additional reviewed socket messages now distinguish refusal, route failure, read/write failure and timeout where the native cause exposes them. |
+
+### Web
+
+WEB-CLIENT-2 occurred once on 1.11.4. The current settings sign-out flow already
+reports the operation, HTTP status, stable code and validated AppView request
+UUID when available. The exact failure response from November 9 is unknown.
+Sentry has the web 1.15.1 debug-ID artifact bundle. Its newest web Release record
+is still 1.11.4. The pipeline uploads source maps independently of Release record
+creation, and Sentry can create the record on ingest.
+
+### Sentry status
+
+All 92 groups were marked resolved in the next release. A separate read of
+each issue verified the release-scoped activity, and a fresh unresolved search
+returned zero groups across all three projects. Sentry recorded AppView 1.6.1,
+Flutter 1.15.1+24 and web 1.11.4 as the current release anchors. A matching
+event from the already deployed web 1.15.1 can therefore qualify as a
+regression once Sentry sees that release.
+
+### Local validation
+
+AppView's full `just test` race and integration suite passed with the
+worktree's PostgreSQL and MinIO. Focused tests cover a failed author lookup,
+the typed public-profile resolver cause and a real PostgreSQL candidate-query
+deadline. The serialized diagnostics retain the selected stage and correlation
+with private-value canaries excluded.
+
+Flutter static analysis passed. The full Flutter suite passed 4,432 tests
+with 51 skips. Focused tests verify the original registration cause and stack,
+playback context and selected socket failures in serialized Sentry and local
+diagnostics with private-value canaries.
+
+Web type checking and all 657 unit tests passed. The settings sign-out
+regression passed in both Vite preview and the local Cloudflare Worker.
+The test verifies the serialized failure context, recovery message and
+exclusion of account identifiers and upstream text.
+
+No Flutter debug process was available for hot reload. The new changes are
+local, and hosted diagnostic delivery remains unverified.

@@ -11,6 +11,7 @@ import (
 
 	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/middleware"
+	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/relationships"
 	"social.craftsky/appview/internal/subscriptions"
 )
@@ -129,7 +130,7 @@ func (s *SavedPostService) ListSavedPosts(ctx context.Context, owner syntax.DID,
 	for _, row := range rowsByURI {
 		did, err := syntax.ParseDID(row.DID)
 		if err != nil {
-			return SavedPostPage{}, ErrSavedPostIdentityUnavailable
+			return SavedPostPage{}, observability.WrapError("saved post identity unavailable", errors.Join(ErrSavedPostIdentityUnavailable, err))
 		}
 		if _, seen := seenSubjects[did]; !seen {
 			seenSubjects[did] = struct{}{}
@@ -146,6 +147,7 @@ func (s *SavedPostService) ListSavedPosts(ctx context.Context, owner syntax.DID,
 		}
 	}
 	rows := make([]*PostRow, 0, len(refs))
+	eligibleRefs := make([]SavedPostRef, 0, len(refs))
 	postURIs := make([]string, 0, len(refs))
 	for _, ref := range refs {
 		row := rowsByURI[ref.PostURI]
@@ -157,11 +159,12 @@ func (s *SavedPostService) ListSavedPosts(ctx context.Context, owner syntax.DID,
 			continue
 		}
 		rows = append(rows, row)
+		eligibleRefs = append(eligibleRefs, ref)
 		postURIs = append(postURIs, row.URI)
 	}
 	handles, err := resolveHandlesForRows(ctx, rows, s.resolver)
 	if err != nil {
-		return SavedPostPage{}, ErrSavedPostIdentityUnavailable
+		return SavedPostPage{}, observability.WrapError("saved post identity unavailable", errors.Join(ErrSavedPostIdentityUnavailable, err))
 	}
 	summaries, err := s.hydrator.EngagementSummaries(ctx, owner.String(), []string{}, postURIs)
 	if err != nil {
@@ -169,24 +172,17 @@ func (s *SavedPostService) ListSavedPosts(ctx context.Context, owner syntax.DID,
 	}
 	items := make([]SavedPostItem, 0, len(rows))
 	responses := make([]*PostResponse, 0, len(rows))
-	for _, ref := range refs {
+	for _, ref := range eligibleRefs {
 		row := rowsByURI[ref.PostURI]
-		if row == nil || ((row.ReplyRootURI != nil || row.ReplyParentURI != nil) && !contextStates[ref.PostURI]) {
-			continue
-		}
-		did := syntax.DID(row.DID)
-		if !savedPostPolicyAllows(states[did]) {
-			continue
-		}
 		response := buildPostResponse(row, handles[row.DID], s.hydrator)
 		applyEngagementSummary(response, summaries[row.URI])
-		ApplyPostAuthorViewerState(response, states[did])
+		ApplyPostAuthorViewerState(response, states[syntax.DID(row.DID)])
 		items = append(items, SavedPostItem{Post: response, SavedAt: ref.SavedAt, FolderID: ref.FolderID})
 		responses = append(responses, response)
 	}
 	if err := attachQuoteViews(ctx, s.hydrator, s.resolver, responses); err != nil {
 		if errors.Is(err, ErrHandleUnavailable) {
-			return SavedPostPage{}, ErrSavedPostIdentityUnavailable
+			return SavedPostPage{}, observability.WrapError("saved post identity unavailable", errors.Join(ErrSavedPostIdentityUnavailable, err))
 		}
 		return SavedPostPage{}, err
 	}
@@ -263,6 +259,7 @@ func SavePostHandler(targets SavedPostTargetResolver, store SavedPostMutationSto
 		if assignment.Present && len(accessReaders) > 0 {
 			access, err := accessReaders[0].SelfAccess(r.Context(), owner, time.Now())
 			if err != nil {
+				observability.ReportRequestFailure(r.Context(), err, "saved.post", "subscription_access")
 				writeSavedPostError(w, r, http.StatusServiceUnavailable, "subscription_unavailable", "subscription access unavailable", nil)
 				return
 			}
@@ -277,21 +274,29 @@ func SavePostHandler(targets SavedPostTargetResolver, store SavedPostMutationSto
 			return
 		}
 		if err != nil {
+			observability.ReportRequestFailure(r.Context(), err, "saved.post.save", "target_lookup")
 			writeSavedPostError(w, r, http.StatusInternalServerError, "internal_error", "saved post target lookup failed", nil)
 			return
 		}
 		result, err := store.Save(r.Context(), owner, uri, assignment)
+		if writeSavedPostMutationAccessError(w, r, err, "saved.post.save") {
+			return
+		}
 		if errors.Is(err, ErrSavedPostFolderNotFound) {
 			writeSavedPostError(w, r, http.StatusNotFound, "saved_post_folder_not_found", "saved post folder not found", nil)
 			return
 		}
 		if err != nil {
+			observability.ReportRequestFailure(r.Context(), err, "saved.post.save", "store")
 			writeSavedPostError(w, r, http.StatusInternalServerError, "internal_error", "saved post mutation failed", nil)
 			return
 		}
 		if len(accessReaders) > 0 {
 			access, err := accessReaders[0].SelfAccess(r.Context(), owner, time.Now())
 			if err != nil || !access.AllowsPlus() {
+				if err != nil {
+					observability.ReportRequestFailure(r.Context(), err, "saved.post.save", "subscription_access")
+				}
 				// An ordinary save stays available even if access cannot be read.
 				// Its retained folder association must not be disclosed on lapse.
 				result.State.FolderID = nil
@@ -313,6 +318,7 @@ func UnsavePostHandler(store SavedPostMutationStore) http.Handler {
 		}
 		uri := syntax.ATURI("at://" + did.String() + "/" + craftskyPostNSID + "/" + rkey.String())
 		if err := store.Unsave(r.Context(), owner, uri); err != nil {
+			observability.ReportRequestFailure(r.Context(), err, "saved.post.delete", "store")
 			writeSavedPostError(w, r, http.StatusInternalServerError, "internal_error", "saved post delete failed", nil)
 			return
 		}
@@ -332,11 +338,15 @@ func CreateSavedPostFolderHandler(store SavedPostFolderStore) http.Handler {
 			return
 		}
 		folder, err := store.CreateFolder(r.Context(), owner, name)
+		if writeSavedPostMutationAccessError(w, r, err, "saved.folder.create") {
+			return
+		}
 		if err != nil {
 			if _, ok := err.(*FieldError); ok {
 				writeSavedPostFieldError(w, r, err)
 				return
 			}
+			observability.ReportRequestFailure(r.Context(), err, "saved.folder.create", "store")
 			writeSavedPostError(w, r, http.StatusInternalServerError, "internal_error", "saved post folder create failed", nil)
 			return
 		}
@@ -356,6 +366,9 @@ func RenameSavedPostFolderHandler(store SavedPostFolderStore) http.Handler {
 			return
 		}
 		folder, err := store.RenameFolder(r.Context(), owner, r.PathValue("folderId"), name)
+		if writeSavedPostMutationAccessError(w, r, err, "saved.folder.rename") {
+			return
+		}
 		if status, code, handled := mapSavedPostFolderError(savedPostFolderRename, err); handled {
 			writeSavedPostError(w, r, status, code, "saved post folder not found", nil)
 			return
@@ -365,6 +378,7 @@ func RenameSavedPostFolderHandler(store SavedPostFolderStore) http.Handler {
 				writeSavedPostFieldError(w, r, err)
 				return
 			}
+			observability.ReportRequestFailure(r.Context(), err, "saved.folder.rename", "store")
 			writeSavedPostError(w, r, http.StatusInternalServerError, "internal_error", "saved post folder rename failed", nil)
 			return
 		}
@@ -384,11 +398,15 @@ func DeleteSavedPostFolderHandler(store SavedPostFolderStore) http.Handler {
 			return
 		}
 		err = store.DeleteFolder(r.Context(), owner, r.PathValue("folderId"), mode)
+		if writeSavedPostMutationAccessError(w, r, err, "saved.folder.delete") {
+			return
+		}
 		if status, _, handled := mapSavedPostFolderError(savedPostFolderDelete, err); handled {
 			w.WriteHeader(status)
 			return
 		}
 		if err != nil {
+			observability.ReportRequestFailure(r.Context(), err, "saved.folder.delete", "store")
 			writeSavedPostError(w, r, http.StatusInternalServerError, "internal_error", "saved post folder delete failed", nil)
 			return
 		}
@@ -413,6 +431,7 @@ func ListSavedPostFoldersHandler(store SavedPostFolderStore) http.Handler {
 			return
 		}
 		if err != nil {
+			observability.ReportRequestFailure(r.Context(), err, "saved.folder.list", "store")
 			writeSavedPostError(w, r, http.StatusInternalServerError, "internal_error", "saved post folder list failed", nil)
 			return
 		}
@@ -440,6 +459,7 @@ func ListSavedPostsHandler(service SavedPostListService, accessReaders ...interf
 		if len(accessReaders) > 0 {
 			access, err := accessReaders[0].SelfAccess(r.Context(), owner, time.Now())
 			if err != nil {
+				observability.ReportRequestFailure(r.Context(), err, "saved.post", "subscription_access")
 				writeSavedPostError(w, r, http.StatusServiceUnavailable, "subscription_unavailable", "subscription access unavailable", nil)
 				return
 			}
@@ -458,9 +478,11 @@ func ListSavedPostsHandler(service SavedPostListService, accessReaders ...interf
 			writeSavedPostError(w, r, http.StatusBadRequest, "invalid_cursor", "invalid cursor", nil)
 			return
 		case errors.Is(err, ErrSavedPostIdentityUnavailable):
+			observability.ReportRequestFailure(r.Context(), err, "saved.post.list", "identity")
 			writeSavedPostError(w, r, http.StatusBadGateway, "identity_unavailable", "could not resolve handle", nil)
 			return
 		case err != nil:
+			observability.ReportRequestFailure(r.Context(), err, "saved.post.list", "store")
 			writeSavedPostError(w, r, http.StatusInternalServerError, "internal_error", "saved post list failed", nil)
 			return
 		}
@@ -477,6 +499,19 @@ func ListSavedPostsHandler(service SavedPostListService, accessReaders ...interf
 		}
 		writeSavedPostJSON(w, http.StatusOK, page)
 	})
+}
+
+func writeSavedPostMutationAccessError(w http.ResponseWriter, r *http.Request, err error, operation string) bool {
+	switch {
+	case errors.Is(err, subscriptions.ErrFeatureAccessRequired):
+		writeSavedPostError(w, r, http.StatusForbidden, "subscription_required", "Plus subscription required", nil)
+	case errors.Is(err, subscriptions.ErrFeatureAccessUnavailable):
+		observability.ReportRequestFailure(r.Context(), err, operation, "subscription_access")
+		writeSavedPostError(w, r, http.StatusServiceUnavailable, "subscription_unavailable", "subscription access unavailable", nil)
+	default:
+		return false
+	}
+	return true
 }
 
 func savedPostOwner(w http.ResponseWriter, r *http.Request) (syntax.DID, bool) {

@@ -56,6 +56,7 @@ const profile = (owner) => ({
 	did: owner,
 	handle: owner.endsWith('bob') ? 'bob.test' : 'alice.test',
 	displayName: owner.endsWith('bob') ? 'Bob Maker' : 'Alice Maker',
+	...(control.shareAvatar ? { avatar: control.shareAvatar } : {}),
 	description: 'Making a little every day.',
 	crafts: [
 		'social.craftsky.feed.defs#knitting',
@@ -95,6 +96,44 @@ const post = (owner, rkey = 'first', payload = {}) => ({
 	viewerHasSaved: false,
 	...payload
 });
+
+function editableProject(project) {
+	const patterns = project.common?.patterns;
+	if (!Array.isArray(patterns)) return project;
+	return {
+		...project,
+		common: {
+			...project.common,
+			patterns: patterns.map((pattern, existingIndex) => ({
+				...pattern,
+				existingIndex
+			}))
+		}
+	};
+}
+
+// Reopen the fixture's actual retained-entry edits using the AppView patch shape.
+function mergePatternEdit(before, changes) {
+	const { patterns, ...common } = changes.common;
+	const previous = before.common?.patterns ?? [];
+	return {
+		...before,
+		...changes,
+		common: {
+			...before.common,
+			...common,
+			patterns: patterns.map(({ existingIndex, ...patch }) => {
+				const pattern = { ...previous[existingIndex] };
+				for (const [key, value] of Object.entries(patch)) {
+					if (value === null) delete pattern[key];
+					else pattern[key] = value;
+				}
+				return pattern;
+			})
+		}
+	};
+}
+
 // Rich, account-scoped read models are opt-in review fixtures, never live chat/PDS data.
 const visualImage = {
 	cid: 'bafyvisualillustration',
@@ -322,7 +361,7 @@ function visualData(owner) {
 	if (!state.events.length) state.events.push(event);
 	state.business.products = state.business.products.map((product) => ({
 		...product,
-		image: { ...product.image, ...visualImage }
+		images: product.images.map((image) => ({ ...image, ...visualImage }))
 	}));
 	for (const category of [
 		'like',
@@ -355,8 +394,8 @@ function visualChatStatus(value) {
 		lastSuccessAt: '2026-11-02T10:30:00Z'
 	};
 }
-function visualGrowth(period = '30d') {
-	const length = period === '7d' ? 7 : period === '1y' ? 365 : 30;
+function followerGrowthFixture(period = '30d') {
+	const length = period === '7d' ? 7 : period === '1y' ? 366 : 30;
 	const end = new Date('2026-11-02T00:00:00Z');
 	const points = Array.from({ length }, (_, index) => {
 		const day = new Date(end);
@@ -418,12 +457,14 @@ function reset() {
 						{
 							title: 'Blue wool',
 							uri: 'https://shop.example/wool',
-							image: {
-								cid: 'bafyproduct',
-								mime: 'image/png',
-								size: 200,
-								alt: 'Blue wool'
-							},
+							images: [
+								{
+									cid: 'bafyproduct',
+									mime: 'image/png',
+									size: 200,
+									alt: 'Blue wool'
+								}
+							],
 							price: { amount: '12.5', currency: 'GBP' }
 						}
 					]
@@ -470,6 +511,10 @@ createServer(async (req, res) => {
 		for (const [name, flags] of Object.entries(value.owners || {})) {
 			if (Object.hasOwn(flags, 'languages'))
 				settings.get(owners[name]).languages = flags.languages;
+			if (Object.hasOwn(flags, 'business'))
+				settings.get(owners[name]).business = flags.business;
+			if (Object.hasOwn(flags, 'instagram'))
+				settings.get(owners[name]).instagram = flags.instagram;
 		}
 		control = {
 			...control,
@@ -635,6 +680,11 @@ createServer(async (req, res) => {
 				flags.apiStatus === 401 ? 'session_expired' : 'temporary_unavailable',
 			message: 'Controlled fixture response'
 		});
+	if (pathname === '/v1/profiles/me/follower-growth' && method === 'GET')
+		return send(
+			200,
+			followerGrowthFixture(url.searchParams.get('period') || '30d')
+		);
 	// Visual data is explicitly enabled by the capture suite; default regression fixtures stay unchanged.
 	if (control.visual === true || flags.visual === true) {
 		const visual = visualData(owner);
@@ -805,13 +855,23 @@ createServer(async (req, res) => {
 			);
 			return send(200, page(items));
 		}
-		if (pathname === '/v1/profiles/me/follower-growth')
-			return send(200, visualGrowth(url.searchParams.get('period') || '30d'));
 		const relationships = pathname.match(
 			/^\/v1\/profiles\/([^/]+)\/(followers|following|mutes|blocks|mutual-followers)$/
 		);
 		if (relationships && method === 'GET') {
 			const kind = relationships[2];
+			if (
+				relationships[1].replace(/^@/, '') === 'did:plc:bob' &&
+				['followers', 'following'].includes(kind)
+			) {
+				const next = url.searchParams.get('cursor');
+				const items = next ? [visual.peers[1]] : [visual.peers[0]];
+				return send(200, {
+					items,
+					cursor: next ? null : 'profile-next',
+					totalCount: 2
+				});
+			}
 			const items =
 				kind === 'followers' || kind === 'mutual-followers'
 					? visual.peers.slice(0, 2)
@@ -1123,7 +1183,7 @@ createServer(async (req, res) => {
 	if (pathname === '/v1/profiles/me/business') {
 		if (
 			!req.headers['idempotency-key'] ||
-			req.headers['if-match'] !== state.business?.cid
+			req.headers['if-match'] !== (state.business?.cid || '*')
 		)
 			return send(409, {
 				error: 'business_conflict',
@@ -1133,7 +1193,11 @@ createServer(async (req, res) => {
 			state.business = null;
 			return send(204);
 		}
-		const previous = state.business;
+		const previous = state.business || {
+			cid: 'business-cid-new',
+			businessTypes: [],
+			products: []
+		};
 		state.business = {
 			...body,
 			cid: `${previous.cid}-next`,
@@ -1142,9 +1206,39 @@ createServer(async (req, res) => {
 				...previous.businessTypes.filter((value) => !value.known)
 			],
 			offerings: body.offerings.map((value) => ({ value, known: true })),
-			products: body.preserveProducts ? previous.products : body.products
+			products: body.preserveProducts
+				? previous.products
+				: body.products.map((product) => ({
+						...product,
+						images: product.images.map(({ image, alt, aspectRatio }) => ({
+							cid: image.ref.$link,
+							mime: image.mimeType,
+							size: image.size,
+							alt,
+							...(aspectRatio ? { aspectRatio } : {})
+						}))
+					}))
 		};
 		return send(200, { cid: state.business.cid });
+	}
+	if (
+		(pathname === '/v1/events' && method === 'POST') ||
+		(pathname.startsWith('/v1/events/') && method === 'PUT')
+	) {
+		if (
+			![body.startsAt, body.endsAt].every(
+				(value) =>
+					typeof value === 'string' &&
+					/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)
+			)
+		)
+			return send(422, {
+				error: 'validation_failed',
+				message: 'invalid business event',
+				fields: {
+					startsAt: 'startsAt and endsAt must form a valid event time range'
+				}
+			});
 	}
 	if (pathname === '/v1/events') {
 		if (method === 'POST') {
@@ -1176,6 +1270,7 @@ createServer(async (req, res) => {
 		);
 		if (!item)
 			return send(404, { error: 'event_missing', message: 'Not found' });
+		if (method === 'GET') return send(200, item);
 		if (req.headers['if-match'] !== item.cid)
 			return send(409, { error: 'event_conflict', message: 'Event changed' });
 		if (method === 'DELETE') {
@@ -1195,10 +1290,29 @@ createServer(async (req, res) => {
 			uri: item.uri
 		});
 	}
+	if (pathname === '/v1/billing/web-prices' && method === 'GET')
+		return send(200, {
+			items: [
+				{
+					tier: 'plus',
+					amount: 249,
+					currency: 'gbp',
+					taxBehavior: 'inclusive'
+				},
+				{
+					tier: 'business',
+					amount: 899,
+					currency: 'gbp',
+					taxBehavior: 'inclusive'
+				}
+			]
+		});
 	if (pathname === '/v1/billing/account')
 		return send(200, {
 			billingAccountId: 'billing-1',
 			revenueCatAppUserId: 'private-rc-id',
+			webCheckoutAvailable: false,
+			reconciledAt: new Date().toISOString(),
 			requestedGeneration: 1,
 			reconciledGeneration: 1,
 			reconciliationStale: false,
@@ -1217,24 +1331,20 @@ createServer(async (req, res) => {
 		});
 	if (pathname === '/v1/billing/reconciliation')
 		return send(200, { generation: 1 });
-	if (pathname === '/v1/billing/licenses/license-1/assignment') {
-		if (method === 'DELETE') {
-			delete state.license.assignedDid;
-			return send(204);
-		}
-		state.license.assignedDid = body.targetDid;
-		return send(200, {
-			licenseId: 'license-1',
-			targetDid: body.targetDid,
-			assignedAt: '2026-11-02T12:00:00Z'
-		});
-	}
 	if (pathname === '/v1/migrations/instagram/account') {
 		if (method === 'DELETE') {
 			state.instagram = null;
 			return send(204);
 		}
 		return send(200, { integrationAvailable: true, account: state.instagram });
+	}
+	if (
+		pathname === '/v1/migrations/instagram/post-imports/lookup' &&
+		method === 'POST'
+	) {
+		if (state.instagram?.state !== 'active' || !state.instagram.verifiedAt)
+			return send(403, { error: 'instagram_verification_required' });
+		return send(200, { items: [] });
 	}
 	if (
 		pathname === '/v1/migrations/instagram/verifications' &&
@@ -1251,14 +1361,20 @@ createServer(async (req, res) => {
 			dmUrl: 'https://www.instagram.com/direct/t/fixture'
 		});
 	}
-	if (pathname === '/v1/migrations/instagram/verifications/current') {
+	if (pathname === '/v1/migrations/instagram/verifications/current')
+		return send(200, { verification: state.verification });
+	if (pathname === '/v1/migrations/instagram/verifications/verify-1') {
+		if (method === 'DELETE') {
+			state.verification = null;
+			return send(204);
+		}
 		if (state.verification?.state === 'pendingDm')
 			state.verification = {
 				...state.verification,
 				state: 'pendingConfirmation',
 				candidateUsername: 'alice_makes'
 			};
-		return send(200, { verification: state.verification });
+		return state.verification ? send(200, state.verification) : send(404);
 	}
 	if (pathname.endsWith('/verifications/verify-1/confirm')) {
 		state.instagram = {
@@ -1276,6 +1392,11 @@ createServer(async (req, res) => {
 	}
 	if (pathname === '/v1/migrations/instagram/imports') {
 		if (method === 'POST') {
+			if (body.sourceType !== 'instagramJson')
+				return send(400, {
+					error: 'invalid_request',
+					message: 'Choose an Instagram export.'
+				});
 			const item = {
 				importId: 'import-1',
 				state: 'active',
@@ -1292,6 +1413,14 @@ createServer(async (req, res) => {
 						handle: 'bob.test',
 						displayName: 'Bob Maker'
 					}
+				},
+				{
+					suggestionId: 'suggestion-2',
+					target: {
+						did: 'did:plc:carol',
+						handle: 'carol.test',
+						displayName: 'Carol Maker'
+					}
 				}
 			];
 			return send(201, {
@@ -1301,13 +1430,34 @@ createServer(async (req, res) => {
 		}
 		return send(200, { items: state.imports });
 	}
+	if (
+		method === 'DELETE' &&
+		pathname === '/v1/migrations/instagram/imports/import-1'
+	) {
+		state.imports = state.imports.filter(
+			(item) => item.importId !== 'import-1'
+		);
+		state.suggestions = [];
+		return send(204);
+	}
 	if (pathname === '/v1/migrations/instagram/suggestions')
 		return send(200, { items: state.suggestions });
 	if (pathname === '/v1/migrations/instagram/suggestions/suggestion-1/accept') {
 		if (!req.headers['idempotency-key'])
 			return send(400, { error: 'missing_key', message: 'Key required' });
-		state.suggestions = [];
+		state.suggestions = state.suggestions.filter(
+			(suggestion) => suggestion.suggestionId !== 'suggestion-1'
+		);
 		return send(200, { suggestionId: 'suggestion-1', state: 'followed' });
+	}
+	if (
+		method === 'DELETE' &&
+		pathname === '/v1/migrations/instagram/suggestions/suggestion-2'
+	) {
+		state.suggestions = state.suggestions.filter(
+			(suggestion) => suggestion.suggestionId !== 'suggestion-2'
+		);
+		return send(204);
 	}
 	if (pathname === '/v1/feed/extended-network') return send(200, { items: [] });
 	if (pathname === '/v1/feed/timeline')
@@ -1349,9 +1499,10 @@ createServer(async (req, res) => {
 				recordRevision: null,
 				editable: {
 					text: value.text,
+					facets: value.facets,
 					sponsored: value.sponsored,
 					langs: value.langs,
-					...(value.project ? { project: value.project } : {}),
+					...(value.project ? { project: editableProject(value.project) } : {}),
 					images: (value.images || []).map((image, index) => ({
 						...image,
 						existingIndex: index
@@ -1386,7 +1537,10 @@ createServer(async (req, res) => {
 					error: 'post_edit_conflict',
 					message: 'The post changed since you opened it'
 				});
-			Object.assign(value, body.changes, {
+			const changes = { ...body.changes };
+			if (value.project && Array.isArray(changes.project?.common?.patterns))
+				changes.project = mergePatternEdit(value.project, changes.project);
+			Object.assign(value, changes, {
 				cid: `${value.cid}-edited`,
 				editedAt: new Date().toISOString()
 			});

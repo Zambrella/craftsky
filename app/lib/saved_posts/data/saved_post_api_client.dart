@@ -6,7 +6,11 @@ import 'package:dio/dio.dart';
 
 /// Private saved-post and folder AppView endpoints for one fixed-account Dio.
 abstract interface class SavedPostApi {
-  Future<SavedPostState> savePost(Post post, {required String? folderId});
+  Future<SavedPostState> savePost(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  });
 
   Future<void> unsavePost(Post post);
 
@@ -38,10 +42,11 @@ final class SavedPostApiClient implements SavedPostApi {
   Future<SavedPostState> savePost(
     Post post, {
     required String? folderId,
+    bool clearFolder = false,
   }) => unwrapApi(() async {
     final response = await _dio.post<Map<String, dynamic>>(
       _postSavePath(post),
-      data: {'folderId': ?folderId},
+      data: {if (folderId != null || clearFolder) 'folderId': folderId},
     );
     return SavedPostStateMapper.fromMap(response.data!);
   });

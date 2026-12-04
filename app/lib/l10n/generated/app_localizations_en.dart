@@ -15,6 +15,64 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get subscriptionsComplimentaryAccess => 'Complimentary access';
+
+  @override
+  String subscriptionsComplimentaryUntil(String tier, String date) {
+    return '$tier until $date';
+  }
+
+  @override
+  String subscriptionsComplimentaryNoExpiry(String tier) {
+    return '$tier with no expiry date';
+  }
+
+  @override
+  String get subscriptionsComplimentaryPurchaseTiming =>
+      'Subscribing starts paid billing immediately. Remaining complimentary time is not added to your paid subscription.';
+
+  @override
+  String subscriptionsSubscribeTier(String tier) {
+    return 'Subscribe to $tier';
+  }
+
+  @override
+  String get subscriptionsPlanChangeScheduled =>
+      'Your plan change is scheduled. Your current benefits continue until renewal.';
+
+  @override
+  String subscriptionsScheduledPlan(String tier) {
+    return 'Your plan will change to $tier at the next renewal.';
+  }
+
+  @override
+  String get subscriptionsPlanChangeUnavailable =>
+      'This plan change is not available yet. Your existing subscription stays active.';
+
+  @override
+  String get subscriptionsCheckoutPendingTitle => 'Purchase pending';
+
+  @override
+  String get subscriptionsCheckoutPendingBody =>
+      'A purchase is still pending for this account. Finish or cancel it before choosing a plan. Canceling an unpaid checkout does not cancel an active subscription.';
+
+  @override
+  String get subscriptionsCancelCheckout => 'Cancel pending purchase';
+
+  @override
+  String subscriptionsStoreAccountConflictKnown(String account) {
+    return 'This store purchase is linked to $account. Switch to that CraftSky account to manage or restore it.';
+  }
+
+  @override
+  String get subscriptionsStoreAccountConflict =>
+      'This store purchase is linked to another CraftSky account. Switch to the account that originally subscribed to manage or restore it.';
+
+  @override
+  String get subscriptionsExistingStoreSubscription =>
+      'Your store reports an existing subscription. Refresh status or restore purchases before changing plans.';
+
+  @override
   String get discoveryYourCrafts => 'Your crafts';
 
   @override
@@ -547,6 +605,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'CraftSky is having trouble right now. Please try again.';
 
   @override
+  String get errorRateLimited =>
+      'Too many requests. Please wait a moment and try again.';
+
+  @override
   String get errorSessionExpired => 'Please sign in again.';
 
   @override
@@ -587,6 +649,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileSettingsAction => 'Settings';
+
+  @override
+  String get profileShareCardAction => 'Share card';
+
+  @override
+  String get profileShareCardTitle => 'Your share card';
+
+  @override
+  String get profileShareCardScan => 'Meet me on CraftSky';
+
+  @override
+  String get profileShareCardQrLabel => 'Scan to open this CraftSky profile';
 
   @override
   String get profileShareAction => 'Share';
@@ -1032,10 +1106,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectComposerRequiredLabel => 'required';
 
   @override
-  String get projectComposerDetailsPrompt =>
-      'Fill in the details about your project';
-
-  @override
   String get projectComposerOptionalDetailsPrompt =>
       'This information is optional but will help others find your project';
 
@@ -1056,7 +1126,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get projectComposerDescriptionHint =>
-      'Tell everyone about your project';
+      'Tell everyone about your project.';
 
   @override
   String get projectComposerCraftTypeLabel => 'Primary craft';
@@ -1126,18 +1196,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectComposerMoreDetailsLabel => 'More project details';
 
   @override
-  String get projectComposerMoreDetailsHeading => 'Add more details';
-
-  @override
-  String get projectComposerMoreDetailsPrompt =>
-      'Optional details help other crafters discover and understand your project.';
-
-  @override
   String get projectComposerPatternDetailsTitle => 'Pattern details';
 
   @override
   String get projectComposerPatternDetailsDescription =>
-      'Add designer, publisher, link and difficulty';
+      'Add patterns and their details';
+
+  @override
+  String get projectComposerPatternOrDraftTitle => 'Pattern or draft';
+
+  @override
+  String get projectComposerPatternOrDraftDescription =>
+      'Add patterns or weaving drafts';
+
+  @override
+  String get projectComposerPatternOrDraftName => 'Pattern or draft name';
+
+  @override
+  String get projectComposerPatternOrTemplateTitle => 'Pattern or template';
+
+  @override
+  String get projectComposerPatternOrTemplateDescription =>
+      'Add patterns or felting templates';
+
+  @override
+  String get projectComposerPatternOrTemplateName => 'Pattern or template name';
 
   @override
   String get projectComposerCommonDetailsTitle => 'Materials and style';
@@ -1152,8 +1235,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get projectComposerGenericCraftDetailsTitle => 'Craft details';
+
+  @override
   String get projectComposerCraftDetailsDescription =>
-      'Add project type and craft-specific details';
+      'Add other crafts and details about what you made';
+
+  @override
+  String get projectComposerAdditionalCraftsDescription =>
+      'Add other crafts used in this project';
 
   @override
   String projectComposerDetailsAdded(int count) {
@@ -1207,7 +1297,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectComposerYarnWeightLabel => 'Yarn weight';
 
   @override
+  String get projectComposerNeedleSizesLabel => 'Needle sizes';
+
+  @override
   String get projectComposerNeedleSizeLabel => 'Needle size';
+
+  @override
+  String get projectComposerHookSizesLabel => 'Hook sizes';
 
   @override
   String get projectComposerHookSizeLabel => 'Hook size';
@@ -1261,6 +1357,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectComposerCraftRequiredError => 'Choose a craft type.';
 
   @override
+  String get projectComposerStatusRequiredError => 'Choose a status.';
+
+  @override
   String get projectComposerPhotoRequiredError => 'Add at least one photo.';
 
   @override
@@ -1268,10 +1367,37 @@ class AppLocalizationsEn extends AppLocalizations {
       'Complete the gauge or clear it.';
 
   @override
-  String get projectComposerPatternNameLabel => 'Pattern tag or name';
+  String get projectComposerAddDetailEntry => 'Add entry';
 
   @override
-  String get projectComposerPatternNameHint => 'Add pattern name';
+  String get projectComposerRemoveDetailEntry => 'Remove entry';
+
+  @override
+  String get projectComposerInvalidCraftDetails =>
+      'Check the measurements and complete any added entries.';
+
+  @override
+  String get projectComposerAddPattern => 'Add another pattern';
+
+  @override
+  String get projectComposerRemovePattern => 'Remove pattern';
+
+  @override
+  String projectComposerPatternNumber(int number) {
+    return 'Pattern $number';
+  }
+
+  @override
+  String get projectComposerDyedItemLabel => 'What did you dye?';
+
+  @override
+  String get projectComposerCustomSubtypeLabel => 'What did you make?';
+
+  @override
+  String get projectComposerPatternNameLabel => 'Pattern name';
+
+  @override
+  String get projectComposerPatternNameHint => '#PatternName';
 
   @override
   String get projectComposerPatternUrlLabel => 'Link';
@@ -1296,13 +1422,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectComposerPatternDesignerLabel => 'Designer';
 
   @override
-  String get projectComposerPatternDesignerHint => 'Add pattern designer';
+  String get projectComposerPatternDesignerHint =>
+      'Add or @mention pattern designer';
 
   @override
   String get projectComposerPatternPublisherLabel => 'Publisher';
 
   @override
-  String get projectComposerPatternPublisherHint => 'Add pattern publisher';
+  String get projectComposerPatternPublisherHint =>
+      'Add or @mention pattern publisher';
 
   @override
   String get postComposeQuoteLabel => 'Your thoughts';
@@ -1319,6 +1447,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get postComposeBodyHint =>
       'Share what you\'re making, learning, or thinking...';
+
+  @override
+  String get composerBodyInputHelp =>
+      'You can @mention people, use #hashtags or add https://links.com.';
 
   @override
   String get postComposeRequiredLabel => 'required';
@@ -1431,8 +1563,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String postComposeChoosePhotosHelper(int maxImages) {
+    return 'Choose up to $maxImages photos';
+  }
+
+  @override
   String postComposePhotosLimitHelper(int maxImages) {
-    return 'Up to $maxImages photos';
+    String _temp0 = intl.Intl.pluralLogic(
+      maxImages,
+      locale: localeName,
+      other: 'Up to $maxImages photos',
+      one: 'One photo',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1805,7 +1948,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileFollowToggleError => 'Could not update follow state.';
 
   @override
-  String get profileShareComingSoon => 'Share coming soon.';
+  String get profileShareCardLoading => 'Loading...';
+
+  @override
+  String get profileShareCardFailed =>
+      'Couldn’t share your card. Please try again.';
 
   @override
   String get profileReportAction => 'Report profile';
@@ -2056,6 +2203,87 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editProfileBusinessHeading => 'Business details';
 
   @override
+  String get editProfileBusinessTypesHint => 'Select Business types';
+
+  @override
+  String get editProfileBusinessOfferingsHint => 'Select Offerings';
+
+  @override
+  String get editProfileBusinessTaglineHint =>
+      'Hand-dyed yarn inspired by nature';
+
+  @override
+  String get editProfileBusinessHoursHint => 'Mon–Fri, 9am–5pm; Sat, 10am–2pm';
+
+  @override
+  String get editProfileBusinessServiceAreaHint =>
+      'UK-wide shipping and local workshops';
+
+  @override
+  String get editProfileBusinessCountryHint => 'GB or US';
+
+  @override
+  String get editProfileBusinessLocalityHint => 'Bristol';
+
+  @override
+  String get editProfileBusinessActionHelper =>
+      'Choose what visitors can do on your profile.';
+
+  @override
+  String get editProfileBusinessActionSearchHint => 'Select Primary action';
+
+  @override
+  String get editProfileBusinessShopUrlLabel => 'Shop URL';
+
+  @override
+  String get editProfileBusinessPatternsUrlLabel => 'Patterns URL';
+
+  @override
+  String get editProfileBusinessCustomOrderUrlLabel => 'Custom order URL';
+
+  @override
+  String get editProfileBusinessBookingUrlLabel => 'Booking URL';
+
+  @override
+  String get editProfileBusinessCalendarUrlLabel => 'Event calendar URL';
+
+  @override
+  String get editProfileBusinessEmailLabel => 'Email address';
+
+  @override
+  String get editProfileBusinessWebsiteUrlLabel => 'Website URL';
+
+  @override
+  String get editProfileBusinessWholesaleUrlLabel => 'Wholesale enquiries URL';
+
+  @override
+  String get editProfileBusinessPatternsUrlHint =>
+      'https://example.com/patterns';
+
+  @override
+  String get editProfileBusinessCustomOrderUrlHint =>
+      'https://example.com/custom-orders';
+
+  @override
+  String get editProfileBusinessBookingUrlHint => 'https://example.com/book';
+
+  @override
+  String get editProfileBusinessCalendarUrlHint => 'https://example.com/events';
+
+  @override
+  String get editProfileBusinessWebsiteUrlHint => 'https://example.com';
+
+  @override
+  String get editProfileBusinessWholesaleUrlHint =>
+      'https://example.com/wholesale';
+
+  @override
+  String get editProfileBusinessActionUrlHint => 'https://example.com/shop';
+
+  @override
+  String get editProfileBusinessActionEmailHint => 'hello@example.com';
+
+  @override
   String get editProfileBusinessHelper =>
       'These details appear on your public business profile.';
 
@@ -2121,7 +2349,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editProfileBusinessActionNone => 'No primary action';
 
   @override
-  String get editProfileBusinessActionDestinationLabel => 'Action destination';
+  String get editProfileBusinessActionDestinationLabel => 'Action URL';
 
   @override
   String get editProfileBusinessActionDestinationInvalid =>
@@ -2195,28 +2423,67 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileCustomisationColourGreen => 'Green';
 
   @override
-  String get profileCustomisationColourTeal => 'Teal';
-
-  @override
   String get profileCustomisationColourInk => 'Ink';
 
   @override
-  String get profileCustomisationBackgroundDither => 'Dither';
+  String get profileCustomisationColourTerracotta => 'Terracotta';
 
   @override
-  String get profileCustomisationBackgroundGrid => 'Grid';
+  String get profileCustomisationColourDenim => 'Denim';
 
   @override
-  String get profileCustomisationBackgroundCrossStitch => 'Cross stitch';
+  String get profileCustomisationColourForest => 'Forest';
 
   @override
-  String get profileCustomisationBackgroundScallops => 'Scallops';
+  String get profileCustomisationColourPlum => 'Plum';
 
   @override
-  String get profileCustomisationBackgroundDiagonalWeave => 'Diagonal weave';
+  String get profileCustomisationColourSeafoam => 'Seafoam';
 
   @override
-  String get profileCustomisationBackgroundCrosshatch => 'Crosshatch';
+  String get profileCustomisationColourDustyPink => 'Dusty pink';
+
+  @override
+  String get profileCustomisationColourChocolate => 'Chocolate';
+
+  @override
+  String get profileCustomisationBackgroundFlow => 'Aurora';
+
+  @override
+  String get profileCustomisationBackgroundWaves => 'Colour pools';
+
+  @override
+  String get profileCustomisationBackgroundWeave => 'Sunset';
+
+  @override
+  String get profileCustomisationBackgroundGrain => 'Pigment';
+
+  @override
+  String get profileCustomisationBackgroundMarble => 'Marble';
+
+  @override
+  String get profileCustomisationBackgroundTextile => 'Woven';
+
+  @override
+  String get profileCustomisationBackgroundRibbons => 'Ribbon bands';
+
+  @override
+  String get profileCustomisationBackgroundSilk => 'Liquid silk';
+
+  @override
+  String get profileCustomisationBackgroundBloom => 'Light bloom';
+
+  @override
+  String get profileCustomisationBackgroundSunbeams => 'Sunbeams';
+
+  @override
+  String get profileCustomisationBackgroundLagoon => 'Lagoon';
+
+  @override
+  String get profileCustomisationBackgroundNebula => 'Nebula';
+
+  @override
+  String get profileCustomisationBackgroundPrism => 'Prism';
 
   @override
   String get craftSewing => 'Sewing';
@@ -2238,6 +2505,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get craftWeaving => 'Weaving';
+
+  @override
+  String get craftDyeing => 'Dyeing';
+
+  @override
+  String get craftPunchNeedle => 'Punch Needle';
+
+  @override
+  String get projectsFilterKnittingMethod => 'Knitting method';
+
+  @override
+  String get projectsFilterFeltingMethod => 'Felting method';
 
   @override
   String get craftSpinning => 'Spinning';
@@ -2304,6 +2583,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchTrendingHashtagsHeading => 'Trending hashtags';
+
+  @override
+  String get searchNewMakersHeading => 'New makers';
 
   @override
   String get searchProfilesHeading => 'Profiles';
@@ -2443,11 +2725,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectsLoadError => 'Projects didn\'t load.';
 
   @override
-  String get instagramMigrationTitle => 'Find people from Instagram';
+  String get instagramMigrationTitle => 'Instagram';
 
   @override
   String get instagramMigrationSettingsSubtitle =>
-      'Verify your account or privately import handles.';
+      'Verify your account and import posts or accounts you follow.';
 
   @override
   String get instagramMigrationLoadError =>
@@ -2580,6 +2862,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get instagramAccountTitle => 'Instagram account';
 
   @override
+  String get instagramManageAccount => 'Manage account';
+
+  @override
+  String get instagramVerificationUnavailableLinked =>
+      'Instagram verification is temporarily unavailable. Your saved account and imports are still available.';
+
+  @override
+  String get instagramImportAccountBlocked =>
+      'Resolve your Instagram account issue before starting a new import.';
+
+  @override
+  String get instagramPostImportAlreadyPublished =>
+      'This Instagram post has already been imported. Return to the import list to check its status.';
+
+  @override
+  String get instagramPostImportHistoricalNote =>
+      'This post keeps its original Instagram date and appears on your profile and in search.';
+
+  @override
+  String get instagramPostImportPendingPublication =>
+      'CraftSky couldn’t confirm whether this Instagram post was published. Retrying uses your original submission.';
+
+  @override
+  String get instagramPostImportRetryPublication => 'Retry publication';
+
+  @override
   String instagramLinkedAs(String username) {
     return 'Verified as @$username';
   }
@@ -2587,6 +2895,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get instagramConflictPending =>
       'There is a private account conflict to resolve. No ownership was transferred.';
+
+  @override
+  String get instagramAccountReactivationRequired =>
+      'Reactivate your Instagram account to start a new import.';
 
   @override
   String get instagramReactivateAccount => 'Reactivate Instagram account';
@@ -2610,16 +2922,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get instagramImportTitle => 'Import accounts you follow';
 
   @override
-  String get instagramImportManual => 'Enter handles';
-
-  @override
-  String get instagramImportManualDescription =>
-      'Enter the Instagram handles of accounts you follow, one per line.';
-
-  @override
-  String get instagramImportJson => 'Instagram export';
-
-  @override
   String get instagramImportJsonDescription =>
       'Choose JSON format and All time when exporting from Instagram, then select the downloaded ZIP here. CraftSky processes it on this device and uploads only the usernames of accounts you follow. Everything else stays on your device.';
 
@@ -2627,13 +2929,195 @@ class AppLocalizationsEn extends AppLocalizations {
   String get instagramImportHelp => 'How to export your Instagram following';
 
   @override
-  String get instagramImportHandles => 'Instagram handles';
+  String get instagramImportHelpShort => 'How to export';
 
   @override
-  String get instagramImportHandlesHint => 'One handle per line';
+  String get instagramPostImportTitle => 'Import posts';
 
   @override
-  String get instagramImportManualAction => 'Import handles';
+  String get instagramPostImportInstructions =>
+      'In your Instagram export, select Posts and Reels, JSON format, and All time. Then choose the downloaded ZIP.';
+
+  @override
+  String get instagramPostImportPrivacy =>
+      'Your archive stays on this device. CraftSky checks a reference for each post to identify duplicates. Only the posts you publish share their caption, selected media and original date.';
+
+  @override
+  String get instagramPostImportVerificationRequired =>
+      'Verify or reactivate your Instagram account to import posts and projects.';
+
+  @override
+  String get instagramPostImportClear => 'Clear export';
+
+  @override
+  String get instagramPostImportReading => 'Reading your export…';
+
+  @override
+  String get instagramPostImportPreparing => 'Preparing your post…';
+
+  @override
+  String get instagramPostImportChecking => 'Checking previous imports…';
+
+  @override
+  String get instagramPostImportLookupError =>
+      'Couldn\'t check previous imports. Try again before opening a composer.';
+
+  @override
+  String get instagramPostImportOpenError =>
+      'Couldn\'t prepare this post. Check your export or choose different media.';
+
+  @override
+  String get instagramPostImportReadError =>
+      'Couldn\'t read this posts export. Choose an Instagram JSON export that includes Posts and Reels.';
+
+  @override
+  String get instagramPostImportEmpty =>
+      'No supported posts were found in this export.';
+
+  @override
+  String get instagramPostImportNoCaption => 'No caption';
+
+  @override
+  String get instagramPostImportCreatePost => 'Create post';
+
+  @override
+  String get instagramPostImportCreateProject => 'Create project';
+
+  @override
+  String get instagramPostImportPosted => 'Posted';
+
+  @override
+  String get instagramPostImportProjectCreated => 'Project created';
+
+  @override
+  String get instagramPostImportViewPost => 'View post';
+
+  @override
+  String get instagramPostImportViewProject => 'View project';
+
+  @override
+  String get instagramPostImportMore => 'Show more posts';
+
+  @override
+  String get instagramPostImportMediaTitle => 'Choose media';
+
+  @override
+  String get instagramPostImportMediaHelp =>
+      'Choose up to eight photos or one video. Only the selected media will be added.';
+
+  @override
+  String get instagramPostImportPhotos => 'Photos';
+
+  @override
+  String get instagramPostImportVideo => 'One video';
+
+  @override
+  String get instagramPostImportContinue => 'Open composer';
+
+  @override
+  String get instagramPostImportMediaRecoveryTitle =>
+      'Some media couldn\'t be added';
+
+  @override
+  String get instagramPostImportMediaRecoveryMessage =>
+      'You can add replacement media in the composer.';
+
+  @override
+  String get instagramPostImportContinueWithoutMedia =>
+      'Continue without media';
+
+  @override
+  String instagramPostImportContinueWithPhotos(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Continue with $count photos',
+      one: 'Continue with 1 photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get instagramPostImportContinueWithVideo => 'Continue with video';
+
+  @override
+  String instagramPostImportPhotoLabel(int number) {
+    return 'Photo $number';
+  }
+
+  @override
+  String instagramPostImportVideoLabel(int number) {
+    return 'Video $number';
+  }
+
+  @override
+  String instagramPostImportCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count posts',
+      one: '1 post',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String instagramPostImportSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unsupported or invalid entries skipped',
+      one: '1 unsupported or invalid entry skipped',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String instagramPostImportMediaSummary(
+    int photos,
+    int videos,
+    int characters,
+  ) {
+    String _temp0 = intl.Intl.pluralLogic(
+      photos,
+      locale: localeName,
+      other: '$photos photos',
+      one: '1 photo',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      videos,
+      locale: localeName,
+      other: '$videos videos',
+      one: '1 video',
+    );
+    String _temp2 = intl.Intl.pluralLogic(
+      characters,
+      locale: localeName,
+      other: '$characters characters',
+      one: '1 character',
+    );
+    return '$_temp0 · $_temp1 · $_temp2';
+  }
+
+  @override
+  String get instagramPostImportCaptionLimit =>
+      'Shorten the caption to 2,000 characters or fewer before publishing.';
+
+  @override
+  String get instagramPostImportPhotoLimit =>
+      'Choose up to eight photos for this post.';
+
+  @override
+  String get instagramPostImportMultipleVideos =>
+      'Choose one video for this post.';
+
+  @override
+  String get instagramPostImportMixedMedia =>
+      'This post contains photos and videos. Choose one type to import.';
+
+  @override
+  String get instagramPostImportUnavailableMedia =>
+      'Some media is missing, unsupported or too large to import.';
 
   @override
   String get instagramImportSelectJson => 'Select Instagram export';
@@ -2754,7 +3238,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Importing creates private suggestions only. You choose whether to follow each account.';
 
   @override
-  String get instagramSuggestionsTitle => 'Possible CraftSky accounts';
+  String get instagramSuggestionsTitle => 'Suggested accounts';
 
   @override
   String get instagramSuggestionsDescription =>
@@ -2766,6 +3250,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get instagramSuggestionsEmpty => 'No possible CraftSky accounts yet.';
+
+  @override
+  String get instagramSuggestionsEmptyHint =>
+      'Import the accounts you follow on Instagram to look for matches.';
 
   @override
   String get instagramSuggestionFollow => 'Follow';
@@ -3911,7 +4399,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get businessEventTimeZoneLabel => 'Timezone';
 
   @override
-  String get businessEventVenueLabel => 'Venue (optional)';
+  String get businessEventVenueLabel => 'Venue';
 
   @override
   String get businessEventPublishedLabel => 'Published';
@@ -4079,6 +4567,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get businessEventSave => 'Save event';
 
   @override
+  String get businessEventNameHint => 'Autumn yarn fair';
+
+  @override
+  String get businessEventSummaryHint =>
+      'Meet local makers, browse handmade goods and join a workshop.';
+
+  @override
+  String get businessEventVenueHint => 'Bristol Craft Hall';
+
+  @override
+  String get businessEventUriHint =>
+      'https://your-business.com/events/autumn-fair';
+
+  @override
+  String get businessEventRegistrationUriHint =>
+      'https://your-business.com/events/autumn-fair/book';
+
+  @override
+  String get businessEventTimeZoneHint => 'Select Timezone';
+
+  @override
+  String get businessEventModeHint => 'Select Attendance mode';
+
+  @override
+  String get businessEventStatusHint => 'Select Status';
+
+  @override
+  String get businessEventRolesSearchHint => 'Select roles';
+
+  @override
+  String get businessEventRolesHint => 'Choose up to 4 roles.';
+
+  @override
+  String get businessEventDateHint => 'Select date';
+
+  @override
+  String get businessEventAllDayHint =>
+      'End is the first date after the event, in the selected timezone.';
+
+  @override
   String get businessEventNameLabel => 'Event name';
 
   @override
@@ -4109,14 +4637,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get businessEventRolesRequired => 'Choose at least one role.';
 
   @override
-  String get businessEventSummaryLabel => 'Summary (optional)';
+  String get businessEventSummaryLabel => 'Summary';
 
   @override
-  String get businessEventUriLabel => 'Event link (optional)';
+  String get businessEventUriLabel => 'Event link';
 
   @override
-  String get businessEventRegistrationUriLabel =>
-      'Registration link (optional)';
+  String get businessEventRegistrationUriLabel => 'Registration link';
 
   @override
   String get businessEventImageDescriptionLabel => 'Image description';
@@ -4137,6 +4664,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get businessEventValidationError =>
       'Check the event details and try again.';
+
+  @override
+  String get businessEventTimeDoesNotExist =>
+      'This time does not exist in the selected time zone. Choose another time.';
+
+  @override
+  String get businessEventCreatorProfileAction => 'View creator profile';
+
+  @override
+  String get businessEventCreatorRolesLabel => 'Creator\'s roles';
+
+  @override
+  String get businessEventActionError =>
+      'The action could not be completed. Try again.';
 
   @override
   String get businessEventSaveError =>
@@ -4280,7 +4821,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This post was not published because Plus access ended. Edit it to schedule again after subscribing.';
 
   @override
-  String get subscriptionsTierFree => 'Free';
+  String get subscriptionsTierFree => 'Standard';
 
   @override
   String get subscriptionsTierPlus => 'Plus';
@@ -4298,11 +4839,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subscriptionsPlusBenefits =>
-      'Schedule posts, organise saves into folders, personalise your profile, pin posts and track follower growth.';
+      'Schedule posts, Saved folders, Profile customisation, Pinned posts, Follower growth.';
 
   @override
   String get subscriptionsBusinessBenefits =>
-      'Everything in Plus, plus featured products, a profile action button, business details and events.';
+      'Everything in Plus, Featured products, Profile action button, Business details and events.';
 
   @override
   String get subscriptionsViewDetails => 'View details';
@@ -4320,7 +4861,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String subscriptionsDormantAssignment(String tier) {
-    return '$tier is assigned to this account but is not currently providing access.';
+    return 'Your $tier subscription is currently inactive.';
   }
 
   @override
@@ -4457,13 +4998,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subscriptionsAssign => 'Assign license';
 
   @override
+  String get subscriptionsNoAssignmentTargets =>
+      'There’s no other account available to assign this licence to. Add another account using the account switcher, then try again.';
+
+  @override
   String get subscriptionsUnassign => 'Remove assignment';
 
   @override
   String get subscriptionsRestore => 'Restore purchases';
 
   @override
-  String get subscriptionsManage => 'Manage subscription';
+  String get subscriptionsManage => 'Manage';
+
+  @override
+  String get subscriptionsManageAppStore =>
+      'Manage or change your subscription in the App Store using the Apple Account you subscribed with.';
+
+  @override
+  String get subscriptionsManageGooglePlay =>
+      'Manage or change your subscription in Google Play using the Google Account you subscribed with.';
+
+  @override
+  String get subscriptionsManageStripe =>
+      'Manage or change your subscription through the Stripe billing portal.';
+
+  @override
+  String get subscriptionsManageTestStore =>
+      'This RevenueCat Test Store subscription expires automatically after its test renewals.';
+
+  @override
+  String get subscriptionsManageOriginalProvider =>
+      'Manage your subscription through the store or service where you subscribed.';
 
   @override
   String get subscriptionsRefresh => 'Refresh status';
@@ -4805,13 +5370,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recordCopyLinkAction => 'Copy link';
 
   @override
+  String get recordShareLinkAction => 'Share';
+
+  @override
+  String get recordShareLinkFailed =>
+      'Could not open sharing options. Please try again.';
+
+  @override
   String get recordLinkCopied => 'Link copied';
 
   @override
   String get recordCopyLinkFailed => 'Could not copy link. Please try again.';
 
   @override
+  String get postVideoThumbnailUpload => 'Add custom thumbnail';
+
+  @override
+  String postVideoThumbnailFrame(int percent) {
+    return 'Frame at $percent%';
+  }
+
+  @override
+  String get postVideoThumbnailRemove => 'Remove custom thumbnail';
+
+  @override
+  String get postVideoThumbnailPreview => 'Video thumbnail preview';
+
+  @override
+  String get postVideoThumbnailInvalid =>
+      'Could not prepare the thumbnail. Choose another image.';
+
+  @override
+  String get postVideoThumbnailUploadFailed =>
+      'Could not upload the thumbnail. Try again or remove it to use the automatic cover.';
+
+  @override
   String get postComposeVideoDetailsTitle => 'Video details';
+
+  @override
+  String get postComposeVideoPreviewHeading => 'Video';
+
+  @override
+  String get postComposeVideoThumbnailHeading => 'Thumbnail';
+
+  @override
+  String get postComposeVideoAltTextHeading => 'Alt text';
 
   @override
   String get postVideoLocalPreviewUnavailable =>
@@ -4819,6 +5422,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get postComposePhotoDetailsTitle => 'Photo details';
+
+  @override
+  String get postComposeEditSinglePhotoHelper =>
+      'Edit photo, remove it or add alt text';
 
   @override
   String get postComposeEditPhotosHelper =>
@@ -4979,7 +5586,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatSending => 'Sending…';
 
   @override
-  String get chatSendFailed => 'This message was not sent. Your draft is kept.';
+  String get chatSendFailed => 'This message was not sent.';
 
   @override
   String get chatSendUncertain =>
@@ -4989,14 +5596,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatCheckStatus => 'Check status';
 
   @override
-  String get chatDiscardDraft => 'Discard draft';
+  String get chatDiscardMessage => 'Discard message';
 
   @override
-  String get chatDraftSaveFailed =>
-      'Could not save this draft on your device. Your text is kept here. Try saving again before leaving.';
-
-  @override
-  String get chatSaveDraft => 'Save draft';
+  String get chatRecoverySaveFailed =>
+      'Could not save delivery recovery on this device.';
 
   @override
   String get chatMessageInvalid =>
@@ -5011,7 +5615,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatSendAgainWarning =>
-      'The earlier message may already have been sent. Sending it again could create a duplicate. Any newer draft will be kept.';
+      'The earlier message may already have been sent. Sending it again could create a duplicate. Any newer text in the message field will be kept.';
 
   @override
   String get chatIncomingTitle => 'Who can message me';
@@ -5082,7 +5686,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatSyncStale =>
-      'Messages may be out of date. Your loaded messages and draft are kept.';
+      'Messages may be out of date. Your loaded messages and current text are kept.';
 
   @override
   String get chatSyncUpdating => 'Updating your shared inbox…';
@@ -5293,4 +5897,57 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reportContactEmailInvalid => 'Enter a valid email address.';
+
+  @override
+  String get accountProviderTitle => 'Bluesky / account provider';
+
+  @override
+  String get accountProviderExplanation =>
+      'Your handle, password and email belong to your shared AT Protocol account. Changes made with your provider also affect other apps that use this account.';
+
+  @override
+  String get accountHandleLabel => 'Handle';
+
+  @override
+  String get accountDidLabel => 'Account ID (DID)';
+
+  @override
+  String get accountHostingLabel => 'Hosting provider';
+
+  @override
+  String get accountManageProvider => 'Manage account with provider';
+
+  @override
+  String get accountChangePassword => 'Change password in Bluesky';
+
+  @override
+  String get accountProviderAvailability =>
+      'Available settings vary by provider. You may need to sign in again. In Bluesky account settings, select Password to change it.';
+
+  @override
+  String get accountProviderUnavailable =>
+      'Hosting details are unavailable. Try again to load your provider links.';
+
+  @override
+  String get accountCraftskyTitle => 'CraftSky account';
+
+  @override
+  String get accountDeleteBoundary =>
+      'Deleting your CraftSky account removes your CraftSky data. It does not delete your Bluesky or AT Protocol account.';
+
+  @override
+  String get accountDeleteCraftskyAction => 'Delete CraftSky account';
+
+  @override
+  String get accountCopyDetail => 'Copy account detail';
+
+  @override
+  String get accountProviderAvailabilityGeneric =>
+      'Available settings vary by provider. You may need to sign in again.';
+
+  @override
+  String get subscriptionsUpgrade => 'Upgrade';
+
+  @override
+  String get subscriptionsDowngrade => 'Downgrade';
 }

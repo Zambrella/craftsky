@@ -117,6 +117,30 @@ void main() {
     expect(find.text('Unfiled'), findsNothing);
   });
 
+  for (final tier in [SubscriptionTier.free, SubscriptionTier.plus]) {
+    testWidgets('continues beyond a hidden first page for ${tier.name}', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _OverviewRepository(
+          folders: const SavedPostFolderPage(items: []),
+          unfiled: const SavedPostPage(items: [], cursor: 'next'),
+          nextPosts: SavedPostPage(items: [_item('Visible save')]),
+        ),
+        tier: tier,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing saved yet'), findsNothing);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Load more'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Visible save'), findsOneWidget);
+      expect(find.text('Load more'), findsNothing);
+    });
+  }
+
   testWidgets('skeletonizes only the unresolved overview section', (
     tester,
   ) async {
@@ -437,10 +461,11 @@ SavedPostItem _itemAt(String rkey, DateTime savedAt) =>
     });
 
 final class _OverviewRepository implements SavedPostRepository {
-  new({required this.folders, required this.unfiled});
+  new({required this.folders, required this.unfiled, this.nextPosts});
 
   final SavedPostFolderPage folders;
   final SavedPostPage unfiled;
+  final SavedPostPage? nextPosts;
   SavedPostScope? lastScope;
   int folderCalls = 0;
   final List<String> createNames = [];
@@ -460,12 +485,15 @@ final class _OverviewRepository implements SavedPostRepository {
     int? limit,
   }) async {
     lastScope = scope;
-    return unfiled;
+    return cursor == null ? unfiled : nextPosts ?? unfiled;
   }
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) =>
-      throw UnimplementedError();
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) => throw UnimplementedError();
 
   @override
   Future<void> unsave(Post post) => throw UnimplementedError();
@@ -544,8 +572,11 @@ final class _OverviewRefreshRepository implements SavedPostRepository {
   }
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) =>
-      throw UnimplementedError();
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) => throw UnimplementedError();
 
   @override
   Future<void> unsave(Post post) => throw UnimplementedError();
@@ -595,8 +626,11 @@ final class _OverviewRestartRetryRepository implements SavedPostRepository {
       _folder('created', 'Created');
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) =>
-      throw UnimplementedError();
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) => throw UnimplementedError();
 
   @override
   Future<void> unsave(Post post) => throw UnimplementedError();
@@ -635,8 +669,11 @@ final class _OverviewSortRepository implements SavedPostRepository {
   }
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) =>
-      throw UnimplementedError();
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) => throw UnimplementedError();
 
   @override
   Future<void> unsave(Post post) => throw UnimplementedError();
@@ -676,8 +713,11 @@ final class _OverviewIncrementalErrorRepository implements SavedPostRepository {
   }
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) =>
-      throw UnimplementedError();
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) => throw UnimplementedError();
 
   @override
   Future<void> unsave(Post post) => throw UnimplementedError();
@@ -720,8 +760,11 @@ final class _OverviewPagedFoldersRepository implements SavedPostRepository {
   }) async => SavedPostPage(items: [_item('unfiled')]);
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) =>
-      throw UnimplementedError();
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) => throw UnimplementedError();
 
   @override
   Future<void> unsave(Post post) => throw UnimplementedError();

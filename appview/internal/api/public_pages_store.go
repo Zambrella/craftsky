@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/business"
+	"social.craftsky/appview/internal/observability"
 )
 
 type PublicAccountTypeReader interface {
@@ -37,8 +38,7 @@ var publicOwnerBasePredicate = `
  ` + strings.ReplaceAll(profileVisibleModerationPredicate, "('hide', 'takedown')", "('hide', 'takedown', 'warn')")
 
 var publicOwnerPredicate = publicOwnerBasePredicate + `
- AND bp.guest_visibility_hidden IS FALSE
- AND bp.guest_visibility_hold_key IS NULL
+ AND bp.guest_visibility_hidden IS NOT TRUE
 `
 
 func (s *PublicPageStore) PublicProfile(ctx context.Context, did syntax.DID) (*PublicProfile, error) {
@@ -50,12 +50,12 @@ func (s *PublicPageStore) PublicProfile(ctx context.Context, did syntax.DID) (*P
  WHERE cp.did=$1 `+publicOwnerPredicate, did).Scan(&row.DID, &row.Crafts, &row.CreatedAt, &row.DisplayName, &row.Description, &row.Pronouns, &row.AvatarCID, &row.AvatarMime, &row.BannerCID, &row.BannerMime)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// A known opt-out may offer sign-in, but other public-policy exclusions
-		// and unknown/pending state stay indistinguishable from unavailable.
+		// remain indistinguishable from unavailable.
 		var optedOut bool
 		if err := s.pool.QueryRow(ctx, `SELECT EXISTS(
 			SELECT 1 FROM craftsky_profiles cp LEFT JOIN bluesky_profiles bp ON bp.did=cp.did
 			WHERE cp.did=$1 `+publicOwnerBasePredicate+`
-			AND bp.guest_visibility_hidden IS TRUE AND bp.guest_visibility_hold_key IS NULL
+			AND bp.guest_visibility_hidden IS TRUE
 		)`, did).Scan(&optedOut); err != nil {
 			return nil, err
 		}
@@ -65,15 +65,15 @@ func (s *PublicPageStore) PublicProfile(ctx context.Context, did syntax.DID) (*P
 		return nil, ErrProfileNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("public profile read: %w", err)
+		return nil, observability.WrapError("load public profile", err)
 	}
 	handle, err := s.resolver.ResolveHandle(ctx, did)
 	if err != nil {
-		return nil, fmt.Errorf("public profile identity: %w", err)
+		return nil, observability.WrapError("resolve public profile handle", err)
 	}
 	accountType, err := s.accountTypes.ReadAccountType(ctx, did)
 	if err != nil {
-		return nil, err
+		return nil, observability.WrapError("load public profile account type", err)
 	}
 	out := &PublicProfile{CreatedAt: row.CreatedAt, PublicAuthor: PublicAuthor{DID: did, Handle: handle, DisplayName: row.DisplayName, Business: accountType == business.AccountTypeBusiness, AccountType: accountType}, Description: row.Description, Pronouns: row.Pronouns, Crafts: nonNilStrings(row.Crafts), Links: []PublicLink{}}
 	// Profile indexing promotes each cleared image into its serving columns,
@@ -88,25 +88,25 @@ func (s *PublicPageStore) PublicProfile(ctx context.Context, did syntax.DID) (*P
 	}
 	links, _, err := NewProfileStore(s.pool).readProfileLinks(ctx, did, "")
 	if err != nil {
-		return nil, err
+		return nil, observability.WrapError("load public profile links", err)
 	}
 	customisation, err := NewProfileCustomisationStore(s.pool).Read(ctx, did)
 	if err != nil {
-		return nil, err
+		return nil, observability.WrapError("load public profile customisation", err)
 	}
 	out.Customisation = &customisation
 	if err := s.publicProfileCounts(ctx, did, out); err != nil {
-		return nil, err
+		return nil, observability.WrapError("count public profile activity", err)
 	}
 	if reader, ok := s.accountTypes.(BusinessProfileReader); ok && accountType == business.AccountTypeBusiness {
 		profile, err := reader.ReadEligibleProfile(ctx, did)
 		if err != nil {
-			return nil, err
+			return nil, observability.WrapError("load public business profile", err)
 		}
 		out.BusinessProfile = BuildBusinessProfileResponse(did, profile)
 		upcoming, err := reader.HasUpcomingEvents(ctx, did, time.Now().UTC())
 		if err != nil {
-			return nil, err
+			return nil, observability.WrapError("check public business events", err)
 		}
 		out.HasUpcomingEvents = upcoming
 	}

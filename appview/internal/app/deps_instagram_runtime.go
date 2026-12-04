@@ -115,7 +115,7 @@ func newInstagramRuntimeDependencies(
 			Reducer:     reducer, Sink: webhookStore, Limiter: webhookRateLimiter,
 			BodyLimitBytes: cfg.InstagramLimits.WebhookBodyLimitBytes,
 			MaxEvents:      cfg.InstagramLimits.WebhookMaxEvents, Now: time.Now,
-			Logger: logger, UnsafeDebugLogs: cfg.UnsafeLogInstagramWebhookBodies,
+			Logger: logger,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("instagram webhook handler: %w", err)
@@ -162,10 +162,7 @@ func newInstagramRuntimeDependencies(
 		}
 	}
 	runtime.imports, err = instagram.NewImportService(instagram.ImportServiceOptions{
-		Repository: instagram.NewImportStore(pool),
-		Matcher: instagram.NewPrivateSuggestionMatcher(
-			pool, storage.privateSuggestions, storage.suggestionPolicy, time.Now,
-		),
+		Repository:      instagram.NewImportStore(pool),
 		MaxEntries:      cfg.InstagramLimits.ImportMaxEntries,
 		DefaultPageSize: cfg.InstagramLimits.PageDefault,
 		MaxPageSize:     cfg.InstagramLimits.PageMax,

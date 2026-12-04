@@ -69,15 +69,91 @@ async function mockTargets(page: Page) {
 		return route.continue();
 	});
 }
-async function imageFixture(page: Page) {
-	const value = await page.evaluate(() => {
-		const canvas = document.createElement('canvas');
-		canvas.width = 8;
-		canvas.height = 10;
-		canvas.getContext('2d')!.fillRect(0, 0, 8, 10);
-		return canvas.toDataURL('image/png').split(',')[1];
-	});
+async function imageFixture(page: Page, width = 8, height = 10) {
+	const value = await page.evaluate(
+		({ width, height }) => {
+			const canvas = document.createElement('canvas');
+			canvas.width = width;
+			canvas.height = height;
+			canvas.getContext('2d')!.fillRect(0, 0, 8, 10);
+			return canvas.toDataURL('image/png').split(',')[1];
+		},
+		{ width, height }
+	);
 	return Buffer.from(value, 'base64');
+}
+
+for (const viewportHeight of [400, 874, 1200]) {
+	for (const composer of ['/compose', '/compose/project']) {
+		for (const [width, height] of [
+			[600, 2400],
+			[2400, 600],
+			[800, 800]
+		]) {
+			test(`${composer} image preview matches card sizing for ${width}x${height} at ${viewportHeight}px`, async ({
+				page
+			}) => {
+				await page.setViewportSize({ width: 402, height: viewportHeight });
+				await page.goto(composer);
+				const buffer = await imageFixture(page, width, height);
+				await page.locator('input[type=file][multiple]').first().setInputFiles({
+					name: 'sizing.png',
+					mimeType: 'image/png',
+					buffer
+				});
+				const preview = page.locator('.photo-preview > img');
+				await expect(preview).toBeVisible();
+				await expect(preview).toHaveJSProperty('complete', true);
+				const previewSize = (await preview.boundingBox())!;
+				expect(previewSize.height).toBeLessThanOrEqual(
+					Math.min(viewportHeight * 0.65, 700)
+				);
+				await expect(preview).toHaveCSS('object-fit', 'contain');
+				await page.route('**/api/appview/v1/feed/timeline*', async (route) => {
+					const response = await route.fetch();
+					const body = await response.json();
+					body.items[0].post.images = [
+						{
+							cid: 'sizing',
+							alt: 'Sizing image',
+							fullsize: 'https://fixture.craftsky.test/sizing.png',
+							aspectRatio: { width, height }
+						}
+					];
+					await route.fulfill({ response, json: body });
+				});
+				await page.route('https://fixture.craftsky.test/sizing.png', (route) =>
+					route.fulfill({
+						body: buffer,
+						contentType: 'image/png'
+					})
+				);
+				await page.goto('/feed');
+				const gallery = page.locator('.member-post .gallery').first();
+				await expect(gallery).toBeVisible();
+				// Compare at the same available width: composer controls add their own padding.
+				await gallery.evaluate((element, width) => {
+					element.style.width = `${width}px`;
+				}, previewSize.width);
+				const cardImage = gallery.locator('img').first();
+				await expect(cardImage).toHaveJSProperty('complete', true);
+				await expect(cardImage).toHaveCSS('object-fit', 'contain');
+				await expect
+					.poll(async () => (await cardImage.boundingBox())!.height)
+					.toBeCloseTo(previewSize.height, 0);
+				if (
+					composer === '/compose' &&
+					viewportHeight === 1200 &&
+					height > width
+				) {
+					await page.setViewportSize({ width: 1280, height: 874 });
+					await expect
+						.poll(async () => (await cardImage.boundingBox())!.height)
+						.toBeCloseTo(874 * 0.7, 0);
+				}
+			});
+		}
+	}
 }
 async function savedDrafts(
 	page: Page
@@ -138,7 +214,7 @@ test.beforeEach(async ({ page, context }) => {
 			sameSite: 'Lax'
 		}
 	]);
-	await page.route('https://status.craftsky.social/app.json', (route) =>
+	await page.route('**/api/service-status', (route) =>
 		route.fulfill({ json: { schemaVersion: 2, revision: 'fixture-healthy' } })
 	);
 });
@@ -154,7 +230,7 @@ test('root comments and nested replies show native identity and the full plain-t
 	).toBeVisible();
 	await expect(
 		page.getByRole('textbox', { name: 'Write your comment', exact: true })
-	).toBeVisible();
+	).toHaveAttribute('placeholder', 'Add your comment…');
 	const context = page.getByRole('blockquote', { name: 'Replying to' });
 	await expect(context).toContainText('Bob Maker');
 	await expect(context).toContainText('@bob.test');
@@ -173,13 +249,96 @@ test('root comments and nested replies show native identity and the full plain-t
 	).toBeVisible();
 	await expect(
 		page.getByRole('textbox', { name: 'Write your reply', exact: true })
-	).toBeVisible();
+	).toHaveAttribute('placeholder', 'Add your reply…');
 	expect(
 		(await calls()).filter(
 			(call) => call.method === 'POST' && /\/v1\/posts(?:\/|$)/.test(call.path)
 		)
 	).toEqual([]);
 });
+
+for (const [rkey, action] of [
+	['root', 'Comment'],
+	['nested', 'Reply']
+]) {
+	test(`${action} stays above the keyboard with a multiline response`, async ({
+		page
+	}) => {
+		await page.setViewportSize({
+			width: 390,
+			height: rkey === 'nested' ? 1400 : 844
+		});
+		await mockTargets(page);
+		await page.goto(`/compose/reply?did=did%3Aplc%3Abob&rkey=${rkey}`);
+		const editor = page.getByRole('textbox', {
+			name: `Write your ${action.toLowerCase()}`,
+			exact: true
+		});
+		const button = page.getByRole('button', { name: action, exact: true });
+		const form = page.locator('.composer-scroll');
+		const title = form.locator('.post-text-label label');
+		const titleBox = (await title.boundingBox())!;
+		const initialFormBox = (await form.boundingBox())!;
+		const { scrollTop, maxScroll } = await form.evaluate((node) => ({
+			scrollTop: node.scrollTop,
+			maxScroll: node.scrollHeight - node.clientHeight
+		}));
+		if (rkey === 'nested') expect(maxScroll).toBe(0);
+		const titleGap = titleBox.y - initialFormBox.y;
+		expect(titleGap).toBeGreaterThanOrEqual(11);
+		if (titleGap > 13) expect(scrollTop).toBe(maxScroll);
+		await editor.focus();
+
+		// Model a mobile keyboard that shrinks the visual viewport only.
+		for (const height of [700, 509]) {
+			await page.evaluate((height) => {
+				const viewport = window.visualViewport!;
+				Object.defineProperty(viewport, 'height', {
+					configurable: true,
+					value: height
+				});
+				viewport.dispatchEvent(new Event('resize'));
+			}, height);
+		}
+		const resizedForm = (await form.boundingBox())!;
+		const resizedTitle = (await title.boundingBox())!;
+		const remainingScroll = await form.evaluate(
+			(node) => node.scrollHeight - node.clientHeight - node.scrollTop
+		);
+		const resizedTitleGap = resizedTitle.y - resizedForm.y;
+		expect(resizedTitleGap).toBeLessThan(titleGap);
+		if (resizedTitleGap > 13) expect(remainingScroll).toBeLessThanOrEqual(1);
+		const text = Array.from({ length: 15 }, (_, i) => `Line ${i + 1}`).join(
+			'\n'
+		);
+		await page.keyboard.insertText(text);
+		await expect(editor).toHaveValue(text);
+		const footer = page.locator('.composer-actions');
+		await expect(footer).toHaveCSS('padding-top', '16px');
+		await expect(footer).toHaveCSS('padding-bottom', '16px');
+		const buttonBox = (await button.boundingBox())!;
+		expect(buttonBox.y + buttonBox.height).toBeLessThanOrEqual(509);
+		const formBox = (await form.boundingBox())!;
+		expect(formBox.y + formBox.height).toBeLessThanOrEqual(
+			(await footer.boundingBox())!.y
+		);
+		const editorBox = (await editor.boundingBox())!;
+		expect(editorBox.y + editorBox.height).toBeLessThanOrEqual(
+			formBox.y + formBox.height
+		);
+
+		await form.click({ position: { x: 4, y: 8 } });
+		await expect(editor).not.toBeFocused();
+		await expect(editor).toHaveValue(text);
+		await page.evaluate(() => {
+			const viewport = window.visualViewport!;
+			Reflect.deleteProperty(viewport, 'height');
+			viewport.dispatchEvent(new Event('resize'));
+		});
+		expect((await button.boundingBox())!.y).toBeGreaterThan(509);
+		await expect(editor).toHaveValue(text);
+	});
+}
 
 test('quotes stay compact and accept only the selected CID present on the freshly loaded target', async ({
 	page
@@ -193,12 +352,15 @@ test('quotes stay compact and accept only the selected CID present on the freshl
 	await page.goto(
 		'/compose/quote?did=did%3Aplc%3Abob&rkey=root&imageCid=current-image'
 	);
-	await page
-		.getByRole('textbox', {
-			name: 'What would you like to share?',
-			exact: true
-		})
-		.fill('Selected image quote');
+	const editor = page.getByRole('textbox', {
+		name: 'What would you like to share?',
+		exact: true
+	});
+	await expect(editor).toHaveAttribute(
+		'placeholder',
+		"Share what you're making, learning, or thinking..."
+	);
+	await editor.fill('Selected image quote');
 	await expect(
 		page.getByText('Draft saved on this device', { exact: true })
 	).toHaveCount(0);
@@ -401,7 +563,7 @@ test('crop editing opens a full compact viewport, traps edits and returns focus 
 	).toEqual([]);
 });
 
-test('Send via chat preserves the account conversation draft and adds the controlled public link once for review', async ({
+test('Send via chat prefills the controlled public link for review without saving it', async ({
 	page
 }) => {
 	await fetch('http://127.0.0.1:19847/__test/control', {
@@ -409,59 +571,19 @@ test('Send via chat preserves the account conversation draft and adds the contro
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ visual: true })
 	});
-	await page.goto('/messages/conversations/visual-accepted');
-	await page
-		.getByRole('textbox', { name: 'Message', exact: true })
-		.fill('My existing private draft');
-	await page.getByRole('button', { name: 'Save draft', exact: true }).click();
-	await expect(
-		page.getByText('Draft saved on this device.', { exact: true })
-	).toBeVisible();
 	const link = 'https://app.craftsky.social/posts/did%3Aplc%3Aalice/first';
 	await page.goto('/messages/new?link=' + encodeURIComponent(link));
 	await expect(
 		page.getByText(
-			'Choose someone to send this link to. It will be added to your draft for review.'
+			'Choose someone to send this link to. You can review the link before sending.'
 		)
 	).toBeVisible();
 	await page.locator('.conversation-list button.recipient').first().click();
 	await expect(page).toHaveURL(/\/messages\/conversations\/visual-accepted$/);
-	await expect(
-		page.getByRole('textbox', { name: 'Message', exact: true })
-	).toHaveValue('My existing private draft\n\n' + link);
-	if (
-		await page.getByRole('button', { name: 'Save draft', exact: true }).count()
-	) {
-		await page.getByRole('button', { name: 'Save draft', exact: true }).click();
-		await expect(
-			page.getByRole('button', { name: 'Save draft', exact: true })
-		).toHaveCount(0);
-	}
-	await page.goto('/messages/new?link=' + encodeURIComponent(link));
-	await page.locator('.conversation-list button.recipient').first().click();
-	await expect(
-		page.getByRole('textbox', { name: 'Message', exact: true })
-	).toHaveValue('My existing private draft\n\n' + link);
-	if (
-		await page.getByRole('button', { name: 'Save draft', exact: true }).count()
-	) {
-		await page.getByRole('button', { name: 'Save draft', exact: true }).click();
-		await expect(
-			page.getByRole('button', { name: 'Save draft', exact: true })
-		).toHaveCount(0);
-	}
+	const input = page.getByRole('textbox', { name: 'Message', exact: true });
+	await expect(input).toHaveValue(link);
 	await page.reload();
-	await expect(
-		page.getByRole('textbox', { name: 'Message', exact: true })
-	).toHaveValue('My existing private draft\n\n' + link);
-	if (
-		await page.getByRole('button', { name: 'Save draft', exact: true }).count()
-	) {
-		await page.getByRole('button', { name: 'Save draft', exact: true }).click();
-		await expect(
-			page.getByRole('button', { name: 'Save draft', exact: true })
-		).toHaveCount(0);
-	}
+	await expect(input).toHaveValue('');
 	expect(
 		(await calls()).filter(
 			(call) =>
@@ -1224,3 +1346,257 @@ for (const width of [402, 1280]) {
 		await expect(descriptions.nth(0)).toHaveValue('First photo description');
 	});
 }
+
+test('composer searches project option aliases and shows only their labels', async ({
+	page
+}) => {
+	await page.goto('/compose/project');
+	const primary = page.getByRole('combobox', {
+		name: 'Primary craft required',
+		exact: true
+	});
+	const crafts = page.getByRole('listbox', { name: 'Primary craft options' });
+	if (await primary.isEditable()) {
+		await primary.fill('macrame');
+		await expect(crafts.getByRole('option')).toHaveText(['Macramé']);
+		await primary.press('Escape');
+	}
+	await primary.click();
+	await crafts.getByRole('option', { name: 'Knitting', exact: true }).click();
+	await page
+		.getByRole('button', { name: 'Knitting details', exact: true })
+		.click();
+	await page
+		.getByRole('searchbox', { name: 'Knitting methods', exact: true })
+		.fill('Machine knitting');
+	const methods = page.getByRole('group', {
+		name: 'Knitting methods options',
+		exact: true
+	});
+	await expect(methods.getByRole('checkbox')).toHaveCount(1);
+	await expect(
+		methods.getByRole('checkbox', { name: 'Machine' })
+	).toBeVisible();
+	await expect(methods).toHaveText('Machine');
+});
+
+for (const { theme, width } of [
+	{ theme: 'light', width: 1280 },
+	{ theme: 'dark', width: 402 }
+]) {
+	test(`Crochet detail controls align in ${theme} mode at ${width}px`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.addInitScript(
+			(theme) => localStorage.setItem('craftsky.theme', theme),
+			theme
+		);
+		await page.goto('/compose/project');
+		const primary = page.getByRole('combobox', {
+			name: 'Primary craft required'
+		});
+		const title = page.getByRole('textbox', {
+			name: 'Project title',
+			exact: true
+		});
+		const pattern = page.getByRole('textbox', {
+			name: 'Pattern name',
+			exact: true
+		});
+		const main = (await primary.boundingBox())!;
+		expect((await title.boundingBox())!.height).toBeCloseTo(main.height, 0);
+		await page
+			.getByRole('button', { name: 'Pattern details', exact: true })
+			.click();
+		expect((await pattern.boundingBox())!.height).toBeCloseTo(main.height, 0);
+		await page
+			.getByRole('button', { name: 'Back to project', exact: true })
+			.click();
+		await primary.click();
+		await page.getByRole('option', { name: 'Crochet', exact: true }).click();
+		await page
+			.getByRole('button', { name: 'Crochet details', exact: true })
+			.click();
+		const type = page.getByRole('combobox', {
+			name: 'Project type',
+			exact: true
+		});
+		await type.click();
+		await page.getByRole('option', { name: 'Other', exact: true }).click();
+		const custom = page.getByRole('textbox', {
+			name: 'What did you make?',
+			exact: true
+		});
+		const methods = page.getByRole('searchbox', {
+			name: 'Crochet methods',
+			exact: true
+		});
+		const methodsField = page
+			.locator('.selection-field')
+			.filter({ has: methods });
+		const typeField = page.locator('.single-field').filter({ has: type });
+		await expect(methods).toHaveAttribute(
+			'placeholder',
+			'Search crochet methods'
+		);
+		await page.evaluate(async () => {
+			await document.fonts.ready;
+		});
+		for (const field of [type, custom, methodsField])
+			expect((await field.boundingBox())!.height).toBeCloseTo(main.height, 0);
+		const color =
+			theme === 'dark' ? 'rgb(150, 141, 132)' : 'rgb(115, 106, 100)';
+		await expect
+			.poll(() =>
+				methods.evaluate(
+					(node) => getComputedStyle(node, '::placeholder').color
+				)
+			)
+			.toBe(color);
+		await expect
+			.poll(() =>
+				type.evaluate((node) => getComputedStyle(node, '::placeholder').color)
+			)
+			.toBe(color);
+		// Clear the type to restore the search icon from the clear affordance.
+		await page
+			.getByRole('button', { name: 'Clear Project type', exact: true })
+			.click();
+		await page
+			.getByRole('heading', { name: 'Crochet details', exact: true })
+			.click();
+		for (const [box, icon] of [
+			[await type.boundingBox(), await typeField.locator('svg').boundingBox()],
+			[
+				await methodsField.boundingBox(),
+				await methodsField.locator('svg').boundingBox()
+			]
+		]) {
+			expect(icon!.y + icon!.height / 2).toBeCloseTo(
+				box!.y + box!.height / 2,
+				0
+			);
+		}
+		const shadow = theme === 'dark' ? 'rgb(9, 8, 7)' : 'rgb(22, 18, 16)';
+		await methods.focus();
+		await expect(methodsField).toHaveCSS(
+			'box-shadow',
+			`${shadow} 3px 3px 0px 0px`
+		);
+	});
+}
+
+test('flat embroidery choices leave every legacy group out of the edit patch', async ({
+	page
+}) => {
+	const defs = 'social.craftsky.project.embroidery.defs';
+	const project = {
+		common: {
+			craftType: 'social.craftsky.feed.defs#embroidery',
+			status: 'social.craftsky.feed.defs#finished'
+		},
+		details: {
+			$type: 'social.craftsky.project.embroidery#details',
+			methods: [
+				{ existingIndex: 0, method: `${defs}#hand` },
+				{
+					existingIndex: 1,
+					method: `${defs}#machine`,
+					styles: [{ existingIndex: 0, style: `${defs}#threeDimensionalPuff` }]
+				},
+				{
+					existingIndex: 2,
+					method: `${defs}#machine`,
+					styles: [{ existingIndex: 0, style: `${defs}#trapunto` }]
+				}
+			]
+		}
+	};
+	await page.route(
+		/\/api\/appview\/v1\/posts\/[^/]+\/first\/edit$/,
+		async (route) => {
+			const response = await route.fetch();
+			const seed = await response.json();
+			await route.fulfill({
+				response,
+				json: { ...seed, editable: { ...seed.editable, project } }
+			});
+		}
+	);
+	await page.goto('/compose/edit?did=did%3Aplc%3Aalice&rkey=first');
+	await page
+		.getByRole('button', { name: 'Embroidery details', exact: true })
+		.click();
+	await page.getByRole('combobox', { name: 'Style', exact: true }).click();
+	await page.getByRole('option', { name: 'Cross-stitch', exact: true }).click();
+	await page.getByRole('combobox', { name: 'Method', exact: true }).click();
+	await page.getByRole('option', { name: 'Machine', exact: true }).click();
+	await page
+		.getByRole('button', { name: 'Back to project', exact: true })
+		.click();
+	const edit = page.waitForRequest(
+		(request) =>
+			request.method() === 'PATCH' && request.url().endsWith('/first')
+	);
+	await page.getByRole('button', { name: 'Save changes' }).click();
+	expect((await edit).postDataJSON()?.changes?.project?.details).toEqual({
+		method: `${defs}#machine`,
+		style: `${defs}#crossStitch`
+	});
+});
+
+test('project composers share ten hashtag slots and repaint when an earlier tag is removed', async ({
+	page
+}) => {
+	await page.goto('/compose/project');
+	const openPatterns = () =>
+		page.getByRole('button', { name: 'Pattern details', exact: true }).click();
+	const backToProject = () =>
+		page.getByRole('button', { name: 'Back to project', exact: true }).click();
+	const caption = page.locator('textarea.post-text');
+	const pattern = page.getByRole('textbox', {
+		name: 'Pattern name',
+		exact: true
+	});
+	const first = Array.from({ length: 9 }, (_, i) => `#tag${i}`).join(' ');
+	await caption.fill(first);
+	await openPatterns();
+	await pattern.fill('#tenth #overflow #TAG0');
+	const paint = page
+		.locator('.facet-input')
+		.filter({ has: pattern })
+		.locator('.facet-text-paint');
+	const tenth = paint.locator('span').filter({ hasText: /^#tenth$/ });
+	const overflow = paint.locator('span').filter({ hasText: /^#overflow$/ });
+	const duplicate = paint.locator('span').filter({ hasText: /^#TAG0$/ });
+	const color = (locator: typeof tenth) =>
+		locator.evaluate((node) => getComputedStyle(node).color);
+	const expectOverflowIsHighlighted = () =>
+		expect
+			.poll(async () => {
+				const highlighted = await color(tenth);
+				return highlighted !== '' && (await color(overflow)) === highlighted;
+			})
+			.toBe(true);
+	await expect
+		.poll(async () => (await color(tenth)) !== (await color(overflow)))
+		.toBe(true);
+	expect(await color(duplicate)).toBe(await color(tenth));
+	await backToProject();
+	await caption.fill(first.replace('#tag8', ''));
+	await openPatterns();
+	await expectOverflowIsHighlighted();
+	await backToProject();
+	await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+	await expect(page).toHaveURL(/\/feed$/);
+	await page.goto('/drafts');
+	await page
+		.getByRole('link', { name: 'Continue editing', exact: true })
+		.click();
+	await expect(caption).toHaveValue(first.replace('#tag8', ''));
+	await openPatterns();
+	await expect(pattern).toHaveValue('#tenth #overflow #TAG0');
+	await expectOverflowIsHighlighted();
+});

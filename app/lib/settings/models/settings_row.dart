@@ -24,6 +24,7 @@ enum SettingsRowId {
   mutedAccounts,
   blockedAccounts,
   findPeopleFromInstagram,
+  businessDetails,
   businessEvents,
   businessProducts,
   accountStanding,
@@ -34,6 +35,8 @@ enum SettingsRowId {
   privacyPolicy,
   clearImageCache,
   version,
+  manageProvider,
+  changeProviderPassword,
   deleteAccount,
   signOut,
 }

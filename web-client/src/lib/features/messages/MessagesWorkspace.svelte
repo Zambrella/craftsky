@@ -1,11 +1,14 @@
 <script lang="ts">
-	import { confirmNavigation } from '../social/navigation-prompt';
+	import LoadMore from '#lib/LoadMore.svelte';
+	import { captureScrollAnchor } from '#lib/scroll-anchor.ts';
+	let inboxNode = $state<HTMLElement>();
+
 	import { reportFailure } from '../diagnostics/client';
 	import Snackbar from '../social/Snackbar.svelte';
 	import SingleSelect from '#lib/SingleSelect.svelte';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { onMount, tick, untrack } from 'svelte';
+	import { getContext, onMount, tick, untrack } from 'svelte';
 	import Icon from '../shell/Icon.svelte';
 	import {
 		historyScrollMode,
@@ -16,6 +19,10 @@
 	} from './presentation';
 	import type { CraftskyAPI, ChatMessage } from '#lib/api/client.ts';
 	import { MessagesController, type MessagesState } from './controller';
+	import { messagesSessionContext, type MessagesSession } from './session';
+	const messagesSession = getContext<MessagesSession | undefined>(
+		messagesSessionContext
+	);
 	import MessagePreview from './MessagePreview.svelte';
 	import ChatIdentity from './ChatIdentity.svelte';
 	import { contextMenu } from '../social/context-menu';
@@ -41,20 +48,6 @@
 	} = $props();
 	let controller = $state<MessagesController>();
 	let viewState = $state<MessagesState>();
-	confirmNavigation(
-		() =>
-			!!viewState &&
-			!viewState.draftSaved &&
-			!!viewState.draft.text &&
-			viewState.draft.text !== viewState.draft.pending?.text,
-		{
-			title: 'Discard unsaved message?',
-			detail:
-				'Choose Save draft before leaving to keep your text on this device.',
-			confirmLabel: 'Discard',
-			danger: true
-		}
-	);
 	const settingsGate = $derived(
 		viewState?.view === 'settings' ||
 			['disabled', 'authorizationNeeded'].includes(
@@ -73,6 +66,9 @@
 	);
 	const requestCount = $derived(viewState?.counts.requests ?? 0);
 	let search = $state('');
+	let recipientPagination = $state.raw<
+		{ query: string; cursor: string } | undefined
+	>();
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let reportReason = $state<string>(reportReasons[0][1]);
 	let reportExplanation = $state('');
@@ -111,11 +107,13 @@
 				setItem: (key, value) => window.localStorage.setItem(key, value),
 				removeItem: (key) => window.localStorage.removeItem(key)
 			},
-			(value) => (viewState = value)
+			(value) => (viewState = value),
+			messagesSession
 		);
 		controller = next;
 		viewState = next.state;
 		search = '';
+		recipientPagination = undefined;
 		preselected = false;
 		clipboardNotice = '';
 		deleteTarget = undefined;
@@ -177,7 +175,7 @@
 				deleteDialog?.close();
 				blockDialog?.close();
 			});
-			void current.navigate(currentPath, true);
+			void current.navigate(currentPath);
 		}
 	});
 	$effect(() => {
@@ -197,16 +195,33 @@
 			void start(recipient);
 		}
 	});
+	const syncReady = $derived(
+		!!viewState &&
+			!viewState.loading &&
+			!viewState.confirming &&
+			!!viewState.status?.capabilities.canRead &&
+			['conversation', 'inbox'].includes(viewState.view)
+	);
+	$effect(() => {
+		if (syncReady && controller && document.visibilityState === 'visible')
+			untrack(() => void controller?.sync(true));
+	});
+	beforeNavigate(() => controller?.rememberInboxScroll(window.scrollY));
 	onMount(() => {
-		const sync = () =>
-			void controller?.sync(document.visibilityState === 'visible');
+		const sync = () => {
+			if (document.visibilityState === 'visible') void controller?.sync(true);
+		};
+		const visibility = () => {
+			if (document.visibilityState === 'visible') sync();
+			else void controller?.sync(false);
+		};
 		const timer = setInterval(sync, 10_000);
-		document.addEventListener('visibilitychange', sync);
+		document.addEventListener('visibilitychange', visibility);
 		window.addEventListener('focus', sync);
 		return () => {
 			clearInterval(timer);
 			clearTimeout(searchTimer);
-			document.removeEventListener('visibilitychange', sync);
+			document.removeEventListener('visibilitychange', visibility);
 			window.removeEventListener('focus', sync);
 		};
 	});
@@ -245,12 +260,17 @@
 		};
 	}
 
-	function visibleMessage(node: HTMLElement, id: string) {
+	function visibleMessage(
+		node: HTMLElement,
+		initial: { id: string; checked: boolean }
+	) {
 		const owner = controller,
 			conversation = viewState?.id;
+		let parameters = initial;
 		const observer = new IntersectionObserver(
 			(entries) => {
 				if (
+					parameters.checked &&
 					entries.some(
 						(entry) => entry.isIntersecting && entry.intersectionRatio >= 0.7
 					) &&
@@ -259,21 +279,47 @@
 					document.visibilityState === 'visible' &&
 					document.hasFocus()
 				)
-					void owner?.presented(id);
+					void owner?.presented(parameters.id);
 			},
 			{ threshold: 0.7 }
 		);
-		observer.observe(node);
+		if (parameters.checked) observer.observe(node);
 		return {
-			destroy() {
-				observer.disconnect();
-			}
+			update(next: typeof parameters) {
+				if (next.checked !== parameters.checked) {
+					if (next.checked) observer.observe(node);
+					else observer.unobserve(node);
+				}
+				parameters = next;
+			},
+			destroy: () => observer.disconnect()
 		};
 	}
 	function searchRecipients(value: string) {
 		search = value;
+		recipientPagination = undefined;
 		clearTimeout(searchTimer);
 		searchTimer = setTimeout(() => void controller?.search(value), 250);
+	}
+	async function moreRecipients() {
+		const owner = controller;
+		const query = search.trim();
+		const cursor = viewState?.recipientCursor;
+		if (
+			!owner ||
+			!query ||
+			!cursor ||
+			(recipientPagination?.query === query &&
+				recipientPagination.cursor === cursor)
+		)
+			return;
+		const request = { query, cursor };
+		recipientPagination = request;
+		try {
+			await owner.search(query, cursor);
+		} finally {
+			if (recipientPagination === request) recipientPagination = undefined;
+		}
 	}
 	async function start(did: string) {
 		const owner = controller,
@@ -361,6 +407,25 @@
 			}
 		}
 	}
+	let restoredInbox: HTMLElement | undefined;
+	$effect(() => {
+		const node = inboxNode,
+			scroll = viewState?.inboxScroll;
+		if (node && node !== restoredInbox) {
+			restoredInbox = node;
+			if (scroll)
+				requestAnimationFrame(() => {
+					if (inboxNode === node && node.isConnected)
+						window.scrollTo({ top: scroll, behavior: 'instant' });
+				});
+		}
+	});
+	$effect.pre(() => {
+		void viewState?.conversations;
+		if (!inboxNode) return;
+		const restore = untrack(() => captureScrollAnchor(inboxNode!));
+		void tick().then(restore);
+	});
 </script>
 
 <section
@@ -417,7 +482,6 @@
 		{#if inboxActionsVisible || (contentReady && !settingsGate)}<nav
 				aria-label="Messaging actions"
 			>
-				<a href="/safety">Safety and support</a>
 				{#if inboxActionsVisible}<a
 						class="icon-link"
 						href="/messages/requests"
@@ -438,7 +502,7 @@
 						>
 						<div class="menu-items">
 							<button
-								disabled={viewState.busy}
+								disabled={viewState.busy || viewState.confirming}
 								onclick={() => controller?.conversationAction('mute')}
 								><Icon name="muted" />{viewState.conversation.muted
 									? 'Unmute conversation'
@@ -446,7 +510,7 @@
 							>
 							{#if !viewState.peerBlocked}<button
 									class="destructive"
-									disabled={viewState.busy}
+									disabled={viewState.busy || viewState.confirming}
 									onclick={() => blockDialog.showModal()}
 									><Icon name="shield" />Block account</button
 								>{/if}
@@ -456,7 +520,7 @@
 								>{/if}
 							<button
 								class="destructive"
-								disabled={viewState.busy}
+								disabled={viewState.busy || viewState.confirming}
 								onclick={() => askLeave()}
 								><Icon name="signOut" />Leave conversation</button
 							>
@@ -540,7 +604,7 @@
 				><input
 					type="checkbox"
 					checked={viewState.status?.enabled || false}
-					disabled={viewState.busy}
+					disabled={viewState.busy || viewState.confirming}
 					onchange={(event) =>
 						controller?.setEnabled(event.currentTarget.checked)}
 				/></label
@@ -595,7 +659,7 @@
 								{ id: 'following', label: 'People I follow' },
 								{ id: 'nobody', label: 'Nobody' }
 							]}
-							disabled={viewState.busy}
+							disabled={viewState.busy || viewState.confirming}
 							onchange={(value) =>
 								controller?.setPolicy(
 									value as 'everyone' | 'following' | 'nobody'
@@ -644,8 +708,10 @@
 						: 'No messages yet.'}
 				</p>
 			</div>{/if}
-		<ul class="conversation-list">
-			{#each viewState.conversations as conversation (conversation.id)}<li>
+		<ul bind:this={inboxNode} class="conversation-list">
+			{#each viewState.conversations as conversation (conversation.id)}<li
+					data-scroll-anchor={conversation.id}
+				>
 					<a class="conversation-row" href={conversationURL(conversation.id)}
 						><span class="avatar"
 							>{#if safeAvatar(conversation.peer.avatar)}<img
@@ -681,12 +747,11 @@
 					>
 				</li>{/each}
 		</ul>
-		{#if viewState.cursor}<button
-				class="load-more"
-				disabled={viewState.loadingMore}
+		{#if viewState.cursor}<LoadMore
+				loading={viewState.loadingMore}
+				loadingLabel="Loading more conversations"
 				onclick={() => controller?.more()}
-				>{viewState.loadingMore ? 'Loading…' : 'Load more'}</button
-			>{/if}
+			/>{/if}
 		{#if viewState.bucket === 'accepted' && viewState.status.capabilities.canSend}<a
 				class="compose-message button"
 				href="/messages/new"><Icon name="edit" />New message</a
@@ -697,13 +762,14 @@
 				class:error={!sharedLink}
 			>
 				{sharedLink
-					? 'Choose someone to send this link to. It will be added to your draft for review.'
+					? 'Choose someone to send this link to. You can review the link before sending.'
 					: 'Open the original CraftSky content to share this link.'}
 			</p>{/if}
 		<form
 			class="recipient-search"
 			onsubmit={(event) => {
 				event.preventDefault();
+				recipientPagination = undefined;
 				controller?.search(search);
 			}}
 		>
@@ -727,7 +793,7 @@
 					>
 						<button
 							class="conversation-row recipient"
-							disabled={viewState.busy}
+							disabled={viewState.busy || viewState.confirming}
 							onclick={() => start(person.did)}
 							><span class="avatar"
 								>{#if safeAvatar(person.avatar)}<img
@@ -746,17 +812,20 @@
 			</ul>
 			{#if !viewState.recipients.length}<p class="disclosure">
 					No profiles found.
-				</p>{/if}{#if viewState.recipientCursor}<button
-					class="load-more"
-					onclick={() => controller?.search(search, viewState?.recipientCursor)}
-					>Load more profiles</button
-				>{/if}
+				</p>{/if}{#if viewState.recipientCursor}<LoadMore
+					loading={recipientPagination?.query === search.trim()}
+					label="Load more profiles"
+					loadingLabel="Loading more profiles"
+					onclick={() => void moreRecipients()}
+				/>{/if}
 		{:else}<h2 class="list-heading">Recent conversations</h2>
 			<ul class="conversation-list">
-				{#each viewState.conversations as conversation (conversation.id)}<li>
+				{#each viewState.conversations as conversation (conversation.id)}<li
+						data-scroll-anchor={conversation.id}
+					>
 						{#if sharedLink}<button
 								class="conversation-row recipient"
-								disabled={viewState.busy}
+								disabled={viewState.busy || viewState.confirming}
 								onclick={() => start(conversation.peer.did)}
 								><span class="avatar"
 									>{#if safeAvatar(conversation.peer.avatar)}<img
@@ -821,7 +890,7 @@
 						rows="5"
 						bind:value={reportExplanation}
 						readonly={!!viewState.report}
-						disabled={viewState.busy}></textarea><small
+						disabled={viewState.busy || viewState.confirming}></textarea><small
 						>{graphemeCount(reportExplanation)} / 2,000</small
 					></label
 				>{#if validateText(reportExplanation, true)}<p
@@ -838,9 +907,11 @@
 					<div class="action-row">
 						<button
 							type="button"
-							disabled={viewState.busy}
+							disabled={viewState.busy || viewState.confirming}
 							onclick={() => controller?.checkReport()}>Check status</button
-						><button type="submit" disabled={viewState.busy}
+						><button
+							type="submit"
+							disabled={viewState.busy || viewState.confirming}
 							>Retry same report</button
 						>
 					</div>{:else if viewState.report?.state === 'failed'}<p role="status">
@@ -864,14 +935,12 @@
 				aria-live="polite"
 				aria-relevant="additions text"
 			>
-				{#if viewState.historyCursor}<button
-						class="load-more"
-						disabled={viewState.loadingMore}
+				{#if viewState.historyCursor}<LoadMore
+						loading={viewState.loadingMore}
+						label="Load older messages"
+						loadingLabel="Loading older messages"
 						onclick={() => controller?.more()}
-						>{viewState.loadingMore
-							? 'Loading older messages…'
-							: 'Load older messages'}</button
-					>{/if}
+					/>{/if}
 				{#if !viewState.messages.length}<p class="history-empty">
 						This is the start of your conversation.
 					</p>{/if}
@@ -886,7 +955,10 @@
 						class:own={message.senderDid === session.did}
 						class:deleted={message.kind !== 'text'}
 						class="chat-message"
-						use:visibleMessage={message.id}
+						use:visibleMessage={{
+							id: message.id,
+							checked: !viewState.confirming
+						}}
 					>
 						<div class="message-bubble">
 							<p>
@@ -909,13 +981,14 @@
 									<summary aria-label="Message actions">•••</summary>
 									<div class="menu-items">
 										{#if message.senderDid === session.did}<button
-												disabled={viewState.busy}
+												disabled={viewState.busy || viewState.confirming}
 												onclick={() => openDelete(message)}
 												>Delete for me</button
 											>{:else if viewState.status?.capabilities.canReport}<a
 												href={conversationURL(viewState.id) +
 													'/report/' +
-													encodeURIComponent(message.id)}>Report message</a
+													encodeURIComponent(message.id)}
+												><Icon name="flag" />Report message</a
 											>{/if}<button
 											onclick={() => copyMessage(message.text || '')}
 											>Copy text</button
@@ -934,24 +1007,23 @@
 							{viewState.draft.pending.state === 'pending'
 								? 'Sending…'
 								: viewState.draft.pending.state === 'failed'
-									? 'This message was not sent. Your draft is kept.'
+									? 'This message was not sent.'
 									: 'Delivery has not been confirmed. Your text is kept.'}
 						</p>
 						{#if viewState.draft.pending.state === 'uncertain'}<div
 								class="action-row"
 							>
 								<button
-									disabled={viewState.busy}
+									disabled={viewState.busy || viewState.confirming}
 									onclick={() => controller?.checkSend()}>Check status</button
 								><button
-									disabled={viewState.busy}
+									disabled={viewState.busy || viewState.confirming}
 									onclick={() => controller?.send(true)}
 									>Retry same message</button
 								>
 							</div>{:else if viewState.draft.pending.state === 'failed'}<button
-								disabled={viewState.busy}
-								onclick={() => controller?.dismissFailed()}
-								>Keep draft and edit</button
+								disabled={viewState.busy || viewState.confirming}
+								onclick={() => controller?.dismissFailed()}>Edit message</button
 							>{/if}
 					</article>{/if}
 			</div>
@@ -963,11 +1035,12 @@
 						it does not accept it.
 					</p>
 					<div class="action-row">
-						<button disabled={viewState.busy} onclick={() => askLeave(true)}
-							>Ignore</button
+						<button
+							disabled={viewState.busy || viewState.confirming}
+							onclick={() => askLeave(true)}>Ignore</button
 						><button
 							class="button"
-							disabled={viewState.busy}
+							disabled={viewState.busy || viewState.confirming}
 							aria-describedby="request-disclosure"
 							onclick={() => controller?.conversationAction('accept')}
 							>Accept request</button
@@ -975,16 +1048,6 @@
 					</div>
 				</div>{/if}
 
-			{#if !viewState.draftSaved}<div class="feedback error" role="alert">
-					<p>
-						Your changes are not saved. Choose Save draft to keep them on this
-						device.
-					</p>
-					<button
-						disabled={viewState.busy || !!viewState.draft.pending}
-						onclick={() => controller?.saveDraft()}>Save draft</button
-					>
-				</div>{/if}
 			{#if !viewState.peerBlocked && viewState.conversation.canSend && viewState.status.capabilities.canSend}<form
 					class="message-composer"
 					onsubmit={(event) => {
@@ -1002,6 +1065,7 @@
 							? 'chat-validation'
 							: undefined}
 						value={viewState.draft.text}
+						readonly={viewState.confirming}
 						rows="1"
 						placeholder="Message"
 						autocapitalize="sentences"
@@ -1023,6 +1087,7 @@
 							class="button send-button"
 							aria-label={viewState.busy ? 'Sending…' : 'Send message'}
 							disabled={viewState.busy ||
+								viewState.confirming ||
 								!!viewState.draft.pending ||
 								!!validateText(viewState.draft.text)}
 							><Icon name="send" filled={true} /></button
@@ -1119,7 +1184,7 @@
 	.messages-workspace {
 		position: relative;
 		min-height: 100dvh;
-		max-width: 800px;
+		max-width: var(--app-content-max-width);
 		margin: auto;
 		background: var(--paper);
 	}
@@ -1135,17 +1200,17 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		padding: 8px 16px;
+		padding: var(--app-bar-padding);
 		min-height: 56px;
 		background: var(--paper);
 		flex: none;
 		z-index: 3;
 	}
 	.message-header h1 {
-		font-size: 20px;
+		font-size: var(--app-bar-title-size);
 		font-family: inherit;
-		font-weight: 700;
-		line-height: 1.35;
+		font-weight: var(--app-bar-title-weight);
+		line-height: var(--app-bar-title-line-height);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -1227,10 +1292,6 @@
 		flex: none;
 		font-size: 14px;
 		line-height: 1.5;
-	}
-	.feedback.error {
-		background: var(--red-soft);
-		color: var(--red-ink);
 	}
 	.empty {
 		display: flex;
@@ -1528,18 +1589,6 @@
 	.muted-label {
 		font-size: 12px;
 	}
-	.load-more {
-		display: block;
-		margin: 12px auto;
-		padding: 10px 16px;
-		background: var(--paper);
-		color: var(--primary);
-		border: 0;
-		border-radius: 20px;
-		cursor: pointer;
-		font: inherit;
-		font-size: 14px;
-	}
 	.compose-message {
 		display: inline-flex;
 		align-items: center;
@@ -1770,7 +1819,7 @@
 		color: var(--surface);
 		border-color: var(--ink-3);
 		opacity: 1;
-		box-shadow: 3px 3px 0 color-mix(in srgb, var(--ink) 25%, transparent);
+		box-shadow: 3px 3px 0 color-mix(in srgb, var(--shadow) 25%, transparent);
 	}
 	.composer-actions .send-button {
 		grid-column: 2;
@@ -1785,7 +1834,7 @@
 		border-radius: 50%;
 		background: var(--primary);
 		color: var(--on-primary);
-		box-shadow: 3px 3px 0 var(--ink);
+		box-shadow: 3px 3px 0 var(--shadow);
 	}
 	.pending-message {
 		opacity: 0.85;
@@ -1797,8 +1846,7 @@
 	.pending-message .action-row {
 		flex-wrap: wrap;
 	}
-	.action-row button,
-	.feedback button {
+	.action-row button {
 		font: inherit;
 		font-size: 14px;
 		padding: 10px 12px;
@@ -1853,7 +1901,7 @@
 	}
 	button:focus-visible,
 	input:focus-visible,
-	textarea:focus-visible {
+	textarea:focus-visible:where(:not(#chat-compose)) {
 		outline: 3px solid var(--primary);
 		outline-offset: 3px;
 	}
@@ -1886,7 +1934,7 @@
 		min-height: 48px;
 		border-radius: 24px;
 		border: 1.5px solid var(--ink);
-		box-shadow: 3px 3px 0 var(--ink);
+		box-shadow: 3px 3px 0 var(--shadow);
 		background: var(--surface);
 		color: var(--ink);
 		font-size: 16px;

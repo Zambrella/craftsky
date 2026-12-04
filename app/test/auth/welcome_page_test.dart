@@ -28,6 +28,7 @@ import 'package:material_ui/material_ui.dart';
 import '../fakes/recording_messenger.dart';
 
 class _RecordingAuthController extends AuthController {
+  @visibleForTesting
   int registrationCalls = 0;
   final List<String> signInCalls = [];
 
@@ -50,6 +51,14 @@ class _LoadingAuthController extends AuthController {
   Future<void> build() => Completer<void>().future;
 }
 
+class _UnavailableAuthController extends _RecordingAuthController {
+  @override
+  Future<void> signIn({required String handle}) async {
+    state = const AsyncLoading();
+    state = const AsyncError(ServerUnavailable(), StackTrace.empty);
+  }
+}
+
 final class _RegistryStorage implements SessionRegistryStorage {
   SessionRegistry value = SessionRegistry.empty();
 
@@ -62,6 +71,57 @@ final class _RegistryStorage implements SessionRegistryStorage {
 
 void main() {
   setUpAll(initializeMappers);
+
+  testWidgets('sign-in failures are visible inside the guest dialog', (
+    tester,
+  ) async {
+    final messenger = RecordingMessenger();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(_UnavailableAuthController.new),
+        ],
+        child: MessengerScope(
+          messenger: messenger,
+          child: MaterialApp(
+            theme: AppTheme.lightThemeData,
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) =>
+                        const Dialog(child: WelcomePage(embedded: true)),
+                  ),
+                  child: const Text('Join'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Join'));
+    await tester.pumpAndSettle();
+    final signIn = find.widgetWithText(ChunkyButton, 'Sign in');
+    await tester.enterText(find.byType(BrandTextField), 'alice.test');
+    await tester.ensureVisible(signIn);
+    await tester.tap(signIn);
+    await tester.pumpAndSettle();
+
+    final error = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.text("Couldn't reach the server. Please try again."),
+    );
+    expect(error, findsOneWidget);
+    expect(
+      tester.getRect(find.byType(Dialog)).contains(tester.getCenter(error)),
+      isTrue,
+    );
+    expect(messenger.calls, isEmpty);
+  });
 
   testWidgets('AT-002 reusable welcome content offers Explore CraftSky', (
     tester,
@@ -94,6 +154,7 @@ void main() {
     await tester.ensureVisible(find.text('Explore CraftSky'));
     await tester.tap(find.text('Explore CraftSky'));
     expect(explored, true);
+    expect(find.text('Safety and support'), findsNothing);
   });
 
   testWidgets('renders the craft icon scaffold background', (tester) async {
@@ -158,7 +219,11 @@ void main() {
 
     expect(
       tester.container().read(authControllerProvider).error,
-      RegistrationFailure.registrationIncomplete,
+      isA<RegistrationStartFailure>().having(
+        (failure) => failure.outcome,
+        'outcome',
+        RegistrationFailure.registrationIncomplete,
+      ),
     );
     expect(messenger.calls, [
       ('error', "We couldn't verify or complete account creation.", null),
@@ -205,7 +270,11 @@ void main() {
 
     expect(
       tester.container().read(authControllerProvider).error,
-      RegistrationFailure.registrationIncomplete,
+      isA<RegistrationStartFailure>().having(
+        (failure) => failure.outcome,
+        'outcome',
+        RegistrationFailure.registrationIncomplete,
+      ),
     );
     expect(messenger.calls.single.$2, contains("couldn't verify or complete"));
   });

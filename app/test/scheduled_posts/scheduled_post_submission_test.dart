@@ -227,7 +227,7 @@ void main() {
       () => find.text('Frozen pattern').evaluate().isNotEmpty,
     );
 
-    await tester.tap(find.byTooltip('Dismiss link previews'));
+    await _tapDismissLinkPreviews(tester);
     await tester.pump();
 
     expect(find.text('Frozen pattern'), findsNothing);
@@ -267,14 +267,14 @@ void main() {
         () => find.text('Frozen pattern').evaluate().isNotEmpty,
       );
 
-      await tester.tap(find.byTooltip('Dismiss link previews'));
+      await _tapDismissLinkPreviews(tester);
       await tester.pump();
       tester
           .widget<CraftskySnackBarContent>(find.byType(CraftskySnackBarContent))
           .action!
           .onPressed();
       await tester.pump();
-      await tester.tap(find.byTooltip('Dismiss link previews'));
+      await _tapDismissLinkPreviews(tester);
       await tester.pump();
 
       await tester.pump(const Duration(milliseconds: 300));
@@ -457,7 +457,7 @@ void main() {
         tester,
         () => find.text('Frozen pattern').evaluate().isNotEmpty,
       );
-      await tester.tap(find.byTooltip('Dismiss link previews'));
+      await _tapDismissLinkPreviews(tester);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(seconds: 1));
@@ -715,6 +715,7 @@ void main() {
     expect(scheduled.stagedIDs[1], scheduled.stagedIDs[0]);
     expect(scheduled.stagedByteHistory, [firstBytes, firstBytes]);
 
+    await _pumpUntilEnabled(tester, 'Schedule');
     await tester.enterText(
       find.byType(TextField).first,
       'Use https://second.example/pattern ',
@@ -812,6 +813,8 @@ Widget _testApp({
   final account = registry.activeLease!.session.account;
   return ProviderScope(
     overrides: [
+      // This override belongs to the test harness's root ProviderScope.
+      // ignore: riverpod_lint/scoped_providers_should_specify_dependencies
       subscriptionAccessProvider.overrideWith(
         (ref, lease) async => SubscriptionAccess(
           did: lease.account.did,
@@ -820,15 +823,21 @@ Widget _testApp({
           assignedTier: SubscriptionTier.plus,
         ),
       ),
+      // This override belongs to the test harness's root ProviderScope.
+      // ignore: riverpod_lint/scoped_providers_should_specify_dependencies
       secureSessionRegistryStorageProvider.overrideWithValue(
         _RegistryStorage(registry),
       ),
+      // This override belongs to the test harness's root ProviderScope.
+      // ignore: riverpod_lint/scoped_providers_should_specify_dependencies
       activeLanguagePreferencesProvider.overrideWith(
         (ref) => const LanguagePreferences(
           primaryLanguage: 'en',
           contentLanguages: ['en'],
         ),
       ),
+      // This override belongs to the test harness's root ProviderScope.
+      // ignore: riverpod_lint/scoped_providers_should_specify_dependencies
       postRepositoryProvider.overrideWithValue(publicPosts),
       if (imageNotifier != null)
         composerImagesProvider(composerId).overrideWith(() => imageNotifier)
@@ -846,6 +855,8 @@ Widget _testApp({
       scheduledComposerMediaMaterializerProvider.overrideWithValue(
         _testMaterializer,
       ),
+      // This override belongs to the test harness's root ProviderScope.
+      // ignore: riverpod_lint/scoped_providers_should_specify_dependencies
       accountScheduledPostRepositoryProvider(
         account,
       ).overrideWith((ref) async => scheduled),
@@ -921,6 +932,13 @@ Future<void> _selectLater(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('OK'));
   await tester.pumpAndSettle();
+}
+
+Future<void> _tapDismissLinkPreviews(WidgetTester tester) async {
+  final dismiss = find.byTooltip('Dismiss link previews');
+  await tester.ensureVisible(dismiss);
+  await tester.pump();
+  await tester.tap(dismiss);
 }
 
 Future<void> _pumpUntilEnabled(WidgetTester tester, String label) async {

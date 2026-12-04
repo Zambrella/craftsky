@@ -73,7 +73,7 @@ async function accounts(page: Page) {
 	});
 }
 test.beforeEach(async ({ page }) => {
-	await page.route('https://status.craftsky.social/app.json', (route) =>
+	await page.route('**/api/service-status', (route) =>
 		route.fulfill({ json: { schemaVersion: 2, revision: 'fixture-healthy' } })
 	);
 	await fetch(fixture + '/__test/reset');
@@ -424,7 +424,7 @@ test('restricted accounts retain settings and complete owner-bound reauthenticat
 	).toBeVisible();
 	await page.goto('/settings/account');
 	await page
-		.getByRole('button', { name: 'Delete account', exact: true })
+		.getByRole('button', { name: 'Delete CraftSky account', exact: true })
 		.click();
 	const deletionDialog = page.getByRole('dialog');
 	await expect(deletionDialog).toBeVisible();

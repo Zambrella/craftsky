@@ -100,6 +100,90 @@ abstract class AppLocalizations {
   /// **'Use current image ({current} of {total})'**
   String postQuoteUseCurrentImage(int current, int total);
 
+  /// No description provided for @subscriptionsComplimentaryAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Complimentary access'**
+  String get subscriptionsComplimentaryAccess;
+
+  /// No description provided for @subscriptionsComplimentaryUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'{tier} until {date}'**
+  String subscriptionsComplimentaryUntil(String tier, String date);
+
+  /// No description provided for @subscriptionsComplimentaryNoExpiry.
+  ///
+  /// In en, this message translates to:
+  /// **'{tier} with no expiry date'**
+  String subscriptionsComplimentaryNoExpiry(String tier);
+
+  /// No description provided for @subscriptionsComplimentaryPurchaseTiming.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribing starts paid billing immediately. Remaining complimentary time is not added to your paid subscription.'**
+  String get subscriptionsComplimentaryPurchaseTiming;
+
+  /// No description provided for @subscriptionsSubscribeTier.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribe to {tier}'**
+  String subscriptionsSubscribeTier(String tier);
+
+  /// No description provided for @subscriptionsPlanChangeScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan change is scheduled. Your current benefits continue until renewal.'**
+  String get subscriptionsPlanChangeScheduled;
+
+  /// No description provided for @subscriptionsScheduledPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan will change to {tier} at the next renewal.'**
+  String subscriptionsScheduledPlan(String tier);
+
+  /// No description provided for @subscriptionsPlanChangeUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This plan change is not available yet. Your existing subscription stays active.'**
+  String get subscriptionsPlanChangeUnavailable;
+
+  /// No description provided for @subscriptionsCheckoutPendingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase pending'**
+  String get subscriptionsCheckoutPendingTitle;
+
+  /// No description provided for @subscriptionsCheckoutPendingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A purchase is still pending for this account. Finish or cancel it before choosing a plan. Canceling an unpaid checkout does not cancel an active subscription.'**
+  String get subscriptionsCheckoutPendingBody;
+
+  /// No description provided for @subscriptionsCancelCheckout.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel pending purchase'**
+  String get subscriptionsCancelCheckout;
+
+  /// No description provided for @subscriptionsStoreAccountConflictKnown.
+  ///
+  /// In en, this message translates to:
+  /// **'This store purchase is linked to {account}. Switch to that CraftSky account to manage or restore it.'**
+  String subscriptionsStoreAccountConflictKnown(String account);
+
+  /// No description provided for @subscriptionsStoreAccountConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'This store purchase is linked to another CraftSky account. Switch to the account that originally subscribed to manage or restore it.'**
+  String get subscriptionsStoreAccountConflict;
+
+  /// An existing store subscription blocked another purchase.
+  ///
+  /// In en, this message translates to:
+  /// **'Your store reports an existing subscription. Refresh status or restore purchases before changing plans.'**
+  String get subscriptionsExistingStoreSubscription;
+
   /// Desktop discovery sidebar section copy.
   ///
   /// In en, this message translates to:
@@ -1006,6 +1090,12 @@ abstract class AppLocalizations {
   /// **'CraftSky is having trouble right now. Please try again.'**
   String get errorServiceUnavailable;
 
+  /// Recovery guidance when an API request is rate limited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests. Please wait a moment and try again.'**
+  String get errorRateLimited;
+
   /// Safe generic error message shown when the user's session is no longer valid.
   ///
   /// In en, this message translates to:
@@ -1083,6 +1173,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Settings'**
   String get profileSettingsAction;
+
+  /// Profile context-menu action opening the downloadable QR profile card.
+  ///
+  /// In en, this message translates to:
+  /// **'Share card'**
+  String get profileShareCardAction;
+
+  /// Heading above the profile share card overlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Your share card'**
+  String get profileShareCardTitle;
+
+  /// Caption beneath the profile QR code on a share card.
+  ///
+  /// In en, this message translates to:
+  /// **'Meet me on CraftSky'**
+  String get profileShareCardScan;
+
+  /// Accessibility label for the QR image linking to the displayed profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan to open this CraftSky profile'**
+  String get profileShareCardQrLabel;
 
   /// Tooltip on the share icon button shown on a visitor profile, and on the collapsed-bar trailing action.
   ///
@@ -1846,12 +1960,6 @@ abstract class AppLocalizations {
   /// **'required'**
   String get projectComposerRequiredLabel;
 
-  /// Short helper text shown above the project title on the first project composer page.
-  ///
-  /// In en, this message translates to:
-  /// **'Fill in the details about your project'**
-  String get projectComposerDetailsPrompt;
-
   /// Short helper text shown at the top of the optional details page in the project composer.
   ///
   /// In en, this message translates to:
@@ -1891,7 +1999,7 @@ abstract class AppLocalizations {
   /// Hint text inside the main project description text field in the project composer.
   ///
   /// In en, this message translates to:
-  /// **'Tell everyone about your project'**
+  /// **'Tell everyone about your project.'**
   String get projectComposerDescriptionHint;
 
   /// Label for the project composer craft-type field.
@@ -2014,18 +2122,6 @@ abstract class AppLocalizations {
   /// **'More project details'**
   String get projectComposerMoreDetailsLabel;
 
-  /// Heading above the optional detail actions in the project composer.
-  ///
-  /// In en, this message translates to:
-  /// **'Add more details'**
-  String get projectComposerMoreDetailsHeading;
-
-  /// Helper text above the optional detail actions in the project composer.
-  ///
-  /// In en, this message translates to:
-  /// **'Optional details help other crafters discover and understand your project.'**
-  String get projectComposerMoreDetailsPrompt;
-
   /// Title of the optional pattern details action and page.
   ///
   /// In en, this message translates to:
@@ -2035,8 +2131,44 @@ abstract class AppLocalizations {
   /// Description shown when no optional pattern details have been added.
   ///
   /// In en, this message translates to:
-  /// **'Add designer, publisher, link and difficulty'**
+  /// **'Add patterns and their details'**
   String get projectComposerPatternDetailsDescription;
+
+  /// No description provided for @projectComposerPatternOrDraftTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pattern or draft'**
+  String get projectComposerPatternOrDraftTitle;
+
+  /// No description provided for @projectComposerPatternOrDraftDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Add patterns or weaving drafts'**
+  String get projectComposerPatternOrDraftDescription;
+
+  /// No description provided for @projectComposerPatternOrDraftName.
+  ///
+  /// In en, this message translates to:
+  /// **'Pattern or draft name'**
+  String get projectComposerPatternOrDraftName;
+
+  /// No description provided for @projectComposerPatternOrTemplateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pattern or template'**
+  String get projectComposerPatternOrTemplateTitle;
+
+  /// No description provided for @projectComposerPatternOrTemplateDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Add patterns or felting templates'**
+  String get projectComposerPatternOrTemplateDescription;
+
+  /// No description provided for @projectComposerPatternOrTemplateName.
+  ///
+  /// In en, this message translates to:
+  /// **'Pattern or template name'**
+  String get projectComposerPatternOrTemplateName;
 
   /// Title of the common optional project metadata action and page.
   ///
@@ -2056,11 +2188,23 @@ abstract class AppLocalizations {
   /// **'{craft} details'**
   String projectComposerCraftDetailsTitle(String craft);
 
+  /// Title of the project composer craft details action when the craft name is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Craft details'**
+  String get projectComposerGenericCraftDetailsTitle;
+
   /// Description shown when no craft-specific details have been added.
   ///
   /// In en, this message translates to:
-  /// **'Add project type and craft-specific details'**
+  /// **'Add other crafts and details about what you made'**
   String get projectComposerCraftDetailsDescription;
+
+  /// Description for the craft details action when only additional crafts can be added.
+  ///
+  /// In en, this message translates to:
+  /// **'Add other crafts used in this project'**
+  String get projectComposerAdditionalCraftsDescription;
 
   /// Summary count for a populated optional project detail group.
   ///
@@ -2146,11 +2290,23 @@ abstract class AppLocalizations {
   /// **'Yarn weight'**
   String get projectComposerYarnWeightLabel;
 
+  /// No description provided for @projectComposerNeedleSizesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Needle sizes'**
+  String get projectComposerNeedleSizesLabel;
+
   /// Label for the knitting needle-size detail field.
   ///
   /// In en, this message translates to:
   /// **'Needle size'**
   String get projectComposerNeedleSizeLabel;
+
+  /// No description provided for @projectComposerHookSizesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Hook sizes'**
+  String get projectComposerHookSizesLabel;
 
   /// Label for the crochet hook-size detail field.
   ///
@@ -2254,6 +2410,12 @@ abstract class AppLocalizations {
   /// **'Choose a craft type.'**
   String get projectComposerCraftRequiredError;
 
+  /// Validation error shown when submitting a project post without selecting a status.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a status.'**
+  String get projectComposerStatusRequiredError;
+
   /// Validation error shown when submitting a project post without a photo.
   ///
   /// In en, this message translates to:
@@ -2266,16 +2428,64 @@ abstract class AppLocalizations {
   /// **'Complete the gauge or clear it.'**
   String get projectComposerGaugeInvalidError;
 
-  /// Label for the optional pattern tag-or-name field in the project composer.
+  /// No description provided for @projectComposerAddDetailEntry.
   ///
   /// In en, this message translates to:
-  /// **'Pattern tag or name'**
+  /// **'Add entry'**
+  String get projectComposerAddDetailEntry;
+
+  /// No description provided for @projectComposerRemoveDetailEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove entry'**
+  String get projectComposerRemoveDetailEntry;
+
+  /// No description provided for @projectComposerInvalidCraftDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the measurements and complete any added entries.'**
+  String get projectComposerInvalidCraftDetails;
+
+  /// No description provided for @projectComposerAddPattern.
+  ///
+  /// In en, this message translates to:
+  /// **'Add another pattern'**
+  String get projectComposerAddPattern;
+
+  /// No description provided for @projectComposerRemovePattern.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove pattern'**
+  String get projectComposerRemovePattern;
+
+  /// No description provided for @projectComposerPatternNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Pattern {number}'**
+  String projectComposerPatternNumber(int number);
+
+  /// No description provided for @projectComposerDyedItemLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'What did you dye?'**
+  String get projectComposerDyedItemLabel;
+
+  /// No description provided for @projectComposerCustomSubtypeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'What did you make?'**
+  String get projectComposerCustomSubtypeLabel;
+
+  /// Label for the optional pattern name field in the project composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Pattern name'**
   String get projectComposerPatternNameLabel;
 
   /// Placeholder text for the optional pattern-name field in the project composer.
   ///
   /// In en, this message translates to:
-  /// **'Add pattern name'**
+  /// **'#PatternName'**
   String get projectComposerPatternNameHint;
 
   /// Label for the optional pattern URL field in the project composer.
@@ -2323,7 +2533,7 @@ abstract class AppLocalizations {
   /// Placeholder text for the optional pattern designer field in the project composer.
   ///
   /// In en, this message translates to:
-  /// **'Add pattern designer'**
+  /// **'Add or @mention pattern designer'**
   String get projectComposerPatternDesignerHint;
 
   /// Label for the optional pattern publisher field in the project composer.
@@ -2335,7 +2545,7 @@ abstract class AppLocalizations {
   /// Placeholder text for the optional pattern publisher field in the project composer.
   ///
   /// In en, this message translates to:
-  /// **'Add pattern publisher'**
+  /// **'Add or @mention pattern publisher'**
   String get projectComposerPatternPublisherHint;
 
   /// Text box label when composing a quote post.
@@ -2367,6 +2577,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Share what you\'re making, learning, or thinking...'**
   String get postComposeBodyHint;
+
+  /// Second paragraph of the placeholder in regular and project post body fields.
+  ///
+  /// In en, this message translates to:
+  /// **'You can @mention people, use #hashtags or add https://links.com.'**
+  String get composerBodyInputHelp;
 
   /// Small marker shown beside required text fields in the regular post composer.
   ///
@@ -2560,10 +2776,16 @@ abstract class AppLocalizations {
   /// **'{describedCount} / {imageCount} described'**
   String postComposeImagesDescribed(int describedCount, int imageCount);
 
+  /// Helper below an empty multi-photo composer picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose up to {maxImages} photos'**
+  String postComposeChoosePhotosHelper(int maxImages);
+
   /// Helper text under the photo heading before photos are attached.
   ///
   /// In en, this message translates to:
-  /// **'Up to {maxImages} photos'**
+  /// **'{maxImages, plural, =1{One photo} other{Up to {maxImages} photos}}'**
   String postComposePhotosLimitHelper(int maxImages);
 
   /// Helper text under the photo heading once photos are attached.
@@ -3190,11 +3412,17 @@ abstract class AppLocalizations {
   /// **'Could not update follow state.'**
   String get profileFollowToggleError;
 
-  /// Snackbar shown when tapping Share while share wiring isn't implemented yet.
+  /// Share card button label while preparing or sharing the card image.
   ///
   /// In en, this message translates to:
-  /// **'Share coming soon.'**
-  String get profileShareComingSoon;
+  /// **'Loading...'**
+  String get profileShareCardLoading;
+
+  /// Retry message when creating or sharing a profile card image fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t share your card. Please try again.'**
+  String get profileShareCardFailed;
 
   /// Tooltip/action label for reporting a visitor profile.
   ///
@@ -3646,6 +3874,156 @@ abstract class AppLocalizations {
   /// **'Business details'**
   String get editProfileBusinessHeading;
 
+  /// No description provided for @editProfileBusinessTypesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select Business types'**
+  String get editProfileBusinessTypesHint;
+
+  /// No description provided for @editProfileBusinessOfferingsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select Offerings'**
+  String get editProfileBusinessOfferingsHint;
+
+  /// No description provided for @editProfileBusinessTaglineHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hand-dyed yarn inspired by nature'**
+  String get editProfileBusinessTaglineHint;
+
+  /// No description provided for @editProfileBusinessHoursHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Mon–Fri, 9am–5pm; Sat, 10am–2pm'**
+  String get editProfileBusinessHoursHint;
+
+  /// No description provided for @editProfileBusinessServiceAreaHint.
+  ///
+  /// In en, this message translates to:
+  /// **'UK-wide shipping and local workshops'**
+  String get editProfileBusinessServiceAreaHint;
+
+  /// No description provided for @editProfileBusinessCountryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'GB or US'**
+  String get editProfileBusinessCountryHint;
+
+  /// No description provided for @editProfileBusinessLocalityHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Bristol'**
+  String get editProfileBusinessLocalityHint;
+
+  /// No description provided for @editProfileBusinessActionHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what visitors can do on your profile.'**
+  String get editProfileBusinessActionHelper;
+
+  /// No description provided for @editProfileBusinessActionSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select Primary action'**
+  String get editProfileBusinessActionSearchHint;
+
+  /// No description provided for @editProfileBusinessShopUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Shop URL'**
+  String get editProfileBusinessShopUrlLabel;
+
+  /// No description provided for @editProfileBusinessPatternsUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Patterns URL'**
+  String get editProfileBusinessPatternsUrlLabel;
+
+  /// No description provided for @editProfileBusinessCustomOrderUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom order URL'**
+  String get editProfileBusinessCustomOrderUrlLabel;
+
+  /// No description provided for @editProfileBusinessBookingUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking URL'**
+  String get editProfileBusinessBookingUrlLabel;
+
+  /// No description provided for @editProfileBusinessCalendarUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Event calendar URL'**
+  String get editProfileBusinessCalendarUrlLabel;
+
+  /// No description provided for @editProfileBusinessEmailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address'**
+  String get editProfileBusinessEmailLabel;
+
+  /// No description provided for @editProfileBusinessWebsiteUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Website URL'**
+  String get editProfileBusinessWebsiteUrlLabel;
+
+  /// No description provided for @editProfileBusinessWholesaleUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Wholesale enquiries URL'**
+  String get editProfileBusinessWholesaleUrlLabel;
+
+  /// No description provided for @editProfileBusinessPatternsUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://example.com/patterns'**
+  String get editProfileBusinessPatternsUrlHint;
+
+  /// No description provided for @editProfileBusinessCustomOrderUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://example.com/custom-orders'**
+  String get editProfileBusinessCustomOrderUrlHint;
+
+  /// No description provided for @editProfileBusinessBookingUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://example.com/book'**
+  String get editProfileBusinessBookingUrlHint;
+
+  /// No description provided for @editProfileBusinessCalendarUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://example.com/events'**
+  String get editProfileBusinessCalendarUrlHint;
+
+  /// No description provided for @editProfileBusinessWebsiteUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://example.com'**
+  String get editProfileBusinessWebsiteUrlHint;
+
+  /// No description provided for @editProfileBusinessWholesaleUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://example.com/wholesale'**
+  String get editProfileBusinessWholesaleUrlHint;
+
+  /// No description provided for @editProfileBusinessActionUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://example.com/shop'**
+  String get editProfileBusinessActionUrlHint;
+
+  /// No description provided for @editProfileBusinessActionEmailHint.
+  ///
+  /// In en, this message translates to:
+  /// **'hello@example.com'**
+  String get editProfileBusinessActionEmailHint;
+
   /// Helper text for business-only profile fields.
   ///
   /// In en, this message translates to:
@@ -3763,7 +4141,7 @@ abstract class AppLocalizations {
   /// Label for the business primary action HTTPS or mailto destination.
   ///
   /// In en, this message translates to:
-  /// **'Action destination'**
+  /// **'Action URL'**
   String get editProfileBusinessActionDestinationLabel;
 
   /// Validation error for a malformed business action destination.
@@ -3898,53 +4276,131 @@ abstract class AppLocalizations {
   /// **'Green'**
   String get profileCustomisationColourGreen;
 
-  /// Label for the teal profile colour.
-  ///
-  /// In en, this message translates to:
-  /// **'Teal'**
-  String get profileCustomisationColourTeal;
-
   /// Label for the profile colour that uses the CraftSky theme Ink colour.
   ///
   /// In en, this message translates to:
   /// **'Ink'**
   String get profileCustomisationColourInk;
 
-  /// Label for the bayerdark profile texture.
+  /// Label for the terracotta profile colour.
   ///
   /// In en, this message translates to:
-  /// **'Dither'**
-  String get profileCustomisationBackgroundDither;
+  /// **'Terracotta'**
+  String get profileCustomisationColourTerracotta;
 
-  /// Label for the cubedark profile texture.
+  /// Label for the denim profile colour.
   ///
   /// In en, this message translates to:
-  /// **'Grid'**
-  String get profileCustomisationBackgroundGrid;
+  /// **'Denim'**
+  String get profileCustomisationColourDenim;
 
-  /// Label for the dotcrossdark profile texture.
+  /// Label for the forest profile colour.
   ///
   /// In en, this message translates to:
-  /// **'Cross stitch'**
-  String get profileCustomisationBackgroundCrossStitch;
+  /// **'Forest'**
+  String get profileCustomisationColourForest;
 
-  /// Label for the scallopdark profile texture.
+  /// Label for the plum profile colour.
   ///
   /// In en, this message translates to:
-  /// **'Scallops'**
-  String get profileCustomisationBackgroundScallops;
+  /// **'Plum'**
+  String get profileCustomisationColourPlum;
 
-  /// Label for the skewdark profile texture.
+  /// Label for the seafoam profile colour.
   ///
   /// In en, this message translates to:
-  /// **'Diagonal weave'**
-  String get profileCustomisationBackgroundDiagonalWeave;
+  /// **'Seafoam'**
+  String get profileCustomisationColourSeafoam;
 
-  /// Label for the x2 profile texture.
+  /// Label for the dusty pink profile colour.
   ///
   /// In en, this message translates to:
-  /// **'Crosshatch'**
-  String get profileCustomisationBackgroundCrosshatch;
+  /// **'Dusty pink'**
+  String get profileCustomisationColourDustyPink;
+
+  /// Label for the chocolate profile colour.
+  ///
+  /// In en, this message translates to:
+  /// **'Chocolate'**
+  String get profileCustomisationColourChocolate;
+
+  /// Label for the animated aurora gradient profile background.
+  ///
+  /// In en, this message translates to:
+  /// **'Aurora'**
+  String get profileCustomisationBackgroundFlow;
+
+  /// Label for the animated colour pools profile background.
+  ///
+  /// In en, this message translates to:
+  /// **'Colour pools'**
+  String get profileCustomisationBackgroundWaves;
+
+  /// Label for the animated sunset gradient profile background.
+  ///
+  /// In en, this message translates to:
+  /// **'Sunset'**
+  String get profileCustomisationBackgroundWeave;
+
+  /// Label for the animated textured pigment gradient background.
+  ///
+  /// In en, this message translates to:
+  /// **'Pigment'**
+  String get profileCustomisationBackgroundGrain;
+
+  /// Label for the animated textured marble gradient background.
+  ///
+  /// In en, this message translates to:
+  /// **'Marble'**
+  String get profileCustomisationBackgroundMarble;
+
+  /// Label for the animated textured woven gradient background.
+  ///
+  /// In en, this message translates to:
+  /// **'Woven'**
+  String get profileCustomisationBackgroundTextile;
+
+  /// Label for the animated ribbon bands reference-inspired background.
+  ///
+  /// In en, this message translates to:
+  /// **'Ribbon bands'**
+  String get profileCustomisationBackgroundRibbons;
+
+  /// Label for the animated liquid silk reference-inspired background.
+  ///
+  /// In en, this message translates to:
+  /// **'Liquid silk'**
+  String get profileCustomisationBackgroundSilk;
+
+  /// Label for the animated light bloom reference-inspired background.
+  ///
+  /// In en, this message translates to:
+  /// **'Light bloom'**
+  String get profileCustomisationBackgroundBloom;
+
+  /// Label for the animated sunbeams reference-inspired background.
+  ///
+  /// In en, this message translates to:
+  /// **'Sunbeams'**
+  String get profileCustomisationBackgroundSunbeams;
+
+  /// Label for the animated lagoon reference-inspired background.
+  ///
+  /// In en, this message translates to:
+  /// **'Lagoon'**
+  String get profileCustomisationBackgroundLagoon;
+
+  /// Label for the animated nebula reference-inspired background.
+  ///
+  /// In en, this message translates to:
+  /// **'Nebula'**
+  String get profileCustomisationBackgroundNebula;
+
+  /// Label for the animated prism reference-inspired background.
+  ///
+  /// In en, this message translates to:
+  /// **'Prism'**
+  String get profileCustomisationBackgroundPrism;
 
   /// Display label for the 'sewing' craft option in the crafts picker.
   ///
@@ -3987,6 +4443,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Weaving'**
   String get craftWeaving;
+
+  /// No description provided for @craftDyeing.
+  ///
+  /// In en, this message translates to:
+  /// **'Dyeing'**
+  String get craftDyeing;
+
+  /// No description provided for @craftPunchNeedle.
+  ///
+  /// In en, this message translates to:
+  /// **'Punch Needle'**
+  String get craftPunchNeedle;
+
+  /// No description provided for @projectsFilterKnittingMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Knitting method'**
+  String get projectsFilterKnittingMethod;
+
+  /// No description provided for @projectsFilterFeltingMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Felting method'**
+  String get projectsFilterFeltingMethod;
 
   /// Display label for the 'spinning' craft option.
   ///
@@ -4119,6 +4599,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Trending hashtags'**
   String get searchTrendingHashtagsHeading;
+
+  /// Heading above recently joined makers on the blank search page.
+  ///
+  /// In en, this message translates to:
+  /// **'New makers'**
+  String get searchNewMakersHeading;
 
   /// Heading for profile suggestions or profile results.
   ///
@@ -4363,13 +4849,13 @@ abstract class AppLocalizations {
   /// No description provided for @instagramMigrationTitle.
   ///
   /// In en, this message translates to:
-  /// **'Find people from Instagram'**
+  /// **'Instagram'**
   String get instagramMigrationTitle;
 
   /// No description provided for @instagramMigrationSettingsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Verify your account or privately import handles.'**
+  /// **'Verify your account and import posts or accounts you follow.'**
   String get instagramMigrationSettingsSubtitle;
 
   /// No description provided for @instagramMigrationLoadError.
@@ -4588,6 +5074,48 @@ abstract class AppLocalizations {
   /// **'Instagram account'**
   String get instagramAccountTitle;
 
+  /// No description provided for @instagramManageAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage account'**
+  String get instagramManageAccount;
+
+  /// No description provided for @instagramVerificationUnavailableLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram verification is temporarily unavailable. Your saved account and imports are still available.'**
+  String get instagramVerificationUnavailableLinked;
+
+  /// No description provided for @instagramImportAccountBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve your Instagram account issue before starting a new import.'**
+  String get instagramImportAccountBlocked;
+
+  /// No description provided for @instagramPostImportAlreadyPublished.
+  ///
+  /// In en, this message translates to:
+  /// **'This Instagram post has already been imported. Return to the import list to check its status.'**
+  String get instagramPostImportAlreadyPublished;
+
+  /// No description provided for @instagramPostImportHistoricalNote.
+  ///
+  /// In en, this message translates to:
+  /// **'This post keeps its original Instagram date and appears on your profile and in search.'**
+  String get instagramPostImportHistoricalNote;
+
+  /// No description provided for @instagramPostImportPendingPublication.
+  ///
+  /// In en, this message translates to:
+  /// **'CraftSky couldn’t confirm whether this Instagram post was published. Retrying uses your original submission.'**
+  String get instagramPostImportPendingPublication;
+
+  /// No description provided for @instagramPostImportRetryPublication.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry publication'**
+  String get instagramPostImportRetryPublication;
+
   /// No description provided for @instagramLinkedAs.
   ///
   /// In en, this message translates to:
@@ -4599,6 +5127,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'There is a private account conflict to resolve. No ownership was transferred.'**
   String get instagramConflictPending;
+
+  /// No description provided for @instagramAccountReactivationRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Reactivate your Instagram account to start a new import.'**
+  String get instagramAccountReactivationRequired;
 
   /// No description provided for @instagramReactivateAccount.
   ///
@@ -4636,53 +5170,267 @@ abstract class AppLocalizations {
   /// **'Import accounts you follow'**
   String get instagramImportTitle;
 
-  /// No description provided for @instagramImportManual.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter handles'**
-  String get instagramImportManual;
-
-  /// No description provided for @instagramImportManualDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter the Instagram handles of accounts you follow, one per line.'**
-  String get instagramImportManualDescription;
-
-  /// No description provided for @instagramImportJson.
-  ///
-  /// In en, this message translates to:
-  /// **'Instagram export'**
-  String get instagramImportJson;
-
   /// No description provided for @instagramImportJsonDescription.
   ///
   /// In en, this message translates to:
   /// **'Choose JSON format and All time when exporting from Instagram, then select the downloaded ZIP here. CraftSky processes it on this device and uploads only the usernames of accounts you follow. Everything else stays on your device.'**
   String get instagramImportJsonDescription;
 
-  /// Link to CraftSky's website guide for exporting Instagram following data.
+  /// Accessible label for the link to CraftSky's Instagram following export guide.
   ///
   /// In en, this message translates to:
   /// **'How to export your Instagram following'**
   String get instagramImportHelp;
 
-  /// No description provided for @instagramImportHandles.
+  /// Visible label for the compact Instagram following export guide button.
   ///
   /// In en, this message translates to:
-  /// **'Instagram handles'**
-  String get instagramImportHandles;
+  /// **'How to export'**
+  String get instagramImportHelpShort;
 
-  /// No description provided for @instagramImportHandlesHint.
+  /// No description provided for @instagramPostImportTitle.
   ///
   /// In en, this message translates to:
-  /// **'One handle per line'**
-  String get instagramImportHandlesHint;
+  /// **'Import posts'**
+  String get instagramPostImportTitle;
 
-  /// No description provided for @instagramImportManualAction.
+  /// No description provided for @instagramPostImportInstructions.
   ///
   /// In en, this message translates to:
-  /// **'Import handles'**
-  String get instagramImportManualAction;
+  /// **'In your Instagram export, select Posts and Reels, JSON format, and All time. Then choose the downloaded ZIP.'**
+  String get instagramPostImportInstructions;
+
+  /// No description provided for @instagramPostImportPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Your archive stays on this device. CraftSky checks a reference for each post to identify duplicates. Only the posts you publish share their caption, selected media and original date.'**
+  String get instagramPostImportPrivacy;
+
+  /// No description provided for @instagramPostImportVerificationRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify or reactivate your Instagram account to import posts and projects.'**
+  String get instagramPostImportVerificationRequired;
+
+  /// No description provided for @instagramPostImportClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear export'**
+  String get instagramPostImportClear;
+
+  /// No description provided for @instagramPostImportReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading your export…'**
+  String get instagramPostImportReading;
+
+  /// No description provided for @instagramPostImportPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing your post…'**
+  String get instagramPostImportPreparing;
+
+  /// No description provided for @instagramPostImportChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking previous imports…'**
+  String get instagramPostImportChecking;
+
+  /// No description provided for @instagramPostImportLookupError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check previous imports. Try again before opening a composer.'**
+  String get instagramPostImportLookupError;
+
+  /// No description provided for @instagramPostImportOpenError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t prepare this post. Check your export or choose different media.'**
+  String get instagramPostImportOpenError;
+
+  /// No description provided for @instagramPostImportReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read this posts export. Choose an Instagram JSON export that includes Posts and Reels.'**
+  String get instagramPostImportReadError;
+
+  /// No description provided for @instagramPostImportEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No supported posts were found in this export.'**
+  String get instagramPostImportEmpty;
+
+  /// No description provided for @instagramPostImportNoCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'No caption'**
+  String get instagramPostImportNoCaption;
+
+  /// No description provided for @instagramPostImportCreatePost.
+  ///
+  /// In en, this message translates to:
+  /// **'Create post'**
+  String get instagramPostImportCreatePost;
+
+  /// No description provided for @instagramPostImportCreateProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Create project'**
+  String get instagramPostImportCreateProject;
+
+  /// No description provided for @instagramPostImportPosted.
+  ///
+  /// In en, this message translates to:
+  /// **'Posted'**
+  String get instagramPostImportPosted;
+
+  /// No description provided for @instagramPostImportProjectCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Project created'**
+  String get instagramPostImportProjectCreated;
+
+  /// No description provided for @instagramPostImportViewPost.
+  ///
+  /// In en, this message translates to:
+  /// **'View post'**
+  String get instagramPostImportViewPost;
+
+  /// No description provided for @instagramPostImportViewProject.
+  ///
+  /// In en, this message translates to:
+  /// **'View project'**
+  String get instagramPostImportViewProject;
+
+  /// No description provided for @instagramPostImportMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more posts'**
+  String get instagramPostImportMore;
+
+  /// No description provided for @instagramPostImportMediaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose media'**
+  String get instagramPostImportMediaTitle;
+
+  /// No description provided for @instagramPostImportMediaHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose up to eight photos or one video. Only the selected media will be added.'**
+  String get instagramPostImportMediaHelp;
+
+  /// No description provided for @instagramPostImportPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get instagramPostImportPhotos;
+
+  /// No description provided for @instagramPostImportVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'One video'**
+  String get instagramPostImportVideo;
+
+  /// No description provided for @instagramPostImportContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Open composer'**
+  String get instagramPostImportContinue;
+
+  /// No description provided for @instagramPostImportMediaRecoveryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Some media couldn\'t be added'**
+  String get instagramPostImportMediaRecoveryTitle;
+
+  /// No description provided for @instagramPostImportMediaRecoveryMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'You can add replacement media in the composer.'**
+  String get instagramPostImportMediaRecoveryMessage;
+
+  /// No description provided for @instagramPostImportContinueWithoutMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue without media'**
+  String get instagramPostImportContinueWithoutMedia;
+
+  /// No description provided for @instagramPostImportContinueWithPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Continue with 1 photo} other{Continue with {count} photos}}'**
+  String instagramPostImportContinueWithPhotos(int count);
+
+  /// No description provided for @instagramPostImportContinueWithVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with video'**
+  String get instagramPostImportContinueWithVideo;
+
+  /// No description provided for @instagramPostImportPhotoLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo {number}'**
+  String instagramPostImportPhotoLabel(int number);
+
+  /// No description provided for @instagramPostImportVideoLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Video {number}'**
+  String instagramPostImportVideoLabel(int number);
+
+  /// No description provided for @instagramPostImportCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 post} other{{count} posts}}'**
+  String instagramPostImportCount(int count);
+
+  /// No description provided for @instagramPostImportSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unsupported or invalid entry skipped} other{{count} unsupported or invalid entries skipped}}'**
+  String instagramPostImportSkipped(int count);
+
+  /// No description provided for @instagramPostImportMediaSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{photos, plural, =1{1 photo} other{{photos} photos}} · {videos, plural, =1{1 video} other{{videos} videos}} · {characters, plural, =1{1 character} other{{characters} characters}}'**
+  String instagramPostImportMediaSummary(
+    int photos,
+    int videos,
+    int characters,
+  );
+
+  /// No description provided for @instagramPostImportCaptionLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Shorten the caption to 2,000 characters or fewer before publishing.'**
+  String get instagramPostImportCaptionLimit;
+
+  /// No description provided for @instagramPostImportPhotoLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose up to eight photos for this post.'**
+  String get instagramPostImportPhotoLimit;
+
+  /// No description provided for @instagramPostImportMultipleVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one video for this post.'**
+  String get instagramPostImportMultipleVideos;
+
+  /// No description provided for @instagramPostImportMixedMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'This post contains photos and videos. Choose one type to import.'**
+  String get instagramPostImportMixedMedia;
+
+  /// No description provided for @instagramPostImportUnavailableMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Some media is missing, unsupported or too large to import.'**
+  String get instagramPostImportUnavailableMedia;
 
   /// No description provided for @instagramImportSelectJson.
   ///
@@ -4837,7 +5585,7 @@ abstract class AppLocalizations {
   /// No description provided for @instagramSuggestionsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Possible CraftSky accounts'**
+  /// **'Suggested accounts'**
   String get instagramSuggestionsTitle;
 
   /// No description provided for @instagramSuggestionsDescription.
@@ -4857,6 +5605,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No possible CraftSky accounts yet.'**
   String get instagramSuggestionsEmpty;
+
+  /// No description provided for @instagramSuggestionsEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Import the accounts you follow on Instagram to look for matches.'**
+  String get instagramSuggestionsEmptyHint;
 
   /// No description provided for @instagramSuggestionFollow.
   ///
@@ -6924,7 +7678,7 @@ abstract class AppLocalizations {
   /// Optional event venue field label.
   ///
   /// In en, this message translates to:
-  /// **'Venue (optional)'**
+  /// **'Venue'**
   String get businessEventVenueLabel;
 
   /// No description provided for @businessEventPublishedLabel.
@@ -7215,6 +7969,78 @@ abstract class AppLocalizations {
   /// **'Save event'**
   String get businessEventSave;
 
+  /// Event composer field guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'Autumn yarn fair'**
+  String get businessEventNameHint;
+
+  /// Event composer field guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'Meet local makers, browse handmade goods and join a workshop.'**
+  String get businessEventSummaryHint;
+
+  /// Event composer field guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'Bristol Craft Hall'**
+  String get businessEventVenueHint;
+
+  /// Event composer field guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'https://your-business.com/events/autumn-fair'**
+  String get businessEventUriHint;
+
+  /// Event composer field guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'https://your-business.com/events/autumn-fair/book'**
+  String get businessEventRegistrationUriHint;
+
+  /// Event composer field guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'Select Timezone'**
+  String get businessEventTimeZoneHint;
+
+  /// Event composer field guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'Select Attendance mode'**
+  String get businessEventModeHint;
+
+  /// Event composer field guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'Select Status'**
+  String get businessEventStatusHint;
+
+  /// Placeholder for the event role multi-select.
+  ///
+  /// In en, this message translates to:
+  /// **'Select roles'**
+  String get businessEventRolesSearchHint;
+
+  /// Event composer field guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose up to 4 roles.'**
+  String get businessEventRolesHint;
+
+  /// Event composer field guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'Select date'**
+  String get businessEventDateHint;
+
+  /// Event composer field guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'End is the first date after the event, in the selected timezone.'**
+  String get businessEventAllDayHint;
+
   /// Event name field label.
   ///
   /// In en, this message translates to:
@@ -7278,19 +8104,19 @@ abstract class AppLocalizations {
   /// Optional event summary field label.
   ///
   /// In en, this message translates to:
-  /// **'Summary (optional)'**
+  /// **'Summary'**
   String get businessEventSummaryLabel;
 
   /// Optional event information link field label.
   ///
   /// In en, this message translates to:
-  /// **'Event link (optional)'**
+  /// **'Event link'**
   String get businessEventUriLabel;
 
   /// Optional event registration link field label.
   ///
   /// In en, this message translates to:
-  /// **'Registration link (optional)'**
+  /// **'Registration link'**
   String get businessEventRegistrationUriLabel;
 
   /// Optional event image alt text label.
@@ -7328,6 +8154,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check the event details and try again.'**
   String get businessEventValidationError;
+
+  /// Event boundary falls in a skipped daylight-saving time.
+  ///
+  /// In en, this message translates to:
+  /// **'This time does not exist in the selected time zone. Choose another time.'**
+  String get businessEventTimeDoesNotExist;
+
+  /// Link to the account that published an event.
+  ///
+  /// In en, this message translates to:
+  /// **'View creator profile'**
+  String get businessEventCreatorProfileAction;
+
+  /// Label explaining another account's roles at an event.
+  ///
+  /// In en, this message translates to:
+  /// **'Creator\'s roles'**
+  String get businessEventCreatorRolesLabel;
+
+  /// Event detail mutation failure message.
+  ///
+  /// In en, this message translates to:
+  /// **'The action could not be completed. Try again.'**
+  String get businessEventActionError;
 
   /// Event mutation failure message.
   ///
@@ -7563,10 +8413,10 @@ abstract class AppLocalizations {
   /// **'This post was not published because Plus access ended. Edit it to schedule again after subscribing.'**
   String get scheduledPostSubscriptionMissed;
 
-  /// Free subscription tier label.
+  /// Standard subscription tier label.
   ///
   /// In en, this message translates to:
-  /// **'Free'**
+  /// **'Standard'**
   String get subscriptionsTierFree;
 
   /// Plus subscription tier label.
@@ -7596,13 +8446,13 @@ abstract class AppLocalizations {
   /// Short Plus feature summary shown on every Plus subscription card.
   ///
   /// In en, this message translates to:
-  /// **'Schedule posts, organise saves into folders, personalise your profile, pin posts and track follower growth.'**
+  /// **'Schedule posts, Saved folders, Profile customisation, Pinned posts, Follower growth.'**
   String get subscriptionsPlusBenefits;
 
   /// Short Business feature summary shown on every Business subscription card.
   ///
   /// In en, this message translates to:
-  /// **'Everything in Plus, plus featured products, a profile action button, business details and events.'**
+  /// **'Everything in Plus, Featured products, Profile action button, Business details and events.'**
   String get subscriptionsBusinessBenefits;
 
   /// Open a tier paywall or its subscription management details.
@@ -7632,7 +8482,7 @@ abstract class AppLocalizations {
   /// Dormant assignment explanation.
   ///
   /// In en, this message translates to:
-  /// **'{tier} is assigned to this account but is not currently providing access.'**
+  /// **'Your {tier} subscription is currently inactive.'**
   String subscriptionsDormantAssignment(String tier);
 
   /// Privacy explanation shown to a beneficiary.
@@ -7839,6 +8689,12 @@ abstract class AppLocalizations {
   /// **'Assign license'**
   String get subscriptionsAssign;
 
+  /// Helpful empty state when no signed-in account is eligible to receive a licence assignment.
+  ///
+  /// In en, this message translates to:
+  /// **'There’s no other account available to assign this licence to. Add another account using the account switcher, then try again.'**
+  String get subscriptionsNoAssignmentTargets;
+
   /// License unassignment action.
   ///
   /// In en, this message translates to:
@@ -7854,8 +8710,38 @@ abstract class AppLocalizations {
   /// Open Customer Center action.
   ///
   /// In en, this message translates to:
-  /// **'Manage subscription'**
+  /// **'Manage'**
   String get subscriptionsManage;
+
+  /// Management instructions for a subscription purchased through the App Store.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage or change your subscription in the App Store using the Apple Account you subscribed with.'**
+  String get subscriptionsManageAppStore;
+
+  /// Management instructions for a subscription purchased through Google Play.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage or change your subscription in Google Play using the Google Account you subscribed with.'**
+  String get subscriptionsManageGooglePlay;
+
+  /// Management instructions for a subscription purchased through Stripe.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage or change your subscription through the Stripe billing portal.'**
+  String get subscriptionsManageStripe;
+
+  /// Management information for a RevenueCat Test Store subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'This RevenueCat Test Store subscription expires automatically after its test renewals.'**
+  String get subscriptionsManageTestStore;
+
+  /// Management instructions when the billing provider has no specific guidance.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your subscription through the store or service where you subscribed.'**
+  String get subscriptionsManageOriginalProvider;
 
   /// Refresh AppView subscription state.
   ///
@@ -8457,6 +9343,18 @@ abstract class AppLocalizations {
   /// **'Copy link'**
   String get recordCopyLinkAction;
 
+  /// Opens the native share sheet for the record link.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get recordShareLinkAction;
+
+  /// No description provided for @recordShareLinkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open sharing options. Please try again.'**
+  String get recordShareLinkFailed;
+
   /// No description provided for @recordLinkCopied.
   ///
   /// In en, this message translates to:
@@ -8469,11 +9367,65 @@ abstract class AppLocalizations {
   /// **'Could not copy link. Please try again.'**
   String get recordCopyLinkFailed;
 
+  /// No description provided for @postVideoThumbnailUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Add custom thumbnail'**
+  String get postVideoThumbnailUpload;
+
+  /// Screen reader label for a thumbnail choice at a percentage of the video's duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Frame at {percent}%'**
+  String postVideoThumbnailFrame(int percent);
+
+  /// No description provided for @postVideoThumbnailRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove custom thumbnail'**
+  String get postVideoThumbnailRemove;
+
+  /// No description provided for @postVideoThumbnailPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Video thumbnail preview'**
+  String get postVideoThumbnailPreview;
+
+  /// No description provided for @postVideoThumbnailInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not prepare the thumbnail. Choose another image.'**
+  String get postVideoThumbnailInvalid;
+
+  /// No description provided for @postVideoThumbnailUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not upload the thumbnail. Try again or remove it to use the automatic cover.'**
+  String get postVideoThumbnailUploadFailed;
+
   /// Title of the local video inspection and description page.
   ///
   /// In en, this message translates to:
   /// **'Video details'**
   String get postComposeVideoDetailsTitle;
+
+  /// No description provided for @postComposeVideoPreviewHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get postComposeVideoPreviewHeading;
+
+  /// No description provided for @postComposeVideoThumbnailHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Thumbnail'**
+  String get postComposeVideoThumbnailHeading;
+
+  /// No description provided for @postComposeVideoAltTextHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Alt text'**
+  String get postComposeVideoAltTextHeading;
 
   /// Shown when local preview preparation fails without removing the selected attachment.
   ///
@@ -8486,6 +9438,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Photo details'**
   String get postComposePhotoDetailsTitle;
+
+  /// Summary guidance for a single attached composer photo.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit photo, remove it or add alt text'**
+  String get postComposeEditSinglePhotoHelper;
 
   /// Hint on the attached photo thumbnail card.
   ///
@@ -8778,7 +9736,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatSendFailed.
   ///
   /// In en, this message translates to:
-  /// **'This message was not sent. Your draft is kept.'**
+  /// **'This message was not sent.'**
   String get chatSendFailed;
 
   /// No description provided for @chatSendUncertain.
@@ -8793,23 +9751,17 @@ abstract class AppLocalizations {
   /// **'Check status'**
   String get chatCheckStatus;
 
-  /// No description provided for @chatDiscardDraft.
+  /// No description provided for @chatDiscardMessage.
   ///
   /// In en, this message translates to:
-  /// **'Discard draft'**
-  String get chatDiscardDraft;
+  /// **'Discard message'**
+  String get chatDiscardMessage;
 
-  /// No description provided for @chatDraftSaveFailed.
+  /// No description provided for @chatRecoverySaveFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not save this draft on your device. Your text is kept here. Try saving again before leaving.'**
-  String get chatDraftSaveFailed;
-
-  /// No description provided for @chatSaveDraft.
-  ///
-  /// In en, this message translates to:
-  /// **'Save draft'**
-  String get chatSaveDraft;
+  /// **'Could not save delivery recovery on this device.'**
+  String get chatRecoverySaveFailed;
 
   /// No description provided for @chatMessageInvalid.
   ///
@@ -8832,7 +9784,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatSendAgainWarning.
   ///
   /// In en, this message translates to:
-  /// **'The earlier message may already have been sent. Sending it again could create a duplicate. Any newer draft will be kept.'**
+  /// **'The earlier message may already have been sent. Sending it again could create a duplicate. Any newer text in the message field will be kept.'**
   String get chatSendAgainWarning;
 
   /// No description provided for @chatIncomingTitle.
@@ -8958,7 +9910,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatSyncStale.
   ///
   /// In en, this message translates to:
-  /// **'Messages may be out of date. Your loaded messages and draft are kept.'**
+  /// **'Messages may be out of date. Your loaded messages and current text are kept.'**
   String get chatSyncStale;
 
   /// No description provided for @chatSyncUpdating.
@@ -9314,6 +10266,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter a valid email address.'**
   String get reportContactEmailInvalid;
+
+  /// No description provided for @accountProviderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluesky / account provider'**
+  String get accountProviderTitle;
+
+  /// No description provided for @accountProviderExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Your handle, password and email belong to your shared AT Protocol account. Changes made with your provider also affect other apps that use this account.'**
+  String get accountProviderExplanation;
+
+  /// No description provided for @accountHandleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Handle'**
+  String get accountHandleLabel;
+
+  /// No description provided for @accountDidLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Account ID (DID)'**
+  String get accountDidLabel;
+
+  /// No description provided for @accountHostingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Hosting provider'**
+  String get accountHostingLabel;
+
+  /// No description provided for @accountManageProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage account with provider'**
+  String get accountManageProvider;
+
+  /// No description provided for @accountChangePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Change password in Bluesky'**
+  String get accountChangePassword;
+
+  /// No description provided for @accountProviderAvailability.
+  ///
+  /// In en, this message translates to:
+  /// **'Available settings vary by provider. You may need to sign in again. In Bluesky account settings, select Password to change it.'**
+  String get accountProviderAvailability;
+
+  /// No description provided for @accountProviderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Hosting details are unavailable. Try again to load your provider links.'**
+  String get accountProviderUnavailable;
+
+  /// No description provided for @accountCraftskyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'CraftSky account'**
+  String get accountCraftskyTitle;
+
+  /// No description provided for @accountDeleteBoundary.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting your CraftSky account removes your CraftSky data. It does not delete your Bluesky or AT Protocol account.'**
+  String get accountDeleteBoundary;
+
+  /// No description provided for @accountDeleteCraftskyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete CraftSky account'**
+  String get accountDeleteCraftskyAction;
+
+  /// No description provided for @accountCopyDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy account detail'**
+  String get accountCopyDetail;
+
+  /// No description provided for @accountProviderAvailabilityGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'Available settings vary by provider. You may need to sign in again.'**
+  String get accountProviderAvailabilityGeneric;
+
+  /// Open the existing billing provider to upgrade the subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade'**
+  String get subscriptionsUpgrade;
+
+  /// Open the existing billing provider to downgrade the subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Downgrade'**
+  String get subscriptionsDowngrade;
 }
 
 class _AppLocalizationsDelegate

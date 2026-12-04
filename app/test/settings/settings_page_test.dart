@@ -17,11 +17,14 @@ import 'package:craftsky_app/settings/widgets/settings_row_tile.dart';
 import 'package:craftsky_app/settings/widgets/sign_out_tile.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
+import 'package:craftsky_app/subscriptions/pages/subscription_page.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
+import 'package:craftsky_app/subscriptions/providers/subscription_page_model_provider.dart';
+import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:craftsky_app/subscriptions/subscription_build_config.dart';
 import 'package:craftsky_app/subscriptions/widgets/plus_feature_lock.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
-import 'package:craftsky_app/theme/craftsky_icons.dart';
+import 'package:craftsky_app/theme/plus_tier_icon.dart';
 import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,7 +41,7 @@ void main() {
   });
 
   testWidgets(
-    'AT-008 Business Settings entries hide during access refresh',
+    'AT-008 Business entries hide and Growth locks during access refresh',
     (
       tester,
     ) async {
@@ -84,6 +87,8 @@ void main() {
         tester.element(find.byType(SettingsPage)),
       );
       expect(find.widgetWithText(SettingsRowTile, 'Products'), findsOneWidget);
+      final growthRow = find.widgetWithText(SettingsRowTile, 'Growth');
+      expect(tester.widget<SettingsRowTile>(growthRow).locked, isFalse);
       final lease = container
           .read(sessionRegistryProvider)
           .requireValue
@@ -97,9 +102,14 @@ void main() {
       expect(access, isA<AsyncData<SubscriptionAccess>>());
       expect(access.value?.allowsBusiness, isTrue);
       await tester.pump();
+      expect(
+        find.widgetWithText(SettingsRowTile, 'Business details'),
+        findsNothing,
+      );
       expect(find.widgetWithText(SettingsRowTile, 'Events'), findsNothing);
       expect(find.widgetWithText(SettingsRowTile, 'Products'), findsNothing);
-      expect(find.text('Explore subscriptions'), findsOneWidget);
+      expect(find.text('Explore subscriptions'), findsNothing);
+      expect(tester.widget<SettingsRowTile>(growthRow).locked, isTrue);
       pending.complete(
         SubscriptionAccess(
           did: lease.account.did,
@@ -110,7 +120,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.widgetWithText(SettingsRowTile, 'Products'), findsOneWidget);
-      expect(find.text('View subscription'), findsOneWidget);
+      expect(find.text('Your CraftSky subscription'), findsOneWidget);
+      expect(tester.widget<SettingsRowTile>(growthRow).locked, isFalse);
     },
     skip: !subscriptionsEnabled,
   );
@@ -118,6 +129,11 @@ void main() {
   testWidgets('AT-007 Free customisation row shows a labelled Plus lock', (
     tester,
   ) async {
+    final access = SubscriptionAccess(
+      did: Did.parse('did:plc:test'),
+      effectiveTier: SubscriptionTier.free,
+      givesAccess: false,
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -131,11 +147,11 @@ void main() {
               ),
             ),
           ),
-          subscriptionAccessProvider.overrideWith(
-            (ref, lease) async => SubscriptionAccess(
-              did: Did.parse('did:plc:test'),
-              effectiveTier: SubscriptionTier.free,
-              givesAccess: false,
+          subscriptionAccessProvider.overrideWith((ref, lease) async => access),
+          subscriptionPageModelProvider.overrideWith(
+            (ref) => SubscriptionPageModel(
+              access: access,
+              billingAvailability: BillingAvailability.unavailable,
             ),
           ),
         ],
@@ -148,25 +164,28 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    const label = subscriptionsEnabled
+        ? 'Customisation requires Plus'
+        : 'Customisation is coming soon';
+    final lock = find.ancestor(
+      of: find.text('Customisation'),
+      matching: find.byType(PlusFeatureLock),
+    );
+    expect(find.bySemanticsLabel(label), findsOneWidget);
     expect(
-      find.byIcon(CraftskyIcons.plusTier),
-      subscriptionsEnabled ? findsWidgets : findsNothing,
+      find.descendant(of: lock, matching: find.byType(PlusTierIcon)),
+      subscriptionsEnabled ? findsOneWidget : findsNothing,
     );
-    await tester.tap(
-      find.ancestor(
-        of: find.text('Customisation'),
-        matching: find.byType(PlusFeatureLock),
-      ),
-    );
+    await tester.tap(lock);
     await tester.pumpAndSettle();
-    expect(
-      find.text(
-        subscriptionsEnabled
-            ? 'Customisation requires Plus'
-            : 'Customisation is coming soon',
-      ),
-      findsOneWidget,
-    );
+    if (subscriptionsEnabled) {
+      final page = tester.widget<SubscriptionPage>(
+        find.byType(SubscriptionPage),
+      );
+      expect(page.featureTier, SubscriptionTier.plus);
+    } else {
+      expect(find.text(label), findsOneWidget);
+    }
   });
 
   for (final accountType in AccountType.values) {
@@ -266,11 +285,11 @@ void main() {
       );
       expect(find.text('Following'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Find people from Instagram'),
+        find.text('Instagram'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Find people from Instagram'), findsOneWidget);
+      expect(find.text('Instagram'), findsOneWidget);
       expect(find.text('Saved posts'), findsNothing);
       expect(find.text('Scheduled posts'), findsNothing);
       expect(find.text('Drafts'), findsNothing);
@@ -334,7 +353,7 @@ void main() {
         find.widgetWithText(SettingsRowTile, 'Subscriptions'),
         findsNothing,
       );
-      expect(find.text('Explore subscriptions'), findsOneWidget);
+      expect(find.text('Explore subscriptions'), findsNothing);
 
       await tester.tap(find.text('Make more with CraftSky'));
       await tester.pumpAndSettle();
@@ -373,7 +392,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Explore subscriptions'), findsOneWidget);
+      expect(find.text('Explore subscriptions'), findsNothing);
     },
     skip: !subscriptionsEnabled,
   );
@@ -411,16 +430,16 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('Find people from Instagram'),
+      find.text('Instagram'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
     await Scrollable.ensureVisible(
-      tester.element(find.text('Find people from Instagram')),
+      tester.element(find.text('Instagram')),
       alignment: 0.5,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Find people from Instagram'));
+    await tester.tap(find.text('Instagram'));
     await tester.pumpAndSettle();
 
     expect(router.state.uri.path, '/settings/instagram');

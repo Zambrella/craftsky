@@ -14,7 +14,7 @@ test.beforeEach(async ({ page, context }) => {
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ visual: true })
 	});
-	await page.route('https://status.craftsky.social/app.json', (route) =>
+	await page.route('**/api/service-status', (route) =>
 		route.fulfill({ json: { schemaVersion: 2, revision: 'fixture-healthy' } })
 	);
 	await page.route('https://fixture.craftsky.test/app-icon.png', (route) =>
@@ -139,14 +139,14 @@ test('late profile previews stay inside bubbles and keep the latest message visi
 			});
 		}
 	);
+	const readReceipt = await page.request.get(
+		'/api/appview/v1/chat/conversations/visual-accepted'
+	);
+	await expect(readReceipt).toBeOK();
+	const conversation = await readReceipt.json();
 	await page.route(
 		'**/api/appview/v1/chat/conversations/visual-accepted/read',
-		async (route) => {
-			const response = await page.request.get(
-				'/api/appview/v1/chat/conversations/visual-accepted'
-			);
-			await route.fulfill({ json: await response.json() });
-		}
+		(route) => route.fulfill({ json: conversation })
 	);
 	await page.goto('/messages/conversations/visual-accepted');
 	await expect(page.locator('.peer-heading small')).toHaveCSS(

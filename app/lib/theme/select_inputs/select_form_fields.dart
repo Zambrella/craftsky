@@ -16,6 +16,7 @@ class CraftskyFormSingleSelectField<T> extends StatelessWidget {
     this.onChanged,
     this.required = false,
     this.requiredLabel = 'required',
+    this.clearable = true,
   });
 
   final String name;
@@ -31,6 +32,7 @@ class CraftskyFormSingleSelectField<T> extends StatelessWidget {
   final ValueChanged<T?>? onChanged;
   final bool required;
   final String requiredLabel;
+  final bool clearable;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +40,7 @@ class CraftskyFormSingleSelectField<T> extends StatelessWidget {
       name: name,
       initialValue: initialValue,
       enabled: enabled,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       validator: validator,
       builder: (field) {
         return CraftskySingleSelectInput<T>(
@@ -52,6 +55,7 @@ class CraftskyFormSingleSelectField<T> extends StatelessWidget {
           keyPrefix: keyPrefix ?? name,
           required: required,
           requiredLabel: requiredLabel,
+          clearable: clearable,
           onChanged: (value) {
             field.didChange(value);
             onChanged?.call(value);
@@ -69,6 +73,7 @@ class CraftskyFormSearchableMultiSelectField<T> extends StatelessWidget {
     required this.options,
     super.key,
     this.initialValue,
+    this.selectedLabels = const {},
     this.helperText,
     this.enabled = true,
     this.validator,
@@ -84,6 +89,7 @@ class CraftskyFormSearchableMultiSelectField<T> extends StatelessWidget {
   final String label;
   final List<CraftskySelectOption<T>> options;
   final List<T>? initialValue;
+  final Map<T, String> selectedLabels;
   final String? helperText;
   final bool enabled;
   final FormFieldValidator<List<T>>? validator;
@@ -100,11 +106,13 @@ class CraftskyFormSearchableMultiSelectField<T> extends StatelessWidget {
       name: name,
       initialValue: initialValue,
       enabled: enabled,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       validator: validator,
       builder: (field) {
         return CraftskySearchableMultiSelectInput<T>(
           label: label,
           options: options,
+          selectedLabels: selectedLabels,
           values: List<T>.from(field.value ?? const []),
           helperText: helperText,
           errorText: field.errorText,
@@ -162,6 +170,7 @@ class CraftskyFormTokenField extends StatelessWidget {
       name: name,
       initialValue: initialValue,
       enabled: enabled,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       validator: validator,
       builder: (field) {
         return CraftskyTokenInput(

@@ -1,12 +1,10 @@
 <script lang="ts">
 	import { UserFacingError } from '#lib/user-facing-error.ts';
+	import { APITransport } from '#lib/api/transport.ts';
+	import { reportFailure } from '../diagnostics/client.ts';
 	import { usePrompt } from '../social/prompt';
 	const ask = usePrompt();
-	import type {
-		CraftskyAPI,
-		Profile,
-		SubscriptionAccess
-	} from '#lib/api/client.ts';
+	import type { CraftskyAPI, Profile } from '#lib/api/client.ts';
 	import { getContext, onDestroy, untrack } from 'svelte';
 	import CompactIdentity from '../social/CompactIdentity.svelte';
 	import Avatar from '#lib/Avatar.svelte';
@@ -18,14 +16,17 @@
 	import type { Session } from './model.ts';
 	import { visibleSettingsGroups } from './presentation.ts';
 	import SettingsIcon from './SettingsIcon.svelte';
+	import PlusTierIcon from '../shell/PlusTierIcon.svelte';
 	import Preferences from './Preferences.svelte';
 	import Connections from './Connections.svelte';
 	import Account from './Account.svelte';
 	import Billing from './Billing.svelte';
 	import Instagram from './Instagram.svelte';
 	import Business from './Business.svelte';
-	import './settings.css';
-	import { subscriptionsEnabled, comingSoon } from '../shell/release-config';
+	import SettingsPageLayout from './SettingsPageLayout.svelte';
+	import { subscriptionsEnabled } from '../shell/release-config';
+	import { useSubscriptionFeature } from '../shell/subscription-feature';
+	const premium = useSubscriptionFeature();
 	let {
 		api,
 		path,
@@ -35,30 +36,43 @@
 		path.includes('settings') ? path.slice(path.indexOf('settings') + 1) : path
 	);
 	let section = $derived(parts[0] || '');
+	let instagramView = $derived(section === 'instagram' ? parts[1] : undefined);
 	const menu = new Work('settings.SettingsWorkspace.action');
 	let restricted = $state(false),
-		profile = $state<Profile>(),
-		access = $state<SubscriptionAccess>();
+		profile = $state<Profile>();
 	let theme = $state('Use device setting');
 	const openAccounts = getContext<() => void>('craftsky-open-accounts');
-	let paid = $derived(!!access?.givesAccess && access.effectiveTier !== 'free');
+	const paid = $derived(premium.allowed());
+	const free = $derived(premium.access?.effectiveTier === 'free');
 	function loadMenu() {
 		void menu.load(
 			async () => {
 				const policy = await api.account.eligibility();
-				const [me, tier] =
+				const [me] =
 					policy.state === 'eligible'
 						? await Promise.all([
-								api.profiles.me().catch(() => undefined),
-								api.billing.access().catch(() => undefined)
+								api.profiles.me().catch((error) => {
+									void reportFailure(
+										error,
+										'settings.SettingsWorkspace.profile'
+									);
+									return undefined;
+								}),
+								premium.access
+									? undefined
+									: premium.readAccess(api.billing.access).catch((error) => {
+											void reportFailure(
+												error,
+												'settings.SettingsWorkspace.access'
+											);
+										})
 							])
-						: [undefined, undefined];
-				return { policy, me, tier };
+						: [];
+				return { policy, me };
 			},
 			(value) => {
 				restricted = value.policy.state === 'restricted';
 				profile = value.me;
-				access = value.tier;
 				try {
 					const mode = localStorage.getItem('craftsky.theme');
 					theme =
@@ -77,12 +91,7 @@
 	});
 	onDestroy(() => menu.dispose());
 	let shownGroups = $derived(
-		visibleSettingsGroups(
-			restricted,
-			subscriptionsEnabled() &&
-				!!access?.givesAccess &&
-				access.effectiveTier === 'business'
-		)
+		visibleSettingsGroups(restricted, premium.allowed('business'))
 	);
 	async function signOut() {
 		if (
@@ -98,13 +107,10 @@
 				if (!session.id)
 					throw new UserFacingError('Reopen Settings to sign out.');
 				await disablePush(api, session.id).catch(() => {});
-				const response = await fetch('/api/auth/logout', {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ accountId: session.id })
+				await new APITransport(fetch, '/api/auth').request('POST', '/logout', {
+					body: { accountId: session.id },
+					response: 'empty'
 				});
-				if (!response.ok)
-					throw new UserFacingError('Could not sign out. Try again.');
 				await forgetPush(session.id).catch(() => {});
 				try {
 					clearAccountChat(localStorage, session.id, session.did);
@@ -118,13 +124,15 @@
 	}
 </script>
 
-<div class="settings-workspace" data-settings-page={section || 'index'}>
-	{#if section}<a
-			class="back settings-back"
-			href="/settings"
-			aria-label="Back to Settings"
-			><SettingsIcon name="back" /><span>Settings</span></a
-		>{/if}
+<SettingsPageLayout
+	section={section || 'index'}
+	backHref={instagramView
+		? '/settings/instagram'
+		: section
+			? '/settings'
+			: undefined}
+	backLabel={instagramView ? 'Back to Instagram' : 'Back to Settings'}
+>
 	{#key `${session.did}:${section}`}
 		{#if !section}
 			<h1 class="workspace-heading">Settings</h1>
@@ -147,7 +155,9 @@
 							did: session.did,
 							handle: session.handle,
 							displayName: profile?.displayName,
-							crafts: profile?.crafts || []
+							crafts: profile?.crafts || [],
+							accountType: profile?.accountType,
+							customisation: profile?.customisation
 						}}
 					/>
 				</div>
@@ -162,16 +172,20 @@
 						><h2>
 							<SettingsIcon name="subscription" size={28} />{paid
 								? 'Your CraftSky subscription'
-								: 'Make more with CraftSky'}
+								: free
+									? 'Make more with CraftSky'
+									: 'Subscriptions'}
 						</h2>
 						<p>
-							{paid
-								? 'Review your access and subscription details.'
-								: 'Unlock scheduling, saved folders and more with Plus or Business.'}
-						</p>
-						<span class="callout-action"
-							>{paid ? 'View subscription' : 'Explore subscriptions'}</span
-						></a
+							{#if free}
+								Unlock scheduling, saved folders and more with <strong
+									>Plus</strong
+								>
+								or <strong>Business</strong>.
+							{:else}
+								Review your access and subscription details.
+							{/if}
+						</p></a
 					>{/if}
 				{#each shownGroups as group}<section class="settings-group">
 						<h2 class="section-label">{group.title}</h2>
@@ -187,11 +201,11 @@
 										: undefined}
 									onclick={(event) => {
 										if (
-											!subscriptionsEnabled() &&
+											!premium.allowed() &&
 											['growth', 'customisation'].includes(slug)
 										) {
 											event.preventDefault();
-											comingSoon(label);
+											void premium.require(label);
 										}
 									}}
 									href={external
@@ -206,8 +220,10 @@
 									><span class="tile-leading"
 										><SettingsIcon
 											name={slug}
-										/>{#if subscriptionsEnabled() && !paid && ['growth', 'customisation'].includes(slug)}<span
-												class="plus-mark">+</span
+										/>{#if subscriptionsEnabled() && free && ['growth', 'customisation'].includes(slug)}<span
+												class="plus-mark"
+												aria-hidden="true"
+												data-plus-badge><PlusTierIcon size={12} /></span
 											>{/if}</span
 									><span class="tile-copy"
 										><span>{label}</span>{#if slug === 'appearance'}<small
@@ -262,7 +278,11 @@
 				{api}
 				{session}
 			/>
-		{:else if section === 'instagram'}<Instagram {api} />
+		{:else if section === 'instagram'}<Instagram
+				{api}
+				{session}
+				view={instagramView}
+			/>
 		{:else if ['business', 'products', 'events'].includes(section)}<Business
 				{api}
 				{session}
@@ -271,4 +291,4 @@
 		{:else}<h1 class="workspace-heading">Page not found</h1>
 			<p>Choose a page in <a href="/settings">Settings</a>.</p>{/if}
 	{/key}
-</div>
+</SettingsPageLayout>

@@ -15,19 +15,34 @@ import (
 	"github.com/bluesky-social/indigo/atproto/auth/oauth"
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/google/uuid"
 
 	"social.craftsky/appview/internal/auth"
 	"social.craftsky/appview/internal/ownerlifecycle"
 )
 
 func TestOAuthCallbackRejectsMixedAuthorityBeforePersistence(t *testing.T) {
+	t.Run("login", func(t *testing.T) {
+		testOAuthCallbackRejectsMixedAuthority(t, auth.LoginOAuthPurpose)
+	})
+	t.Run("account deletion", func(t *testing.T) {
+		testOAuthCallbackRejectsMixedAuthority(t, auth.AccountDeletionOAuthPurpose)
+	})
+}
+
+func testOAuthCallbackRejectsMixedAuthority(t *testing.T, purpose auth.OAuthPurpose) {
+	t.Helper()
 	pool := withAuthSchema(t)
 	owners := newAuthOwnerStore(t, pool)
 	storeConfig := testStoreConfig()
 	storeConfig.OwnerLifecycles = owners
 	store := auth.NewPostgresAuthStore(pool, storeConfig)
 	owner := syntax.DID("did:plc:callback-migration")
-	seedAuthOwner(t, pool, owner)
+	if purpose == auth.AccountDeletionOAuthPurpose {
+		seedOwnerLifecycle(t, pool, owner, "deletion_pending")
+	} else {
+		seedAuthOwner(t, pool, owner)
+	}
 
 	privateKey, err := atcrypto.GeneratePrivateKeyP256()
 	if err != nil {
@@ -47,13 +62,25 @@ func TestOAuthCallbackRejectsMixedAuthorityBeforePersistence(t *testing.T) {
 		AuthServerRevocationEndpoint: issuerA + "/oauth/revoke",
 		PKCEVerifier:                 "pkce-verifier", DPoPPrivateKeyMultibase: privateKey.Multibase(),
 	}
-	err = owners.WithOnboardingAuth(context.Background(), owner, func(authContext context.Context, authority ownerlifecycle.Lifecycle) error {
-		requestContext := auth.WithLoginAuthRequest(
-			authContext, owner, authority.Generation, authority.AuthEpoch, resourceA, issuerA,
-			auth.HandoffVerifiedLink, "callback-device", "",
-		)
-		return store.SaveAuthRequestInfo(requestContext, requestInfo)
-	})
+	saveRequest := func(info oauth.AuthRequestData) error {
+		if purpose == auth.AccountDeletionOAuthPurpose {
+			return owners.WithExistingAuth(t.Context(), owner, func(authContext context.Context, authority ownerlifecycle.Lifecycle) error {
+				requestContext := auth.WithAccountDeletionAuthRequestAuthority(
+					authContext, owner, authority.Generation, authority.AuthEpoch, resourceA, issuerA,
+					uuid.New(), "callback-device",
+				)
+				return store.SaveAuthRequestInfo(requestContext, info)
+			})
+		}
+		return owners.WithOnboardingAuth(t.Context(), owner, func(authContext context.Context, authority ownerlifecycle.Lifecycle) error {
+			requestContext := auth.WithLoginAuthRequest(
+				authContext, owner, authority.Generation, authority.AuthEpoch, resourceA, issuerA,
+				auth.HandoffVerifiedLink, "callback-device", "",
+			)
+			return store.SaveAuthRequestInfo(requestContext, info)
+		})
+	}
+	err = saveRequest(requestInfo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,6 +201,16 @@ func TestOAuthCallbackRejectsMixedAuthorityBeforePersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if purpose == auth.AccountDeletionOAuthPurpose {
+		// An owner transition can revoke the request before the worker claims
+		// the credential. Revocation must still use the original issuer.
+		if _, err := pool.Exec(t.Context(), `
+			UPDATE oauth_auth_requests SET request_state='revoked' WHERE state=$1
+		`, state); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	processed, err := processor.ProcessBatch(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -185,16 +222,14 @@ func TestOAuthCallbackRejectsMixedAuthorityBeforePersistence(t *testing.T) {
 		t.Fatalf("outbound requests after cleanup = %v, want token and two revocations only at original issuer", requests)
 	}
 
+	if purpose == auth.AccountDeletionOAuthPurpose {
+		return // The account-deletion lifecycle test covers successful binding.
+	}
+
 	const matchingState = "callback-matching-state"
 	requestInfo.State = matchingState
 	requestInfo.RequestURI = "urn:request:callback-matching"
-	err = owners.WithOnboardingAuth(context.Background(), owner, func(authContext context.Context, authority ownerlifecycle.Lifecycle) error {
-		requestContext := auth.WithLoginAuthRequest(
-			authContext, owner, authority.Generation, authority.AuthEpoch, resourceA, issuerA,
-			auth.HandoffVerifiedLink, "callback-device", "",
-		)
-		return store.SaveAuthRequestInfo(requestContext, requestInfo)
-	})
+	err = saveRequest(requestInfo)
 	if err != nil {
 		t.Fatal(err)
 	}

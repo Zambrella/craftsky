@@ -22,6 +22,7 @@ import (
 	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/subscriptions"
+	"social.craftsky/appview/internal/video"
 )
 
 const defaultJSONBodyLimitBytes int64 = 1024 * 1024
@@ -154,6 +155,9 @@ func (m v1Middleware) wrap(policy RoutePolicy, handler http.Handler) http.Handle
 	}
 	if strings.HasPrefix(policy.PathPattern, "/v1/chat/") && (bodyLimit.DefaultJSONBytes == 0 || bodyLimit.DefaultJSONBytes > 64<<10) {
 		bodyLimit.DefaultJSONBytes = 64 << 10
+	}
+	if policy.PathPattern == "/v1/blobs/videos/authorization" && (bodyLimit.UploadBytes == 0 || bodyLimit.UploadBytes > video.MaxThumbnailBytes) {
+		bodyLimit.UploadBytes = video.MaxThumbnailBytes
 	}
 	wrapped = middleware.BodyLimit(bodyLimit, middleware.BodyKind(policy.BodyKind), nil)(wrapped)
 	if policy.BodyKind == BodyUpload {
@@ -471,7 +475,7 @@ func AddRoutes(_ context.Context, mux Registrar, deps *Dependencies) {
 		trustedProxyCIDRs:    deps.Config.InstagramTrustedProxyCIDRs,
 		integrationAvailable: deps.Config.InstagramIntegrationAvailable,
 		rateLimiter:          deps.InstagramRateLimiter, verification: deps.InstagramVerification,
-		account: deps.InstagramAccount, imports: deps.InstagramImports,
+		account: deps.InstagramAccount, imports: deps.InstagramImports, postImports: deps.InstagramPostImports,
 		suggestions: deps.InstagramSuggestions, profileStore: deps.ProfileStore,
 		handleResolver: deps.HandleResolver, logger: deps.Logger,
 	})
@@ -510,7 +514,11 @@ func AddRoutes(_ context.Context, mux Registrar, deps *Dependencies) {
 	visibilitySettings, _ := deps.PDSAddressedCommands.(api.GuestVisibilitySettings)
 	registerGuestVisibilityRoutes(mux, v1mw, visibilitySettings)
 
-	savedPostStore := api.NewSavedPostStore(deps.DB)
+	savedPostOptions := api.SavedPostStoreOptions{}
+	if deps.Subscriptions != nil {
+		savedPostOptions.RequirePlus = deps.Subscriptions.RequirePlusTx
+	}
+	savedPostStore := api.NewSavedPostStore(deps.DB, savedPostOptions)
 	profilePinOptions := api.ProfilePinStoreOptions{Observer: observer, RequirePlus: deps.Subscriptions != nil}
 	if deps.Subscriptions != nil {
 		profilePinOptions.AccessEnvironment = deps.Subscriptions.AccessEnvironment()
@@ -544,6 +552,7 @@ func AddRoutes(_ context.Context, mux Registrar, deps *Dependencies) {
 		savedPostService: savedPostService, profilePinStore: profilePinStore,
 		handleResolver: deps.HandleResolver,
 		pdsCommands:    deps.PDSCommands, appendCommands: deps.PDSAppendCommands, addressedCommands: deps.PDSAddressedCommands,
+		instagramAccounts: deps.InstagramAccount, instagramImports: deps.InstagramPostImports,
 		reportStore: deps.ReportStore, reportForwarder: deps.ReportForwarder,
 		moderationStore: deps.ModerationStore, languages: deps.LanguagePreferences,
 		mediaLimits: mediaLimits, videoVerifier: deps.VideoCompletionVerifier, videoEnabled: deps.Config.VideoEnabled, videoCaptions: deps.VideoCaptionFetcher, videoObserver: observer, logger: deps.Logger,

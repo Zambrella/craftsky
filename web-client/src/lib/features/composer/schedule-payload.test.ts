@@ -1,0 +1,110 @@
+import { describe, expect, it, vi } from 'vitest';
+import { newDraft, type DraftMedia } from '../drafts/store';
+import { buildSchedulePayload } from './schedule-payload';
+
+const image = (id: string): DraftMedia => ({
+	id,
+	name: 'Photo',
+	blob: new Blob(['photo'], { type: 'image/jpeg' }),
+	mime: 'image/jpeg',
+	alt: 'Wool'
+});
+
+function dependencies() {
+	return {
+		schedules: { stageMedia: vi.fn(async () => ({})) },
+		search: { resolveMention: vi.fn(async () => ({ did: 'did:plc:new' })) }
+	};
+}
+
+describe('scheduled editor payload', () => {
+	it('retains original annotations and craft tags, then replaces changed content', async () => {
+		const draft = newDraft('did:plc:maker');
+		draft.text = '@original.example ';
+		const oldFacet = {
+			index: { byteStart: 0, byteEnd: 17 },
+			features: [
+				{ $type: 'app.bsky.richtext.facet#mention', did: 'did:plc:old' }
+			]
+		};
+		const crafts = [{ craftType: 'social.craftsky.feed.defs#knitting' }];
+		draft.scheduleBaseline = { text: draft.text, facets: [oldFacet], crafts };
+		const api = dependencies();
+		const signal = new AbortController().signal;
+		const stage = vi.fn();
+		expect(await buildSchedulePayload(draft, api, signal, stage)).toMatchObject(
+			{
+				text: draft.text,
+				facets: [oldFacet],
+				crafts
+			}
+		);
+		expect(api.search.resolveMention).not.toHaveBeenCalled();
+
+		draft.text = '🧶 @new.example';
+		const changed = await buildSchedulePayload(draft, api, signal, stage);
+		expect(changed).toMatchObject({
+			crafts,
+			facets: [
+				{
+					index: { byteStart: 5, byteEnd: 17 },
+					features: [{ did: 'did:plc:new' }]
+				}
+			]
+		});
+		expect(api.search.resolveMention).toHaveBeenCalledWith(
+			'new.example',
+			signal
+		);
+		draft.text = 'No annotations';
+		const removed = await buildSchedulePayload(draft, api, signal, stage);
+		expect(removed).not.toHaveProperty('facets');
+		expect(removed).not.toHaveProperty('external');
+	});
+
+	it('counts prepared images and keeps the staged IDs of retained images', async () => {
+		const alreadyStaged = { ...image('original'), scheduledId: 'retained' };
+		const draft = newDraft('did:plc:maker');
+		draft.images = [alreadyStaged, image('new-one'), image('new-two')];
+		const api = dependencies();
+		const signal = new AbortController().signal;
+		const stage = vi.fn();
+		const payload = await buildSchedulePayload(draft, api, signal, stage);
+		expect(payload.media).toMatchObject([
+			{ id: 'retained' },
+			{ id: 'new-one' },
+			{ id: 'new-two' }
+		]);
+		expect(stage.mock.calls).toEqual([
+			[1, 2],
+			[2, 2]
+		]);
+		expect(api.schedules.stageMedia).toHaveBeenCalledTimes(2);
+	});
+
+	it('keeps a preview source separate from its destination and drops removed thumbnails', async () => {
+		const draft = newDraft('did:plc:maker');
+		draft.externalSource = 'https://links.example/pattern';
+		draft.external = {
+			uri: 'https://patterns.example/hat#details',
+			title: 'Hat',
+			description: 'Knitting pattern'
+		};
+		draft.externalImage = image('preview');
+		const api = dependencies();
+		const signal = new AbortController().signal;
+		const stage = vi.fn();
+		const payload = await buildSchedulePayload(draft, api, signal, stage);
+		expect(payload.external).toMatchObject({
+			sourceUri: draft.externalSource,
+			uri: draft.external.uri,
+			thumbMediaId: 'preview'
+		});
+		expect(stage.mock.calls).toEqual([[1, 1]]);
+
+		draft.external = undefined;
+		const removed = await buildSchedulePayload(draft, api, signal, stage);
+		expect(removed).not.toHaveProperty('external');
+		expect(api.schedules.stageMedia).toHaveBeenCalledOnce();
+	});
+});

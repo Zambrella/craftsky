@@ -1,10 +1,17 @@
 import 'dart:ui' show Tristate;
 
+import 'package:craftsky_app/auth/models/session_registry.dart';
+import 'package:craftsky_app/auth/providers/secure_token_storage.dart';
+import 'package:craftsky_app/auth/providers/session_registry_provider.dart'
+    show sessionRegistryProvider;
 import 'package:craftsky_app/feed/widgets/composer_metadata_controls.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/post_language_selection.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
+import 'package:craftsky_app/subscriptions/pages/subscription_page.dart';
+import 'package:craftsky_app/subscriptions/providers/subscription_page_model_provider.dart';
+import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:craftsky_app/subscriptions/subscription_build_config.dart';
 import 'package:craftsky_app/subscriptions/widgets/plus_feature_lock.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
@@ -12,40 +19,68 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../test_support/session_registry_storage.dart';
+
 void main() {
   testWidgets(
-    'AT-007 Free composer schedule explains Plus without opening',
+    'AT-007 Free composer schedule prompts for Plus and stays locked',
     (tester) async {
       var opened = 0;
-      await tester.pumpWidget(
-        _app(
-          ComposerMetadataControls(
-            languages: PostLanguageSelection.fromPrimary('en'),
-            onLanguagesChanged: (_) {},
-            sponsored: false,
-            onSponsoredChanged: (_) {},
-            scheduledAtLocal: null,
-            onSchedulePressed: (_) => opened++,
-            scheduleAccess: AsyncData(
-              SubscriptionAccess(
-                did: Did.parse('did:plc:test'),
-                effectiveTier: SubscriptionTier.free,
-                givesAccess: false,
+      final access = SubscriptionAccess(
+        did: Did.parse('did:plc:test'),
+        effectiveTier: SubscriptionTier.free,
+        givesAccess: false,
+      );
+      final container = ProviderContainer.test(
+        overrides: [
+          secureSessionRegistryStorageProvider.overrideWithValue(
+            InMemorySessionRegistryStorage(
+              SessionRegistry.empty().upsertAndActivate(
+                token: 'test-token',
+                did: access.did.value,
+                handle: 'test.bsky.social',
               ),
+            ),
+          ),
+          subscriptionPageModelProvider.overrideWith(
+            (ref) => SubscriptionPageModel(
+              access: access,
+              billingAvailability: BillingAvailability.unavailable,
+            ),
+          ),
+        ],
+      );
+      await container.read(sessionRegistryProvider.future);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: _app(
+            ComposerMetadataControls(
+              languages: PostLanguageSelection.fromPrimary('en'),
+              onLanguagesChanged: (_) {},
+              sponsored: false,
+              onSponsoredChanged: (_) {},
+              scheduledAtLocal: null,
+              onSchedulePressed: (_) => opened++,
+              scheduleAccess: AsyncData(access),
             ),
           ),
         ),
       );
+      const label = subscriptionsEnabled
+          ? 'Scheduled posts requires Plus'
+          : 'Scheduled posts is coming soon';
+      expect(find.bySemanticsLabel(label), findsOneWidget);
       await tester.tap(find.byType(PlusFeatureLock));
       await tester.pumpAndSettle();
-      expect(
-        find.text(
-          subscriptionsEnabled
-              ? 'Scheduled posts requires Plus'
-              : 'Scheduled posts is coming soon',
-        ),
-        findsOneWidget,
-      );
+      if (subscriptionsEnabled) {
+        final page = tester.widget<SubscriptionPage>(
+          find.byType(SubscriptionPage),
+        );
+        expect(page.featureTier, SubscriptionTier.plus);
+      } else {
+        expect(find.text(label), findsOneWidget);
+      }
       expect(opened, 0);
     },
   );

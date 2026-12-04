@@ -20,6 +20,9 @@ export interface Page<T> {
 	items: T[];
 	cursor?: string | null;
 }
+export interface ProfilePostPage extends Page<PostPresentation> {
+	pinnedPostUri?: ATURI;
+}
 export interface ProfileCustomisation {
 	colour: string;
 	profileBackground: string;
@@ -141,6 +144,7 @@ export interface Project {
 		duration?: string;
 		additionalCrafts?: { craftType: string }[];
 		pattern?: ProjectPattern;
+		patterns?: ProjectPattern[];
 		materials?: { text: string; facets?: Facet[] }[];
 		colors?: string[];
 		designTags?: string[];
@@ -237,6 +241,8 @@ export interface PostPayload {
 	text: string;
 	langs: string[];
 	sponsored: boolean;
+	/** Private source identity; AppView publishes only the Instagram provenance token. */
+	instagramImport?: { sourceKey: string; createdAt: string };
 	images?: CreatePostImage[];
 	facets?: Facet[];
 	project?: Project;
@@ -363,9 +369,21 @@ export interface Relationship {
 	blocking: boolean;
 	blockedBy: boolean;
 }
+export type FollowerGrowthPeriod = '7d' | '30d' | '1y';
+export interface FollowerGrowthPoint {
+	date: string;
+	count: number | null;
+}
 export interface FollowerGrowth {
-	period: string;
-	[key: string]: Json | undefined;
+	period: FollowerGrowthPeriod;
+	rangeStart: string;
+	rangeEnd: string;
+	availableFrom: string | null;
+	latestSnapshotDate: string | null;
+	latestCapturedAt: string | null;
+	latestFollowerCount: number | null;
+	netChange: number | null;
+	points: FollowerGrowthPoint[];
 }
 export type SearchSort = 'chronological' | 'popular';
 export type QueryValue =
@@ -467,7 +485,7 @@ export interface BusinessProfile {
 	products?: {
 		title: string;
 		uri?: string;
-		image?: Image;
+		images: Image[];
 		price?: JsonObject;
 	}[];
 }
@@ -552,6 +570,10 @@ export interface EligibilityStatus {
 export interface WhoAmI {
 	did: DID;
 	handle: string;
+	pdsUrl?: string;
+	hostingProvider?: string;
+	accountManagementUrl?: string;
+	passwordChangeUrl?: string;
 	[key: string]: Json | undefined;
 }
 export interface LoginResponse {
@@ -582,6 +604,8 @@ export interface BillingSubscription {
 	currentPeriodEndsAt?: string;
 	endsAt?: string;
 	anomaly: string;
+	tier?: 'plus' | 'business';
+	pendingTier?: 'plus' | 'business';
 }
 export interface BillingLicense {
 	id: string;
@@ -592,6 +616,18 @@ export interface BillingLicense {
 	assignable: boolean;
 	anomaly: string;
 }
+export interface BillingPromotionalGrant {
+	id: string;
+	tier: 'plus' | 'business';
+	givesAccess: boolean;
+	expiresAt?: string | null;
+}
+export interface WebSubscriptionPrice {
+	tier: 'plus' | 'business';
+	amount: number;
+	currency: string;
+	taxBehavior: string;
+}
 export interface BillingState {
 	billingAccountId: string;
 	revenueCatAppUserId: string;
@@ -600,13 +636,13 @@ export interface BillingState {
 	reconciliationRequestedAt?: string;
 	reconciledAt?: string;
 	reconciliationStale: boolean;
+	webCheckoutAvailable?: boolean;
+	/** An unresolved direct checkout blocks new SDK purchases until provider recovery. */
+	webCheckoutPending?: boolean;
+	/** Actual paid subscriptions and their projections, excluding complimentary grants. */
 	subscriptions: BillingSubscription[];
 	licenses: BillingLicense[];
-}
-export interface BillingAssignment {
-	licenseId: string;
-	targetDid: DID;
-	assignedAt: string;
+	promotionalGrants?: BillingPromotionalGrant[];
 }
 export interface ChatActor {
 	did: DID;
@@ -671,6 +707,7 @@ export interface ChatIncomingSetting {
 	persisted: boolean;
 }
 export interface VideoUploadLimits {
+	customThumbnail?: boolean;
 	canUpload: boolean;
 	message?: string;
 	error?: string;
@@ -723,6 +760,11 @@ export interface InstagramSuggestion {
 	target: Author;
 	createdAt: string;
 	[key: string]: unknown;
+}
+export interface InstagramPublishedImport {
+	sourceKey: string;
+	uri: string;
+	kind: 'standard' | 'project';
 }
 export interface ModerationStanding {
 	[key: string]: Json | undefined;

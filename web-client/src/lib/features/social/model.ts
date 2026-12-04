@@ -6,6 +6,7 @@ import type {
 	ProfileCustomisation
 } from '#lib/api/types.ts';
 import type { Post as PublicPost } from '#lib/public.ts';
+import { craftBackgroundIds } from './craft-icons';
 import palettes from './palette.json';
 export function visible(value: PostPresentation): value is Post {
 	return (
@@ -33,14 +34,18 @@ export function publicPost(post: Post): PublicPost {
 			displayName: post.author.displayName || undefined,
 			avatar: post.author.avatar || undefined,
 			crafts: post.author.crafts ?? undefined,
-			business: post.author.accountType === 'business'
+			business: post.author.accountType === 'business',
+			...(post.author.customisation
+				? { customisation: post.author.customisation }
+				: {})
 		},
 		createdAt: post.createdAt,
 		editedAt: post.editedAt,
 		images: post.images || [],
 		project: post.project,
 		video: post.video,
-		sponsored: post.sponsored
+		sponsored: post.sponsored,
+		externalImport: post.externalImport
 	};
 }
 export function safeLink(raw: string) {
@@ -129,22 +134,9 @@ export function profileStyle(value?: ProfileCustomisation) {
 		: '';
 }
 export function texture(value?: ProfileCustomisation) {
-	if (
-		['knitting', 'crochet', 'sewing', 'embroidery', 'quilting'].some(
-			(craft) => value?.profileBackground === 'craft-' + craft
-		)
-	)
-		return `url('/profile_backgrounds/${value!.profileBackground}.svg')`;
-	return [
-		'bayerdark',
-		'cubedark',
-		'dotcrossdark',
-		'scallopdark',
-		'skewdark',
-		'x2'
-	].includes(value?.profileBackground || '')
-		? `url('/profile_backgrounds/${value!.profileBackground}.png')`
-		: undefined;
+	const background = value?.profileBackground;
+	if (background && craftBackgroundIds.includes(background))
+		return `url('/profile_backgrounds/${background}.svg')`;
 }
 export const name = (author: Author) =>
 	author.displayName || author.handle || author.did;

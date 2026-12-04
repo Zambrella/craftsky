@@ -15,7 +15,94 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('saved refresh retains loaded depth and old rows '
+      'after a continuation failure', () async {
+    final account = AccountKey('did:plc:alice');
+    final key = SavedPostListKey(
+      account: account,
+      scope: const SavedPostScope.unfiled(),
+      sort: SavedPostSort.newest,
+    );
+    final repository = _CollectionRepository()
+      ..enqueueList(
+        key,
+        null,
+        SavedPostPage(items: [_item('one')], cursor: 'next'),
+      )
+      ..enqueueList(key, 'next', SavedPostPage(items: [_item('two')]));
+    final container = ProviderContainer.test(
+      overrides: [
+        accountSavedPostRepositoryProvider(account)
+            .overrideWith((ref) async => repository),
+      ],
+    );
+    final provider = savedPostsProvider(key);
+    container.listen(provider, (_, _) {});
+    await container.read(provider.future);
+    await container.read(provider.notifier).loadMore();
+    repository
+      ..enqueueList(
+        key,
+        null,
+        SavedPostPage(items: [_item('one')], cursor: 'next'),
+      )
+      ..enqueueList(key, 'next', SavedPostPage(items: [_item('two')]));
+    await container.read(provider.notifier).refresh();
+    expect(container.read(provider).requireValue.items, hasLength(2));
+    final failed = Completer<SavedPostPage>();
+    repository
+      ..enqueueList(
+        key,
+        null,
+        SavedPostPage(items: [_item('one')], cursor: 'next'),
+      )
+      ..enqueueList(key, 'next', failed.future);
+    final refresh = container.read(provider.notifier).refresh();
+    await Future<void>.delayed(Duration.zero);
+    failed.completeError(StateError('offline'));
+    await refresh;
+    expect(container.read(provider).requireValue.items, hasLength(2));
+    expect(container.read(provider).requireValue.incrementalError, isNotNull);
+  });
+
   setUpAll(initializeMappers);
+
+  test(
+    'folder deletion supersedes an in-flight page with old folder data',
+    () async {
+      final account = AccountKey('did:plc:alice');
+      final folder = _folder('deleted', 'Deleted');
+      final later = Completer<SavedPostFolderPage>();
+      final repository = _CollectionRepository()
+        ..enqueueFolders(
+          null,
+          SavedPostFolderPage(items: [folder], cursor: 'next'),
+        )
+        ..enqueueFolders('next', later.future)
+        ..enqueueFolders(null, const SavedPostFolderPage(items: []));
+      final container = ProviderContainer.test(
+        overrides: [
+          accountSavedPostRepositoryProvider(account)
+              .overrideWith((ref) async => repository),
+        ],
+      );
+      final provider = savedPostFoldersProvider(account);
+      container.listen(provider, (_, _) {});
+      await container.read(provider.future);
+      final notifier = container.read(provider.notifier);
+      final loadMore = notifier.loadMore();
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.folderCursors, [null, 'next']);
+      expect(await notifier.delete(folder.id, deleteSaves: false), isTrue);
+      later.complete(SavedPostFolderPage(items: [_folder('later', 'Later')]));
+      await loadMore;
+
+      final state = container.read(provider).requireValue;
+      expect(state.displayItems, isEmpty);
+      expect(state.deletedFolderId, folder.id);
+      expect(state.isLoadingMore, isFalse);
+    },
+  );
 
   test('IT-003 isolates resources and restarts folder pages safely', () async {
     final account = AccountKey('did:plc:alice');
@@ -445,8 +532,11 @@ final class _CollectionRepository implements SavedPostRepository {
   }
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) =>
-      throw UnimplementedError();
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) => throw UnimplementedError();
 
   @override
   Future<void> unsave(Post post) => throw UnimplementedError();

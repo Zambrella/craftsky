@@ -45,7 +45,12 @@ func (s *PostStore) PatchNotificationPreferences(ctx context.Context, did string
 	if err := ownerlifecycle.GuardPrivateMutationTx(ctx, tx, syntax.DID(did), nil); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT category, scope, push_enabled FROM notification_preferences WHERE account_did = $1 FOR UPDATE`, did)
+	// There may be no saved rows yet. Serialize partial patches before
+	// resolving defaults so concurrent first writes merge omitted fields.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('notification_preferences'), hashtext($1))`, did); err != nil {
+		return nil, fmt.Errorf("lock notification preferences: %w", err)
+	}
+	rows, err := tx.Query(ctx, `SELECT category, scope, push_enabled FROM notification_preferences WHERE account_did = $1`, did)
 	if err != nil {
 		return nil, err
 	}
@@ -129,16 +134,20 @@ func notificationPreferencesHandler(store NotificationPreferenceStore, logger *s
 				envelope.WriteError(w, 400, "invalid_request", "invalid preferences", runID, nil)
 				return
 			}
+			if _, err := notifications.ResolvePreferences(nil, request.Preferences); err != nil {
+				envelope.WriteError(w, 400, "invalid_preferences", "invalid notification preferences", runID, nil)
+				return
+			}
 			preferences, err = store.PatchNotificationPreferences(r.Context(), did.String(), request.Preferences)
 		} else {
 			preferences, err = store.NotificationPreferences(r.Context(), did.String())
 		}
 		if err != nil {
+			operation := "notification.preferences.read"
 			if patching {
-				envelope.WriteError(w, 400, "invalid_preferences", "invalid notification preferences", runID, nil)
-				return
+				operation = "notification.preferences.update"
 			}
-			logger.Error("notification preferences failed")
+			logger.ErrorContext(r.Context(), "notification preferences failed", apiLogErrorAttrs(r.Context(), runID, operation, "store", err)...)
 			envelope.WriteError(w, 500, "internal_error", "notification preferences failed", runID, nil)
 			return
 		}

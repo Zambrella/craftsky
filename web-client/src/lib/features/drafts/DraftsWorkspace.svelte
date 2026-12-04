@@ -4,7 +4,11 @@
 	import Snackbar from '../social/Snackbar.svelte';
 	import EmptyState from '../social/EmptyState.svelte';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import type { CraftskyAPI, ScheduledPostSummary } from '#lib/api/client.ts';
+	import {
+		APIError,
+		type CraftskyAPI,
+		type ScheduledPostSummary
+	} from '#lib/api/client.ts';
 	import { drafts, type Draft } from './store.ts';
 	import { draftPreview, draftURL } from './presentation';
 	import DraftThumbnail from './DraftThumbnail.svelte';
@@ -26,6 +30,7 @@
 		loading = $state(true),
 		busy = $state(false),
 		error = $state(''),
+		deleteError = $state(''),
 		notice = $state(''),
 		mounted = $state(false);
 	let generation = 0;
@@ -40,6 +45,8 @@
 			untrack(() => {
 				deleteDialog?.close();
 				deletion = undefined;
+				deleteError = '';
+				notice = '';
 				busy = false;
 				void load(owner, tab);
 			});
@@ -72,6 +79,7 @@
 	}
 	function askRemove(id: string, remote: boolean) {
 		if (busy) return;
+		deleteError = '';
 		deletion = { id, remote, owner: session.did };
 		deleteDialog.showModal();
 	}
@@ -81,7 +89,7 @@
 		const { id, remote, owner } = target;
 		const seq = generation;
 		busy = true;
-		error = '';
+		deleteError = '';
 		try {
 			if (remote) await api.schedules.delete(id);
 			else {
@@ -94,12 +102,20 @@
 				deleteDialog.close();
 				deletion = undefined;
 				notice = remote ? 'Scheduled post deleted.' : 'Draft deleted.';
+				if (remote) scheduled = scheduled.filter((item) => item.id !== id);
+				else local = local.filter((item) => item.id !== id);
 				busy = false;
-				await load();
+				void load();
 			}
 		} catch (e) {
 			void reportFailure(e, 'drafts.manage');
-			if (seq === generation && !destroyed) error = userErrorMessage(e);
+			if (seq === generation && !destroyed)
+				deleteError =
+					remote &&
+					e instanceof APIError &&
+					e.code === 'scheduled_post_publishing'
+						? 'Publication has already started. Return to Scheduled posts to check its status.'
+						: userErrorMessage(e);
 		} finally {
 			if (seq === generation && !destroyed) busy = false;
 		}
@@ -114,85 +130,103 @@
 <section class="draft-workspace" aria-busy={loading || busy}>
 	<header class="workspace-header draft-appbar">
 		<h1>{isScheduled ? 'Scheduled posts' : 'Drafts'}</h1>
+		{#if isScheduled && scheduled.some((item) => item.status === 'publishing')}
+			<button
+				class="icon-action"
+				aria-label="Refresh scheduled posts"
+				disabled={loading || busy}
+				onclick={() => load()}
+			>
+				<Icon name="refresh" />
+			</button>
+		{/if}
 	</header>
-	{#if error}<Snackbar message={error} warning onDismiss={() => (error = '')}
-			><button type="button" onclick={() => (deletion ? remove() : load())}
-				>Try again</button
-			></Snackbar
-		>{/if}
+	{#if error}
+		<div class="load-error">
+			<p role="alert">{error}</p>
+			<button type="button" onclick={() => load()}>Try again</button>
+		</div>
+	{/if}
 	{#if notice}<Snackbar message={notice} onDismiss={() => (notice = '')} />{/if}
 	{#if loading}<div
 			class="draft-skeleton"
 			role="status"
-			aria-label="Loading drafts"
+			aria-label={isScheduled ? 'Loading scheduled posts' : 'Loading drafts'}
 		>
 			{#each [1, 2, 3, 4] as _row}<div><span></span><i></i></div>{/each}
 		</div>
 	{:else if isScheduled}
-		{#if !scheduled.length}<EmptyState
+		{#if !scheduled.length && !error}<EmptyState
 				fill
 				icon="scheduled"
 				title="Scheduled posts"
 				detail="No scheduled posts"
-			/>{:else}<p class="privacy-note">
+			/>{:else if scheduled.length}<p class="privacy-note">
 				Scheduled posts and their media stay private until publication.
 			</p>{/if}
 		<ul class="draft-list">
-			{#each scheduled as item (item.id)}<li class="draft-row scheduled-row">
-					<a
-						class="draft-main"
-						href={`/compose?schedule=${encodeURIComponent(item.id)}`}
+			{#each scheduled as item (item.id)}
+				{@const locked = item.status === 'publishing'}
+				{@const url = `/compose?schedule=${encodeURIComponent(item.id)}`}
+				{#snippet summary()}
+					<span class="schedule-icon" aria-hidden="true"
+						><Icon name="clock" size={32} /></span
 					>
-						<span class="schedule-icon" aria-hidden="true"
-							><Icon name="clock" size={32} /></span
+					<span class="copy"
+						><strong
+							>{item.projectTitle ||
+								item.textPreview ||
+								'Untitled post'}</strong
 						>
-						<span class="copy"
-							><strong
-								>{item.projectTitle ||
-									item.textPreview ||
-									'Untitled post'}</strong
-							>
-							<span
-								>{item.kind === 'project' ? 'Project' : 'Post'} · {date(
-									item.scheduledAt
-								)}</span
-							>
-							<span class="schedule-status"
-								>{item.status.replaceAll('_', ' ')}</span
-							>
-							{#if item.lastErrorCode || item.subscriptionRequired}<span
-									class="attention"
-									>{item.subscriptionRequired
-										? 'CraftSky Plus or Business is required.'
-										: `Needs attention: ${item.lastErrorCode?.replaceAll('_', ' ')}`}</span
-								>{/if}
-							{#if item.needsAttentionExpiresAt}<span
-									>Review before {date(item.needsAttentionExpiresAt)}</span
-								>{/if}
-						</span>
-					</a>
-					<div class="row-actions">
-						<a
-							class="icon-action"
-							href={`/compose?schedule=${encodeURIComponent(item.id)}`}
-							aria-label="Edit scheduled post"><Icon name="edit" /></a
-						><button
-							class="icon-action"
-							aria-label="Delete scheduled post"
-							disabled={busy}
-							onclick={() => askRemove(item.id, true)}
-							><Icon name="trash" /></button
+						<span
+							>{item.kind === 'project' ? 'Project' : 'Post'} · {date(
+								item.scheduledAt
+							)}</span
 						>
-					</div>
-				</li>{/each}
+						<span class="schedule-status" aria-live="polite"
+							>{item.status.replaceAll('_', ' ')}</span
+						>
+						{#if item.subscriptionRequired}
+							<span class="attention"
+								>Plus is required before this scheduled post can publish.</span
+							>
+						{:else if item.lastErrorCode === 'subscription_required'}
+							<span class="attention"
+								>Plus access ended before publication. Edit this post to
+								schedule it again after subscribing.</span
+							>
+						{/if}
+						{#if item.needsAttentionExpiresAt}<span
+								>Review before {date(item.needsAttentionExpiresAt)}</span
+							>{/if}
+					</span>
+				{/snippet}
+				<li class="draft-row scheduled-row">
+					{#if locked}<div class="draft-main">{@render summary()}</div>
+					{:else}
+						<a class="draft-main" href={url}>{@render summary()}</a>
+						<div class="row-actions">
+							<a class="icon-action" href={url} aria-label="Edit scheduled post"
+								><Icon name="edit" /></a
+							><button
+								class="icon-action"
+								aria-label="Delete scheduled post"
+								disabled={busy}
+								onclick={() => askRemove(item.id, true)}
+								><Icon name="trash" /></button
+							>
+						</div>
+					{/if}
+				</li>
+			{/each}
 		</ul>
 	{:else}
-		{#if !local.length}<EmptyState
+		{#if !local.length && !error}<EmptyState
 				fill
 				icon="drafts"
 				title="Drafts"
 				detail="No drafts"
-			/>{:else}<p class="privacy-note">
+			/>{:else if local.length}<p class="privacy-note">
 				Saved on this device for @{session.handle}. Drafts do not sync between
 				devices.
 			</p>{/if}
@@ -241,6 +275,7 @@
 			? 'This scheduled post will be deleted and will not be published.'
 			: 'This draft and its media will be deleted from this device. This cannot be undone.'}
 	</p>
+	{#if deleteError}<p class="delete-error" role="alert">{deleteError}</p>{/if}
 	<div class="dialog-actions">
 		<button
 			disabled={busy}
@@ -267,12 +302,12 @@
 		justify-content: space-between;
 		gap: 12px;
 		min-height: 56px;
-		padding: 8px 16px;
+		padding: var(--app-bar-padding);
 	}
 	h1 {
 		margin: 0;
 		font-size: 20px;
-		font-weight: 700;
+		font-weight: var(--app-bar-title-weight);
 		font-family: inherit;
 	}
 	.draft-list {
@@ -362,6 +397,20 @@
 	}
 	.copy .attention {
 		color: var(--red-ink);
+	}
+	.delete-error {
+		color: var(--red-ink);
+	}
+	.load-error {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px;
+		padding: 12px 16px;
+		background: var(--butter);
+	}
+	.load-error p {
+		margin: 0;
 	}
 	.privacy-note {
 		padding: 12px 16px;

@@ -2,6 +2,10 @@ import 'dart:typed_data';
 
 import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/drafts/models/local_post_draft.dart';
+import 'package:craftsky_app/feed/models/instagram_import_publication.dart';
+import 'package:craftsky_app/feed/models/instagram_post_import_source.dart';
+import 'package:craftsky_app/feed/models/video_thumbnail_frame.dart';
+import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 
 enum DraftRepositoryFailureReason {
   invalidRequest,
@@ -18,11 +22,21 @@ enum DraftValidationFailure {
   mediaType,
 }
 
-final class DraftRepositoryException implements Exception {
-  const new(this.reason, {this.validationFailure});
+final class DraftRepositoryException
+    implements Exception, DiagnosticFailureCause {
+  const new(
+    this.reason, {
+    this.validationFailure,
+    this.diagnosticCause,
+    this.diagnosticStack,
+  });
 
   final DraftRepositoryFailureReason reason;
   final DraftValidationFailure? validationFailure;
+  @override
+  final Object? diagnosticCause;
+  @override
+  final StackTrace? diagnosticStack;
 
   @override
   String toString() => 'DraftRepositoryException(${reason.name})';
@@ -91,11 +105,15 @@ final class ExistingStoredVideo extends DraftVideoWrite {
     required this.expectedSourceSha256,
     required this.expectedPosterSha256,
     required this.altText,
+    this.thumbnail,
+    this.thumbnailFrame = VideoThumbnailFrame.midpoint,
   });
 
   final String storageRevision;
   final String expectedSourceSha256;
   final String expectedPosterSha256;
+  final Uint8List? thumbnail;
+  final VideoThumbnailFrame thumbnailFrame;
   final String altText;
 }
 
@@ -111,6 +129,8 @@ final class PreparedDraftVideo extends DraftVideoWrite {
     required this.altText,
     required this.posterMimeType,
     required this.posterBytes,
+    this.thumbnail,
+    this.thumbnailFrame = VideoThumbnailFrame.midpoint,
   });
 
   final String displayFileName;
@@ -123,6 +143,8 @@ final class PreparedDraftVideo extends DraftVideoWrite {
   final String altText;
   final String posterMimeType;
   final Uint8List posterBytes;
+  final Uint8List? thumbnail;
+  final VideoThumbnailFrame thumbnailFrame;
 
   @override
   String toString() => 'PreparedDraftVideo(<redacted>)';
@@ -139,6 +161,7 @@ final class DraftWriteRequest {
     this.video,
     this.createdAt,
     this.expectedRevision,
+    this.instagramImport,
   }) : orderedMedia = List.unmodifiable(orderedMedia);
 
   final String id;
@@ -150,6 +173,7 @@ final class DraftWriteRequest {
   final DraftScheduleIntent schedule;
   final List<DraftMediaWrite> orderedMedia;
   final DraftVideoWrite? video;
+  final InstagramPostImportSource? instagramImport;
 
   @override
   String toString() => 'DraftWriteRequest(<redacted>)';
@@ -171,4 +195,13 @@ abstract interface class LocalVideoDraftRepository {
   Stream<List<int>> openVideoSource(String draftId);
 
   Future<Uint8List> readVideoPoster(String draftId);
+  Future<Uint8List?> readVideoThumbnail(String draftId);
+}
+
+abstract interface class InstagramPublicationDraftRepository {
+  Future<LocalPostDraft> setInstagramPublication({
+    required String draftId,
+    required int expectedRevision,
+    required InstagramImportPublication? publication,
+  });
 }

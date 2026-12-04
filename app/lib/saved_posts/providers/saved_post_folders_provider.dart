@@ -8,7 +8,9 @@ import 'package:craftsky_app/saved_posts/models/saved_post_keys.dart';
 import 'package:craftsky_app/saved_posts/providers/account_saved_post_state_provider.dart';
 import 'package:craftsky_app/saved_posts/providers/saved_post_repository_provider.dart';
 import 'package:craftsky_app/saved_posts/providers/saved_posts_provider.dart';
-import 'package:craftsky_app/shared/api/api_exception.dart';
+import 'package:craftsky_app/shared/observability/consumed_failure.dart';
+import 'package:craftsky_app/shared/observability/error_reporter.dart';
+import 'package:craftsky_app/shared/observability/error_reporter_provider.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -41,12 +43,14 @@ final class SavedPostFolderListState with SavedPostFolderListStateMappable {
   final String? deletedFolderId;
   final Map<String, SavedPostFolder> retainedFolders;
 
-  List<SavedPostFolder> get displayItems => [
-    ...items,
-    ...retainedFolders.values.where(
-      (retained) => !items.any((item) => item.id == retained.id),
-    ),
-  ];
+  List<SavedPostFolder> get displayItems {
+    if (retainedFolders.isEmpty) return items;
+    final ids = items.map((item) => item.id).toSet();
+    return [
+      ...items,
+      ...retainedFolders.values.where((retained) => !ids.contains(retained.id)),
+    ];
+  }
 
   SavedPostFolder? folderById(String id) {
     for (final folder in items) {
@@ -122,8 +126,13 @@ final class SavedPostFolderListState with SavedPostFolderListStateMappable {
 
 @riverpod
 class SavedPostFolders extends _$SavedPostFolders {
+  int _readRevision = 0;
+  bool _restarting = false;
+
   @override
   Future<SavedPostFolderListState> build(AccountKey account) async {
+    _readRevision++;
+    _restarting = false;
     ref.watch(savedPostAccountBoundaryProvider);
     final repository = await ref.watch(
       accountSavedPostRepositoryProvider(account).future,
@@ -133,28 +142,46 @@ class SavedPostFolders extends _$SavedPostFolders {
   }
 
   Future<void> loadMore() async {
+    final reporter = ref.read(errorReporterProvider);
     final generation = captureSavedPostAccountBoundary(ref);
     final current = state.value;
-    if (current == null || current.cursor == null || current.isLoadingMore) {
+    if (current == null ||
+        current.cursor == null ||
+        current.isLoadingMore ||
+        _restarting) {
       return;
     }
+    final revision = ++_readRevision;
     state = AsyncData(
       current.copyWith(isLoadingMore: true, incrementalError: null),
     );
+    var dispatched = false;
     try {
       final repository = await ref.read(
         accountSavedPostRepositoryProvider(account).future,
       );
+      dispatched = true;
       final page = await repository.listFolders(cursor: current.cursor);
-      if (!isSavedPostAccountBoundaryCurrent(ref, generation)) return;
-      state = AsyncData(current.appendPage(page));
-    } on Object catch (error) {
-      if (!isSavedPostAccountBoundaryCurrent(ref, generation)) return;
-      if (error is ApiBadRequest && error.code == 'invalid_cursor') {
-        await _restart(current, generation);
+      if (!_isCurrentRead(generation, revision)) return;
+      state = AsyncData(state.requireValue.appendPage(page));
+    } on Object catch (error, stackTrace) {
+      if (!_isCurrentRead(generation, revision)) return;
+      final latest = state.requireValue;
+      if (isInvalidSavedPostCursorError(error)) {
+        await _restart(latest, generation);
       } else {
+        if (dispatched) {
+          reportConsumedFailure(
+            error,
+            stackTrace,
+            reporter: reporter,
+            feature: 'SavedPosts',
+            operation: 'savedPosts.folders.loadMore',
+            accountDid: account.did.value,
+          );
+        }
         state = AsyncData(
-          current.copyWith(isLoadingMore: false, incrementalError: error),
+          latest.copyWith(isLoadingMore: false, incrementalError: error),
         );
       }
     }
@@ -170,12 +197,15 @@ class SavedPostFolders extends _$SavedPostFolders {
   }
 
   Future<SavedPostFolder?> create(String name) async {
+    final reporter = ref.read(errorReporterProvider);
+    var dispatched = false;
     final generation = captureSavedPostAccountBoundary(ref);
     _clearMutationFailure();
     try {
       final repository = await ref.read(
         accountSavedPostRepositoryProvider(account).future,
       );
+      dispatched = true;
       final folder = await repository.createFolder(name);
       if (!isSavedPostAccountBoundaryCurrent(ref, generation)) return null;
       final current = state.value;
@@ -185,10 +215,14 @@ class SavedPostFolders extends _$SavedPostFolders {
         await _restart(awaitingRestart, generation);
       }
       return folder;
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       _recordMutationFailure(
         error,
+        stackTrace,
         operation: SavedPostOperation.createFolder,
+        diagnosticOperation: 'savedPosts.folders.createFolder',
+        reporter: reporter,
+        dispatched: dispatched,
         generation: generation,
       );
       return null;
@@ -196,6 +230,8 @@ class SavedPostFolders extends _$SavedPostFolders {
   }
 
   Future<SavedPostFolder?> rename(String id, String name) async {
+    final reporter = ref.read(errorReporterProvider);
+    var dispatched = false;
     final generation = captureSavedPostAccountBoundary(ref);
     _clearMutationFailure();
     String normalized;
@@ -208,6 +244,7 @@ class SavedPostFolders extends _$SavedPostFolders {
       final repository = await ref.read(
         accountSavedPostRepositoryProvider(account).future,
       );
+      dispatched = true;
       final folder = await repository.renameFolder(id, normalized);
       if (!isSavedPostAccountBoundaryCurrent(ref, generation)) return null;
       final current = state.value;
@@ -219,10 +256,14 @@ class SavedPostFolders extends _$SavedPostFolders {
         await _restart(awaitingRestart, generation);
       }
       return folder;
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       _recordMutationFailure(
         error,
+        stackTrace,
         operation: SavedPostOperation.renameFolder,
+        diagnosticOperation: 'savedPosts.folders.renameFolder',
+        reporter: reporter,
+        dispatched: dispatched,
         generation: generation,
       );
       return null;
@@ -230,12 +271,15 @@ class SavedPostFolders extends _$SavedPostFolders {
   }
 
   Future<bool> delete(String id, {required bool deleteSaves}) async {
+    final reporter = ref.read(errorReporterProvider);
+    var dispatched = false;
     final generation = captureSavedPostAccountBoundary(ref);
     _clearMutationFailure();
     try {
       final repository = await ref.read(
         accountSavedPostRepositoryProvider(account).future,
       );
+      dispatched = true;
       await repository.deleteFolder(id, deleteSaves: deleteSaves);
       if (!isSavedPostAccountBoundaryCurrent(ref, generation)) return false;
       ref
@@ -259,10 +303,14 @@ class SavedPostFolders extends _$SavedPostFolders {
         await _restart(awaitingRestart, generation);
       }
       return true;
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       _recordMutationFailure(
         error,
+        stackTrace,
         operation: SavedPostOperation.deleteFolder,
+        diagnosticOperation: 'savedPosts.folders.deleteFolder',
+        reporter: reporter,
+        dispatched: dispatched,
         generation: generation,
       );
       return false;
@@ -278,29 +326,52 @@ class SavedPostFolders extends _$SavedPostFolders {
     SavedPostFolderListState? previous,
     int generation,
   ) async {
+    final reporter = ref.read(errorReporterProvider);
+    final revision = ++_readRevision;
+    _restarting = true;
+    var dispatched = false;
     try {
       final repository = await ref.read(
         accountSavedPostRepositoryProvider(account).future,
       );
+      dispatched = true;
       final page = await repository.listFolders();
-      if (!isSavedPostAccountBoundaryCurrent(ref, generation)) return;
+      if (!_isCurrentRead(generation, revision)) return;
+      final latest = state.value ?? previous;
       state = AsyncData(
-        previous == null
+        latest == null
             ? SavedPostFolderListState.fromPage(page)
-            : previous.restartPage(page),
+            : latest.restartPage(page),
       );
     } on Object catch (error, stackTrace) {
-      if (!isSavedPostAccountBoundaryCurrent(ref, generation)) return;
-      state = previous == null
+      if (!_isCurrentRead(generation, revision)) return;
+      final latest = state.value ?? previous;
+      if (latest != null && dispatched) {
+        reportConsumedFailure(
+          error,
+          stackTrace,
+          reporter: reporter,
+          feature: 'SavedPosts',
+          operation: 'savedPosts.folders.refresh',
+          accountDid: account.did.value,
+        );
+      }
+      state = latest == null
           ? AsyncError(error, stackTrace)
           : AsyncData(
-              previous.copyWith(
+              latest.copyWith(
                 isLoadingMore: false,
                 incrementalError: error,
               ),
             );
+    } finally {
+      if (revision == _readRevision) _restarting = false;
     }
   }
+
+  bool _isCurrentRead(int generation, int revision) =>
+      revision == _readRevision &&
+      isSavedPostAccountBoundaryCurrent(ref, generation);
 
   void _clearMutationFailure() {
     final current = state.value;
@@ -309,11 +380,28 @@ class SavedPostFolders extends _$SavedPostFolders {
   }
 
   void _recordMutationFailure(
-    Object error, {
+    Object error,
+    StackTrace stackTrace, {
     required SavedPostOperation operation,
+    required String diagnosticOperation,
+    required ErrorReporter reporter,
+    required bool dispatched,
     required int generation,
   }) {
     if (!isSavedPostAccountBoundaryCurrent(ref, generation)) return;
+    if (dispatched) {
+      reportConsumedFailure(
+        error,
+        stackTrace,
+        reporter: reporter,
+        feature: 'SavedPosts',
+        operation: diagnosticOperation,
+        accountDid: account.did.value,
+        outcome: error is SavedPostFolderNameException
+            ? DiagnosticOutcome.expected
+            : DiagnosticOutcome.automatic,
+      );
+    }
     final current = state.value;
     if (current == null) return;
     state = AsyncData(

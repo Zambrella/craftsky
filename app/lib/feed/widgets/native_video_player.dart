@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/feed/providers/composer_video_controller.dart';
+import 'package:craftsky_app/feed/widgets/android_local_video_adapter.dart';
 import 'package:craftsky_app/feed/widgets/caption_uri_resource.dart';
 import 'package:craftsky_app/feed/widgets/native_video_controller.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
@@ -12,6 +13,8 @@ import 'package:craftsky_app/shared/image/image_cache_providers.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:craftsky_app/theme/theme_extensions.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,7 +36,7 @@ final class NativeVideoPlayer extends StatefulWidget {
     this.loadCaption,
     this.reporter = const NoopErrorReporter(),
     this.createCaptionResource = createCaptionUriResource,
-    this.createAdapter = MediaKitNativeVideoAdapter.new,
+    this.createAdapter,
     this.playbackCoordinator,
   }) : localSelection = null,
        localSource = null;
@@ -43,7 +46,7 @@ final class NativeVideoPlayer extends StatefulWidget {
     required this.localSource,
     super.key,
     this.reporter = const NoopErrorReporter(),
-    this.createAdapter = MediaKitNativeVideoAdapter.new,
+    this.createAdapter,
     this.playbackCoordinator,
   }) : video = null,
        loadCaption = null,
@@ -55,7 +58,7 @@ final class NativeVideoPlayer extends StatefulWidget {
   final ErrorReporter reporter;
   final Future<String> Function(String route)? loadCaption;
   final Future<CaptionUriResource> Function(String data) createCaptionResource;
-  final NativeVideoViewAdapter Function() createAdapter;
+  final NativeVideoViewAdapter Function()? createAdapter;
   final NativeVideoPlaybackCoordinator? playbackCoordinator;
 
   @override
@@ -93,22 +96,29 @@ final class _NativeVideoPlayerState extends State<NativeVideoPlayer>
     _playlist = playlist;
   }
 
+  NativeVideoViewAdapter _createAdapter(Uri playlist) {
+    if (widget.localSelection != null &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        const {'file', 'content'}.contains(playlist.scheme)) {
+      return AndroidLocalVideoAdapter();
+    }
+    return MediaKitNativeVideoAdapter(reporter: widget.reporter);
+  }
+
   void _startPlayback() {
     final playlist = _playlist;
     if (playlist == null || _adapter != null || _failed) return;
-    final adapter = widget.createAdapter();
+    final adapter = widget.createAdapter?.call() ?? _createAdapter(playlist);
     _adapter = adapter;
     _lifecycle = NativeVideoController(
       adapter,
       playbackCoordinator: widget.playbackCoordinator,
     );
     _errorSubscription = adapter.playbackErrors.listen((error) {
-      final context = ReportContext(
-        feature: 'Video',
-        operation: 'playback',
-        classification: 'video.playback.failed',
+      final context = _playbackContext(
+        adapter,
+        stage: 'playback_stream',
         outcome: _ready ? DiagnosticOutcome.terminal : DiagnosticOutcome.retry,
-        safeDiagnostics: const {'failureStage': 'playback_stream'},
       );
       final message = DiagnosticMessage(
         'video playback failed',
@@ -165,17 +175,13 @@ final class _NativeVideoPlayerState extends State<NativeVideoPlayer>
     try {
       await _lifecycle!.open(playlist, play: true);
     } on Object catch (error, stack) {
+      final context = _playbackContext(
+        _adapter,
+        stage: 'playback_open',
+        outcome: DiagnosticOutcome.terminal,
+      );
       Logger('NativeVideoPlayer').severe(
-        const DiagnosticMessage(
-          'video playback failed',
-          context: ReportContext(
-            feature: 'Video',
-            operation: 'playback',
-            classification: 'video.playback.failed',
-            outcome: DiagnosticOutcome.terminal,
-            safeDiagnostics: {'failureStage': 'playback_open'},
-          ),
-        ),
+        DiagnosticMessage('video playback failed', context: context),
         error,
         stack,
       );
@@ -183,18 +189,32 @@ final class _NativeVideoPlayerState extends State<NativeVideoPlayer>
         GuardedErrorReporter(widget.reporter).captureException(
           error,
           stackTrace: stack,
-          context: const ReportContext(
-            feature: 'Video',
-            operation: 'playback',
-            classification: 'video.playback.failed',
-            outcome: DiagnosticOutcome.terminal,
-            safeDiagnostics: {'failureStage': 'playback_open'},
-          ),
+          context: context,
         ),
       );
       _fail();
     }
   }
+
+  ReportContext _playbackContext(
+    NativeVideoViewAdapter? adapter, {
+    required String stage,
+    required DiagnosticOutcome outcome,
+  }) => ReportContext(
+    feature: 'Video',
+    operation: 'playback',
+    classification: 'video.playback.failed',
+    outcome: outcome,
+    safeDiagnostics: {
+      'failureStage': stage,
+      'playbackSource': widget.localSelection == null ? 'published' : 'local',
+      if (adapter is MediaKitNativeVideoAdapter) 'playbackBackend': 'media_kit',
+      if (adapter is AndroidLocalVideoAdapter)
+        'playbackBackend': 'android_video_player',
+      if (adapter case NativeVideoFullscreenAdapter(:final isFullscreen))
+        'playbackFullscreen': isFullscreen,
+    },
+  );
 
   Future<void> _loadCaptions() async {
     final load = widget.loadCaption;

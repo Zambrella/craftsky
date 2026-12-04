@@ -20,6 +20,7 @@ import 'package:craftsky_app/projects/providers/preferred_project_crafts_provide
 import 'package:craftsky_app/router/app_shell_drawer.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
+import 'package:craftsky_app/shared/widgets/anchored_sliver_list.dart';
 import 'package:craftsky_app/shared/widgets/craftsky_empty_state.dart';
 import 'package:craftsky_app/shared/widgets/craftsky_skeleton.dart';
 import 'package:craftsky_app/shared/widgets/scroll_to_top_button.dart';
@@ -61,6 +62,7 @@ class _FeedPageState extends ConsumerState<FeedPage>
   var _isPastScrollThreshold = false;
   var _isPinchingImage = false;
   var _wasActive = false;
+  late int _lastHomeReselect = ref.read(feedReselectProvider);
 
   @override
   void initState() {
@@ -91,12 +93,17 @@ class _FeedPageState extends ConsumerState<FeedPage>
     final isCompact = FormFactor.fromWidth(
       MediaQuery.sizeOf(context).width,
     ).isSmall;
+    if (widget.embedded && !widget.extendedNetwork) {
+      final reselection = ref.watch(feedReselectProvider);
+      // The retained Following view can receive the update after it reappears.
+      if (widget.active && reselection != _lastHomeReselect) {
+        _lastHomeReselect = reselection;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _reselectFeed());
+      }
+    } else if (!widget.embedded) {
+      ref.listen(feedReselectProvider, (_, _) => _reselectFeed());
+    }
     ref
-      ..listen(feedReselectProvider, (_, _) {
-        if (!widget.active) return;
-        _scrollToTop();
-        _invalidate();
-      })
       ..listen(deletePostProvider, (previous, next) {
         if (!widget.active) return;
         switch ((previous, next)) {
@@ -127,6 +134,9 @@ class _FeedPageState extends ConsumerState<FeedPage>
         InlinePinchZoomScope(
           onPinchChanged: _handleImagePinchChanged,
           child: YarnRefreshScrollView(
+            scrollViewKey: keys.feed.scrollView(
+              extendedNetwork: widget.extendedNetwork,
+            ),
             notificationPredicate: (notification) =>
                 !_isPinchingImage &&
                 defaultScrollNotificationPredicate(notification),
@@ -170,6 +180,10 @@ class _FeedPageState extends ConsumerState<FeedPage>
                   ),
                 ),
               },
+              // Keep the last post's actions reachable above the compact FAB,
+              // including when this feed is embedded in Home's scaffold.
+              if (isCompact && hasItems)
+                const SliverToBoxAdapter(child: SizedBox(height: 88)),
             ],
           ),
         ),
@@ -217,6 +231,12 @@ class _FeedPageState extends ConsumerState<FeedPage>
     } else {
       ref.invalidate(timelineProvider);
     }
+  }
+
+  void _reselectFeed() {
+    if (!mounted || !widget.active) return;
+    _scrollToTop();
+    _invalidate();
   }
 
   void _handleImagePinchChanged(bool active) {
@@ -312,8 +332,8 @@ class _FeedLoadedSlivers extends ConsumerWidget {
             ),
           )
         else
-          SliverList.builder(
-            itemCount: items.length,
+          AnchoredSliverList(
+            identities: [for (final item in items) item.itemKey],
             itemBuilder: (context, index) {
               if (hasMore &&
                   !isLoadingMore &&
@@ -336,7 +356,8 @@ class _FeedLoadedSlivers extends ConsumerWidget {
                 allowProfilePinAction: true,
                 repostReason: item.reason,
                 followedBy: item.followedBy,
-                onTap: () => PostThreadRoute(
+                onOpenPost: (imageCid) => PostThreadRoute(
+                  imageCid: imageCid,
                   did: post.author.did,
                   rkey: post.rkey,
                 ).push<void>(context),

@@ -1,3 +1,6 @@
+import palettes from '../src/lib/features/social/palette.json' with { type: 'json' };
+import { nativeIconPaths } from '../src/lib/features/shell/native-icons';
+import taxonomy from '../src/lib/features/composer/project-taxonomy.json' with { type: 'json' };
 import { test, expect, type Page } from '@playwright/test';
 
 const account = {
@@ -52,7 +55,7 @@ async function timeline(page: Page, value: ReturnType<typeof post>) {
 
 test.beforeEach(async ({ context, page }) => {
 	await fetch('http://127.0.0.1:19847/__test/reset');
-	await page.route('https://status.craftsky.social/app.json', (route) =>
+	await page.route('**/api/service-status', (route) =>
 		route.fulfill({ json: { schemaVersion: 2, revision: 'fixture-healthy' } })
 	);
 	await context.addCookies([
@@ -119,7 +122,7 @@ test('following feed retains distinct original and repost entries for the same p
 	await expect(page.getByText('We couldn’t load this page.')).toHaveCount(0);
 });
 
-test('project feed summaries retain pattern facets, credits, size and compact edit metadata', async ({
+test('project feed summaries retain pattern facets, credits and compact edit metadata', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 402, height: 874 });
@@ -157,8 +160,8 @@ test('project feed summaries retain pattern facets, credits, size and compact ed
 	await expect(metadata).toContainText('Pattern');
 	await expect(metadata).toContainText('by Martha, Studio');
 	await expect(metadata).toContainText('Studio · Self-drafted');
-	await expect(metadata).toContainText('Finished size');
-	await expect(metadata).toContainText('Medium');
+	await expect(metadata.locator('dt')).toHaveText(['Pattern']);
+	await expect(metadata).not.toContainText('Medium');
 	await expect(
 		metadata.getByRole('link', { name: '#cardigan' })
 	).toHaveAttribute('href', /cardigan/);
@@ -726,6 +729,35 @@ async function profileEditor(page: Page) {
 	return writes;
 }
 
+test('new profile links use distinct AT Protocol record keys when saved', async ({
+	page
+}) => {
+	await page.clock.setFixedTime(new Date('2026-10-27T12:00:00Z'));
+	const writes = await profileEditor(page);
+	for (const host of ['shop.example', 'blog.example']) {
+		await page.getByRole('button', { name: 'Add link', exact: true }).click();
+		const dialog = page.getByRole('dialog', { name: 'Add link', exact: true });
+		await dialog.getByRole('textbox', { name: 'URL', exact: true }).fill(host);
+		await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(dialog).not.toBeVisible();
+	}
+	await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+	await expect.poll(() => writes.length).toBe(1);
+	const links = (writes[0].body.links as { rkey: string; url: string }[]).slice(
+		2
+	);
+	expect(links.map(({ url }) => url)).toEqual([
+		'https://shop.example/',
+		'https://blog.example/'
+	]);
+	for (const { rkey } of links) {
+		expect(rkey).toMatch(
+			/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/
+		);
+	}
+	expect(links[0].rkey).not.toBe(links[1].rkey);
+});
+
 test('profile link edit and reorder stay local until the authoritative profile save', async ({
 	page
 }) => {
@@ -855,12 +887,18 @@ test('native profile editor app bar saves ordered flat craft rows and their defa
 		'Crafts'
 	]);
 	const crafts = page.getByRole('group', { name: 'Crafts', exact: true });
+	const expanded = (taxonomy as { phase?: number; offered?: boolean }[]).some(
+		(craft) => craft.phase === 2 && craft.offered !== false
+	);
 	await expect(crafts.locator('.craft-name')).toHaveText([
 		'Knitting',
 		'Sewing',
 		'Crochet',
 		'Quilting',
-		'Embroidery'
+		'Embroidery',
+		...(expanded
+			? ['Spinning', 'Dyeing', 'Punch Needle', 'Macramé', 'Weaving', 'Felting']
+			: [])
 	]);
 	await expect(
 		crafts.getByRole('checkbox', { name: 'Knitting', exact: true })
@@ -904,13 +942,18 @@ test('native profile editor app bar saves ordered flat craft rows and their defa
 			.getByText('Default', { exact: true })
 	).toBeVisible();
 	await crafts.getByRole('checkbox', { name: 'Knitting', exact: true }).check();
+	if (expanded)
+		await crafts
+			.getByRole('checkbox', { name: 'Punch Needle', exact: true })
+			.check();
 	expect(writes).toHaveLength(0);
 	await save.click();
 	await expect.poll(() => writes.length).toBe(1);
 	expect(writes[0].accountId).toBe(account.id);
 	expect(writes[0].body.crafts).toEqual([
 		'social.craftsky.feed.defs#sewing',
-		'social.craftsky.feed.defs#knitting'
+		'social.craftsky.feed.defs#knitting',
+		...(expanded ? ['punch-needle'] : [])
 	]);
 });
 
@@ -1350,7 +1393,7 @@ test('inline carousel arrows and mouse swipe retain the feed and centre mixed ra
 	);
 });
 
-test('project card surface opens native metadata and material chips', async ({
+test('project cards and details show only current fields on older posts', async ({
 	page
 }) => {
 	await timeline(
@@ -1369,7 +1412,9 @@ test('project card surface opens native metadata and material chips', async ({
 						difficulty: 'beginner'
 					},
 					materials: [{ text: 'Blue linen' }],
-					colors: ['blue']
+					colors: ['blue'],
+					designTags: ['floral'],
+					tags: ['SewingProject']
 				},
 				details: {
 					projectType: 'social.craftsky.project.defs#garment',
@@ -1381,6 +1426,9 @@ test('project card surface opens native metadata and material chips', async ({
 		})
 	);
 	await page.goto('/feed');
+	await expect(
+		page.locator('.project-preview-metadata').locator('dt')
+	).toHaveText(['Pattern']);
 	await page.locator('.status-badge').click();
 	await expect(page).toHaveURL(/\/posts\/.*\/details$/);
 	await expect(
@@ -1389,18 +1437,93 @@ test('project card surface opens native metadata and material chips', async ({
 	const metadata = page.locator('.project-detail-metadata');
 	await expect(metadata.locator('dt')).toHaveText([
 		'Pattern',
-		'Duration',
 		'Difficulty',
 		'Link',
-		'Project type',
-		'Size made',
-		'Fit notes'
+		'Project type'
 	]);
 	await expect(metadata).toContainText('Garment >');
-	await expect(page.locator('.detail-chips').first()).toHaveText('Blue linen');
+	await expect(page.locator('.detail-chips')).toHaveText('SewingProject');
+	for (const retired of ['5 days', 'Blue linen', 'Floral', 'Relaxed fit'])
+		await expect(page.getByText(retired, { exact: true })).toHaveCount(0);
 	await expect(
 		page.getByText('The project details', { exact: true })
 	).toHaveCount(0);
+});
+
+test('project details display a compatible Crochet method without retired techniques', async ({
+	page
+}) => {
+	await timeline(
+		page,
+		post('crochet-method', {
+			project: {
+				common: {
+					title: 'Crochet scarf',
+					craftType: 'social.craftsky.feed.defs#crochet',
+					status: 'social.craftsky.feed.defs#finished'
+				},
+				details: {
+					$type: 'social.craftsky.project.crochet#details',
+					techniques: [
+						{ technique: 'tunisianCrochet' },
+						{ technique: 'grannySquare' }
+					],
+					hookSizeMm: '4mm'
+				}
+			}
+		})
+	);
+	await page.goto('/feed');
+	await page.locator('.status-badge').click();
+	const metadata = page.locator('.project-detail-metadata');
+	await expect(metadata.locator('dt')).toHaveText(['Crochet methods']);
+	await expect(metadata.locator('dd')).toHaveText(['Tunisian']);
+});
+
+test('project details keep difficulties and links attached to each pattern', async ({
+	page
+}) => {
+	await timeline(
+		page,
+		post('multiple-patterns', {
+			project: {
+				common: {
+					title: 'Combined patterns',
+					craftType: 'social.craftsky.feed.defs#sewing',
+					status: 'social.craftsky.feed.defs#finished',
+					pattern: { name: 'Legacy pattern' },
+					patterns: [
+						{
+							name: 'Flax sleeves',
+							url: 'https://example.com/sleeves',
+							difficulty: 'social.craftsky.feed.defs#beginner'
+						},
+						{
+							name: 'Wool collar',
+							url: 'https://example.com/collar',
+							difficulty: 'social.craftsky.feed.defs#advanced'
+						}
+					]
+				}
+			}
+		})
+	);
+	await page.goto('/feed');
+	await page.locator('.status-badge').click();
+	const metadata = page.locator('.project-detail-metadata');
+	await expect(metadata.locator('dt')).toHaveText(['Pattern 1', 'Pattern 2']);
+	for (const [index, [name, difficulty, slug]] of [
+		['Flax sleeves', 'Beginner', 'sleeves'],
+		['Wool collar', 'Advanced', 'collar']
+	].entries()) {
+		const row = metadata.locator('dd').nth(index);
+		await expect(row).toContainText(name);
+		await expect(row).toContainText(difficulty);
+		await expect(
+			row.getByRole('link', { name: 'Pattern link' })
+		).toHaveAttribute('href', `https://example.com/${slug}`);
+	}
+	await expect(metadata.getByText('Legacy pattern')).toHaveCount(0);
 });
 
 test('returning authors get the compact post context menu and matching search focus', async ({
@@ -1497,6 +1620,40 @@ test('post hover only advertises navigation and closing a comment does not leave
 	await expect(page).toHaveURL(/\/posts\//);
 	await page.getByRole('link', { name: 'Back', exact: true }).click();
 	await expect(page).toHaveURL(/\/feed$/);
+});
+
+test('closing a comment while its post is loading returns to the post without a composer history entry', async ({
+	page
+}) => {
+	const value = post();
+	await timeline(page, value);
+	await page.goto('/feed');
+	await page.getByText(value.text, { exact: true }).click();
+	await expect(page).toHaveURL(/\/posts\//);
+	// Only hold the editor request, after the post page has finished loading.
+	await expect(page.locator('.comment-compose')).toBeVisible();
+	let release!: () => void;
+	const pending = new Promise<void>((resolve) => (release = resolve));
+	let requested!: () => void;
+	const started = new Promise<void>((resolve) => (requested = resolve));
+	await page.route(
+		/\/api\/appview\/v1\/posts\/[^/]+\/[^/?]+$/,
+		async (route) => {
+			requested();
+			await pending;
+			await route.fulfill({ json: value });
+		}
+	);
+	try {
+		await page.locator('.comment-compose').click();
+		await started;
+		await page.getByRole('link', { name: 'Close editor', exact: true }).click();
+		await expect(page).toHaveURL(/\/posts\//);
+		await page.getByRole('link', { name: 'Back', exact: true }).click();
+		await expect(page).toHaveURL(/\/feed$/);
+	} finally {
+		release();
+	}
 });
 
 test('likes rows keep avatar and identity centred, contiguous and highlighted on hover', async ({
@@ -1828,6 +1985,115 @@ for (const colorScheme of ['light', 'dark'] as const) {
 	});
 }
 
+for (const width of [390, 1280]) {
+	for (const thumbnail of [true, false]) {
+		test(`quoted YouTube previews use compact layout and inline playback at ${width}px (thumbnail: ${thumbnail})`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height: 900 });
+			let youtubeRequests = 0;
+			await page.route('https://www.youtube.com/iframe_api', (route) => {
+				youtubeRequests++;
+				return route.fulfill({
+					contentType: 'text/javascript',
+					body: 'window.YT = { Player: function() { this.destroy = function() {}; } }; window.onYouTubeIframeAPIReady();'
+				});
+			});
+			await page.route('https://www.youtube-nocookie.com/**', (route) => {
+				youtubeRequests++;
+				return route.fulfill({
+					contentType: 'text/html',
+					body: '<html><body>Fixture player</body></html>'
+				});
+			});
+			await page.route(
+				'https://fixture.craftsky.test/compact-thumbnail.svg',
+				(route) =>
+					route.fulfill({
+						contentType: 'image/svg+xml',
+						body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="blue"/></svg>'
+					})
+			);
+			const title =
+				'Happy Birthday Stash Hub - Mini fabric haul to celebrate with lots of sewing projects';
+			const quoted = post('quoted-youtube', {
+				external: {
+					uri: 'https://youtu.be/dQw4w9WgXcQ?t=90',
+					title,
+					description:
+						'This description should be hidden in the compact preview.',
+					...(thumbnail
+						? {
+								thumb: {
+									url: 'https://fixture.craftsky.test/compact-thumbnail.svg'
+								}
+							}
+						: {})
+				}
+			});
+			await timeline(
+				page,
+				post('quote-youtube', {
+					text: 'Some great tips in this video.',
+					quote: { uri: quoted.uri, cid: quoted.cid },
+					quoteView: { state: 'visible', post: quoted }
+				})
+			);
+			await page.goto('/feed');
+			const quote = page.getByRole('complementary', { name: 'Quoted post' });
+			const preview = quote.getByRole('button', {
+				name: 'Play YouTube video: ' + title,
+				exact: true
+			});
+			await expect(preview).toBeVisible();
+			await expect(preview.locator('.host')).toHaveText('youtu.be');
+			await expect(preview.locator('.description')).toHaveCount(0);
+			await expect(preview.locator('strong')).toHaveCSS(
+				'white-space',
+				'nowrap'
+			);
+			await expect(preview.locator('strong')).toHaveCSS(
+				'text-overflow',
+				'ellipsis'
+			);
+			if (thumbnail) {
+				const media = preview.locator('.preview-media');
+				await expect(media).toHaveCSS('width', '72px');
+				await expect(media).toHaveCSS('height', '72px');
+				await quote.screenshot({
+					path: test.info().outputPath('compact-youtube-preview.png')
+				});
+			} else await expect(preview.locator('img')).toHaveCount(0);
+			expect(youtubeRequests).toBe(0);
+			await expect(quote.locator('iframe')).toHaveCount(0);
+			await preview.click();
+			const dialog = page.getByRole('dialog', {
+				name: 'Play video from YouTube?',
+				exact: true
+			});
+			await expect(dialog).toBeVisible();
+			expect(youtubeRequests).toBe(0);
+			await expect(page).toHaveURL(/\/feed$/);
+			await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+			await expect(preview).toBeFocused();
+			await preview.click();
+			await dialog
+				.getByRole('button', { name: 'Allow once', exact: true })
+				.click();
+			await expect(
+				quote.getByTitle('YouTube video player: ' + title)
+			).toHaveAttribute(
+				'src',
+				/youtube-nocookie.com\/embed\/dQw4w9WgXcQ\?.*start=90/
+			);
+			await expect(
+				quote.getByRole('link', { name: 'Open in YouTube', exact: true })
+			).toHaveAttribute('href', 'https://youtu.be/dQw4w9WgXcQ?t=90');
+			await expect(page).toHaveURL(/\/feed$/);
+		});
+	}
+}
+
 test('YouTube embeds require consent, retain timestamps, remember permission and handle playback errors', async ({
 	page
 }) => {
@@ -1985,3 +2251,153 @@ test('blocked YouTube API retains an external fallback', async ({ page }) => {
 		page.getByRole('link', { name: 'Open in YouTube', exact: true })
 	).toHaveAttribute('href', 'https://youtu.be/dQw4w9WgXcQ');
 });
+
+for (const example of [
+	{
+		kind: 'posts',
+		path: '/feed',
+		endpoint: /\/api\/appview\/v1\/feed\/timeline(?:\?|$)/,
+		avatar: '.skeleton-avatar'
+	},
+	{
+		kind: 'people',
+		path: '/profiles/did%3Aplc%3Abob/mutual-followers',
+		endpoint: /\/api\/appview\/v1\/profiles\/[^/]+\/mutual-followers(?:\?|$)/,
+		avatar: '.skeleton-avatar.person'
+	},
+	{
+		kind: 'profile',
+		path: '/profiles/did%3Aplc%3Abob',
+		endpoint: /\/api\/appview\/v1\/profiles\/(?:@|%40)?did[^/?]+(?:\?|$)/,
+		avatar: '.profile .skeleton-avatar'
+	},
+	{
+		kind: 'activity',
+		path: '/notifications',
+		endpoint: /\/api\/appview\/v1\/notifications(?:\?|$)/,
+		avatar: '.skeleton-avatar'
+	},
+	{
+		kind: 'management',
+		path: '/saved',
+		endpoint: /\/api\/appview\/v1\/saved-posts(?:\?|$)/,
+		avatar: '.skeleton-avatar.thumbnail'
+	},
+	{
+		kind: 'comments',
+		path: '/profiles/did%3Aplc%3Abob?tab=comments',
+		endpoint: /\/api\/appview\/v1\/profiles\/[^/]+\/comments(?:\?|$)/,
+		avatar: '.skeleton-avatar.comment'
+	}
+]) {
+	test(`${example.kind} skeleton avatars do not inherit profile rings`, async ({
+		page
+	}) => {
+		let release!: () => void;
+		const pending = new Promise<void>((resolve) => (release = resolve));
+		await page.route(example.endpoint, async (route) => {
+			const response = await route.fetch();
+			await pending;
+			await route.fulfill({ response });
+		});
+		await page.goto(example.path);
+		try {
+			await page.addStyleTag({
+				content: ':root { --profile-accent: #1535d6; }'
+			});
+			const skeleton = page
+				.locator('.skeletons')
+				.filter({ has: page.locator(example.avatar) });
+			await expect(skeleton).toBeVisible();
+			await expect(skeleton.locator('.avatar')).toHaveCount(0);
+			const avatar = skeleton.locator(example.avatar).first();
+			await expect(avatar).not.toHaveCSS(
+				'border-top-color',
+				'rgb(21, 53, 214)'
+			);
+			await expect(avatar).toHaveCSS('box-shadow', 'none');
+			await expect(avatar).toHaveCSS('outline-style', 'none');
+			if (example.kind !== 'profile')
+				await expect(avatar).toHaveCSS('border-top-width', '0px');
+		} finally {
+			release();
+		}
+		await expect(
+			page.locator('.skeletons').filter({ has: page.locator(example.avatar) })
+		).toHaveCount(0);
+	});
+}
+
+for (const width of [390, 1280])
+	test(`business identity sits with craft icons without a separate account label at ${width}px`, async ({
+		page
+	}, testInfo) => {
+		await page.setViewportSize({ width, height: 900 });
+		await timeline(
+			page,
+			post('business-identity', {
+				author: {
+					...maker,
+					accountType: 'business',
+					customisation: { colour: 'rose', profileBackground: 'none' },
+					crafts: ['knitting', 'sewing']
+				}
+			})
+		);
+		await page.goto('/feed');
+		const author = page.locator('.post-card .author').first();
+		const business = author.locator('.business-icon');
+		await expect(business).toBeVisible();
+		await expect(
+			author.getByRole('img', {
+				name: 'Crafts: Knitting, Sewing',
+				exact: true
+			})
+		).toBeVisible();
+		await expect(
+			author.getByText('Business account', { exact: true })
+		).toHaveCount(0);
+		await expect(business).toHaveCSS('width', '16px');
+		await expect(business.locator('svg')).toHaveAttribute('width', '16');
+		await expect(business.locator('svg')).toHaveCSS(
+			'color',
+			`rgb(${[1, 3, 5].map((i) => parseInt(palettes.rose.base.slice(i, i + 2), 16)).join(', ')})`
+		);
+		await expect(business.locator('path')).toHaveAttribute(
+			'd',
+			nativeIconPaths.storefront.regular
+		);
+		const craft = await author.locator('[data-craft="knitting"]').boundingBox(),
+			badge = await business.boundingBox();
+		expect(badge!.x + badge!.width).toBeLessThan(craft!.x);
+		const nameBox = await author.locator('strong').boundingBox();
+		expect(badge!.x + badge!.width).toBeLessThan(nameBox!.x);
+		const ink = await business.locator('path').boundingBox();
+		expect(Math.abs(ink!.width - craft!.width)).toBeLessThan(1.5);
+		expect(Math.abs(ink!.height - craft!.height)).toBeLessThan(1.5);
+		expect(badge!.y + badge!.height / 2).toBeCloseTo(
+			craft!.y + craft!.height / 2,
+			0
+		);
+		await author.screenshot({
+			path: testInfo.outputPath(`business-author-${width}.png`)
+		});
+		await page.goto('/settings');
+		const compact = page.locator('.settings-identity .compact-identity');
+		await expect(compact.locator('.business-icon')).toBeVisible();
+		await expect(
+			page
+				.getByRole('link', { name: 'Business details', exact: true })
+				.locator('svg')
+				.first()
+				.locator('path')
+		).toHaveAttribute('d', nativeIconPaths.identificationBadge.regular);
+		await page.goto('/profiles/did%3Aplc%3Aalice');
+		await expect(
+			page.locator('.profile-identity h1 .business-icon')
+		).toBeVisible();
+
+		await expect(page.locator('.profile-identity .business-label')).toHaveCount(
+			0
+		);
+	});

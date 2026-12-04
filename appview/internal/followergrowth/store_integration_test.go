@@ -350,7 +350,9 @@ func TestStoreReadReturnsGlobalMetadataAndBoundedSparseHistory(t *testing.T) {
 			('did:plc:alice', '2026-06-01', 5, '2026-06-01T00:00:02Z'),
 			('did:plc:alice', '2026-08-20', 10, '2026-08-20T00:00:02Z'),
 			('did:plc:alice', '2026-08-22', 12, '2026-08-22T00:00:02Z'),
-			('did:plc:alice', '2026-08-24', 11, '2026-08-24T00:00:02Z');
+			('did:plc:alice', '2026-08-24', 11, '2026-08-24T00:00:02Z'),
+			('did:plc:alice', '2026-08-26', 13, '2026-08-26T00:00:02Z'),
+			('did:plc:carol', '2026-08-26', 0, '2026-08-26T00:00:02Z');
 	`); err != nil {
 		t.Fatalf("seed sparse history: %v", err)
 	}
@@ -383,12 +385,16 @@ func TestStoreReadReturnsGlobalMetadataAndBoundedSparseHistory(t *testing.T) {
 		}
 	}
 
-	empty, err := NewStore(pool).Read(ctx, syntax.DID("did:plc:bob"), dateRange)
-	if err != nil {
-		t.Fatalf("read no-history owner: %v", err)
-	}
-	if empty.AvailableFrom != nil || empty.Latest != nil || len(empty.Snapshots) != 0 {
-		t.Fatalf("no-history result = %+v, want empty", empty)
+	// Carol's first observation can become visible after a request has pinned
+	// its range to the preceding UTC date.
+	for _, owner := range []syntax.DID{"did:plc:bob", "did:plc:carol"} {
+		empty, err := NewStore(pool).Read(ctx, owner, dateRange)
+		if err != nil {
+			t.Fatalf("read no-history owner: %v", err)
+		}
+		if empty.AvailableFrom != nil || empty.Latest != nil || len(empty.Snapshots) != 0 {
+			t.Fatalf("no-history result for %s = %+v, want empty", owner, empty)
+		}
 	}
 
 	leapRange := PeriodOneYear.Range(time.Date(2028, time.February, 29, 12, 0, 0, 0, time.UTC))

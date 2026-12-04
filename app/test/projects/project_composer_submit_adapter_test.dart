@@ -1,9 +1,114 @@
 import 'package:craftsky_app/feed/providers/composer_image_state.dart';
 import 'package:craftsky_app/projects/composer/project_composer_submit_adapter.dart';
 import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/shared/rich_text/facet_generator.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+final class _PatternMentionResolver implements MentionResolver {
+  const new();
+
+  @override
+  Future<String?> didForHandle(String handle) async =>
+      handle == 'maker.example' ? 'did:plc:maker' : null;
+}
+
 void main() {
+  test(
+    'IT-005 a saved credit link leaves the last hashtag slot free',
+    () async {
+      const link = {
+        'index': {'byteStart': 0, 'byteEnd': 7},
+        'features': [
+          {
+            r'$type': 'app.bsky.richtext.facet#link',
+            'uri': 'https://example.com/pattern-credit',
+          },
+        ],
+      };
+      const first = ProjectPattern(
+        designer: '#credit',
+        designerFacets: [link],
+        extraFields: {'existingIndex': 0},
+      );
+      const original = Project(
+        common: ProjectCommon(
+          craftType: 'social.craftsky.feed.defs#knitting',
+          patterns: [first],
+        ),
+      );
+      final result = await buildProjectComposerSubmitArguments(
+        text: List.generate(9, (index) => '#tag$index').join(' '),
+        langs: const ['en'],
+        project: original.copyWith.common(
+          patterns: [
+            first,
+            const ProjectPattern(
+              name: 'Later #later',
+              publisher: '@maker.example',
+            ),
+          ],
+        ),
+        existingProject: original,
+        imagesState: const ComposerImagesState(images: []),
+        generateFacets: const FacetGenerator(
+          mentionResolver: _PatternMentionResolver(),
+        ).generate,
+      );
+      final patterns = result.project.common.patterns!;
+      expect(result.facets, hasLength(9));
+      expect(patterns.first.designerFacets, [link]);
+      expect(patterns.last.nameFacets, [
+        {
+          'index': {'byteStart': 6, 'byteEnd': 12},
+          'features': [
+            {r'$type': 'app.bsky.richtext.facet#tag', 'tag': 'later'},
+          ],
+        },
+      ]);
+      expect(patterns.last.publisherFacets!.single['features'], [
+        {r'$type': 'app.bsky.richtext.facet#mention', 'did': 'did:plc:maker'},
+      ]);
+    },
+  );
+
+  test(
+    'one budget covers every project field and refreshes unchanged facets',
+    () async {
+      final caption = List.generate(8, (index) => '#tag$index').join(' ');
+      const project = Project(
+        common: ProjectCommon(
+          craftType: 'social.craftsky.feed.defs#sewing',
+          tags: ['TAG0', 'structured'],
+          pattern: ProjectPattern(name: '#pattern'),
+          materials: [ProjectMaterial(text: '#material')],
+        ),
+      );
+      Future<ProjectComposerSubmitArguments> submit(
+        String text,
+        Project value,
+      ) => buildProjectComposerSubmitArguments(
+        text: text,
+        langs: const ['en'],
+        project: value,
+        existingProject: value,
+        imagesState: const ComposerImagesState(images: []),
+        generateFacets: (
+          _, {
+          includeMentions = true,
+          includeLinks = true,
+          includeTags = true,
+        }) async => [],
+      );
+      final result = await submit(caption, project);
+      expect(result.facets, hasLength(8));
+      expect(result.project.common.pattern!.nameFacets, hasLength(1));
+      expect(result.project.common.materials!.single.facets, isNull);
+      final reopened = await submit('', result.project);
+      expect(reopened.project.common.materials!.single.facets, hasLength(1));
+      expect(project.common.pattern!.nameFacets, isNull);
+    },
+  );
+
   test('scheduled project duration can be changed or cleared', () async {
     const existing = Project(
       common: ProjectCommon(
@@ -107,7 +212,7 @@ void main() {
       );
 
       final args = await buildProjectComposerSubmitArguments(
-        text: 'Hi #craft',
+        text: ' \nHi #craft\n\t ',
         langs: langs,
         project: project,
         imagesState: images,
@@ -118,18 +223,28 @@ void main() {
               includeLinks = true,
               includeTags = true,
             }) async => [
-              {'type': 'tag', 'tag': 'craft', 'text': text},
+              {
+                'index': {'byteStart': 3, 'byteEnd': 9},
+                'features': [
+                  {r'$type': 'app.bsky.richtext.facet#tag', 'tag': 'craft'},
+                ],
+              },
             ],
       );
 
       expect(args.text, 'Hi #craft');
       expect(args.langs, langs);
       expect(args.reply, isNull);
-      expect(args.project, same(project));
+      expect(args.project.toCreateMap(), project.toCreateMap());
       expect(args.images, hasLength(1));
       expect(args.images!.single.alt, 'Finished hoop');
       expect(args.facets, [
-        {'type': 'tag', 'tag': 'craft', 'text': 'Hi #craft'},
+        {
+          'index': {'byteStart': 3, 'byteEnd': 9},
+          'features': [
+            {r'$type': 'app.bsky.richtext.facet#tag', 'tag': 'craft'},
+          ],
+        },
       ]);
     },
   );
@@ -160,12 +275,28 @@ void main() {
           }) async {
             if (includeTags && text == '#hitchhiker') {
               return [
-                {'feature': 'tag', 'tag': 'hitchhiker'},
+                {
+                  'index': {'byteStart': 0, 'byteEnd': 11},
+                  'features': [
+                    {
+                      r'$type': 'app.bsky.richtext.facet#tag',
+                      'tag': 'hitchhiker',
+                    },
+                  ],
+                },
               ];
             }
             if (includeMentions && text == '@alice.craftsky.social') {
               return [
-                {'feature': 'mention', 'did': 'did:plc:alice'},
+                {
+                  'index': {'byteStart': 0, 'byteEnd': 22},
+                  'features': [
+                    {
+                      r'$type': 'app.bsky.richtext.facet#mention',
+                      'did': 'did:plc:alice',
+                    },
+                  ],
+                },
               ];
             }
             return [];
@@ -174,23 +305,51 @@ void main() {
 
     final pattern = args.project.common.pattern!;
     expect(pattern.nameFacets, [
-      {'feature': 'tag', 'tag': 'hitchhiker'},
+      {
+        'index': {'byteStart': 0, 'byteEnd': 11},
+        'features': [
+          {r'$type': 'app.bsky.richtext.facet#tag', 'tag': 'hitchhiker'},
+        ],
+      },
     ]);
     expect(pattern.designerFacets, [
-      {'feature': 'mention', 'did': 'did:plc:alice'},
+      {
+        'index': {'byteStart': 0, 'byteEnd': 22},
+        'features': [
+          {r'$type': 'app.bsky.richtext.facet#mention', 'did': 'did:plc:alice'},
+        ],
+      },
     ]);
     expect(pattern.publisherFacets, isNull);
   });
 
   test('AT-007 preserves stored facets for unchanged project text', () async {
     const bodyFacets = [
-      {'feature': 'mention', 'did': 'did:plc:alice'},
+      {
+        'index': {'byteStart': 6, 'byteEnd': 20},
+        'features': [
+          {r'$type': 'app.bsky.richtext.facet#mention', 'did': 'did:plc:alice'},
+        ],
+      },
     ];
     const nameFacets = [
-      {'feature': 'tag', 'tag': 'cardigan'},
+      {
+        'index': {'byteStart': 0, 'byteEnd': 9},
+        'features': [
+          {r'$type': 'app.bsky.richtext.facet#tag', 'tag': 'cardigan'},
+        ],
+      },
     ];
     const designerFacets = [
-      {'feature': 'mention', 'did': 'did:plc:designer'},
+      {
+        'index': {'byteStart': 0, 'byteEnd': 17},
+        'features': [
+          {
+            r'$type': 'app.bsky.richtext.facet#mention',
+            'did': 'did:plc:designer',
+          },
+        ],
+      },
     ];
     const project = Project(
       common: ProjectCommon(
@@ -224,4 +383,45 @@ void main() {
     expect(args.project.common.pattern?.nameFacets, nameFacets);
     expect(args.project.common.pattern?.designerFacets, designerFacets);
   });
+  test(
+    'regenerates facets when trimming changes stored text offsets',
+    () async {
+      String? generatedText;
+      const expectedFacets = [
+        {
+          'index': {'byteStart': 3, 'byteEnd': 9},
+          'features': [
+            {r'$type': 'app.bsky.richtext.facet#tag', 'tag': 'craft'},
+          ],
+        },
+      ];
+      final args = await buildProjectComposerSubmitArguments(
+        text: ' \nHi #craft\n ',
+        langs: langs,
+        project: const Project(
+          common: ProjectCommon(
+            craftType: 'social.craftsky.feed.defs#embroidery',
+          ),
+        ),
+        imagesState: const ComposerImagesState(images: []),
+        existingText: ' \nHi #craft\n ',
+        existingFacets: const [
+          {'stale': true},
+        ],
+        generateFacets:
+            (
+              text, {
+              includeMentions = true,
+              includeLinks = true,
+              includeTags = true,
+            }) async {
+              generatedText = text;
+              return expectedFacets;
+            },
+      );
+      expect(args.text, 'Hi #craft');
+      expect(generatedText, 'Hi #craft');
+      expect(args.facets, expectedFacets);
+    },
+  );
 }

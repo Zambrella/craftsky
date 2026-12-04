@@ -1,14 +1,19 @@
 import 'dart:async';
 
+import 'package:craftsky_app/auth/models/auth_state.dart';
+import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/feed/widgets/post_card.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/moderation/widgets/report_flow.dart';
 import 'package:craftsky_app/profile/models/profile_account_summary.dart';
 import 'package:craftsky_app/profile/models/profile_handle.dart';
+import 'package:craftsky_app/profile/providers/recent_members_provider.dart';
 import 'package:craftsky_app/profile/widgets/profile_account_list_tile.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
 import 'package:craftsky_app/projects/options/project_option.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
+import 'package:craftsky_app/projects/providers/preferred_craft_links_provider.dart';
 import 'package:craftsky_app/router/app_shell_drawer.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/safety/search_support_notice.dart';
@@ -27,6 +32,7 @@ import 'package:craftsky_app/search/providers/project_search_provider.dart';
 import 'package:craftsky_app/search/providers/recent_searches_provider.dart';
 import 'package:craftsky_app/search/providers/search_suggestions_provider.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
+import 'package:craftsky_app/shared/browsing/browsing_context.dart';
 import 'package:craftsky_app/shared/browsing/browsing_provider.dart';
 import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
 import 'package:craftsky_app/shared/widgets/auto_paginated_list_view.dart';
@@ -170,7 +176,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     SearchRoute(q: query, tab: tab).go(context);
   }
 
-  Future<void> _saveProfileRecent(ProfileSearchResult profile) async {
+  Future<void> _saveProfileRecent(ProfileAccountSummary profile) async {
     if (ref.read(isGuestBrowsingProvider)) return;
     final handle = ProfileHandle(profile.handle);
     await ref
@@ -302,6 +308,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               onOpenProfile: (did) => unawaited(
                 UserProfileRoute(did: did).push<void>(context),
               ),
+              beforeOpenMaker: _saveProfileRecent,
             ),
           };
 
@@ -438,7 +445,7 @@ class _SearchInputHeader extends StatelessWidget {
   }
 }
 
-class _PostList extends StatelessWidget {
+class _PostList extends ConsumerWidget {
   const new({
     required this.posts,
     required this.emptyState,
@@ -454,7 +461,8 @@ class _PostList extends StatelessWidget {
   final VoidCallback onNearEnd;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authSessionProvider).value;
     return AutoPaginatedSliverList(
       itemCount: posts.length,
       emptyState: emptyState,
@@ -468,10 +476,14 @@ class _PostList extends StatelessWidget {
           collapseBody: true,
           imageInteractionMode: PostCardImageInteractionMode.navigate,
           hideWhenAuthorProtected: true,
-          onTap: () => PostThreadRoute(
+          onOpenPost: (imageCid) => PostThreadRoute(
+            imageCid: imageCid,
             did: post.author.did,
             rkey: post.rkey,
           ).push<void>(context),
+          onReport: auth is SignedIn && post.author.did != auth.did
+              ? () => showPostReportSheet(context, ref, post)
+              : null,
         );
       },
     );

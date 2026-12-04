@@ -78,7 +78,11 @@ class _Profile extends UserProfile {
   final Future<Profile>? profile;
   final Future<Profile> Function()? readProfile;
   @override
-  Future<Profile> build(Did did, {BrowsingContext? audience}) =>
+  Future<Profile> build(
+    Did did, {
+    BrowsingContext? audience,
+    Object? readScope,
+  }) =>
       readProfile?.call() ??
       profile ??
       Future.value(
@@ -1195,7 +1199,7 @@ void main() {
         await tester.ensureVisible(craft);
         await tester.tap(craft);
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(TextButton, 'Save'));
+        await tester.tap(find.byKey(const Key('profile-save')));
         await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('discovery-craft-knitting')),

@@ -39,7 +39,7 @@ async function readJSON(route: Route, value: unknown) {
 
 test.beforeEach(async ({ context, page }) => {
 	await fetch('http://127.0.0.1:19847/__test/reset');
-	await page.route('https://status.craftsky.social/app.json', (route) =>
+	await page.route('**/api/service-status', (route) =>
 		route.fulfill({ json: { schemaVersion: 2, revision: 'fixture-healthy' } })
 	);
 	await context.addCookies([
@@ -294,7 +294,7 @@ test('native content-language chips preserve authoritative preferences after fai
 		exact: true
 	});
 	await expect(primaryLanguage).toHaveCSS('border-radius', '14px');
-	await expect(primaryLanguage).toHaveCSS('padding-right', '56px');
+	await expect(primaryLanguage).toHaveCSS('padding-right', '52px');
 	await page
 		.getByRole('button', {
 			name: 'Remove English from Content languages',
@@ -414,7 +414,7 @@ test('product currency uses the supported ISO catalogue and saves a native-lengt
 	await page
 		.getByRole('button', { name: 'Edit Blue wool', exact: true })
 		.click();
-	const dialog = page.locator('.product-dialog');
+	const dialog = page.locator('.product-composer-form');
 	const currency = dialog.getByRole('combobox', {
 		name: 'Currency',
 		exact: true
@@ -424,14 +424,12 @@ test('product currency uses the supported ISO catalogue and saves a native-lengt
 	await dialog
 		.getByRole('option', { name: 'JPY - Japanese Yen', exact: true })
 		.click();
-	await dialog.getByLabel('Price · optional', { exact: true }).fill('2500');
+	await dialog.getByLabel('Amount', { exact: true }).fill('2500');
 	await dialog.getByLabel('Title', { exact: true }).fill('🧶'.repeat(150));
 	await dialog
 		.getByRole('button', { name: 'Save product', exact: true })
 		.click();
-	await expect(
-		page.getByRole('status').filter({ hasText: 'Products saved.' })
-	).toBeVisible();
+	await expect(page).toHaveURL(/\/settings\/products$/);
 	expect(writes).toHaveLength(1);
 	expect(writes[0].headers['x-craftsky-account-id']).toBe(alice.id);
 	expect(writes[0].headers['if-match']).toBe('business-cid-0');
@@ -472,6 +470,7 @@ test('all-day event edits retain future catalog values and freeze the original d
 	await page.route(
 		`**${appview}/events/${encodeURIComponent(alice.did)}/future-event`,
 		async (route) => {
+			if (route.request().method() === 'GET') return readJSON(route, event);
 			writes.push(capture(route));
 			if (writes.length === 1)
 				return route.fulfill({
@@ -488,33 +487,35 @@ test('all-day event edits retain future catalog values and freeze the original d
 		}
 	);
 	await page.goto('/settings/events');
+	await page
+		.getByLabel('Actions for Future maker weekend', { exact: true })
+		.click();
 	await page.getByRole('button', { name: 'Edit', exact: true }).click();
-	const dialog = page.locator('.event-dialog');
+	const dialog = page.locator('.event-composer-form');
 	await expect(
-		dialog.getByRole('combobox', { name: 'Mode', exact: true })
+		dialog.getByRole('combobox', { name: 'Attendance mode', exact: true })
 	).toHaveValue('Future mode');
 	await expect(
 		dialog.getByRole('combobox', { name: 'Status', exact: true })
 	).toHaveValue('Future status');
-	await dialog
-		.getByRole('searchbox', { name: 'Your roles', exact: true })
-		.click();
-	await expect(dialog.getByLabel('Future role', { exact: true })).toBeChecked();
-	await dialog
-		.getByRole('searchbox', { name: 'Your roles', exact: true })
-		.press('Escape');
+	await expect(
+		dialog.getByRole('button', {
+			name: 'Remove Future role from Your role',
+			exact: true
+		})
+	).toBeVisible();
 	await dialog
 		.getByRole('switch', { name: 'All-day event', exact: true })
 		.check();
-	await expect(dialog.getByLabel('Starts', { exact: true })).toHaveAttribute(
+	await expect(dialog.getByLabel('Start', { exact: true })).toHaveAttribute(
 		'type',
 		'date'
 	);
-	await dialog.getByLabel('Starts', { exact: true }).fill('2027-06-01');
-	await dialog.getByLabel('Ends', { exact: true }).fill('2027-06-02');
+	await dialog.getByLabel('Start', { exact: true }).fill('2027-06-01');
+	await dialog.getByLabel('End', { exact: true }).fill('2027-06-02');
 	await dialog.getByRole('button', { name: 'Save event', exact: true }).click();
-	await expect(dialog.getByLabel('Starts', { exact: true })).toBeDisabled();
-	await dialog
+	await expect(dialog.getByLabel('Start', { exact: true })).toBeDisabled();
+	await page
 		.getByRole('button', { name: 'Check and retry action', exact: true })
 		.click();
 	await expect(dialog).not.toBeVisible();
@@ -525,15 +526,15 @@ test('all-day event edits retain future catalog values and freeze the original d
 	expect(writes[0].body).toMatchObject({
 		isAllDay: true,
 		timeZone: 'Europe/London',
-		startsAt: '2027-05-31T23:00:00.000Z',
-		endsAt: '2027-06-01T23:00:00.000Z',
+		startsAt: '2027-05-31T23:00:00Z',
+		endsAt: '2027-06-01T23:00:00Z',
 		roles: ['future-role'],
 		mode: 'future-mode',
 		status: 'future-status'
 	});
 });
 
-test('future subscription states keep independent tier cards without exposing unsafe assignment controls', async ({
+test('future subscription states show plans without exposing assignment or checkout controls', async ({
 	page
 }) => {
 	await page.route(`**${appview}/billing/account`, (route) =>
@@ -573,22 +574,27 @@ test('future subscription states keep independent tier cards without exposing un
 		name: 'CraftSky Business',
 		exact: true
 	});
-	await expect(business).toContainText('Status unavailable');
+	await expect(
+		business.locator('[data-subscription-status="business"]')
+	).toHaveText('Active');
+	await expect(
+		business.getByRole('button', { name: 'Manage', exact: true })
+	).toBeDisabled();
 	await expect(
 		page.getByRole('button', { name: 'Assign license', exact: true })
 	).toHaveCount(0);
 	await expect(page.getByRole('link', { name: /^Manage in/ })).toHaveCount(0);
 	await expect(
-		page.getByText(
-			'Purchase or restore subscriptions in the CraftSky mobile app.',
-			{ exact: false }
-		)
-	).toBeVisible();
+		page.getByRole('button', {
+			name: /^(View (Plus|Business) details|Subscribe to (Plus|Business))$/
+		})
+	).toHaveCount(0);
 });
 
 test('Instagram keeps the native private confirmation choice and describes all revoke effects before deletion', async ({
 	page
 }) => {
+	await page.setViewportSize({ width: 402, height: 874 });
 	const writes: Captured[] = [];
 	let account: Record<string, unknown> | null = null;
 	let verification: Record<string, unknown> | null = {
@@ -660,10 +666,31 @@ test('Instagram keeps the native private confirmation choice and describes all r
 			exact: true
 		})
 		.click();
+	await page
+		.getByRole('status')
+		.filter({ hasText: 'Instagram account verified.' })
+		.getByRole('button', { name: 'Dismiss notification' })
+		.click();
+	await page.getByRole('link', { name: 'Manage account' }).click();
+	await expect(page).toHaveURL(/\/settings\/instagram\/account$/);
+	const accountPage = page.getByRole('main');
+	await expect(accountPage.getByText('Verified as @alice_makes')).toBeVisible();
+	await expect(accountPage.getByText(/^Verified (?!as )/)).toHaveCount(0);
 	const discoverable = page.getByRole('switch', {
 		name: 'Let others find me by my Instagram username',
 		exact: true
 	});
+	await expect(
+		accountPage.getByText('Let others find me by my Instagram username', {
+			exact: true
+		})
+	).toHaveCSS('font-weight', '600');
+	const revoke = page.getByRole('button', {
+		name: 'Revoke Instagram verification',
+		exact: true
+	});
+	await expect(revoke).toHaveCSS('border-top-width', '0px');
+	await expect(revoke).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 	await expect(discoverable).not.toBeChecked();
 	expect(writes[0].body).toEqual({ discoverable: false });
 	await discoverable.click();
@@ -680,9 +707,7 @@ test('Instagram keeps the native private confirmation choice and describes all r
 		.click();
 	await expect(page.locator('.snackbar')).toHaveCount(0);
 
-	await page
-		.getByRole('button', { name: 'Revoke Instagram verification', exact: true })
-		.click();
+	await revoke.click();
 	const dialog = page.getByRole('dialog', {
 		name: 'Revoke Instagram verification?'
 	});
@@ -693,6 +718,9 @@ test('Instagram keeps the native private confirmation choice and describes all r
 			.getByRole('status')
 			.filter({ hasText: 'Instagram verification revoked.' })
 	).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Verify your Instagram account' })
+	).toBeVisible();
 	expect(confirmation).toContain('deletes your imported handles');
 	expect(confirmation).toContain(
 		'Existing CraftSky follows will not be affected'
@@ -702,3 +730,64 @@ test('Instagram keeps the native private confirmation choice and describes all r
 		writes.every((value) => value.headers['x-craftsky-account-id'] === alice.id)
 	).toBe(true);
 });
+
+for (const bluesky of [true, false]) {
+	test(`account provider links and deletion boundary for Bluesky=${bluesky}`, async ({
+		page
+	}) => {
+		await page.route('**/api/appview/v1/whoami', (route) =>
+			readJSON(route, {
+				did: alice.did,
+				handle: 'alice.example',
+				pdsUrl: bluesky
+					? 'https://morel.host.bsky.network'
+					: 'https://pds.example',
+				hostingProvider: bluesky ? 'Bluesky' : 'pds.example',
+				accountManagementUrl: bluesky
+					? 'https://bsky.social/account'
+					: 'https://pds.example/account',
+				...(bluesky
+					? { passwordChangeUrl: 'https://bsky.app/settings/account' }
+					: {})
+			})
+		);
+		await page.goto('/settings/account');
+		const section = page.getByRole('region', {
+			name: 'Bluesky / account provider'
+		});
+		await expect(
+			section.getByText('alice.example', { exact: true })
+		).toBeVisible();
+		await expect(section.getByText(alice.did, { exact: true })).toBeVisible();
+		const manage = section.getByRole('link', {
+			name: 'Manage account with provider'
+		});
+		await expect(manage).toHaveAttribute(
+			'href',
+			bluesky ? 'https://bsky.social/account' : 'https://pds.example/account'
+		);
+		await expect(manage).toHaveAttribute('target', '_blank');
+		const password = section.getByRole('link', {
+			name: 'Change password in Bluesky'
+		});
+		if (bluesky)
+			await expect(password).toHaveAttribute(
+				'href',
+				'https://bsky.app/settings/account'
+			);
+		else await expect(password).toHaveCount(0);
+		await expect(
+			page.getByRole('button', { name: 'Delete CraftSky account', exact: true })
+		).toBeVisible();
+		await expect(
+			page.getByText(
+				'Deleting your CraftSky account removes your CraftSky data.',
+				{ exact: false }
+			)
+		).toBeVisible();
+		await page.setViewportSize({ width: 320, height: 800 });
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+			.toBe(320);
+	});
+}

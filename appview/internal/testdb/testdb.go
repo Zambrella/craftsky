@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -60,6 +61,19 @@ func WithSchema(t *testing.T, ddl string) *pgxpool.Pool {
 	return pool
 }
 
+// WithSubscriptionAccessSchema extends a focused fixture that already defines
+// the billing account tables with the exact effective-access migrations.
+func WithSubscriptionAccessSchema(t *testing.T, ddl string) *pgxpool.Pool {
+	t.Helper()
+	pool := WithSchema(t, ddl)
+	ctx, cancel := context.WithTimeout(t.Context(), setupTimeout)
+	defer cancel()
+	if err := ApplyMigrations(ctx, pool, "000126_billing_promotional_grants.up.sql", "000135_testflight_subscription_access.up.sql"); err != nil {
+		t.Fatalf("apply subscription access schema: %v", err)
+	}
+	return pool
+}
+
 // WithMigratedSchema creates an isolated schema and applies every production
 // up migration without rewriting it. It deliberately requires PostgreSQL 16 so
 // callers can use it as production-schema compatibility evidence.
@@ -80,6 +94,17 @@ func WithMigratedSchema(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("apply exact production migrations: %v", err)
 	}
 	return pool
+}
+
+// InsertActiveOwners adds active owner lifecycles to a migrated test schema.
+func InsertActiveOwners(t *testing.T, pool *pgxpool.Pool, owners ...syntax.DID) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO owner_lifecycles(owner_did,state,generation,auth_epoch,transition_reason,transitioned_at,created_at,updated_at)
+		SELECT owner,'active',1,1,'test',now(),now(),now() FROM unnest($1::text[]) AS owner
+	`, owners); err != nil {
+		t.Fatalf("insert active test owners: %v", err)
+	}
 }
 
 func withIsolatedSchema(t *testing.T, includePublic bool) *pgxpool.Pool {
@@ -127,6 +152,10 @@ func withIsolatedSchema(t *testing.T, includePublic bool) *pgxpool.Pool {
 		t.Fatalf("parse scoped database config: %v", err)
 	}
 	scopedConfig.ConnConfig.RuntimeParams["search_path"] = schema
+	// PostgreSQL lock/activity views are database-global. Give every connection
+	// in this fixture the same unique tag so concurrency probes can exclude
+	// waiters belonging to other schemas or simultaneous test processes.
+	scopedConfig.ConnConfig.RuntimeParams["application_name"] = schema
 	if includePublic {
 		scopedConfig.ConnConfig.RuntimeParams["search_path"] += ",public"
 	}

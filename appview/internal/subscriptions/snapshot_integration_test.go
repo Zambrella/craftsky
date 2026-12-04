@@ -9,16 +9,19 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
+	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/testdb"
 )
 
 func TestApplyCompleteSnapshotsIsFencedIdempotentAndFailClosed(t *testing.T) {
 	migration, err := os.ReadFile("../../migrations/000076_subscription_accounts.up.sql")
+	migration = append(migration, []byte(`ALTER TABLE provider_subscriptions ADD COLUMN pending_mapped_tier TEXT;`)...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pool := testdb.WithSchema(t, string(migration)+`CREATE TABLE profile_pins(owner_did TEXT, slot TEXT);`)
+	pool := testdb.WithSubscriptionAccessSchema(t, string(migration)+`CREATE TABLE profile_pins(owner_did TEXT, slot TEXT);`)
 	observer := &recordingBillingObserver{}
 	store := NewStore(pool, observer)
 	ctx := context.Background()
@@ -61,13 +64,7 @@ func TestApplyCompleteSnapshotsIsFencedIdempotentAndFailClosed(t *testing.T) {
 	if err := store.ApplySnapshot(ctx, claim(1), first, catalog); err != nil {
 		t.Fatalf("apply first snapshot: %v", err)
 	}
-	beneficiary := syntax.DID("did:plc:snapshot-beneficiary")
-	if _, err := pool.Exec(ctx, `
-		UPDATE billing_licenses SET assigned_did=$2, assigned_at=now()
-		WHERE provider_subscription_id=(SELECT id FROM provider_subscriptions WHERE revenuecat_subscription_id=$1)
-	`, "sub-plus-old", beneficiary); err != nil {
-		t.Fatal(err)
-	}
+	beneficiary := account.OwnerDID
 
 	second := CompleteSnapshot{Complete: true, Subscriptions: []ProviderSubscriptionSnapshot{
 		{ID: "sub-plus-old", ProductID: "prod-plus", Store: "app_store", Environment: "production", Status: "expired"},
@@ -78,6 +75,9 @@ func TestApplyCompleteSnapshotsIsFencedIdempotentAndFailClosed(t *testing.T) {
 	}}
 	if err := store.ApplySnapshot(ctx, claim(2), second, catalog); err != nil {
 		t.Fatalf("apply second snapshot: %v", err)
+	}
+	if access, err := store.SelfAccess(ctx, beneficiary, time.Now()); err != nil || access.EffectiveTier != TierBusiness {
+		t.Fatalf("live Business with active Apple sandbox Plus = %+v, error %v", access, err)
 	}
 	if err := store.ApplySnapshot(ctx, SnapshotClaim{BillingAccountID: account.ID, Generation: 1, LeaseToken: uuid.New()}, first, catalog); !errors.Is(err, ErrStaleSnapshot) {
 		t.Fatalf("older snapshot error = %v, want ErrStaleSnapshot", err)
@@ -93,21 +93,21 @@ func TestApplyCompleteSnapshotsIsFencedIdempotentAndFailClosed(t *testing.T) {
 	`).Scan(&assigned, &givesAccess); err != nil {
 		t.Fatal(err)
 	}
-	if assigned == nil || *assigned != beneficiary.String() || givesAccess {
+	if assigned != nil || givesAccess {
 		t.Fatalf("dormant same-ID assignment = %v, access=%t", assigned, givesAccess)
 	}
 	if err := pool.QueryRow(ctx, `
 		SELECT assigned_did FROM billing_licenses license
 		JOIN provider_subscriptions subscription ON subscription.id=license.provider_subscription_id
 		WHERE subscription.revenuecat_subscription_id='sub-business-new'
-	`).Scan(&assigned); err != nil || assigned != nil {
-		t.Fatalf("new subscription assignment = %v, error %v; want nil", assigned, err)
+	`).Scan(&assigned); err != nil || assigned == nil || *assigned != beneficiary.String() {
+		t.Fatalf("live subscription assignment = %v, error %v; want %s", assigned, err, beneficiary)
 	}
 	var unsupportedLicenses int
 	if err := pool.QueryRow(ctx, `
 		SELECT count(*) FROM billing_licenses license
 		JOIN provider_subscriptions subscription ON subscription.id=license.provider_subscription_id
-		WHERE subscription.revenuecat_subscription_id IN ('sub-sandbox','sub-unknown','sub-bad-app')
+		WHERE subscription.revenuecat_subscription_id IN ('sub-unknown','sub-bad-app')
 	`).Scan(&unsupportedLicenses); err != nil || unsupportedLicenses != 0 {
 		t.Fatalf("unsupported production licenses = %d, error %v", unsupportedLicenses, err)
 	}
@@ -161,7 +161,7 @@ func TestApplyCompleteSnapshotsIsFencedIdempotentAndFailClosed(t *testing.T) {
 
 	for generation, unsupported := range []ProviderSubscriptionSnapshot{
 		{ID: "sub-plus-old", ProductID: "prod-unknown", Store: "app_store", Environment: "production", Status: "active", GivesAccess: true},
-		{ID: "sub-plus-old", ProductID: "prod-plus", Store: "app_store", Environment: "sandbox", Status: "active", GivesAccess: true},
+		{ID: "sub-plus-old", ProductID: "prod-plus", Store: "test_store", Environment: "sandbox", Status: "active", GivesAccess: true},
 	} {
 		if err := store.ApplySnapshot(ctx, claim(int64(generation+6)), CompleteSnapshot{
 			Complete: true, Subscriptions: []ProviderSubscriptionSnapshot{unsupported},
@@ -172,7 +172,7 @@ func TestApplyCompleteSnapshotsIsFencedIdempotentAndFailClosed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if access.EffectiveTier != TierFree || access.GivesAccess || access.AssignedTier == nil || *access.AssignedTier != TierPlus {
+		if access.EffectiveTier != TierFree || access.GivesAccess {
 			t.Fatalf("unsupported assigned access = %+v, want free with dormant Plus assignment", access)
 		}
 		var productID, environment, providerAnomaly string
@@ -212,5 +212,104 @@ func TestApplyCompleteSnapshotsIsFencedIdempotentAndFailClosed(t *testing.T) {
 	}
 	if len(observer.anomalies) != 8 || observer.anomalies[len(observer.anomalies)-1] != 0 {
 		t.Fatalf("committed snapshot anomaly observations = %v", observer.anomalies)
+	}
+}
+
+func TestSnapshotRetiresAbsentBillingWithoutReleasingItsOwnerIdentity(t *testing.T) {
+	ctx := t.Context()
+	pool := testdb.WithMigratedSchema(t)
+	store := NewStore(pool)
+	owner := syntax.DID("did:plc:missing-subscription-owner")
+	other := syntax.DID("did:plc:missing-subscription-other")
+	testdb.InsertActiveOwners(t, pool, owner, other)
+	account, _, err := store.EnsureAccount(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := NewCatalog(CatalogConfig{
+		ProjectID: "project", AppIDs: []string{"apple"},
+		Products: map[string]ProductMapping{"prod-plus": {AppID: "apple", Tier: TierPlus}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim := func() SnapshotClaim {
+		t.Helper()
+		claim, ok, err := store.ClaimReconciliation(ctx, time.Now().Add(time.Second), time.Minute)
+		if err != nil || !ok {
+			t.Fatalf("claim reconciliation = %t, error %v", ok, err)
+		}
+		return claim
+	}
+	end := time.Now().Add(24 * time.Hour)
+	initial := CompleteSnapshot{Complete: true, Subscriptions: []ProviderSubscriptionSnapshot{{
+		ID: "sub-plus", ProductID: "prod-plus", Store: "app_store", Environment: "production", Status: "active",
+		GivesAccess: true, PendingPayment: true, AutoRenewalStatus: "will_renew", EndsAt: &end,
+	}}}
+	if err := store.ApplySnapshot(ctx, claim(), initial, catalog); err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.OwnerState(ctx, owner, time.Now())
+	if err != nil || !errors.Is(checkoutPreflight(before, time.Now()), ErrSubscriptionAlreadyExists) {
+		t.Fatalf("initial checkout preflight = %v, owner read error %v", checkoutPreflight(before, time.Now()), err)
+	}
+	if err := store.RequestReconciliation(ctx, account.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ApplySnapshot(ctx, claim(), CompleteSnapshot{Complete: true}, catalog); err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.OwnerState(ctx, owner, time.Now())
+	if err != nil || len(state.Subscriptions) != 0 || len(state.Licenses) != 0 || checkoutPreflight(state, time.Now()) != nil {
+		t.Fatalf("reconciled checkout state = %+v, error %v", state, err)
+	}
+	access, err := store.SelfAccess(ctx, owner, time.Now())
+	if err != nil || access.AllowsPlus() {
+		t.Fatalf("reconciled access = %+v, error %v", access, err)
+	}
+	if _, _, err := store.EnsureAccount(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ApplySnapshot(ctx, claim(), initial, catalog); !errors.Is(err, ErrStaleSnapshot) {
+		t.Fatalf("apply another owner's provider identity = %v, want stale snapshot", err)
+	}
+
+	participant := NewDeletionParticipant()
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		_, err := participant.BeginDeletion(ctx, tx, owner, time.Now())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ApplySnapshot(ctx, claim(), CompleteSnapshot{Complete: true}, catalog); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RequestReconciliation(ctx, account.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	confirm := func() error {
+		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			closed, err := participant.ConfirmDeletion(ctx, tx, owner, time.Now())
+			if err == nil && !closed {
+				t.Error("expected a billing account closure")
+			}
+			return err
+		})
+	}
+	if err := confirm(); !errors.Is(err, ErrProviderBillingMustBeResolved) {
+		t.Fatalf("deletion with a newer pending reconciliation = %v", err)
+	}
+	if err := store.ApplySnapshot(ctx, claim(), CompleteSnapshot{Complete: true}, catalog); err != nil {
+		t.Fatal(err)
+	}
+	if err := confirm(); err != nil {
+		t.Fatalf("deletion after the authoritative empty snapshot: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE owner_lifecycles SET state='deleting',generation=2,transitioned_at=now(),updated_at=now() WHERE owner_did=$1`, owner); err != nil {
+		t.Fatal(err)
+	}
+	oldSession := ownerlifecycle.WithExpectedGeneration(ctx, 1)
+	if _, _, err := store.EnsureAccount(oldSession, owner); !errors.Is(err, ownerlifecycle.ErrOwnerNotActive) {
+		t.Fatalf("stale request after billing closure = %v, want inactive owner", err)
 	}
 }

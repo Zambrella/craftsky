@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:craftsky_app/auth/models/account_key.dart';
+import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/models/auth_state.dart';
 import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
@@ -8,7 +9,6 @@ import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/feed/models/post_uri.dart';
 import 'package:craftsky_app/feed/models/profile_pin_state.dart';
 import 'package:craftsky_app/feed/models/timeline_page.dart';
-import 'package:craftsky_app/feed/providers/author_post_cache.dart';
 import 'package:craftsky_app/feed/providers/like_post_overlay.dart';
 import 'package:craftsky_app/feed/providers/post_api_client_provider.dart';
 import 'package:craftsky_app/feed/providers/post_record_overlay.dart';
@@ -26,6 +26,7 @@ import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/moderation/widgets/moderation_warning_banner.dart';
 import 'package:craftsky_app/moderation/widgets/report_flow.dart';
 import 'package:craftsky_app/moderation/widgets/report_subject_sheet.dart';
+import 'package:craftsky_app/profile/models/profile_customisation.dart';
 import 'package:craftsky_app/profile/models/profile_handle.dart';
 import 'package:craftsky_app/profile/models/profile_relationship.dart';
 import 'package:craftsky_app/profile/providers/block_profile_overlay.dart';
@@ -49,6 +50,7 @@ import 'package:craftsky_app/shared/sharing/record_links.dart';
 import 'package:craftsky_app/shared/time/relative_time_text.dart';
 import 'package:craftsky_app/shared/widgets/post_summary.dart';
 import 'package:craftsky_app/shared/widgets/quote_embed_surface.dart';
+import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
 import 'package:craftsky_app/subscriptions/widgets/plus_feature_lock.dart';
 import 'package:craftsky_app/theme/brand_colors.dart';
@@ -69,6 +71,13 @@ enum PostCardStyle { card, flat }
 enum PostCardContentKind { post, comment, reply }
 
 enum PostCardImageInteractionMode { navigate, fullscreenGallery }
+
+SubscriptionAccess? _confirmedPinAccess(
+  AsyncValue<SubscriptionAccess>? access,
+) => switch (access) {
+  AsyncData(:final value, isLoading: false, hasError: false) => value,
+  _ => null,
+};
 
 Post _postWithInteractionState(WidgetRef ref, Post post) {
   if (ref.watch(isGuestBrowsingProvider)) return post;
@@ -92,6 +101,7 @@ class PostCard extends ConsumerWidget {
     super.key,
     this.onReply,
     this.onTap,
+    this.onOpenPost,
     this.onLike,
     this.onViewLikes,
     this.onRepost,
@@ -129,6 +139,9 @@ class PostCard extends ConsumerWidget {
   final Post post;
   final VoidCallback? onReply;
   final VoidCallback? onTap;
+
+  /// Opens the post with the currently selected carousel image, when present.
+  final ValueChanged<String?>? onOpenPost;
   final VoidCallback? onLike;
   final VoidCallback? onViewLikes;
   final VoidCallback? onRepost;
@@ -221,6 +234,20 @@ class PostCard extends ConsumerWidget {
     VoidCallback? onLike,
     ValueNotifier<int> imageSelection,
   ) {
+    final openPost = onOpenPost == null
+        ? onTap
+        : () {
+            final images = post.images;
+            final index = imageSelection.value;
+            final cid =
+                images != null &&
+                    images.length > 1 &&
+                    index >= 0 &&
+                    index < images.length
+                ? images[index].cid
+                : null;
+            onOpenPost!(cid);
+          };
     final guest = ref.watch(isGuestBrowsingProvider);
     void requireAccount() => unawaited(showGuestSignIn(context, ref));
     final auth = ref.watch(authSessionProvider).value;
@@ -330,7 +357,7 @@ class PostCard extends ConsumerWidget {
         collapse: collapseBody,
         showMoreLabel: l10n.postShowMore,
         showLessLabel: l10n.postShowLess,
-        onTap: onTap,
+        onTap: openPost,
         onDoubleTap: likeOnDoubleTap,
       );
     }
@@ -364,14 +391,12 @@ class PostCard extends ConsumerWidget {
     final pinPresentation = pinProvider == null
         ? null
         : ref.watch(pinProvider).value;
-    final pinAccess = activeLease == null
+    final pinAccess = pinProvider == null || activeLease == null
         ? null
         : ref.watch(subscriptionAccessProvider(activeLease.session));
-    final pinEligible = switch (pinAccess) {
-      AsyncData(:final value) => value.allowsPlus,
-      _ => false,
-    };
+    final pinEligible = _confirmedPinAccess(pinAccess)?.allowsPlus == true;
     final isCurrentPin =
+        pinEligible &&
         pinSlot != null &&
         pinPresentation != null &&
         pinPresentation.confirmed.postUriFor(pinSlot) == post.uri.value;
@@ -379,6 +404,8 @@ class PostCard extends ConsumerWidget {
         pinSlot != null &&
         pinPresentation != null &&
         pinPresentation.isPending(pinSlot);
+    final showPinAction =
+        pinProvider != null && (!pinEligible || pinPresentation != null);
     final borderRadius = isFlat
         ? BorderRadius.zero
         : BorderRadius.circular(radii.r3);
@@ -419,7 +446,7 @@ class PostCard extends ConsumerWidget {
         child: InkWell(
           key: const Key('post-card-tap-target'),
           borderRadius: borderRadius,
-          onTap: onTap,
+          onTap: openPost,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -460,6 +487,7 @@ class PostCard extends ConsumerWidget {
                       handle: post.author.handle.toString(),
                       displayName: post.author.displayName,
                       crafts: post.author.crafts,
+                      isBusiness: post.author.isBusiness,
                       avatar: ProfileAvatar(
                         seed: displayName,
                         avatarUrl: post.author.avatar,
@@ -480,13 +508,15 @@ class PostCard extends ConsumerWidget {
                                 displayName: displayName,
                                 handle: post.author.handle.toString(),
                                 crafts: post.author.crafts,
+                                isBusiness: post.author.isBusiness,
+                                customisation: post.author.customisation,
                                 onTap: openAuthorProfile,
                               ),
                             ),
                           ),
                           GestureDetector(
                             behavior: HitTestBehavior.opaque,
-                            onTap: post.editedAt == null ? onTap : null,
+                            onTap: post.editedAt == null ? openPost : null,
                             onDoubleTap: post.editedAt == null
                                 ? likeOnDoubleTap
                                 : null,
@@ -550,7 +580,7 @@ class PostCard extends ConsumerWidget {
                           onImageTap: (index, heroTags) =>
                               switch (imageInteractionMode) {
                                 PostCardImageInteractionMode.navigate =>
-                                  onTap?.call(),
+                                  openPost?.call(),
                                 PostCardImageInteractionMode
                                     .fullscreenGallery =>
                                   unawaited(
@@ -686,7 +716,7 @@ class PostCard extends ConsumerWidget {
                                     ? requireAccount
                                     : onViewLikes
                               : null,
-                          pinLabel: pinPresentation == null
+                          pinLabel: !showPinAction
                               ? null
                               : isCurrentPin
                               ? l10n.postUnpinAction
@@ -695,30 +725,17 @@ class PostCard extends ConsumerWidget {
                           isPinPending: isPinPending,
                           pinLocked: !pinEligible,
                           onPinToggle:
-                              pinProvider == null ||
+                              activeLease == null ||
+                                  pinProvider == null ||
                                   pinSlot == null ||
-                                  pinPresentation == null ||
+                                  !showPinAction ||
                                   isPinPending
                               ? null
-                              : !pinEligible
-                              ? () => unawaited(
-                                  showPlusFeaturePrompt(
-                                    context,
-                                    l10n.postPinAction,
-                                    free: pinAccess is AsyncData,
-                                    onRetry: activeLease == null
-                                        ? null
-                                        : () => ref.invalidate(
-                                            subscriptionAccessProvider(
-                                              activeLease.session,
-                                            ),
-                                          ),
-                                  ),
-                                )
                               : () => unawaited(
                                   _mutateProfilePin(
                                     context,
                                     ref,
+                                    activeLease,
                                     pinProvider,
                                     pinSlot,
                                     isCurrentPin,
@@ -813,23 +830,39 @@ class PostCard extends ConsumerWidget {
   Future<void> _mutateProfilePin(
     BuildContext context,
     WidgetRef ref,
+    ActiveAccountLease lease,
     ProfilePinsProvider provider,
     ProfilePinSlot slot,
     bool isCurrentPin,
   ) async {
+    if (!context.mounted ||
+        ref.read(sessionRegistryProvider).value?.activeLease != lease) {
+      return;
+    }
+    final accessProvider = subscriptionAccessProvider(lease.session);
+    final access = _confirmedPinAccess(ref.read(accessProvider));
+    if (access?.allowsPlus != true) {
+      await showPlusFeaturePrompt(
+        context,
+        AppLocalizations.of(context).postPinAction,
+        free: access != null,
+        onRetry: () {
+          if (context.mounted) ref.invalidate(accessProvider);
+        },
+      );
+      return;
+    }
     final notifier = ref.read(provider.notifier);
     final outcome = isCurrentPin
         ? await notifier.unpin(
             did: post.author.did,
             rkey: post.rkey,
             slot: slot,
-            authorCacheIds: authorPostCacheIds(post),
           )
         : await notifier.pin(
             did: post.author.did,
             rkey: post.rkey,
             slot: slot,
-            authorCacheIds: authorPostCacheIds(post),
           );
     if (!context.mounted) return;
     final l10n = AppLocalizations.of(context);
@@ -966,6 +999,8 @@ class _ExpandablePostBodyState extends State<_ExpandablePostBody> {
   static const _collapsedLength = 300;
 
   bool _expanded = false;
+  final GlobalKey _visibleBodyKey = GlobalKey();
+  final GlobalKey _collapsedBodyKey = GlobalKey();
 
   @override
   void didUpdateWidget(covariant _ExpandablePostBody oldWidget) {
@@ -975,38 +1010,70 @@ class _ExpandablePostBodyState extends State<_ExpandablePostBody> {
     }
   }
 
+  void _toggleExpanded() {
+    final scrollable = _expanded
+        ? Scrollable.maybeOf(context, axis: Axis.vertical)
+        : null;
+    final position = scrollable?.position;
+    final visible = _visibleBodyKey.currentContext?.findRenderObject();
+    final collapsed = _collapsedBodyKey.currentContext?.findRenderObject();
+    final removedHeight =
+        visible is RenderBox &&
+            visible.hasSize &&
+            collapsed is RenderBox &&
+            collapsed.hasSize
+        ? visible.size.height - collapsed.size.height
+        : 0.0;
+    setState(() => _expanded = !_expanded);
+    if (_expanded ||
+        position == null ||
+        !position.hasContentDimensions ||
+        position.axisDirection != AxisDirection.down ||
+        removedHeight <= 0) {
+      return;
+    }
+    // Both changes take effect before the next layout/paint. Correcting after
+    // the frame would briefly paint the shortened post at the old offset.
+    final target = (position.pixels - removedHeight).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (target != position.pixels) position.jumpTo(target);
+  }
+
   @override
   Widget build(BuildContext context) {
     final canCollapse =
         widget.collapse && widget.text.characters.length > _collapsedLength;
     final shouldCollapse = canCollapse && !_expanded;
-    var visibleText = shouldCollapse
-        ? widget.text.characters.take(_collapsedLength).toString()
-        : widget.text;
-    if (shouldCollapse) {
-      final cutoff = visibleText.length;
+    var collapsedText = widget.text.characters
+        .take(_collapsedLength)
+        .toString();
+    if (canCollapse) {
+      final cutoff = collapsedText.length;
       final crossingFacets = FacetedTextModel.fromRaw(
         text: widget.text,
         rawFacets: widget.facets,
       ).where((range) => range.charStart < cutoff && range.charEnd > cutoff);
       if (crossingFacets.isNotEmpty) {
-        visibleText = widget.text.substring(0, crossingFacets.first.charStart);
+        collapsedText = widget.text.substring(
+          0,
+          crossingFacets.first.charStart,
+        );
       }
     }
-    final body = FacetedText(
-      text: visibleText,
+    Widget textBody({required bool collapsed, required Key key}) => FacetedText(
+      key: key,
+      text: collapsed ? collapsedText : widget.text,
       facets: widget.facets,
       style: widget.style,
-      suffixText: canCollapse ? (shouldCollapse ? '… ' : ' ') : null,
+      suffixText: canCollapse ? (collapsed ? '… ' : ' ') : null,
       actionLabel: canCollapse
-          ? (shouldCollapse ? widget.showMoreLabel : widget.showLessLabel)
+          ? (collapsed ? widget.showMoreLabel : widget.showLessLabel)
           : null,
-      onAction: canCollapse
-          ? () => setState(() {
-              _expanded = !_expanded;
-            })
-          : null,
+      onAction: canCollapse ? _toggleExpanded : null,
     );
+    final body = textBody(collapsed: shouldCollapse, key: _visibleBodyKey);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -1014,7 +1081,20 @@ class _ExpandablePostBodyState extends State<_ExpandablePostBody> {
       onDoubleTap: widget.facets?.isNotEmpty ?? false
           ? null
           : widget.onDoubleTap,
-      child: body,
+      child: canCollapse && _expanded
+          ? Stack(
+              children: [
+                // Keep an exact, non-interactive collapsed layout ready so
+                // shrinking and its scroll correction can happen atomically.
+                ExcludeFocus(
+                  child: Offstage(
+                    child: textBody(collapsed: true, key: _collapsedBodyKey),
+                  ),
+                ),
+                body,
+              ],
+            )
+          : body,
     );
   }
 }
@@ -1122,12 +1202,16 @@ class _PostCardHeader extends StatelessWidget {
     required this.displayName,
     required this.handle,
     required this.crafts,
+    required this.isBusiness,
+    required this.customisation,
     required this.onTap,
   });
 
   final String displayName;
   final String handle;
   final List<String> crafts;
+  final bool isBusiness;
+  final ProfileCustomisation customisation;
   final VoidCallback onTap;
 
   @override
@@ -1137,6 +1221,8 @@ class _PostCardHeader extends StatelessWidget {
       handle: handle,
       displayName: displayName,
       crafts: crafts,
+      isBusiness: isBusiness,
+      customisation: customisation,
     ),
   );
 }

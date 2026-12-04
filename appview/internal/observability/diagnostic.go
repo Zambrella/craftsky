@@ -13,13 +13,18 @@ import (
 	"regexp"
 	"runtime"
 	"strconv"
+	"strings"
+	"syscall"
 
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/getsentry/sentry-go"
 	"github.com/jackc/pgx/v5/pgconn"
 	"social.craftsky/appview/internal/auth"
+	"social.craftsky/appview/internal/federatedhttp"
 	"social.craftsky/appview/internal/integrations/instagrammeta"
+	"social.craftsky/appview/internal/integrations/revenuecat"
 	lexiconschema "social.craftsky/appview/internal/lexicon/schema"
+	"social.craftsky/appview/internal/linkpreview"
 )
 
 // DiagnosticCause contains selected error details, never an unknown error's
@@ -64,11 +69,56 @@ func DescribeError(err error, eventCtx EventContext) []DiagnosticCause {
 			cause.Message = current.DiagnosticMessage()
 		case *DiagnosticError:
 			cause.Message = boundDiagnosticText(current.Message, 512)
+		case *federatedhttp.Error:
+			switch current.Kind {
+			case federatedhttp.KindDestinationRejected, federatedhttp.KindRedirectRejected, federatedhttp.KindResponseTooLarge,
+				federatedhttp.KindTimeout, federatedhttp.KindCanceled, federatedhttp.KindUpstreamFailure:
+				cause.Message = "federated HTTP: " + string(current.Kind)
+				switch current.Purpose {
+				case federatedhttp.PurposeOAuthMetadata, federatedhttp.PurposeOAuthRequest, federatedhttp.PurposePDSJSON,
+					federatedhttp.PurposePDSUpload, federatedhttp.PurposePDSVideo, federatedhttp.PurposePDSRepository:
+					cause.Message = "federated HTTP " + string(current.Purpose) + ": " + string(current.Kind)
+				}
+			}
+		case syscall.Errno:
+			switch current {
+			case syscall.ECONNABORTED, syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.EHOSTUNREACH, syscall.ENETUNREACH, syscall.EPIPE, syscall.ETIMEDOUT:
+				cause.Message = current.Error()
+			}
+		case *revenuecat.ProviderError:
+			cause.Message = current.DiagnosticMessage()
+			if status := current.StatusCode(); status >= 100 && status <= 599 {
+				cause.Code = strconv.Itoa(status)
+				cause.Message += " (HTTP " + cause.Code + ")"
+			}
+		case *linkpreview.UpstreamError:
+			cause.Message = "link preview upstream failed"
+			if status := current.StatusCode(); status >= 100 && status <= 599 {
+				cause.Code = strconv.Itoa(status)
+				cause.Message += " (HTTP " + cause.Code + ")"
+			}
 		case *runtime.TypeAssertionError, *runtime.PanicNilError:
 			cause.Message = sanitizeKnownDiagnosticText(current.Error())
 		}
 		if network, ok := current.(net.Error); ok && network.Timeout() {
 			cause.Message = "network request timed out"
+			message := network.Error()
+			switch {
+			case message == "net/http: timeout awaiting response headers", message == "http2: timeout awaiting response headers":
+				cause.Message = "network request timed out awaiting response headers"
+			case cause.Type == "*http.timeoutError" && strings.HasSuffix(message, " (Client.Timeout exceeded while awaiting headers)"):
+				cause.Message = "HTTP client deadline reached before response headers"
+			case cause.Type == "*http.timeoutError" && strings.HasSuffix(message, " (Client.Timeout or context cancellation while reading body)"):
+				cause.Message = "HTTP client interrupted while reading the response body"
+			case message == "net/http: TLS handshake timeout":
+				cause.Message = "network request timed out during TLS handshake"
+			}
+		}
+		if operation, ok := current.(*net.OpError); ok {
+			switch operation.Op {
+			case "dial", "read", "write":
+				cause.Message += " (network operation=" + operation.Op + ")"
+			}
 		}
 		if dns, ok := current.(*net.DNSError); ok {
 			cause.Message = fmt.Sprintf("DNS lookup failed (not_found=%t timeout=%t temporary=%t)", dns.IsNotFound, dns.IsTimeout, dns.IsTemporary)
@@ -90,6 +140,9 @@ func DescribeError(err error, eventCtx EventContext) []DiagnosticCause {
 				cause.ProviderCode = code
 				cause.Message += " " + code
 			}
+		}
+		if message, status := identityHTTPDiagnostic(current); status != "" {
+			cause.Message, cause.Code = message, status
 		}
 		if code, status := firebaseDiagnostic(current); code != "" || status != 0 {
 			cause.ProviderCode = code
@@ -157,6 +210,7 @@ func logDiagnosticAt(ctx context.Context, logger *slog.Logger, input DiagnosticI
 	}
 	causes := DescribeError(input.Error, input.Context)
 	fields := withDiagnosticCorrelation(ctx, input.Context)
+	addRequestDiagnosticRoute(ctx, fields)
 	for key, value := range providerDiagnosticFields(causes) {
 		fields[key] = value
 	}

@@ -53,7 +53,7 @@ final class AccountNotificationNewCountProvider
 }
 
 String _$accountNotificationNewCountHash() =>
-    r'd89db434cc847e35d429b6e46adff699a281275b';
+    r'6286774c1287d310d4d611431448deb570e46115';
 
 final class AccountNotificationNewCountFamily extends $Family
     with
@@ -126,7 +126,7 @@ final class NotificationNewCountProvider
 }
 
 String _$notificationNewCountHash() =>
-    r'351a23ce08d86b49ea97647d6b43d0fb442ef968';
+    r'6d1f68f69edfdd052a2ede23802ba513a99b55f9';
 
 abstract class _$NotificationNewCount extends $AsyncNotifier<int> {
   FutureOr<int> build();

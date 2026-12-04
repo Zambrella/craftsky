@@ -21,12 +21,13 @@
 		focusField,
 		presentFieldErrors
 	} from '#lib/field-validation.ts';
-	import { getContext, onDestroy, onMount, untrack } from 'svelte';
+	import { getContext, onDestroy, onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { beforeNavigate } from '$app/navigation';
 	import {
 		APIError,
 		MutationOutcomeUnknownError,
+		isDefinitiveWriteFailure,
 		type CraftskyAPI,
 		type JsonObject,
 		type Post,
@@ -41,7 +42,11 @@
 	} from '../drafts/store.ts';
 	import {
 		buildFacets,
+		facetHashtags,
+		patternRows,
+		projectPatternLabels,
 		projectFacets,
+		label as projectLabel,
 		defaultProject,
 		editChanges,
 		freezeWrite,
@@ -53,8 +58,10 @@
 		selectedQuoteImage,
 		responseLabel,
 		scheduledLocalDate,
-		scheduledUTCDate
+		scheduledUTCDate,
+		validScheduleDate
 	} from './model.ts';
+	import { buildSchedulePayload } from './schedule-payload';
 	import {
 		attachmentSelection,
 		inspectVideo,
@@ -64,6 +71,7 @@
 	import ProjectEditor from './ProjectEditor.svelte';
 	import PhotoAttachments from './PhotoAttachments.svelte';
 	import VideoAttachment from './VideoAttachment.svelte';
+	import { hashtagsInText } from './facet-input';
 	import FacetTextInput from './FacetTextInput.svelte';
 	import LanguagePicker from './LanguagePicker.svelte';
 	import ComposerTarget from './ComposerTarget.svelte';
@@ -76,10 +84,86 @@
 		type PreviewState
 	} from './link-preview';
 	import Icon from '../shell/Icon.svelte';
+	import { useSubscriptionFeature } from '../shell/subscription-feature';
 	import VideoPlayer from '../social/VideoPlayer.svelte';
 	import { ComposerRecovery } from './recovery';
 	import { reportFailure } from '../diagnostics/client.ts';
 	import './composer.css';
+	const instagramImportDestination = '/settings/instagram/posts';
+	const postPrompt = "Share what you're making, learning, or thinking...";
+	const postFormattingHelp =
+		'You can @mention people, use #hashtags or add https://links.com.';
+	function fitResponseViewport(node: HTMLElement) {
+		const viewport = window.visualViewport;
+		if (!viewport) return;
+		let previousHeight = viewport.height;
+		let openingEditor = true;
+
+		const finishOpening = (event: FocusEvent) => {
+			if (event.target instanceof HTMLTextAreaElement) openingEditor = false;
+		};
+
+		const update = () => {
+			// Mobile browsers can resize just the visual viewport for the keyboard.
+			if (viewport.scale === 1 && viewport.height < window.innerHeight) {
+				const bottom = viewport.offsetTop + viewport.height;
+				const top = node.getBoundingClientRect().top;
+				node.style.setProperty(
+					'--response-height',
+					`${Math.max(0, bottom - top)}px`
+				);
+			} else {
+				node.style.removeProperty('--response-height');
+			}
+			if (
+				openingEditor &&
+				viewport.scale === 1 &&
+				viewport.height < previousHeight &&
+				document.activeElement instanceof HTMLTextAreaElement
+			) {
+				const fields =
+					document.activeElement.closest<HTMLFieldSetElement>('.editor-fields');
+				if (fields && node.contains(fields)) scrollToResponseEditor(fields);
+			}
+			previousHeight = viewport.height;
+		};
+
+		update();
+		node.addEventListener('focusout', finishOpening);
+		viewport.addEventListener('resize', update);
+		viewport.addEventListener('scroll', update);
+		return () => {
+			node.removeEventListener('focusout', finishOpening);
+			viewport.removeEventListener('resize', update);
+			viewport.removeEventListener('scroll', update);
+			node.style.removeProperty('--response-height');
+		};
+	}
+	function scrollToResponseEditor(fields: HTMLFieldSetElement) {
+		const scroller = fields.closest<HTMLElement>('.composer-scroll');
+		if (!scroller) return;
+		const gap = parseFloat(getComputedStyle(scroller).paddingTop);
+		scroller.scrollTop +=
+			fields.getBoundingClientRect().top -
+			scroller.getBoundingClientRect().top -
+			gap;
+	}
+	function dismissResponseKeyboard(node: HTMLElement) {
+		const dismiss = (event: MouseEvent) => {
+			const editor = document.activeElement;
+			if (!(editor instanceof HTMLTextAreaElement) || !node.contains(editor))
+				return;
+			if (
+				event.target instanceof Element &&
+				!event.target.closest(
+					'a, button, input, label, select, summary, textarea'
+				)
+			)
+				editor.blur();
+		};
+		node.addEventListener('click', dismiss);
+		return () => node.removeEventListener('click', dismiss);
+	}
 	let {
 		api,
 		path,
@@ -112,7 +196,7 @@
 	let closeDialog: HTMLDialogElement;
 	let closing = $state(false);
 	let existingDraft = $state(false);
-	let closeDestination = $state('/feed');
+	let closeDestination = $state(origin || '/feed');
 	let closeTarget = $state('/feed');
 	let approvedNavigation = false;
 	let context = $state<Post>();
@@ -129,14 +213,27 @@
 		suppressed: false
 	});
 	let videoDetailsRequest = $state('');
+	let customVideoThumbnail = $state(false);
+	$effect(() => {
+		if (!draft.video?.id) return;
+		let active = true;
+		void api.media
+			.videoLimits()
+			.then((limits) => {
+				if (active) customVideoThumbnail = limits.customThumbnail === true;
+			})
+			.catch(() => {
+				if (active) customVideoThumbnail = false;
+			});
+		return () => {
+			active = false;
+		};
+	});
 	let generation = 0;
 	let destroyed = false;
 	let controller = new AbortController();
 	let publicationController = new AbortController();
-	const tier =
-		getContext<
-			() => import('#lib/api/client.ts').SubscriptionAccess | undefined
-		>('craftsky-access');
+	const premium = useSubscriptionFeature();
 	const locked = $derived(
 		busy || closing || mediaTasks.length > 0 || !!draft.pending
 	);
@@ -152,18 +249,17 @@
 		else if (!value && mediaEdits.includes(id))
 			mediaEdits = mediaEdits.filter((item) => item !== id);
 	}
-	const canSchedule = $derived(
-		(!tier ||
-			(tier()?.givesAccess && tier()?.effectiveTier !== 'free') ||
-			!!draft.scheduleId) &&
-			!draft.edit &&
+	const canChooseSchedule = $derived(
+		!draft.edit &&
+			!draft.instagramImport &&
 			!draft.reply &&
 			!draft.quote &&
 			!draft.video
 	);
-	const canChooseSchedule = $derived(
-		!draft.edit && !draft.reply && !draft.quote && !draft.video
+	const canSchedule = $derived(
+		canChooseSchedule && (!!draft.scheduleId || premium.allowed())
 	);
+	const composingResponse = $derived(!!draft.reply && !draft.edit);
 	const title = $derived(
 		draft.edit
 			? 'Edit post'
@@ -192,6 +288,7 @@
 		!!draft.edit?.post.video && draft.embedChanges !== null && !draft.video
 	);
 	const retainedExternal = $derived(externalFrozen && !!draft.external);
+	let importedInitialText = $state<string>();
 	const previewSuppressed = $derived(
 		draft.kind === 'project' ||
 			fixedEmbed ||
@@ -200,6 +297,7 @@
 			!!draft.quote ||
 			!!draft.video ||
 			draft.images.length > 0 ||
+			(!!draft.instagramImport && draft.text === importedInitialText) ||
 			(!!draft.edit && draft.text === str(draft.edit.editable.text))
 	);
 	const canAddVideo = $derived(
@@ -337,6 +435,7 @@
 		const ownedApi = api;
 		controller.abort();
 		controller = new AbortController();
+		const signal = controller.signal;
 		loading = true;
 		initialized = false;
 		error = '';
@@ -369,6 +468,17 @@
 									: '';
 			const did = query.get(`${mode}Did`) || query.get('did');
 			const rkey = query.get(`${mode}Rkey`) || query.get('rkey');
+			// Closing remains available while initialization is pending or fails.
+			closeDestination =
+				origin ||
+				(saved
+					? '/drafts'
+					: scheduled
+						? '/scheduled'
+						: did && rkey
+							? `/posts/${encodeURIComponent(did)}/${encodeURIComponent(rkey)}`
+							: '/feed');
+			closeTarget = closeDestination;
 			if (saved) {
 				const value = await drafts.get(owner, saved);
 				if (!value)
@@ -378,7 +488,21 @@
 				next = value;
 			} else if (scheduled) {
 				const item = await ownedApi.schedules.get(scheduled);
+				if (seq !== generation || destroyed) return;
+				if (item.status === 'publishing')
+					throw new UserFacingError(
+						'This post is being published. Return to Scheduled posts to check its status.'
+					);
 				const payload = item.payload;
+				const project = payload.project ? record(payload.project) : undefined;
+				const common = record(project?.common);
+				const patterns =
+					common.patterns !== undefined || common.pattern
+						? patternRows(common).map((pattern, existingIndex) => ({
+								...pattern,
+								existingIndex
+							}))
+						: undefined;
 				next = {
 					...next,
 					kind: payload.kind === 'project' ? 'project' : 'standard',
@@ -387,7 +511,23 @@
 						? (payload.langs as string[])
 						: ['en'],
 					sponsored: payload.sponsored === true,
-					project: payload.project ? record(payload.project) : undefined,
+					project:
+						project && patterns
+							? {
+									...project,
+									common: { ...common, pattern: undefined, patterns }
+								}
+							: project,
+					scheduleBaseline: {
+						text: str(payload.text),
+						facets: Array.isArray(payload.facets)
+							? payload.facets.map(record)
+							: [],
+						patterns,
+						crafts: Array.isArray(payload.crafts)
+							? payload.crafts.map(record)
+							: undefined
+					},
 					scheduleId: item.id,
 					scheduledAt: item.scheduledAt,
 					scheduleLater: true
@@ -398,7 +538,7 @@
 				next.images = await Promise.all(
 					media.map(async (value) => {
 						const id = str(value.id);
-						const bytes = await ownedApi.schedules.media(id, controller.signal);
+						const bytes = await ownedApi.schedules.media(id, signal);
 						return {
 							id,
 							scheduledId: id,
@@ -414,6 +554,7 @@
 				);
 				if (payload.external) {
 					const external = record(payload.external);
+					next.externalSource = str(external.sourceUri) || undefined;
 					next.external = {
 						uri: str(external.uri),
 						title: str(external.title),
@@ -421,7 +562,7 @@
 					};
 					if (external.thumbMediaId) {
 						const id = str(external.thumbMediaId);
-						const bytes = await ownedApi.schedules.media(id, controller.signal);
+						const bytes = await ownedApi.schedules.media(id, signal);
 						next.externalImage = {
 							id,
 							scheduledId: id,
@@ -490,7 +631,10 @@
 					throw new InputError('Choose a post to reply to or quote.');
 				const [target, preferences] = await Promise.all([
 					ownedApi.posts.get(did, rkey),
-					ownedApi.languages.get().catch(() => undefined)
+					ownedApi.languages.get().catch((error) => {
+						void reportFailure(error, 'composer.languages');
+						return undefined;
+					})
 				]);
 				if (preferences) next.langs = [preferences.primaryLanguage];
 				if (!('author' in target))
@@ -512,9 +656,15 @@
 				}
 			} else {
 				const [preferences, profile] = await Promise.all([
-					ownedApi.languages.get().catch(() => undefined),
+					ownedApi.languages.get().catch((error) => {
+						void reportFailure(error, 'composer.languages');
+						return undefined;
+					}),
 					next.kind === 'project'
-						? ownedApi.profiles.me().catch(() => undefined)
+						? ownedApi.profiles.me().catch((error) => {
+								void reportFailure(error, 'composer.profile');
+								return undefined;
+							})
 						: Promise.resolve(undefined)
 				]);
 				if (preferences) next.langs = [preferences.primaryLanguage];
@@ -537,14 +687,14 @@
 				}
 			}
 			if (seq !== generation || destroyed) return;
-			if (!next.reply && !next.quote && !next.edit) {
+			if (!next.reply && !next.quote && !next.edit && !next.instagramImport) {
 				void ownedApi.schedules
 					.list()
 					.then((capacity) => {
 						if (seq === generation && !destroyed)
 							scheduleFull = !next.scheduleId && capacity.items.length >= 3;
 					})
-					.catch(() => {});
+					.catch((error) => void reportFailure(error, 'composer.capacity'));
 			}
 			if (next.kind === 'project' && !next.project)
 				next.project = defaultProject();
@@ -553,16 +703,11 @@
 				notice =
 					'The selected image is no longer available. Your quote will use the original post.';
 			existingDraft = !!saved;
-			closeDestination =
-				origin ||
-				(saved
-					? '/drafts'
-					: scheduled
-						? '/scheduled'
-						: did && rkey
-							? `/posts/${encodeURIComponent(did)}/${encodeURIComponent(rkey)}`
-							: '/feed');
-			closeTarget = closeDestination;
+			if (next.instagramImport) {
+				closeDestination = instagramImportDestination;
+				closeTarget = closeDestination;
+			}
+			importedInitialText = next.instagramImport ? next.text : undefined;
 			recovery = new ComposerRecovery(owner, next.id, next, !!saved);
 			draft = next;
 			externalFrozen =
@@ -794,64 +939,6 @@
 		const result = await api.media.image(image.blob, image.mime, signal);
 		image.uploaded = result.blob;
 	}
-	async function privateMedia(
-		image: DraftMedia,
-		signal: AbortSignal
-	): Promise<string> {
-		if (image.scheduledId) return image.scheduledId;
-		if (!image.blob) throw new UserFacingError('A media file is missing.');
-		const id = image.id;
-		await api.schedules.stageMedia(id, image.blob, image.mime, signal);
-		image.scheduledId = id;
-		return id;
-	}
-	async function makeSchedulePayload(
-		value: Draft,
-		signal: AbortSignal
-	): Promise<JsonObject> {
-		const payload: JsonObject = {
-			kind: value.kind,
-			text: value.text,
-			langs: value.langs,
-			sponsored: value.sponsored
-		};
-		const facets = await buildFacets(
-			value.text,
-			async (handle) => (await api.search.resolveMention(handle, signal)).did
-		);
-		if (facets.length) payload.facets = facets as unknown as JsonObject[];
-		if (value.kind === 'project' && value.project)
-			payload.project = await projectFacets(
-				value.project,
-				undefined,
-				async (handle) => (await api.search.resolveMention(handle, signal)).did
-			);
-		const media: JsonObject[] = [];
-		for (const image of value.images) {
-			progress = 'Saving private media…';
-			const id = await privateMedia(image, signal);
-			media.push({
-				id,
-				alt: image.alt,
-				...(image.width && image.height
-					? { width: image.width, height: image.height }
-					: {})
-			});
-		}
-		if (media.length) payload.media = media;
-		if (value.external) {
-			const external: JsonObject = {
-				sourceUri: value.externalSource || value.external.uri,
-				uri: value.external.uri,
-				title: value.external.title,
-				description: value.external.description
-			};
-			if (value.externalImage)
-				external.thumbMediaId = await privateMedia(value.externalImage, signal);
-			payload.external = external;
-		}
-		return payload;
-	}
 	function checkpoint(owner: string, value: Draft) {
 		const lifecycle = recovery;
 		return lifecycle?.owner === owner && lifecycle.id === value.id
@@ -867,6 +954,10 @@
 			await retry();
 			return;
 		}
+		if (action === 'schedule' && !draft.scheduleId && !premium.allowed()) {
+			await premium.require('Scheduled posts');
+			return;
+		}
 		const owner = session.did,
 			seq = generation;
 		publicationController = new AbortController();
@@ -875,6 +966,8 @@
 			publicationController.signal
 		]);
 		const working = $state.snapshot(draft as unknown) as Draft;
+		const savedCaption = working.edit?.editable ?? working.scheduleBaseline;
+		if (working.text !== savedCaption?.text) working.text = working.text.trim();
 		previews?.pause();
 		busy = true;
 		error = '';
@@ -900,24 +993,23 @@
 				);
 				const mapped: string[] = [];
 				const groups = new Map<HTMLElement, string[]>();
+				const craft = str(record(working.project?.common).craftType);
 				const labels: [RegExp, string][] = [
 					[/^Choose a primary craft/, 'Primary craft'],
+					[/^Choose a project status/, 'Status'],
 					[/^Project title/, 'Project title'],
-					[/^Duration/, 'Duration'],
-					[/^Pattern name/, 'Pattern tag or name'],
-					[/^(Designer|Publisher)/, 'Pattern details'],
+					[
+						/^(Pattern |Designer|Publisher|Use up to five patterns)/,
+						projectPatternLabels(craft).title
+					],
 					[/languages/, 'Post languages'],
-					[/materials/, 'Materials and style'],
 					[/^Video descriptions/, 'Video description'],
 					[/images|Image descriptions|^The video/, 'Photos'],
 					[/^Link previews|link preview URL/, 'Link preview']
 				];
 				for (const message of remaining) {
-					const craft = str(record(working.project?.common).craftType)
-						.split('#')
-						.at(-1);
-					const label = /^(Gauge|Fit notes)/.test(message)
-						? `${craft} details`
+					const label = /^(Gauge|Fit notes|Project subtype)/.test(message)
+						? `${craft ? projectLabel(craft) : 'Craft'} details`
 						: labels.find(([pattern]) => pattern.test(message))?.[1];
 					const field =
 						(label && findField(label)) || findField('Post options');
@@ -946,7 +1038,20 @@
 			scheduling = action === 'schedule';
 			let pending: PendingWrite;
 			if (action === 'schedule' || action === 'publish-now') {
-				const payload = await makeSchedulePayload(working, signal);
+				if (action === 'schedule' && !validScheduleDate(scheduleAt))
+					throw new InputError(
+						'Choose a whole-minute time from five minutes through 28 days from now.'
+					);
+				const scheduledAt = scheduledUTCDate(scheduleAt);
+				const payload = await buildSchedulePayload(
+					working,
+					api,
+					signal,
+					(current, total) => {
+						if (seq === generation && !destroyed)
+							progress = `Saving private media ${current} of ${total}…`;
+					}
+				);
 				if (action === 'publish-now') {
 					if (!working.scheduleId)
 						throw new UserFacingError('This post is not scheduled.');
@@ -957,19 +1062,10 @@
 						rkey: working.scheduleId
 					};
 				} else {
-					const date = new Date(scheduleAt);
-					if (
-						!scheduleAt ||
-						!Number.isFinite(date.getTime()) ||
-						date.getTime() < Date.now() + 5 * 60 * 1000
-					)
-						throw new InputError(
-							'Choose a time at least five minutes in the future.'
-						);
 					pending = {
 						key: working.id,
 						kind: working.scheduleId ? 'schedule-update' : 'schedule-create',
-						body: { scheduledAt: date.toISOString(), payload },
+						body: { scheduledAt, payload },
 						rkey: working.scheduleId
 					};
 				}
@@ -988,13 +1084,19 @@
 					async (handle) =>
 						(await api.search.resolveMention(handle, signal)).did
 				);
-				if (working.kind === 'project' && working.project)
+				if (working.kind === 'project' && working.project) {
+					const before = working.edit?.editable;
 					working.project = await projectFacets(
 						working.project,
-						working.edit ? record(working.edit.editable.project) : undefined,
+						before ? record(before.project) : undefined,
 						async (handle) =>
-							(await api.search.resolveMention(handle, signal)).did
+							(await api.search.resolveMention(handle, signal)).did,
+						facetHashtags(
+							working.text,
+							before?.text === working.text ? before.facets : facets
+						)
 					);
+				}
 				let body: JsonObject;
 				if (working.edit) {
 					body = editChanges(working, facets) as unknown as JsonObject;
@@ -1106,7 +1208,12 @@
 		seq: number,
 		draftId: string
 	) {
-		progress = 'Confirming your post…';
+		progress =
+			pending.kind === 'schedule-publish'
+				? 'Confirming scheduled publication…'
+				: scheduling
+					? 'Saving schedule…'
+					: 'Confirming your post…';
 		const lifecycle =
 			recovery?.owner === owner && recovery.id === draftId
 				? recovery
@@ -1118,7 +1225,14 @@
 				AbortSignal.any([controller.signal, publicationController.signal])
 			);
 			if (seq !== generation || destroyed) return;
-			if (result.post) publications?.accept(result.post, context);
+			// The server confirmed the write. Disk cleanup and navigation can finish
+			// without holding the publishing dialog open.
+			publishing = false;
+			notify(result.notice);
+			// Historical imports converge through indexed profile/search reads. The
+			// ordinary publication overlay prepends to home feeds and profile lists.
+			if (result.post && !draft.instagramImport)
+				publications?.accept(result.post, context);
 			if (result.edit)
 				publications?.watchEdit(pending.rkey!, result.edit, () =>
 					api.posts.get(pending.did!, pending.rkey!)
@@ -1126,7 +1240,9 @@
 			const destination =
 				pending.kind === 'edit'
 					? result.destination!
-					: origin || result.destination || closeDestination;
+					: draft.instagramImport
+						? instagramImportDestination
+						: origin || result.destination || closeDestination;
 			// An accepted public write stays accepted even if local cleanup fails.
 			// A retained pending draft can only recheck the original idempotent action.
 			await (lifecycle?.complete() ?? Promise.resolve()).catch((error) => {
@@ -1134,7 +1250,6 @@
 			});
 			if (seq !== generation || destroyed) return;
 			draft.pending = undefined;
-			notify(result.notice);
 
 			try {
 				await leaveEditor(destination);
@@ -1147,7 +1262,11 @@
 			const uncertain =
 				e instanceof MutationOutcomeUnknownError ||
 				(e instanceof APIError &&
-					e.code !== 'video_blob_missing' &&
+					!isDefinitiveWriteFailure(e.code) &&
+					!(
+						pending.kind === 'schedule-publish' &&
+						e.code === 'scheduled_publication_failed'
+					) &&
 					(e.status === 0 || e.status >= 500));
 			if (uncertain) {
 				error =
@@ -1162,7 +1281,18 @@
 					draft.videoRecovery = (draft.videoRecovery || 0) + 1;
 				}
 				await lifecycle?.rejected();
-				if (e instanceof APIError && e.status === 409)
+				// Field errors belong to the editor, outside the modal progress dialog.
+				publishing = false;
+				await tick();
+				if (seq !== generation || destroyed) return;
+				if (
+					e instanceof APIError &&
+					e.code === 'instagram_post_already_imported' &&
+					draft.instagramImport
+				)
+					error =
+						'This Instagram post already has an import in progress or has been posted. Return to Instagram settings to check its status before trying again.';
+				else if (e instanceof APIError && e.status === 409 && draft.edit)
 					error =
 						'This post changed while you were editing. Your edits are still here. Reload the current post before applying your changes.';
 				else if (e instanceof APIError && e.code === 'video_blob_missing')
@@ -1170,7 +1300,21 @@
 						(draft.videoRecovery || 0) < 2
 							? 'The video could not be retrieved. Try publishing again to upload a fresh copy.'
 							: 'The video could not be restored. Remove it and choose the file again.';
-				else error = message(e, 'composer.perform');
+				else if (
+					pending.kind === 'schedule-publish' &&
+					e instanceof APIError &&
+					e.code === 'scheduled_publication_failed'
+				)
+					error =
+						'This post could not be published. Check Scheduled posts for details.';
+				else if (
+					pending.kind?.startsWith('schedule-') &&
+					e instanceof APIError &&
+					e.code === 'scheduled_post_publishing'
+				)
+					error =
+						'Publication has already started. Return to Scheduled posts to check its status.';
+				else if (!presentFieldErrors(e)) error = message(e, 'composer.perform');
 			}
 		}
 	}
@@ -1189,7 +1333,10 @@
 	fraction={progress.match(/(\d+(?:\.\d+)?)%/)
 		? Number(progress.match(/(\d+(?:\.\d+)?)%/)![1])
 		: undefined}
-	label={progress.startsWith('Uploading') || progress.startsWith('Processing')
+	label={progress.startsWith('Uploading') ||
+	progress.startsWith('Processing') ||
+	progress.startsWith('Saving ') ||
+	progress.startsWith('Confirming scheduled')
 		? progress
 		: draft.edit
 			? 'Saving changes…'
@@ -1200,8 +1347,13 @@
 					: 'Publishing post…'}
 />
 <svelte:window onbeforeunload={beforeLeave} />
-<section class="composer">
-	<header class="composer-heading">
+<section
+	class="composer"
+	class:response-composer={composingResponse}
+	{@attach composingResponse ? fitResponseViewport : undefined}
+	{@attach composingResponse ? dismissResponseKeyboard : undefined}
+>
+	<header class="composer-heading page-appbar">
 		<a
 			class="close-composer"
 			href={closeDestination}
@@ -1227,7 +1379,7 @@
 				>{existingDraft ? 'Save changes' : 'Save draft'}</button
 			>{/if}
 	</header>
-	{#if error}<Snackbar
+	{#if error && (!initialized || !draft.instagramImport)}<Snackbar
 			message={error}
 			warning
 			onDismiss={() => (error = '')}
@@ -1250,6 +1402,14 @@
 			}}
 		>
 			<div class="composer-scroll">
+				{#if draft.instagramImport}<p class="notice">
+						Imported from Instagram · {new Date(
+							draft.instagramImport.createdAt
+						).toLocaleDateString()}. This will appear on your profile and in
+						search using its original date, without adding it to the home feed.
+					</p>
+					{#if error}<p class="notice" role="alert">{error}</p>{/if}
+				{/if}
 				{#if draft.pending}<section class="composer-pending">
 						<h2>Waiting for confirmation</h2>
 						<p>
@@ -1263,13 +1423,85 @@
 				{#if context}<div class="target-context">
 						<ComposerTarget post={context} fullText={!!draft.reply} />
 					</div>{/if}
-				<fieldset disabled={locked} class="editor-fields">
+				<fieldset
+					disabled={locked}
+					class="editor-fields"
+					{@attach composingResponse && !draft.pending
+						? scrollToResponseEditor
+						: undefined}
+				>
+					{#snippet attachments()}
+						<section
+							class="composer-section attachment-section"
+							data-field="Photos"
+						>
+							{#if !draft.video && !retainedVideo && !retainedExternal}<PhotoAttachments
+									images={draft.images}
+									required={draft.kind === 'project'}
+									disabled={locked}
+									{canAddVideo}
+									onadd={addAttachments}
+									onchange={(images) => (draft.images = images)}
+									onBusyChange={mediaBusy}
+									onEditingChange={mediaEditing}
+								/>{/if}
+							{#if draft.video}<VideoAttachment
+									media={draft.video}
+									customThumbnail={customVideoThumbnail}
+									onthumbnail={(image) => {
+										if (draft.video) draft.video.thumbnail = image;
+									}}
+									onframe={(percent) => {
+										if (draft.video)
+											draft.video.thumbnailFramePercent = percent;
+									}}
+									autoOpen={videoDetailsRequest === draft.video.id}
+									disabled={locked}
+									onalt={(value) => {
+										if (draft.video) draft.video.alt = value;
+									}}
+									onremove={() => {
+										draft.video = undefined;
+										draft.videoRecovery = 0;
+									}}
+								/>{/if}
+							{#if retainedVideo && draft.edit?.post.video}
+								<div class="video-editor">
+									<VideoPlayer
+										video={draft.edit.post.video}
+										{api}
+										did={draft.edit.post.author.did}
+										rkey={draft.edit.post.rkey}
+									/>
+									<label
+										>Video description<textarea
+											rows="2"
+											maxlength="1000"
+											value={str(
+												draft.embedChanges?.alt ??
+													record(draft.edit.editable.embed).alt
+											)}
+											oninput={(e) =>
+												(draft.embedChanges = { alt: e.currentTarget.value })}
+										></textarea></label
+									>
+									<button
+										type="button"
+										class="danger"
+										onclick={() => (draft.embedChanges = null)}
+										>Remove published video</button
+									>
+								</div>
+							{/if}
+						</section>
+					{/snippet}
+					{#if draft.kind === 'project'}{@render attachments()}{/if}
 					{#if draft.kind === 'project' && draft.project}<ProjectEditor
 							{api}
 							owner={session.id + ':' + session.did}
 							disabled={locked}
+							precedingHashtags={hashtagsInText(draft.text)}
 							project={draft.project}
-							part="main"
 							onchange={(value) => (draft.project = value)}
 						/>{/if}
 					<div class="post-text-label">
@@ -1283,75 +1515,29 @@
 							hint="required"
 							value={draft.text}
 							onchange={(value) => (draft.text = value)}
-							rows={draft.reply ? 5 : draft.kind === 'project' ? 6 : 3}
+							rows={draft.reply
+								? 5
+								: draft.kind === 'project'
+									? 6
+									: draft.quote
+										? 3
+										: 5}
 							disabled={locked}
 							className="post-text"
 							placeholder={draft.reply
 								? `Add your ${responseLabel(draft).toLowerCase()}…`
 								: draft.kind === 'project'
-									? 'Tell everyone about your project'
-									: "Share what you're making, learning, or thinking..."}
+									? `Tell everyone about your project.\n\n${postFormattingHelp}`
+									: draft.quote
+										? postPrompt
+										: `${postPrompt}\n\n${postFormattingHelp}`}
 						/>
 					</div>
 					<p class:over-limit={draftSize > 2000} class="character-count">
 						{draftSize}/2000
 					</p>
 
-					<section
-						class="composer-section attachment-section"
-						data-field="Photos"
-					>
-						{#if !draft.video && !retainedVideo && !retainedExternal}<PhotoAttachments
-								images={draft.images}
-								required={draft.kind === 'project'}
-								disabled={locked}
-								{canAddVideo}
-								onadd={addAttachments}
-								onchange={(images) => (draft.images = images)}
-								onBusyChange={mediaBusy}
-								onEditingChange={mediaEditing}
-							/>{/if}
-						{#if draft.video}<VideoAttachment
-								media={draft.video}
-								autoOpen={videoDetailsRequest === draft.video.id}
-								disabled={locked}
-								onalt={(value) => {
-									if (draft.video) draft.video.alt = value;
-								}}
-								onremove={() => {
-									draft.video = undefined;
-									draft.videoRecovery = 0;
-								}}
-							/>{/if}
-						{#if retainedVideo && draft.edit?.post.video}
-							<div class="video-editor">
-								<VideoPlayer
-									video={draft.edit.post.video}
-									{api}
-									did={draft.edit.post.author.did}
-									rkey={draft.edit.post.rkey}
-								/>
-								<label
-									>Video description<textarea
-										rows="2"
-										maxlength="1000"
-										value={str(
-											draft.embedChanges?.alt ??
-												record(draft.edit.editable.embed).alt
-										)}
-										oninput={(e) =>
-											(draft.embedChanges = { alt: e.currentTarget.value })}
-									></textarea></label
-								>
-								<button
-									type="button"
-									class="danger"
-									onclick={() => (draft.embedChanges = null)}
-									>Remove published video</button
-								>
-							</div>
-						{/if}
-					</section>
+					{#if draft.kind !== 'project'}{@render attachments()}{/if}
 					{#if draft.external && !draft.images.length && !draft.quote && !draft.video && !retainedVideo}<div
 							class="link-preview-section"
 							data-field="Link preview"
@@ -1409,7 +1595,7 @@
 								owner={session.id + ':' + session.did}
 								later={showSchedule}
 								value={scheduleAt}
-								disabled={locked || (!!tier && !tier() && !draft.scheduleId)}
+								disabled={locked}
 								fixed={!!draft.scheduleId}
 								allowed={canSchedule}
 								full={scheduleFull}
@@ -1420,14 +1606,6 @@
 							You can't schedule another post because you already have 3
 							scheduled posts. <a href="/scheduled">Manage scheduled posts</a>
 						</p>{/if}
-					{#if draft.kind === 'project' && draft.project}<ProjectEditor
-							{api}
-							owner={session.id + ':' + session.did}
-							disabled={locked}
-							project={draft.project}
-							part="details"
-							onchange={(value) => (draft.project = value)}
-						/>{/if}
 				</fieldset>
 			</div>
 			<footer class="composer-actions">

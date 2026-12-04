@@ -30,7 +30,6 @@ import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/shared/mutations/pds_record_operation_controller.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
-import 'package:craftsky_app/theme/chunky_icon_button.dart';
 import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
 import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart' as ui;
@@ -178,15 +177,7 @@ void main() {
       'Unsent draft',
     );
     expect(
-      tester
-          .widget<ChunkyIconButton>(
-            find.byWidgetPredicate(
-              (widget) =>
-                  widget is ChunkyIconButton &&
-                  widget.tooltip == 'Send message',
-            ),
-          )
-          .onPressed,
+      _sendButton(tester).onPressed,
       isNull,
     );
     expect(tester.takeException(), isNull);
@@ -731,11 +722,7 @@ void main() {
         same(editor),
       );
       expect(
-        tester
-            .widget<ChunkyIconButton>(
-              find.byType(ChunkyIconButton),
-            )
-            .onPressed,
+        _sendButton(tester).onPressed,
         isNull,
       );
       repository.connectionState = 'ready';
@@ -816,20 +803,15 @@ void main() {
       );
       expect(
         tester.getCenter(find.byType(TextField)).dy,
-        closeTo(tester.getCenter(find.byType(ChunkyIconButton)).dy, 4),
+        closeTo(tester.getCenter(_sendAction).dy, 4),
       );
-      final sendButton = find.descendant(
-        of: find.byType(ChunkyIconButton),
-        matching: find.byType(ChunkyButton),
-      );
-      expect(tester.widget<ChunkyButton>(sendButton).onPressed, isNull);
+      expect(_sendButton(tester).onPressed, isNull);
       await tester.enterText(find.byType(TextField), 'Unsent draft');
       await tester.pump();
-      expect(tester.widget<ChunkyButton>(sendButton).onPressed, isNotNull);
-      expect(
-        tester.widget<ChunkyButton>(sendButton).variant,
-        ChunkyButtonVariant.primary,
-      );
+      expect(_sendButton(tester).onPressed, isNotNull);
+      expect(_sendButton(tester).variant, ChunkyButtonVariant.primary);
+      expect(find.textContaining('delivery recovery'), findsNothing);
+      expect((await store.load(store.lease(account), id)).text, isEmpty);
       final previousPage = await repository.history(id);
       final pendingHistory = Completer<ChatMessagePage>();
       repository.pendingHistory = pendingHistory;
@@ -866,7 +848,7 @@ void main() {
       );
       expect(
         (await store.load(store.lease(account), id)).text,
-        'private-retained',
+        isEmpty,
       );
       await tester.pump();
       expect(find.byTooltip('Report message'), findsNothing);
@@ -898,6 +880,8 @@ void main() {
       expect(repository.leaves, 1);
       expect(closed, true);
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(controller.draft.composerText, isEmpty);
     },
   );
   testWidgets('UT-009 Send again warns before repeating the earlier message', (
@@ -1006,7 +990,7 @@ void main() {
       final view = await _pumpRequest(tester, repository, onClose: () {});
       await tester.enterText(find.byType(TextField), 'Outgoing attempt');
       await tester.pump();
-      await tester.tap(find.byTooltip('Send message'));
+      await tester.tap(_sendAction);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(ui.SimpleTextMessage), findsOneWidget);
@@ -1105,7 +1089,7 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'private-original');
       await tester.pump();
-      await tester.tap(find.byTooltip('Send message'));
+      await tester.tap(_sendAction);
       await tester.pump();
       expect(repository.sentText, 'private-original');
       expect(
@@ -1163,13 +1147,9 @@ void main() {
   );
 }
 
-ChunkyIconButton _sendButton(WidgetTester tester) =>
-    tester.widget<ChunkyIconButton>(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is ChunkyIconButton && widget.tooltip == 'Send message',
-      ),
-    );
+Finder get _sendAction => find.byKey(const Key('chat-send'));
+ChunkyButton _sendButton(WidgetTester tester) =>
+    tester.widget<ChunkyButton>(_sendAction);
 
 Future<({ChatConversationController controller, RecordingMessenger messenger})>
 _pumpRequest(

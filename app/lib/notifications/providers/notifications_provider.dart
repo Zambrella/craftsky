@@ -1,4 +1,6 @@
 import 'package:craftsky_app/auth/models/account_key.dart';
+import 'package:craftsky_app/auth/models/account_operation_canceled.dart';
+import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
 import 'package:craftsky_app/notifications/data/notification_repository.dart';
 import 'package:craftsky_app/notifications/models/craftsky_notification.dart';
@@ -22,27 +24,33 @@ class AccountNotifications extends _$AccountNotifications {
 
   @override
   Future<NotificationsState> build(AccountKey account) async {
+    final buildRef = ref;
     final generation = ++_generation;
-    final category = ref.watch(notificationFilterProvider);
+    final category = buildRef.watch(notificationFilterProvider);
     if (category != _loadedCategory) {
       _loadedPageCount = 1;
       _loadedCategory = category;
     }
-    final repo = await ref.watch(
+    // This watch owns the disposable repository for the retained list.
+    // ignore: riverpod_lint/only_use_keep_alive_inside_keep_alive
+    final repo = await buildRef.watch(
       accountNotificationRepositoryProvider(account).future,
     );
-    final registry = ref.read(sessionRegistryProvider).requireValue;
+    if (!buildRef.mounted) throw AccountOperationCanceled();
+    final registry = buildRef.read(sessionRegistryProvider).requireValue;
     final owner = registry.leaseFor(account);
     final (items, cursor, pageCount) = await _reloadPages(
       repo,
       category,
       _loadedPageCount,
+      isCurrent: () => buildRef.mounted && generation == _generation,
     );
-    if (ref.mounted && generation == _generation) {
-      _loadedPageCount = pageCount;
+    if (!buildRef.mounted || generation != _generation) {
+      throw AccountOperationCanceled();
     }
+    _loadedPageCount = pageCount;
     return NotificationsState(
-      items: _filterAndDedupe(ref.read, items),
+      items: _filterAndDedupe(buildRef.read, items, owner: owner),
       category: category,
       cursor: cursor,
       renderToken: ++_nextRenderToken,
@@ -51,35 +59,49 @@ class AccountNotifications extends _$AccountNotifications {
   }
 
   Future<void> loadMore() async {
+    final operationRef = ref;
     if (!state.hasValue || state.isLoading) return;
     final current = state.requireValue;
     final generation = _generation;
-    final category = ref.read(notificationFilterProvider);
+    final category = operationRef.read(notificationFilterProvider);
     if (!current.hasMore) return;
     state = const AsyncLoading<NotificationsState>();
     final next = await AsyncValue.guard(() async {
-      final repo = await ref.read(
+      // build's watch owns this repository throughout pagination.
+      // ignore: riverpod_lint/only_use_keep_alive_inside_keep_alive
+      final repo = await operationRef.read(
         accountNotificationRepositoryProvider(account).future,
       );
+      if (!operationRef.mounted ||
+          generation != _generation ||
+          operationRef.read(notificationFilterProvider) != category) {
+        throw AccountOperationCanceled();
+      }
       final page = await repo.list(
         cursor: current.cursor,
         category: category,
         limit: notificationsPageLimit,
       );
+      if (!operationRef.mounted ||
+          generation != _generation ||
+          operationRef.read(notificationFilterProvider) != category) {
+        throw AccountOperationCanceled();
+      }
       return NotificationsState(
         category: category,
-        items: _appendDeduped(
-          current.items,
-          _filterAndDedupe(ref.read, page.items),
+        items: _filterAndDedupe(
+          operationRef.read,
+          [...(state.value ?? current).items, ...page.items],
+          owner: current.owner,
         ),
         cursor: page.cursor,
         renderToken: current.renderToken,
         owner: current.owner,
       );
     });
-    if (ref.mounted &&
+    if (operationRef.mounted &&
         generation == _generation &&
-        ref.read(notificationFilterProvider) == category) {
+        operationRef.read(notificationFilterProvider) == category) {
       if (next.hasValue) _loadedPageCount++;
       state = next;
     }
@@ -98,10 +120,15 @@ class Notifications extends _$Notifications {
 
   @override
   Future<NotificationsState> build() async {
+    final buildRef = ref;
     final generation = ++_generation;
-    final owner = ref.read(sessionRegistryProvider).value?.activeLease?.session;
-    final repo = ref.watch(notificationRepositoryProvider);
-    final category = ref.watch(notificationFilterProvider);
+    final owner = buildRef
+        .read(sessionRegistryProvider)
+        .value
+        ?.activeLease
+        ?.session;
+    final repo = buildRef.watch(notificationRepositoryProvider);
+    final category = buildRef.watch(notificationFilterProvider);
     if (category != _loadedCategory) {
       _loadedPageCount = 1;
       _loadedCategory = category;
@@ -110,12 +137,14 @@ class Notifications extends _$Notifications {
       repo,
       category,
       _loadedPageCount,
+      isCurrent: () => buildRef.mounted && generation == _generation,
     );
-    if (ref.mounted && generation == _generation) {
-      _loadedPageCount = pageCount;
+    if (!buildRef.mounted || generation != _generation) {
+      throw AccountOperationCanceled();
     }
+    _loadedPageCount = pageCount;
     return NotificationsState(
-      items: _filterAndDedupe(ref.read, items),
+      items: _filterAndDedupe(buildRef.read, items),
       category: category,
       cursor: cursor,
       renderToken: ++_nextRenderToken,
@@ -124,36 +153,42 @@ class Notifications extends _$Notifications {
   }
 
   Future<void> loadMore() async {
+    final operationRef = ref;
     if (!state.hasValue || state.isLoading) return;
     final current = state.requireValue;
     final generation = _generation;
-    final category = ref.read(notificationFilterProvider);
+    final category = operationRef.read(notificationFilterProvider);
     if (!current.hasMore) return;
 
     state = const AsyncLoading<NotificationsState>();
 
     final next = await AsyncValue.guard(() async {
-      final repo = ref.read(notificationRepositoryProvider);
+      final repo = operationRef.read(notificationRepositoryProvider);
       final page = await repo.list(
         cursor: current.cursor,
         category: category,
         limit: notificationsPageLimit,
       );
+      if (!operationRef.mounted ||
+          generation != _generation ||
+          operationRef.read(notificationFilterProvider) != category) {
+        throw AccountOperationCanceled();
+      }
       return NotificationsState(
         category: category,
-        items: _appendDeduped(
-          current.items,
-          _filterAndDedupe(ref.read, page.items),
-        ),
+        items: _filterAndDedupe(operationRef.read, [
+          ...(state.value ?? current).items,
+          ...page.items,
+        ]),
         cursor: page.cursor,
         renderToken: current.renderToken,
         owner: current.owner,
       );
     });
 
-    if (!ref.mounted ||
+    if (!operationRef.mounted ||
         generation != _generation ||
-        ref.read(notificationFilterProvider) != category) {
+        operationRef.read(notificationFilterProvider) != category) {
       return;
     }
     if (next.hasValue) _loadedPageCount++;
@@ -170,12 +205,14 @@ class Notifications extends _$Notifications {
 Future<(List<CraftskyNotification>, String?, int)> _reloadPages(
   NotificationRepository repo,
   NotificationCategory? category,
-  int pageCount,
-) async {
+  int pageCount, {
+  required bool Function() isCurrent,
+}) async {
   final items = <CraftskyNotification>[];
   String? cursor;
   var loaded = 0;
   do {
+    if (!isCurrent()) throw AccountOperationCanceled();
     final page = await repo.list(
       limit: notificationsPageLimit,
       category: category,
@@ -204,14 +241,20 @@ int _suppressActor(
   final removed = value.items.length - retained.length;
   if (removed > 0) {
     update(AsyncData(value.copyWith(items: retained)));
+    if (current.isLoading) {
+      update(const AsyncLoading());
+    } else if (current.hasError) {
+      update(AsyncError(current.error!, current.stackTrace!));
+    }
   }
   return removed;
 }
 
 List<CraftskyNotification> _filterAndDedupe(
   BlockOverlayReader read,
-  List<CraftskyNotification> items,
-) {
+  List<CraftskyNotification> items, {
+  AccountSessionLease? owner,
+}) {
   final seen = <String>{};
   return [
     for (final item in items)
@@ -220,20 +263,9 @@ List<CraftskyNotification> _filterAndDedupe(
                 read,
                 item.actor.did,
                 authoritativeBlocking: item.actor.blocking ?? false,
+                owner: owner,
               )) &&
           seen.add(item.id))
         item,
-  ];
-}
-
-List<CraftskyNotification> _appendDeduped(
-  List<CraftskyNotification> current,
-  List<CraftskyNotification> next,
-) {
-  final seen = current.map((item) => item.id).toSet();
-  return [
-    ...current,
-    for (final item in next)
-      if (seen.add(item.id)) item,
   ];
 }

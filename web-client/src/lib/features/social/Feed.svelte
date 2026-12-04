@@ -1,7 +1,10 @@
 <script lang="ts">
-	import { appendPage } from '#lib/pagination.ts';
+	import { captureScrollAnchor } from '#lib/scroll-anchor.ts';
+	let feedElement = $state<HTMLElement>();
+
+	import { appendPage, reloadPages } from '#lib/pagination.ts';
 	import { dragScroll } from '#lib/drag-scroll.ts';
-	import { getContext, onMount, onDestroy, untrack } from 'svelte';
+	import { getContext, onMount, onDestroy, untrack, tick } from 'svelte';
 	import {
 		Publications,
 		publicationsContext,
@@ -17,7 +20,7 @@
 	import MemberPost from './MemberPost.svelte';
 	import { rememberPage } from '../shell/page-history';
 	import ProjectFiltersPage from './ProjectFiltersPage.svelte';
-	import { goto } from '$app/navigation';
+	import { goto, onNavigate } from '$app/navigation';
 	import { Work } from './work.svelte';
 	import Status from './Status.svelte';
 	import { label } from '#lib/public.ts';
@@ -25,9 +28,28 @@
 	import Icon from '../shell/Icon.svelte';
 	import ChoiceMenu from './ChoiceMenu.svelte';
 	import EmptyState from './EmptyState.svelte';
+	import LoadMore from '#lib/LoadMore.svelte';
 	import { craftFeeds, craftKey } from './craft-feeds';
+	import { craftIconMask } from './craft-icons';
+	import { craftChoice } from '../composer/project-options';
 	let { api, did }: { api: CraftskyAPI; did?: string } = $props();
 	const guest = $derived(api.audience === 'guest');
+	const tabStripId = 'home-feed-tabs';
+	let tabStrip = $state<HTMLElement>();
+	onNavigate(({ from, to }) => {
+		if (
+			!tabStrip ||
+			from?.url.pathname !== '/feed' ||
+			to?.url.pathname !== '/feed'
+		)
+			return;
+		const offset = tabStrip.scrollLeft;
+		// Feed query changes remount the strip along with the feed content.
+		return () => {
+			const nextStrip = document.getElementById(tabStripId);
+			if (nextStrip) nextStrip.scrollLeft = offset;
+		};
+	});
 	type FeedItem = {
 		key: string;
 		post: PostPresentation;
@@ -50,7 +72,7 @@
 	const snapshot = historyView?.value;
 	let loadedPages = snapshot?.pages || 0;
 	let disposed = false;
-	let loaded = !!snapshot;
+	let loaded = $state(!!snapshot);
 	let work = $state(new Work('social.Feed.action'));
 	let profile = $state<Profile | undefined>(
 		snapshot?.profile ?? untrack(() => currentProfile?.())
@@ -61,7 +83,9 @@
 		if (loaded)
 			historyView?.save({ profile, items, cursor, pages: loadedPages });
 	}
-	const craft = page.url.searchParams.get('craft') || '';
+	const requestedCraft = page.url.searchParams.get('craft') || '';
+	const craft =
+		craftChoice(requestedCraft)?.offered === false ? '' : requestedCraft;
 	const extendedNetwork = $derived(
 		!guest &&
 			!craft &&
@@ -93,54 +117,71 @@
 			return { ...item, key: item?.key ?? 'published:' + post.uri, post };
 		});
 	});
+	$effect.pre(() => {
+		void displayedItems;
+		if (!feedElement) return;
+		const restore = untrack(() => captureScrollAnchor(feedElement!));
+		void tick().then(restore);
+	});
 	async function load(more = false) {
+		if (disposed || work.busy || (more && !cursor)) return;
 		const request = historyView?.beginLoad();
 		await work.run(
 			async () => {
 				if (!guest && !profile) profile = await api.profiles.me();
-				const options = {
-					limit: guest ? 20 : 30,
-					cursor: more ? cursor : undefined
-				};
-				if (!craft && !guest) {
-					const result = await (extendedNetwork
-						? api.posts.extendedNetwork(options)
-						: api.posts.timeline(options));
+				const fetchPage = async (nextCursor?: string | null) => {
+					const options = {
+						limit: guest ? 20 : 30,
+						cursor: nextCursor
+					};
+					if (!craft && !guest) {
+						const result = await (extendedNetwork
+							? api.posts.extendedNetwork(options)
+							: api.posts.timeline(options));
+						return {
+							items: result.items.map((item) => ({
+								key: item.itemKey,
+								post: item.post,
+								reason: item.reason?.by,
+								followedBy: item.followedBy
+							})),
+							cursor: result.cursor
+						};
+					}
+					const result = await api.search.browseProjects({
+						...options,
+						craftType: craft
+							? [
+									craftChoice(craft)?.id ??
+										(craft.includes('#')
+											? craft
+											: `social.craftsky.feed.defs#${craft}`)
+								]
+							: undefined,
+						sort:
+							page.url.searchParams.get('sort') === 'popular'
+								? 'popular'
+								: 'chronological',
+						filters
+					});
 					return {
-						items: result.items.map((item) => ({
-							key: item.itemKey,
-							post: item.post,
-							reason: item.reason?.by,
-							followedBy: item.followedBy
+						items: result.items.map((post) => ({
+							key:
+								'uri' in post
+									? post.uri || crypto.randomUUID()
+									: crypto.randomUUID(),
+							post
 						})),
 						cursor: result.cursor
 					};
-				}
-				const result = await api.search.browseProjects({
-					...options,
-					craftType: craft
-						? [
-								craft.includes('#')
-									? craft
-									: `social.craftsky.feed.defs#${craft}`
-							]
-						: undefined,
-					sort:
-						page.url.searchParams.get('sort') === 'popular'
-							? 'popular'
-							: 'chronological',
-					filters
-				});
-				return {
-					items: result.items.map((post) => ({
-						key:
-							'uri' in post
-								? post.uri || crypto.randomUUID()
-								: crypto.randomUUID(),
-						post
-					})),
-					cursor: result.cursor
 				};
+				return more
+					? { ...(await fetchPage(cursor)), pages: loadedPages + 1 }
+					: reloadPages(
+							fetchPage,
+							Math.max(1, loadedPages),
+							(item) => item.key
+						);
 			},
 			(result) => {
 				if (request && !request.isCurrent()) return;
@@ -149,7 +190,7 @@
 					? appendPage(items, result.items, (item) => item.key)
 					: result.items;
 				cursor = result.cursor || null;
-				loadedPages = more ? loadedPages + 1 : 1;
+				loadedPages = result.pages;
 				loaded = true;
 				if (request)
 					request.save({ profile, items, cursor, pages: loadedPages });
@@ -189,7 +230,11 @@
 	});
 </script>
 
-<div class="feed-content" hidden={page.url.pathname.endsWith('/filters')}>
+<div
+	bind:this={feedElement}
+	class="feed-content"
+	hidden={page.url.pathname.endsWith('/filters')}
+>
 	<div class="workspace-heading">
 		<h1>Home</h1>
 		{#if craft || guest}<div class="heading-actions">
@@ -216,7 +261,13 @@
 					>{/if}
 			</div>{/if}
 	</div>
-	<nav class="tabs" use:dragScroll aria-label="Home feeds">
+	<nav
+		id={tabStripId}
+		bind:this={tabStrip}
+		class="tabs"
+		use:dragScroll
+		aria-label="Home feeds"
+	>
 		<a
 			href="/feed"
 			aria-current={!craft && !extendedNetwork ? 'page' : undefined}
@@ -230,12 +281,12 @@
 				><Icon name="extendedNetwork" size={18} />Extended network</a
 			>{/if}
 		{#each craftFeeds(currentProfile?.()?.crafts ?? profile?.crafts) as item}{@const key =
-				craftKey(item.id)}<a
+				craftKey(item.id)}{@const icon = craftIconMask(key)}<a
 				href={'/feed?craft=' + encodeURIComponent(item.id)}
 				aria-current={craftKey(craft) === key ? 'page' : undefined}
-				>{#if ['knitting', 'crochet', 'sewing', 'embroidery', 'quilting'].includes(key)}<span
+				>{#if icon}<span
 						class="feed-craft-icon"
-						style:--craft-icon={`url('/craft_icons/${key}.svg')`}
+						style:--craft-icon={icon}
 						aria-hidden="true"
 					></span>{/if}{label(key)}</a
 			>{/each}
@@ -243,16 +294,19 @@
 
 	<Status
 		{work}
+		showLoading={!loaded}
 		skeleton="posts"
 		reload={() => load()}
-	/>{#each displayedItems as item (item.key)}<MemberPost
-			value={item.post}
-			reason={item.reason}
-			followedBy={item.followedBy}
-			{api}
-			{did}
-			onRemove={() => (items = items.filter((old) => old.key !== item.key))}
-		/>{:else}{#if !work.busy && !work.error}<EmptyState
+	/>{#each displayedItems as item (item.key)}<div data-scroll-anchor={item.key}>
+			<MemberPost
+				value={item.post}
+				reason={item.reason}
+				followedBy={item.followedBy}
+				{api}
+				{did}
+				onRemove={() => (items = items.filter((old) => old.key !== item.key))}
+			/>
+		</div>{:else}{#if !work.busy && !work.error}<EmptyState
 				title={craft
 					? label(craft)
 					: extendedNetwork
@@ -277,11 +331,13 @@
 						>{:else}<a href={'/feed?craft=' + encodeURIComponent(craft)}
 							>Clear filters</a
 						>{/if}{/snippet}
-			</EmptyState>{/if}{/each}{#if cursor}<button
-			class="button next"
-			disabled={work.busy}
-			onclick={() => load(true)}>Load more</button
-		>{/if}
+			</EmptyState>{/if}{/each}{#if cursor}<LoadMore
+			loading={work.busy}
+			loadingLabel="Loading more posts"
+			autoLoad={!work.error && !page.url.pathname.endsWith('/filters')}
+			pageKey={cursor}
+			onclick={() => load(true)}
+		/>{/if}
 </div>
 {#if page.url.pathname.endsWith('/filters')}<ProjectFiltersPage />{/if}
 
@@ -340,13 +396,13 @@
 				box-shadow 120ms ease,
 				background 120ms ease;
 		}
-		:global(.app-main) .filter-trigger:hover {
+		:global(.app-main) .filter-trigger.icon-button:hover {
 			background: var(--primary-hover);
 			color: var(--on-primary);
 			transform: translate(-1px, -1px);
 			box-shadow: 4px 4px 0 var(--shadow);
 		}
-		:global(.app-main) .filter-trigger:active {
+		:global(.app-main) .filter-trigger.icon-button:active {
 			background: var(--primary-pressed);
 			transform: translate(3px, 3px);
 			box-shadow: none;
@@ -356,8 +412,8 @@
 		}
 	}
 	@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
-		:global(.app-main) .filter-trigger:hover,
-		:global(.app-main) .filter-trigger:active {
+		:global(.app-main) .filter-trigger.icon-button:hover,
+		:global(.app-main) .filter-trigger.icon-button:active {
 			transform: none;
 		}
 	}

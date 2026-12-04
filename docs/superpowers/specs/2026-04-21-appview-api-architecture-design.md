@@ -224,6 +224,34 @@ owner-fencing contract. No general PDS deletion endpoint is introduced.
 - `POST /v1/auth/logout` — per OAuth BFF spec. Continues to accept `?all=true`.
 - `GET /v1/whoami` — returns the authenticated user's DID + handle.
 
+### Account subscription checkout and management (13 November 2026)
+
+- `POST /v1/billing/web-paywall` prepares a new purchase through the RevenueCat
+  Web SDK. RevenueCat creates the checkout session.
+- `POST /v1/billing/web-checkout` resumes a previously recorded direct Stripe
+  checkout for the authenticated account. It accepts `{tier: "plus" | "business"}`
+  and returns `{url}` for a hosted attempt. A request with `presentation: "embedded"`
+  can recover an embedded attempt with `{clientSecret, publishableKey}`. The tier
+  and presentation must match the original operation. AppView checks fresh
+  reconciled subscription state before returning the session and reuses the
+  saved Stripe parameters and idempotency key if the original response was lost.
+  With no retained operation, it returns `503 web_checkout_unavailable`.
+  If the only pending operation is in another environment, it returns
+  `409 web_checkout_pending`.
+  Direct Stripe recovery retains its Managed Payments requirement.
+- `POST /v1/billing/web-management` accepts no body and returns `{url}` for a
+  short-lived Stripe Customer Portal session. AppView resolves the Stripe
+  customer through the authenticated DID's verified completed checkout; callers
+  cannot supply another customer or subscription identifier. Unmapped provider
+  history leaves management unavailable rather than selecting a customer by
+  email. These routes require ordinary current-member authentication, device
+  headers, eligibility and suspension checks, write-rate admission, and no-store
+  responses. Checkout and portal URLs are private capabilities, excluded from
+  diagnostics. RevenueCat reconciliation remains authoritative for access.
+
+See [ADR 027](../../adr/027-per-did-subscriptions.md) for identity, duplicate
+purchase protection and native-store boundaries.
+
 ### 4.6 Out of scope for v1 (explicitly)
 
 - Search

@@ -14,7 +14,7 @@ test.beforeEach(async ({ page, context }) => {
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ visual: true })
 	});
-	await page.route('https://status.craftsky.social/app.json', (route) =>
+	await page.route('**/api/service-status', (route) =>
 		route.fulfill({ json: { schemaVersion: 2, revision: 'fixture-healthy' } })
 	);
 	await page.route('https://fixture.craftsky.test/app-icon.png', (route) =>
@@ -295,15 +295,18 @@ test('extended network retains refreshed pages after muting from a card', async 
 		.click();
 	await page.getByRole('button', { name: 'Mute account', exact: true }).click();
 	await expect(page.getByText(/^fresh 0\./)).toBeVisible();
-	await page.getByRole('button', { name: 'Load more', exact: true }).click();
+	await page.evaluate(() =>
+		scrollTo({
+			top: document.documentElement.scrollHeight,
+			behavior: 'instant'
+		})
+	);
 	await expect(page.locator('.member-post')).toHaveCount(24);
 	await page
 		.getByRole('link', { name: 'Followed by Bob Maker' })
 		.first()
 		.click();
-	await expect(
-		page.getByRole('heading', { name: 'Bob Maker', exact: true })
-	).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bob Maker');
 	await page.goBack();
 	await expect(page.locator('.member-post')).toHaveCount(24);
 	expect(requests).toBe(3);
@@ -360,7 +363,12 @@ test('a relationship refresh supersedes an older in-flight network page', async 
 	});
 	await page.goto('/feed?source=extended-network');
 	await expect(page.locator('.member-post')).toHaveCount(12);
-	await page.getByRole('button', { name: 'Load more', exact: true }).click();
+	await page.evaluate(() =>
+		scrollTo({
+			top: document.documentElement.scrollHeight,
+			behavior: 'instant'
+		})
+	);
 	await started;
 	await page
 		.locator('.member-post')
@@ -517,7 +525,12 @@ test('extended network deep links retain their own pages, connection attribution
 		'Followed by dana.test'
 	);
 	await page.screenshot({ path: testInfo.outputPath('extended-network.png') });
-	await page.getByRole('button', { name: 'Load more', exact: true }).click();
+	await page.evaluate(() =>
+		scrollTo({
+			top: document.documentElement.scrollHeight,
+			behavior: 'instant'
+		})
+	);
 	await expect(page.locator('.member-post')).toHaveCount(24);
 	await page.evaluate(() => scrollTo({ top: 1150, behavior: 'instant' }));
 	await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -531,11 +544,21 @@ test('extended network deep links retain their own pages, connection attribution
 	await expect.poll(() => page.evaluate(() => scrollY)).toBe(networkY);
 	expect(networkRequests).toBe(2);
 	expect(followingRequests).toBe(1);
+	const refreshedContinuation = page.waitForResponse((response) => {
+		const url = new URL(response.url());
+		return (
+			url.pathname.endsWith('/feed/extended-network') &&
+			url.searchParams.get('cursor') === 'network-next'
+		);
+	});
 	await page.evaluate(() =>
 		window.dispatchEvent(new Event('craftsky-refresh'))
 	);
-	await expect(page.locator('.member-post')).toHaveCount(12);
-	expect(networkRequests).toBe(3);
+	await refreshedContinuation;
+	await expect(page.locator('.member-post')).toHaveCount(24);
+	await expect.poll(() => page.evaluate(() => scrollY)).toBe(networkY);
+	expect(networkRequests).toBe(4);
+	expect(followingRequests).toBe(1);
 });
 
 test('extended network retries initial and subsequent pages without losing loaded posts', async ({
@@ -564,7 +587,12 @@ test('extended network retries initial and subsequent pages without losing loade
 	await page.goto('/feed?source=extended-network');
 	await page.getByRole('button', { name: 'Retry', exact: true }).click();
 	await expect(page.locator('.member-post')).toHaveCount(12);
-	await page.getByRole('button', { name: 'Load more', exact: true }).click();
+	await page.evaluate(() =>
+		scrollTo({
+			top: document.documentElement.scrollHeight,
+			behavior: 'instant'
+		})
+	);
 	await expect(
 		page.getByRole('button', { name: 'Retry', exact: true })
 	).toBeVisible();
@@ -608,6 +636,24 @@ test('extended network has its own empty state and never inserts a newly publish
 	).toHaveCount(0);
 });
 
+test('switching feeds preserves the horizontal tab strip position', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/feed');
+	const tabs = page.getByRole('navigation', { name: 'Home feeds' });
+	const sewing = tabs.getByRole('link', { name: 'Sewing', exact: true });
+	await sewing.scrollIntoViewIfNeeded();
+	const offset = await tabs.evaluate((strip) => strip.scrollLeft);
+	expect(offset).toBeGreaterThan(0);
+
+	await switchTab(sewing);
+	await expect(sewing).toHaveAttribute('aria-current', 'page');
+	await expect
+		.poll(() => tabs.evaluate((strip) => strip.scrollLeft))
+		.toBe(offset);
+});
+
 test('feed tabs retain independent scroll positions and all loaded pages', async ({
 	page
 }) => {
@@ -632,7 +678,12 @@ test('feed tabs retain independent scroll positions and all loaded pages', async
 	});
 	await page.goto('/feed');
 	await expect(page.locator('.member-post')).toHaveCount(12);
-	await page.getByRole('button', { name: 'Load more', exact: true }).click();
+	await page.evaluate(() =>
+		scrollTo({
+			top: document.documentElement.scrollHeight,
+			behavior: 'instant'
+		})
+	);
 	await expect(page.locator('.member-post')).toHaveCount(24);
 	await page.evaluate(() => scrollTo({ top: 1250, behavior: 'instant' }));
 	await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -832,7 +883,12 @@ test('search categories retain loaded results and independent positions without 
 	const input = await page
 		.getByRole('searchbox', { name: 'Search CraftSky', exact: true })
 		.elementHandle();
-	await page.getByRole('button', { name: 'Load more', exact: true }).click();
+	await page.evaluate(() =>
+		scrollTo({
+			top: document.documentElement.scrollHeight,
+			behavior: 'instant'
+		})
+	);
 	await expect(page.locator('.member-post')).toHaveCount(24);
 	const tabs = page.getByRole('navigation', { name: 'Search categories' });
 	const positions = new Map<string, number>();
@@ -902,6 +958,27 @@ test('search categories retain loaded results and independent positions without 
 	);
 	expect(requests.get('posts')).toBe(3);
 	expect(await input!.evaluate((node) => node.isConnected)).toBe(true);
+});
+
+test('another maker’s search result can be reported from its card', async ({
+	page
+}) => {
+	await page.route('**/api/appview/v1/search/posts?*', (route) =>
+		route.fulfill({
+			json: { items: [networkPosts('reportable')[0].post, posts('own', 1)[0]] }
+		})
+	);
+	await page.goto('/search?q=knitting');
+	const own = page.locator('.member-post').filter({ hasText: 'own 0' });
+	await own.getByLabel('More post actions').click();
+	await expect(own.getByRole('button', { name: 'Report post' })).toHaveCount(0);
+	await own.getByLabel('More post actions').click();
+	const other = page
+		.locator('.member-post')
+		.filter({ hasText: 'reportable 0' });
+	await other.getByLabel('More post actions').click();
+	await other.getByRole('button', { name: 'Report post' }).click();
+	await expect(page.getByRole('dialog', { name: 'Report post' })).toBeVisible();
 });
 
 test('switching away from a loading search tab ignores its late result', async ({

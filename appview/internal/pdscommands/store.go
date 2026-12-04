@@ -118,6 +118,10 @@ type ReplayCommand struct {
 	Result          CommandResult
 }
 
+func (replay ReplayCommand) MatchesIntent(intent json.RawMessage) (bool, error) {
+	return equalCanonicalJSON(replay.Intent, intent)
+}
+
 func (store *Store) LookupCommand(ctx context.Context, owner syntax.DID, kind string, key uuid.UUID) (*ReplayCommand, error) {
 	var replay ReplayCommand
 	var commandID uuid.UUID
@@ -184,13 +188,22 @@ func (store *Store) PrepareOrReplayWithSelection(
 	if selectIdentity == nil {
 		return PreparedCommand{}, errors.New("command identity selector is unavailable")
 	}
+	return store.prepareOrReplay(ctx, request, func(context.Context, pgx.Tx) (syntax.ATURI, syntax.RecordKey, error) { return selectIdentity() })
+}
+
+// PrepareOrReplayWithTransactionalSelection also permits a domain-specific
+// create identity to be reserved atomically with first command preparation.
+func (store *Store) PrepareOrReplayWithTransactionalSelection(ctx context.Context, request PrepareRequest, selectIdentity func(context.Context, pgx.Tx) (syntax.ATURI, syntax.RecordKey, error)) (PreparedCommand, error) {
+	if selectIdentity == nil {
+		return PreparedCommand{}, errors.New("command identity selector is unavailable")
+	}
 	return store.prepareOrReplay(ctx, request, selectIdentity)
 }
 
 func (store *Store) prepareOrReplay(
 	ctx context.Context,
 	request PrepareRequest,
-	selectIdentity func() (syntax.ATURI, syntax.RecordKey, error),
+	selectIdentity func(context.Context, pgx.Tx) (syntax.ATURI, syntax.RecordKey, error),
 ) (PreparedCommand, error) {
 	if request.Owner == "" || request.OwnerGeneration < 1 || request.OperationKind == "" ||
 		request.OperationKey == uuid.Nil || request.FingerprintVersion < 1 || !json.Valid(request.ImmutableRequest) {
@@ -231,7 +244,7 @@ func (store *Store) prepareOrReplay(
 					return fmt.Errorf("check existing PDS command: %w", err)
 				}
 				if !exists {
-					selectedURI, selectedRkey, err := selectIdentity()
+					selectedURI, selectedRkey, err := selectIdentity(operationCtx, tx)
 					if err != nil {
 						return err
 					}
@@ -316,15 +329,35 @@ func (store *Store) prepareOrReplay(
 	return prepared, nil
 }
 
+// Accepted scheduled writes still need their result to finish local publication
+// and enqueue media cleanup. The schedule row disappears on finalization.
+const commandHeldForRecoverySQL = `(
+	EXISTS (SELECT 1 FROM bluesky_profiles profile WHERE profile.guest_visibility_hold_key=command.id)
+	OR (
+		command.operation_kind='scheduled_post_publish' AND command.state='accepted'
+		AND EXISTS (
+			SELECT 1 FROM scheduled_posts AS scheduled
+			WHERE scheduled.owner_did=command.owner_did
+			  AND scheduled.owner_generation=command.owner_generation
+			  AND scheduled.publication_rkey=command.selected_rkey
+			  AND scheduled.publication_record_bytes IS NOT NULL
+			  AND scheduled.id::text=command.immutable_request->>'scheduleId'
+			  AND scheduled.payload_version::text=command.immutable_request->>'payloadVersion'
+		)
+	)
+)`
+
 func (store *Store) CompactExpired(ctx context.Context, limit int) (int, error) {
 	if limit < 1 {
 		return 0, errors.New("command compaction limit must be positive")
 	}
 	rows, err := store.pool.Query(ctx, `
-		SELECT id FROM pds_commands
-		WHERE state IN ('accepted','rejected') AND replay_expires_at <= $1
- AND NOT EXISTS (SELECT 1 FROM bluesky_profiles profile WHERE profile.guest_visibility_hold_key=pds_commands.id)
-		ORDER BY replay_expires_at,id
+		SELECT command.id FROM pds_commands AS command
+		JOIN owner_lifecycles AS lifecycle ON lifecycle.owner_did=command.owner_did
+		WHERE command.state IN ('accepted','rejected') AND command.replay_expires_at <= $1
+		  AND lifecycle.state <> 'terminal'
+		  AND NOT `+commandHeldForRecoverySQL+`
+		ORDER BY command.replay_expires_at,command.id
 		LIMIT $2
 	`, store.now().UTC().Truncate(time.Microsecond), limit)
 	if err != nil {
@@ -351,10 +384,22 @@ func (store *Store) CompactExpired(ctx context.Context, limit int) (int, error) 
 			var owner syntax.DID
 			var kind string
 			var key uuid.UUID
-			if err := tx.QueryRow(ctx, `SELECT owner_did,operation_kind,operation_key FROM pds_commands WHERE id=$1`, id).Scan(&owner, &kind, &key); errors.Is(err, pgx.ErrNoRows) {
+			var ownerState ownerlifecycle.State
+			// Lock the lifecycle before the command key so no tombstone can
+			// be inserted after terminal purge is allowed to start.
+			if err := tx.QueryRow(ctx, `
+				SELECT command.owner_did,command.operation_kind,command.operation_key,lifecycle.state
+				FROM pds_commands AS command
+				JOIN owner_lifecycles AS lifecycle ON lifecycle.owner_did=command.owner_did
+				WHERE command.id=$1
+				FOR SHARE OF lifecycle
+			`, id).Scan(&owner, &kind, &key, &ownerState); errors.Is(err, pgx.ErrNoRows) {
 				return nil
 			} else if err != nil {
 				return err
+			}
+			if ownerState == ownerlifecycle.StateTerminal {
+				return nil
 			}
 			if err := lockScopedCommandKey(ctx, tx, owner, kind, key); err != nil {
 				return err
@@ -370,10 +415,10 @@ func (store *Store) CompactExpired(ctx context.Context, limit int) (int, error) 
 			if !ShouldCompact(state, replayExpiresAt, now) {
 				return nil
 			}
-			// Keep the owner recovery identity until its privacy hold is
-			// resolved. Command and hold writers take this same lock order.
+			// Recheck after locking the command in case a recovery hold was
+			// added after the candidate scan.
 			var held bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM bluesky_profiles WHERE guest_visibility_hold_key=$1)`, id).Scan(&held); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT `+commandHeldForRecoverySQL+` FROM pds_commands AS command WHERE command.id=$1`, id).Scan(&held); err != nil {
 				return err
 			}
 			if held {
@@ -416,6 +461,10 @@ func lockScopedCommandKey(ctx context.Context, tx pgx.Tx, owner syntax.DID, oper
 }
 
 func (store *Store) BeginDispatch(ctx context.Context, commandID uuid.UUID, plan ExactPlan) (DispatchAttempt, error) {
+	return store.beginDispatch(ctx, commandID, plan, nil)
+}
+
+func (store *Store) beginDispatch(ctx context.Context, commandID uuid.UUID, plan ExactPlan, authorize func(context.Context, pgx.Tx) error) (DispatchAttempt, error) {
 	if commandID == uuid.Nil || plan.Version < 1 || plan.FingerprintVersion < 1 || len(plan.Steps) == 0 {
 		return DispatchAttempt{}, errors.New("invalid exact dispatch plan")
 	}
@@ -497,6 +546,9 @@ func (store *Store) BeginDispatch(ctx context.Context, commandID uuid.UUID, plan
 			WHERE id=$1
 		`, commandID, plan.Version, now); err != nil {
 			return fmt.Errorf("mark PDS command dispatching: %w", err)
+		}
+		if authorize != nil {
+			return authorize(ctx, tx)
 		}
 		return nil
 	})

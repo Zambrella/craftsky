@@ -1,3 +1,6 @@
+import { craftIconIds } from '../social/craft-icons';
+import { label } from '../composer/project-options';
+
 /** Order and labels mirror Flutter SettingsPage and NotificationCategory.preferenceValues. */
 export const settingsGroups = [
 	{
@@ -25,6 +28,7 @@ export const settingsGroups = [
 	{
 		title: 'Business',
 		items: [
+			['business', 'Business details'],
 			['events', 'Events'],
 			['products', 'Products']
 		]
@@ -65,17 +69,22 @@ export const notificationLabels: Record<string, string> = {
 };
 export const backgroundLabels: Record<string, string> = {
 	none: 'None',
-	bayerdark: 'Dither',
-	cubedark: 'Grid',
-	dotcrossdark: 'Cross stitch',
-	scallopdark: 'Scallops',
-	skewdark: 'Diagonal weave',
-	x2: 'Crosshatch',
-	'craft-sewing': 'Sewing',
-	'craft-knitting': 'Knitting',
-	'craft-crochet': 'Crochet',
-	'craft-quilting': 'Quilting',
-	'craft-embroidery': 'Embroidery'
+	'animated-flow': 'Aurora',
+	'animated-waves': 'Colour pools',
+	'animated-weave': 'Sunset',
+	'animated-grain': 'Pigment',
+	'animated-marble': 'Marble',
+	'animated-textile': 'Woven',
+	'animated-ribbons': 'Ribbon bands',
+	'animated-silk': 'Liquid silk',
+	'animated-bloom': 'Light bloom',
+	'animated-sunbeams': 'Sunbeams',
+	'animated-lagoon': 'Lagoon',
+	'animated-nebula': 'Nebula',
+	'animated-prism': 'Prism',
+	...Object.fromEntries(
+		craftIconIds.map((craft) => [`craft-${craft}`, label(craft)])
+	)
 };
 export function visibleSettingsGroups(restricted: boolean, business: boolean) {
 	return settingsGroups

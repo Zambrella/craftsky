@@ -1,11 +1,23 @@
 <script lang="ts">
+	import ProfileShaderBackground from '../social/ProfileShaderBackground.svelte';
+	import { useSubscriptionFeature } from '../shell/subscription-feature';
+	const premium = useSubscriptionFeature();
+	import { profileShaderStyle } from '../social/profile-background-shader.ts';
+	import { texture } from '../social/model';
 	import { UserFacingError, userErrorMessage } from '#lib/user-facing-error.ts';
 	import LoggedOutVisibility from './LoggedOutVisibility.svelte';
 
 	import { fieldError } from '#lib/field-validation.ts';
 	import SingleSelect from '#lib/SingleSelect.svelte';
 	import { confirmNavigation } from '../social/navigation-prompt';
-	import { onMount, onDestroy } from 'svelte';
+	import { getContext, onMount, onDestroy } from 'svelte';
+	import {
+		messagesSessionContext,
+		type MessagesSession
+	} from '../messages/session';
+	const messagesSession = getContext<MessagesSession | undefined>(
+		messagesSessionContext
+	);
 
 	import Avatar from '#lib/Avatar.svelte';
 	import MultiSelect from '#lib/MultiSelect.svelte';
@@ -64,14 +76,9 @@
 			danger: true
 		}
 	);
-	let pattern = $derived(
-		background === 'none'
-			? ''
-			: background.startsWith('craft-')
-				? `/profile_backgrounds/${background}.svg`
-				: `/profile_backgrounds/${background}.png`
-	);
-	let allowsPlus = $state(false);
+	let pattern = $derived(texture({ colour, profileBackground: background }));
+	let loadedPlus = $state(false);
+	const allowsPlus = $derived(premium.allowed('plus', loadedPlus));
 	let canSetPolicy = $state(false),
 		chatState = $state('disabled');
 	let incoming = $state<'everyone' | 'following' | 'nobody'>('everyone'),
@@ -100,7 +107,11 @@
 			);
 		if (section === 'customisation')
 			return work.load(
-				() => Promise.all([api.profiles.me(), api.billing.access()]),
+				() =>
+					Promise.all([
+						api.profiles.me(),
+						premium.readAccess(() => api.billing.access())
+					]),
 				([profile, access]) => {
 					loaded = true;
 					const custom = effectiveCustomisation(profile.customisation);
@@ -110,14 +121,15 @@
 					savedBackground = background;
 					profileAvatar = profile.avatar || '';
 					profileName = profile.displayName || '';
-					allowsPlus = access.givesAccess && access.effectiveTier !== 'free';
+					loadedPlus = access.givesAccess && access.effectiveTier !== 'free';
 				},
 				'settings.Preferences.load'
 			);
 		if (section === 'messaging')
 			return work.load(
 				async () => {
-					const status = await api.chat.status();
+					const status = await (messagesSession?.loadStatus(true) ??
+						api.chat.status());
 					const [policy, prefs] = await Promise.all([
 						status.enabled && status.capabilities.canSetPolicy
 							? api.chat.incoming()
@@ -210,6 +222,7 @@
 		await work.run(
 			async () => {
 				const status = await api.chat.setConnection(enabled);
+				messagesSession?.setStatus(status);
 				if (status.enabled !== enabled)
 					throw new UserFacingError(
 						'Messaging connection change was not confirmed. Try again.'
@@ -328,7 +341,6 @@
 			>{/each}
 	</div>
 {:else if section === 'privacy'}
-	<LoggedOutVisibility {api} />
 	<div class="native-list">
 		<label class="switch-row native-option"
 			><SettingsIcon name="errorReporting" /><span class="tile-copy"
@@ -351,6 +363,7 @@
 			/></label
 		>
 	</div>
+	<LoggedOutVisibility {api} />
 {:else if !work.loading && loaded && section === 'languages'}
 	<section class="panel stack">
 		<SingleSelect
@@ -434,7 +447,7 @@
 							{ id: 'everyone', label: 'Everyone' },
 							{ id: 'peopleIFollow', label: 'People I follow' }
 						]}
-						disabled={work.busy}
+						disabled={work.busy || !!work.retry}
 						onchange={(value) => notification(category, 'scope', value)}
 					/>{/if}
 				<label class="switch-row notification-push"
@@ -443,7 +456,7 @@
 						role="switch"
 						aria-label={`${notificationLabels[category]} push notifications`}
 						checked={pref.pushEnabled}
-						disabled={work.busy}
+						disabled={work.busy || !!work.retry}
 						onchange={(event) =>
 							notification(
 								category,
@@ -458,10 +471,10 @@
 			<h2>Make your profile your own</h2>
 			<p>
 				Profile colours and backgrounds are included with CraftSky Plus and
-				Business. Manage purchases in the mobile app.
+				Business.
 			</p>
-			<a class="action" href="/settings/subscriptions"
-				>View subscription access</a
+			<button class="action" onclick={() => premium.require('Customisation')}
+				>Learn about subscriptions</button
 			>
 		</section>
 	{:else}<form class="stack customisation-form" onsubmit={saveCustomisation}>
@@ -472,10 +485,14 @@
 					aria-label="Profile customisation preview"
 					style={`--chosen-colour:${colours[colour]}`}
 				>
+					{#if profileShaderStyle(background) !== undefined}<ProfileShaderBackground
+							style={profileShaderStyle(background)!}
+							{colour}
+						/>{/if}
 					{#if pattern}<div
 							class="preview-pattern"
 							aria-hidden="true"
-							style={`mask-image:url('${pattern}')`}
+							style:mask-image={pattern}
 						></div>{/if}
 					<Avatar
 						author={{
@@ -498,7 +515,11 @@
 									name="colour"
 									bind:group={colour}
 									{value}
-								/>{value === 'lime' ? 'Green' : title(value)}</label
+								/>{value === 'lime'
+									? 'Green'
+									: value === 'dusty-pink'
+										? 'Dusty pink'
+										: title(value)}</label
 							>{/each}
 					</div>
 				</fieldset>
@@ -603,7 +624,9 @@
 <style>
 	.profile-preview {
 		height: 160px;
-		position: relative;
+		position: sticky;
+		top: var(--app-bar-height);
+		z-index: 2;
 		overflow: hidden;
 		display: flex;
 		align-items: center;
@@ -680,7 +703,7 @@
 		background: color-mix(in srgb, var(--ink) 30%, var(--paper));
 		color: var(--surface);
 		border-color: color-mix(in srgb, var(--ink) 40%, var(--paper));
-		box-shadow: 3px 3px 0 color-mix(in srgb, var(--ink) 20%, var(--paper));
+		box-shadow: 3px 3px 0 color-mix(in srgb, var(--shadow) 20%, var(--paper));
 	}
 	.notification-intro {
 		margin: 16px 0 24px;

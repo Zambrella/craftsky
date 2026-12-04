@@ -1,12 +1,10 @@
 import currencyScales from './currencies.json';
-import {
-	backgrounds,
-	colours,
-	record,
-	text,
-	type GrowthPoint
-} from './model.ts';
-import type { BillingState, BillingLicense } from '#lib/api/types.ts';
+import { backgrounds, colours, record, text } from './model.ts';
+import type {
+	BillingState,
+	FollowerGrowthPeriod,
+	FollowerGrowthPoint
+} from '#lib/api/types.ts';
 
 export { characterCount, requireRecordText } from './text-limits.ts';
 
@@ -37,7 +35,7 @@ export type TierState =
 	| 'pending'
 	| 'anomaly'
 	| 'unavailable';
-/** Keep native presentation precedence: unresolved state must not advertise assignments. */
+/** Keep native presentation precedence for unresolved provider state. */
 export function tierState(
 	state: BillingState,
 	tier: 'plus' | 'business'
@@ -85,17 +83,8 @@ export function tierState(
 		? 'active'
 		: 'dormant';
 }
-export function canAssignLicense(state: BillingState, license: BillingLicense) {
-	return (
-		license.assignable &&
-		tierState(state, license.tier) !== 'anomaly' &&
-		['active', 'cancelled'].includes(
-			tierState({ ...state, licenses: [license] }, license.tier)
-		)
-	);
-}
 export const tierStateLabel: Record<TierState, string> = {
-	empty: 'Available in the mobile app',
+	empty: 'No current subscription',
 	active: 'Active',
 	cancelled: 'Canceled; access continues until the current period ends',
 	dormant: 'Not currently providing access',
@@ -107,13 +96,13 @@ export const tierStateLabel: Record<TierState, string> = {
 
 /** Same padded integer axis, daily gaps and point markers as FollowerGrowthChart. */
 export function followerChart(
-	source: readonly GrowthPoint[],
-	period = '30d',
+	source: readonly FollowerGrowthPoint[],
+	period: FollowerGrowthPeriod = '30d',
 	width = 600
 ) {
 	let points = source;
 	if (period === '1y') {
-		const months = new Map<string, GrowthPoint>();
+		const months = new Map<string, FollowerGrowthPoint>();
 		for (const point of source) {
 			const month = point.date.slice(0, 7) + '-01';
 			const previous = months.get(month);
@@ -125,7 +114,7 @@ export function followerChart(
 		points = [...months.values()];
 	}
 	const observed = points.filter(
-		(point): point is GrowthPoint & { count: number } =>
+		(point): point is FollowerGrowthPoint & { count: number } =>
 			point.count !== null && Number.isFinite(point.count)
 	);
 	if (!observed.length) return undefined;

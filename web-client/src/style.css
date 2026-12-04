@@ -32,6 +32,7 @@
 	--paper: #f5efe4;
 	--paper-2: #efe7d6;
 	--image-frame: #f8f8f8;
+	--post-image-max-height: min(70svh, 700px);
 	--surface: #fff;
 	--ink: #161210;
 	--ink-2: #3e3733;
@@ -55,9 +56,18 @@
 	--lilac: #c9b8e8;
 	--hairline: #16121026;
 	--shadow: #161210;
+	--field-padding-block: 14px;
+	--field-padding-inline: 16px;
+	--field-min-height: 55px;
+	--field-label-gap: 8px;
 	--card-radius: 14px;
 	--header-height: 64px;
 	--app-bar-height: 56px;
+	--app-bar-title-size: 20px;
+	--app-bar-title-weight: 600;
+	--app-bar-title-line-height: 1.25;
+	--app-bar-padding: 3px 16px;
+	--app-content-max-width: 800px;
 	color-scheme: light;
 	font-family: Outfit, system-ui, sans-serif;
 	font-size: 16px;
@@ -84,7 +94,7 @@
 		--on-primary: #171513;
 		--primary-soft: #1535d6;
 		--red-soft: #5a211d;
-		--red-ink: #f5efe4;
+		--red-ink: #ff8a80;
 		--butter: #5a4815;
 		--clay: #6a2f1a;
 		--moss: #425626;
@@ -111,7 +121,7 @@
 	--on-primary: #171513;
 	--primary-soft: #1535d6;
 	--red-soft: #5a211d;
-	--red-ink: #f5efe4;
+	--red-ink: #ff8a80;
 	--butter: #5a4815;
 	--clay: #6a2f1a;
 	--moss: #425626;
@@ -447,6 +457,8 @@ footer a {
 	margin-top: 16px;
 }
 .gallery {
+	width: 100%;
+	max-height: var(--post-image-max-height);
 	display: flex;
 	align-items: stretch;
 	gap: 12px;
@@ -469,13 +481,18 @@ footer a {
 	outline-offset: -1px;
 	border-radius: 6px;
 }
-.gallery img {
+.gallery img,
+.post-image-preview {
 	display: block;
 	width: 100%;
 	height: auto;
-	max-height: min(70svh, 700px);
+	max-height: var(--post-image-max-height);
 	object-fit: contain;
 	border-radius: 6px;
+}
+.gallery img {
+	height: 100%;
+	min-height: 0;
 }
 .gallery > a:focus-visible {
 	outline-offset: -4px;
@@ -562,20 +579,6 @@ video {
 	line-height: 1.4;
 	margin: 8px 0 12px;
 	background: var(--primary-soft);
-}
-.sponsored {
-	background: var(--red-soft);
-	color: var(--red-ink);
-}
-.business-label {
-	color: var(--primary);
-	font-size: 13px;
-	font-weight: 700;
-	line-height: 1.3;
-}
-.author .business-label {
-	display: block;
-	font-size: 12px;
 }
 .project-details {
 	margin-top: 12px;
@@ -668,10 +671,6 @@ dd ul {
 	font-size: 13px;
 	color: var(--ink-2);
 	margin-top: 2px;
-}
-.profile-identity .business-label {
-	margin-top: 2px;
-	font-size: 15px;
 }
 .handle {
 	font-size: 14px;
@@ -899,13 +898,23 @@ select,
 textarea {
 	width: 100%;
 	min-width: 0;
-	padding: 14px 16px;
+	padding: var(--field-padding-block) var(--field-padding-inline);
 	border: 1.5px solid var(--ink-3);
 	border-radius: 14px;
 	background: var(--surface);
 	box-shadow: none;
 	font-weight: 400;
 	font-size: 16px;
+}
+:where(
+	input:not([type='checkbox'], [type='radio'], [type='file'], [type='color']),
+	select
+) {
+	min-height: var(--field-min-height);
+}
+:is(input, textarea)::placeholder {
+	color: var(--ink-3);
+	opacity: 1;
 }
 :is(
 	input:not([type='checkbox']):not([type='radio']):not([type='file']):not(
@@ -1085,13 +1094,16 @@ summary {
 	margin: 0;
 }
 .workspace-header,
-.workspace-heading {
+.workspace-heading,
+.page-appbar {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
 	gap: 12px;
-	padding: 3px 16px;
+	padding: var(--app-bar-padding);
+	height: var(--app-bar-height);
 	min-height: var(--app-bar-height);
+	flex-shrink: 0;
 	position: sticky;
 	top: 0;
 	z-index: 9;
@@ -1099,9 +1111,13 @@ summary {
 	background: var(--paper);
 }
 .workspace-header h1,
-.workspace-heading h1 {
-	font-size: 20px;
-	line-height: 1.25;
+.workspace-heading h1,
+h1.workspace-heading,
+.app-main .page-appbar > :is(h1, h2) {
+	font-family: Outfit, system-ui, sans-serif;
+	font-size: var(--app-bar-title-size);
+	font-weight: var(--app-bar-title-weight);
+	line-height: var(--app-bar-title-line-height);
 	letter-spacing: 0;
 }
 .workspace-header select {
@@ -1287,14 +1303,6 @@ summary {
 }
 .product-grid .panel {
 	margin: 0;
-}
-.filter-panel {
-	padding: 8px;
-	border: 1.5px solid var(--hairline);
-	border-radius: 12px;
-}
-.filter-panel .form-grid {
-	padding: 10px 0;
 }
 .member-profile .tabs {
 	overflow-x: auto;
@@ -1502,15 +1510,19 @@ dialog > button {
 	white-space: nowrap;
 }
 .app-main {
-	width: min(calc(100% - 256px), 800px);
-	max-width: 800px;
-	margin: 0 auto 0 max(calc((100vw - 256px - 800px) / 2 + 256px), 256px);
+	width: min(calc(100% - 256px), var(--app-content-max-width));
+	max-width: var(--app-content-max-width);
+	margin: 0 auto 0
+		max(calc((100vw - 256px - var(--app-content-max-width)) / 2 + 256px), 256px);
 	min-height: 100svh;
 	font-size: 14px;
 }
 .app-main.has-discovery {
-	width: min(calc(100% - 605.5px), 800px);
-	margin-left: max(calc((100vw - 605.5px - 800px) / 2 + 256px), 256px);
+	width: min(calc(100% - 605.5px), var(--app-content-max-width));
+	margin-left: max(
+		calc((100vw - 605.5px - var(--app-content-max-width)) / 2 + 256px),
+		256px
+	);
 }
 .app-discovery {
 	position: fixed;
@@ -1631,6 +1643,9 @@ dialog > button {
 	padding: 8px;
 }
 @media (max-width: 900px) {
+	:root {
+		--post-image-max-height: min(65svh, 700px);
+	}
 	.app-topbar.visible {
 		display: flex;
 		align-items: center;
@@ -1795,6 +1810,9 @@ dialog > button {
 		gap: 8px;
 		padding: 14px 20px;
 		border-radius: 22px;
+	}
+	.app-main:has(~ .compose-fab) {
+		padding-bottom: 88px;
 	}
 	.workspace-header,
 	.workspace-heading {
@@ -2072,7 +2090,7 @@ label:has(input:not([type='checkbox']):not([type='radio']):not([type='file'])) {
 label :is(input, textarea, select, button, a) {
 	pointer-events: auto;
 }
-:is(
+:where(
 		input:not([type='checkbox']):not([type='radio']):not([type='file']),
 		textarea,
 		select
@@ -2111,8 +2129,20 @@ label:has(input[type='file'][aria-invalid='true']) {
 	outline-offset: 2px;
 }
 
-.native-single-select:has(input[aria-invalid='true']) .single-field,
 .native-multi-select:has(input[aria-invalid='true']) .selection-field {
 	outline: 2px solid var(--red-ink);
 	outline-offset: -2px;
+}
+
+.select-option-top-level {
+	--select-option-weight: 700;
+}
+
+:is(.single-choices, .select-choices)
+	> :is(button, label)
+	+ .select-option-parent,
+:is(.single-choices, .select-choices)
+	> .select-option-child
+	+ :is(button, label):not(.select-option-child) {
+	margin-block-start: 6px;
 }

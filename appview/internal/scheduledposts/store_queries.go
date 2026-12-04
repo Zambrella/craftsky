@@ -232,14 +232,46 @@ const deleteUnclaimedPrivateMediaSQL = `
 `
 
 const selectScheduledPostForUpdateSQL = `
-	SELECT status, payload_version
+	SELECT status, payload_version, publication_record_bytes IS NOT NULL
 	FROM scheduled_posts
 	WHERE owner_did=$1 AND id=$2 AND owner_generation=$3
 	FOR UPDATE
 `
 
+const publicationCommandRequiresReconciliationSQL = `
+	(command.state IN ('ambiguous', 'accepted')
+	 OR (command.state='dispatching' AND COALESCE((
+		SELECT dispatch.outcome FROM pds_command_dispatches AS dispatch
+		WHERE dispatch.command_id=command.id
+		ORDER BY dispatch.attempt_ordinal DESC LIMIT 1
+	 ), '') NOT IN ('invalid_swap', 'rate_limited')))
+`
+
+const selectDispatchedPublicationSQL = `
+	SELECT command.terminal_response_body
+	FROM pds_commands AS command
+	WHERE command.owner_did=$1 AND command.owner_generation=$2
+	  AND command.operation_kind=$3 AND command.operation_key=$4
+	  AND ` + publicationCommandRequiresReconciliationSQL + `
+`
+
+// The legacy Needs attention state may still have a frozen publication journal.
+// Match its selected record together with the stored schedule ID and version.
+const hasDispatchedPublicationForRowSQL = `
+	EXISTS (
+		SELECT 1 FROM pds_commands AS command
+		WHERE command.owner_did=posts.owner_did
+		  AND command.owner_generation=posts.owner_generation
+		  AND command.operation_kind='` + scheduledPublicationOperation + `'
+		  AND command.selected_rkey=posts.publication_rkey
+		  AND command.immutable_request->>'scheduleId'=posts.id::text
+		  AND command.immutable_request->>'payloadVersion'=posts.payload_version::text
+		  AND ` + publicationCommandRequiresReconciliationSQL + `
+	)
+`
+
 const selectAttachedScheduledMediaForUpdateSQL = `
-	SELECT id, object_key, owner_generation
+	SELECT id, object_key
 	FROM scheduled_post_media
 	WHERE owner_did=$1 AND schedule_id=$2 AND owner_generation=$3
 	ORDER BY ordinal
@@ -270,7 +302,7 @@ const updateScheduledPostSQL = `
 	    needs_attention_expires_at=NULL,
 	    updated_at=$7
 	WHERE owner_did=$1 AND id=$2 AND owner_generation=$3
-	RETURNING payload_version
+	RETURNING payload_version, operation_id
 `
 
 const lockScheduledPostOwnerForTransactionSQL = `
@@ -484,26 +516,29 @@ const selectExpiredFinalPublishingSQL = `
 	  ON lifecycle.owner_did=posts.owner_did
 	 AND lifecycle.generation=posts.owner_generation
 	 AND lifecycle.state='active'
-	WHERE posts.status='publishing'
-	  AND posts.lease_expires_at <= $2
-	  AND posts.attempt_count >= 6
-	ORDER BY posts.lease_expires_at, posts.id
+	WHERE (posts.status='publishing' AND posts.lease_expires_at <= $2 AND posts.attempt_count >= 6)
+	   OR (posts.status='needs_attention' AND posts.publication_record_bytes IS NOT NULL
+	       AND ` + hasDispatchedPublicationForRowSQL + `)
+	ORDER BY COALESCE(posts.lease_expires_at, posts.needs_attention_at), posts.id
 	LIMIT $1
 	FOR UPDATE OF posts SKIP LOCKED
 `
 
 const reclaimExpiredFinalPublishingSQL = `
 	UPDATE scheduled_posts
-	SET lease_token=$4,
+	SET status='publishing',
+	    lease_token=$4,
 	    lease_expires_at=$5,
+	    attempt_count=6,
 	    last_error_code='leaseExpired',
+	    needs_attention_at=NULL,
+	    needs_attention_expires_at=NULL,
 	    updated_at=$6
 	WHERE owner_did=$1
 	  AND id=$2
 	  AND owner_generation=$3
-	  AND status='publishing'
-	  AND attempt_count >= 6
-	  AND lease_expires_at <= $6
+	  AND (status='needs_attention'
+	       OR (status='publishing' AND attempt_count >= 6 AND lease_expires_at <= $6))
 `
 
 const selectDueScheduledPostsSQL = `
@@ -558,6 +593,7 @@ const selectExpiredNeedsAttentionMediaSQL = `
 	 AND posts.id=media.schedule_id
 	WHERE posts.status='needs_attention'
 	  AND posts.needs_attention_expires_at <= $1
+	  AND NOT (posts.publication_record_bytes IS NOT NULL AND ` + hasDispatchedPublicationForRowSQL + `)
 	ORDER BY media.object_key
 	FOR UPDATE OF media, posts
 `
@@ -568,8 +604,9 @@ const deleteExpiredUnclaimedMediaSQL = `
 `
 
 const deleteExpiredNeedsAttentionSQL = `
-	DELETE FROM scheduled_posts
-	WHERE status='needs_attention' AND needs_attention_expires_at <= $1
+	DELETE FROM scheduled_posts AS posts
+	WHERE posts.status='needs_attention' AND posts.needs_attention_expires_at <= $1
+	  AND NOT (posts.publication_record_bytes IS NOT NULL AND ` + hasDispatchedPublicationForRowSQL + `)
 `
 
 const deleteExpiredTombstonesSQL = `

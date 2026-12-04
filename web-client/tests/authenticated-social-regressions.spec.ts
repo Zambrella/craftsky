@@ -1,5 +1,89 @@
 import { test, expect } from '@playwright/test';
 const base = 'http://127.0.0.1:19846';
+
+test('compact feeds reserve FAB clearance and show sponsored tooltips', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 402, height: 874 });
+	await page.route('**/api/appview/v1/feed/timeline*', (route) =>
+		route.fulfill({
+			json: {
+				items: [{ itemKey: 'only', post: { ...post(), sponsored: true } }]
+			}
+		})
+	);
+	await page.goto('/feed');
+	await expect(page.getByRole('button', { name: 'Create post' })).toBeVisible();
+	await expect(page.getByText('Sponsored', { exact: true })).toHaveAttribute(
+		'title',
+		'The creator marked this post as sponsored because they received money, products, or another benefit.'
+	);
+	expect(
+		await page
+			.locator('main')
+			.evaluate((node) => parseFloat(getComputedStyle(node).paddingBottom))
+	).toBeGreaterThanOrEqual(88);
+});
+
+test('liking and unliking a reply keeps its branch expanded', async ({
+	page
+}) => {
+	const root = post(),
+		comment = { ...post('comment', 'Parent comment'), replyCount: 2 },
+		reply = post('reply', 'Expanded reply');
+	await page.route('**/api/appview/v1/posts/*/*', (route) =>
+		route.fulfill({ json: root })
+	);
+	await page.route('**/api/appview/v1/posts/*/*/comments*', (route) =>
+		route.fulfill({
+			json: {
+				post: root,
+				sort: 'oldest',
+				comments: {
+					items: [
+						{
+							post: comment,
+							placement: 'normal',
+							replies: { loaded: false, items: [] }
+						}
+					]
+				}
+			}
+		})
+	);
+	await page.route('**/api/appview/v1/posts/*/*/replies*', (route) =>
+		route.fulfill({
+			json: { loaded: true, items: [{ post: reply, flattened: false }] }
+		})
+	);
+	await page.route('**/api/appview/v1/posts/*/*/likes', (route) =>
+		route.request().method() === 'DELETE'
+			? route.fulfill({ status: 204 })
+			: route.fulfill({
+					status: 201,
+					json: {
+						uri: 'at://did:plc:alice/social.craftsky.feed.like/test',
+						cid: 'like-cid'
+					}
+				})
+	);
+	await page.goto('/posts/did%3Aplc%3Aalice/root');
+	await page.getByRole('button', { name: /Show 2 replies/ }).click();
+	const branch = page
+		.locator('.member-post')
+		.filter({ hasText: 'Expanded reply' });
+	await branch.getByRole('button', { name: 'Like', exact: true }).click();
+	await expect(
+		branch.getByRole('button', { name: 'Like', exact: true })
+	).toHaveAttribute('aria-pressed', 'true');
+	await branch.getByRole('button', { name: 'Like', exact: true }).click();
+	await expect(
+		branch.getByRole('button', { name: 'Like', exact: true })
+	).toHaveAttribute('aria-pressed', 'false');
+	await expect(
+		page.getByRole('button', { name: 'Hide replies', exact: true })
+	).toBeVisible();
+});
 const alice = {
 	id: '0c10030a-6208-43c2-8048-d3edcc609271',
 	did: 'did:plc:alice',
@@ -41,7 +125,7 @@ const post = (rkey = 'root', text = 'VISIBLE_REFRESH_CANARY') => ({
 	viewerHasSaved: false
 });
 test.beforeEach(async ({ context, page }) => {
-	await page.route('https://status.craftsky.social/app.json', (route) =>
+	await page.route('**/api/service-status', (route) =>
 		route.fulfill({ json: { schemaVersion: 2, revision: 'fixture-healthy' } })
 	);
 	await fetch('http://127.0.0.1:19847/__test/reset');
@@ -172,6 +256,7 @@ test('craft filters support multiple selections, repeated wire values and URL re
 			.getByRole('group', { name: 'Pattern difficulty options', exact: true })
 			.getByRole('checkbox', { name: 'Intermediate', exact: true })
 	).toHaveCount(1);
+	await page.keyboard.press('Escape');
 	await page
 		.getByRole('searchbox', { name: 'Project type', exact: true })
 		.click();
@@ -187,32 +272,29 @@ test('craft filters support multiple selections, repeated wire values and URL re
 		.getByRole('checkbox', { name: 'Accessory', exact: true })
 		.click();
 	await page
-		.getByRole('searchbox', { name: 'Project subtype', exact: true })
+		.getByRole('searchbox', { name: 'Knitting method', exact: true })
 		.click();
-	expect(
-		await page
-			.getByRole('group', { name: 'Project subtype options', exact: true })
-			.getByRole('checkbox')
-			.count()
-	).toBeGreaterThan(1);
-	await page.keyboard.press('Escape');
-	await page.getByRole('searchbox', { name: 'Color', exact: true }).click();
 	await page
-		.getByRole('group', { name: 'Color options', exact: true })
-		.getByRole('checkbox', { name: 'Blue', exact: true })
+		.getByRole('group', { name: 'Knitting method options', exact: true })
+		.getByRole('checkbox', { name: 'Hand', exact: true })
 		.click();
-	await page.getByRole('searchbox', { name: 'Color', exact: true }).click();
 	await page
-		.getByRole('group', { name: 'Color options', exact: true })
-		.getByRole('checkbox', { name: 'Red', exact: true })
+		.getByRole('searchbox', { name: 'Knitting method', exact: true })
+		.click();
+	await page
+		.getByRole('group', { name: 'Knitting method options', exact: true })
+		.getByRole('checkbox', { name: 'Machine', exact: true })
 		.click();
 	await page
 		.getByRole('button', { name: 'Apply filters', exact: true })
 		.click();
 	await expect.poll(() => requests.length).toBe(2);
 	const query = requests[1].searchParams;
-	expect(query.getAll('color').sort()).toEqual(['blue', 'red']);
-	expect(query.getAll('projectType').sort()).toEqual([
+	expect(query.getAll('knittingMethod').sort()).toEqual([
+		'social.craftsky.project.knitting.defs#hand',
+		'social.craftsky.project.knitting.defs#machine'
+	]);
+	expect(query.getAll('projectItem').sort()).toEqual([
 		'social.craftsky.project.defs#accessory',
 		'social.craftsky.project.defs#garment'
 	]);
@@ -225,16 +307,18 @@ test('craft filters support multiple selections, repeated wire values and URL re
 	await expect(
 		page.getByRole('region', { name: 'Filter Knitting projects', exact: true })
 	).toBeVisible();
-	await page.getByRole('searchbox', { name: 'Color', exact: true }).click();
+	await page
+		.getByRole('searchbox', { name: 'Knitting method', exact: true })
+		.click();
 	await expect(
 		page
-			.getByRole('group', { name: 'Color options', exact: true })
-			.getByRole('checkbox', { name: 'Blue', exact: true })
+			.getByRole('group', { name: 'Knitting method options', exact: true })
+			.getByRole('checkbox', { name: 'Hand', exact: true })
 	).toBeChecked();
 	await expect(
 		page
-			.getByRole('group', { name: 'Color options', exact: true })
-			.getByRole('checkbox', { name: 'Red', exact: true })
+			.getByRole('group', { name: 'Knitting method options', exact: true })
+			.getByRole('checkbox', { name: 'Machine', exact: true })
 	).toBeChecked();
 });
 test('pin controls use the actual slot state and exclude replies', async ({
@@ -283,6 +367,66 @@ test('pin controls use the actual slot state and exclude replies', async ({
 	await expect(
 		replyCard.getByRole('link', { name: 'Quote post', exact: true })
 	).toHaveCount(0);
+});
+test('a successful pin refreshes the profile order and pinned attribution', async ({
+	page
+}) => {
+	const recent = post('recent', 'MOST_RECENT_POST');
+	const older = post('older', 'OLDER_POST_TO_PIN');
+	let pinned = false;
+	await page.route('**/api/appview/v1/profiles/me/pins', (route) =>
+		route.fulfill({ json: {} })
+	);
+	await page.route('**/api/appview/v1/profiles/*/posts*', (route) =>
+		route.fulfill({
+			json: pinned
+				? { items: [older, recent], pinnedPostUri: older.uri }
+				: { items: [recent, older] }
+		})
+	);
+	await page.route('**/api/appview/v1/posts/*/older/pin', (route) => {
+		pinned = true;
+		return route.fulfill({ json: { standardPostUri: older.uri } });
+	});
+
+	await page.goto('/profiles/did%3Aplc%3Aalice?tab=posts');
+	const cards = page.locator('.member-post');
+	await expect(cards.first()).toContainText('MOST_RECENT_POST');
+	const target = cards.filter({ hasText: 'OLDER_POST_TO_PIN' });
+	await target.locator('summary[aria-label="More post actions"]').click();
+	await target.getByRole('button', { name: 'Pin', exact: true }).click();
+	await expect(cards.first()).toContainText('OLDER_POST_TO_PIN');
+	await expect(target.getByText('Pinned post', { exact: true })).toBeVisible();
+	await expect(page.getByText('Pinned post', { exact: true })).toHaveCount(1);
+});
+test('profile pagination restarts after its pin cursor becomes stale', async ({
+	page
+}) => {
+	const original = post('original', 'OLD_PROFILE_PAGE');
+	const recent = post('recent', 'LATEST_PROFILE_POST');
+	let initial = true;
+	await page.route('**/api/appview/v1/profiles/*/posts*', (route) => {
+		const cursor = new URL(route.request().url()).searchParams.get('cursor');
+		if (cursor === 'previous-pin')
+			return route.fulfill({ status: 400, json: { error: 'invalid_cursor' } });
+		if (initial) {
+			initial = false;
+			return route.fulfill({
+				json: { items: [original], cursor: 'previous-pin' }
+			});
+		}
+		return route.fulfill({
+			json: { items: [recent], pinnedPostUri: recent.uri }
+		});
+	});
+	await page.goto('/profiles/did%3Aplc%3Aalice?tab=posts');
+	await expect(
+		page.getByText('LATEST_PROFILE_POST', { exact: true })
+	).toBeVisible();
+	await expect(page.getByText('Pinned post', { exact: true })).toBeVisible();
+	await expect(page.getByText('OLD_PROFILE_PAGE', { exact: true })).toHaveCount(
+		0
+	);
 });
 test('a profile Message destination opens the selected recipient conversation', async ({
 	page

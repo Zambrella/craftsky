@@ -11,6 +11,7 @@ import 'package:craftsky_app/profile/widgets/profile_customisation_theme.dart';
 import 'package:craftsky_app/settings/pages/profile_customisation_page.dart';
 import 'package:craftsky_app/shared/image/image_cache_providers.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
+import 'package:craftsky_app/shared/widgets/craft_icon.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,7 +42,11 @@ Widget _app({
   ThemeData? theme,
   TextScaler textScaler = TextScaler.noScaling,
 }) => ProviderScope(
-  overrides: [profileRepositoryProvider.overrideWithValue(repository)],
+  overrides: [
+    // This override belongs to the test harness's root ProviderScope.
+    // ignore: riverpod_lint/scoped_providers_should_specify_dependencies
+    profileRepositoryProvider.overrideWithValue(repository),
+  ],
   child: MessengerScope(
     messenger: RecordingMessenger(),
     child: MaterialApp(
@@ -144,7 +149,6 @@ void main() {
       tester.widget<ProfileAvatar>(find.byType(ProfileAvatar)).showShadow,
       isFalse,
     );
-    expect(find.widgetWithText(ChunkyButton, 'Save'), findsOneWidget);
     final cobaltChip = tester.widget<ChoiceChip>(
       find.widgetWithText(ChoiceChip, 'Cobalt'),
     );
@@ -152,31 +156,37 @@ void main() {
       cobaltChip.color?.resolve({WidgetState.selected}),
       profileColour(profileColourBundles['cobalt']!.base),
     );
-    await _tapChoice(tester, 'Ink');
+    final preview = find.byKey(const Key('profile-header-background'));
+    final previewRect = tester.getRect(preview);
+    await _tapChoice(tester, 'Terracotta');
     final scrollable = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(
-      find.widgetWithText(ChoiceChip, 'Crochet'),
+      find.widgetWithText(ChoiceChip, 'Punch Needle'),
       300,
       scrollable: scrollable,
     );
     await tester.drag(scrollable, const Offset(0, -120));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Crochet'));
-    await tester.drag(
-      scrollable,
-      const Offset(0, 1000),
-    );
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Punch Needle'));
     await tester.pumpAndSettle();
+    expect(tester.getRect(preview), previewRect);
+    expect(find.byType(ProfileAvatar).hitTestable(), findsOneWidget);
 
     final avatar = tester.widget<Container>(
       find.byKey(const Key('profile-avatar-border')),
     );
     final border = (avatar.decoration! as BoxDecoration).border! as Border;
-    expect(border.top.color, const Color(0xFF161210));
+    expect(border.top.color, const Color(0xFF9A442D));
     expect(border.top.width, 5);
     expect(
       find.byKey(const Key('profile-header-background-texture')),
       findsOneWidget,
+    );
+    expect(
+      tester
+          .widgetList<CraftIcon>(find.byType(CraftIcon))
+          .map((icon) => icon.craft),
+      everyElement('punch-needle'),
     );
 
     await tester.scrollUntilVisible(
@@ -184,14 +194,15 @@ void main() {
       300,
       scrollable: scrollable,
     );
+    expect(tester.getRect(preview), previewRect);
     await tester.tap(find.widgetWithText(ChunkyButton, 'Save'));
     await tester.pumpAndSettle();
 
     expect(
       submitted,
       const ProfileCustomisation(
-        colour: 'ink',
-        background: 'craft-crochet',
+        colour: 'terracotta',
+        background: 'craft-punch-needle',
       ),
     );
     expect(messenger.calls.last.$2, 'Profile customisation saved');
@@ -237,12 +248,18 @@ void main() {
     await tester.tap(find.widgetWithText(ChunkyButton, 'Save'));
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(ChoiceChip, 'Rose'), findsOneWidget);
     expect(
       messenger.calls.last.$2,
       "Couldn't save your profile customisation.",
     );
     expect(find.text('Save'), findsOneWidget);
+    final rose = find.widgetWithText(ChoiceChip, 'Rose');
+    await tester.scrollUntilVisible(
+      rose,
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tester.widget<ChoiceChip>(rose).selected, isTrue);
   });
 
   testWidgets('IR-005 clean, reverted, and saved pages pop without a prompt', (
@@ -321,7 +338,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await _tapChoice(tester, 'Teal');
+    await _tapChoice(tester, 'Seafoam');
     await tester.scrollUntilVisible(
       find.widgetWithText(ChunkyButton, 'Save'),
       300,
@@ -333,7 +350,7 @@ void main() {
 
     expect(calls, 1);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    save.complete(const ProfileCustomisation(colour: 'teal'));
+    save.complete(const ProfileCustomisation(colour: 'seafoam'));
     await tester.pumpAndSettle();
   });
 
@@ -394,28 +411,17 @@ void main() {
     expect(
       tester
           .widgetList<FocusTraversalOrder>(find.byType(FocusTraversalOrder))
-          .map((widget) => (widget.order as NumericFocusOrder).order),
+          .map((widget) => (widget.order as NumericFocusOrder).order)
+          .where((order) => order < 80),
       orderedEquals(<double>[
-        10,
-        11,
-        12,
-        13,
-        14,
-        15,
-        16,
-        20,
-        21,
-        22,
-        23,
-        24,
-        25,
-        26,
-        27,
-        28,
-        29,
-        30,
-        31,
-        40,
+        ...List.generate(
+          profileColourCatalogue.length,
+          (index) => 10.0 + index,
+        ),
+        ...List.generate(
+          profileBackgroundCatalogue.length,
+          (index) => 30.0 + index,
+        ),
       ]),
     );
     await tester.scrollUntilVisible(
@@ -429,7 +435,7 @@ void main() {
         matching: find.byType(FocusTraversalOrder),
       ),
     );
-    expect((saveOrder.order as NumericFocusOrder).order, 40);
+    expect((saveOrder.order as NumericFocusOrder).order, 80);
     semantics.dispose();
   });
 

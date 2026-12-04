@@ -104,6 +104,188 @@ func TestPrepareOrReplaySerializesScopedCommandIdentity(t *testing.T) {
 	}
 }
 
+func TestAcceptedScheduledCommandRetainedUntilLocalPublicationResolves(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.WithMigratedSchema(t)
+	now := time.Date(2026, 9, 23, 19, 0, 0, 0, time.UTC)
+	owner := syntax.DID("did:plc:scheduled-command-owner")
+	const generation, version = int64(4), int64(2)
+	const rkey syntax.RecordKey = "3aaaaaaaaaaa1"
+	scheduleID := uuid.New()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO owner_lifecycles(
+			owner_did,state,generation,auth_epoch,transition_reason,transitioned_at,created_at,updated_at
+		) VALUES($1,'active',$2,1,'test',$3,$3,$3)
+	`, owner, generation, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO scheduled_posts(
+			id, owner_did, owner_generation, operation_id, status, scheduled_at, next_attempt_at,
+			request_hash, payload_bytes, payload_hash, payload_version, publication_rkey,
+			publication_created_at, publication_record_bytes, publication_record_hash,
+			needs_attention_at, needs_attention_expires_at
+		) VALUES($1,$2,$3,$4,'needs_attention',$5,$5,$6,$7,$6,$8,$9,$5,$7,$6,$5,$10)
+	`, scheduleID, owner, generation, uuid.New(), now, make([]byte, 32), []byte(`{}`), version, rkey, now.Add(48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewStore(StoreConfig{Pool: pool, Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepare := func(ownerGeneration, payloadVersion int64, selectedKey syntax.RecordKey, schedule string, state CommandState) PrepareRequest {
+		t.Helper()
+		intent, err := json.Marshal(map[string]any{"scheduleId": schedule, "payloadVersion": payloadVersion})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := PrepareRequest{
+			Owner: owner, OwnerGeneration: ownerGeneration, OperationKind: "scheduled_post_publish",
+			OperationKey: uuid.New(), FingerprintVersion: 1, ImmutableRequest: intent,
+			SelectedRkey: selectedKey,
+		}
+		command, err := store.PrepareOrReplay(ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		status := 201
+		if state == CommandRejected {
+			status = 409
+		}
+		if err := store.CompleteCommand(ctx, command.ID, TerminalResult{State: state, HTTPStatus: status}); err != nil {
+			t.Fatal(err)
+		}
+		return request
+	}
+	exact := prepare(generation, version, rkey, scheduleID.String(), CommandAccepted)
+	prepare(generation-1, version, rkey, scheduleID.String(), CommandAccepted)
+	prepare(generation, version-1, rkey, scheduleID.String(), CommandAccepted)
+	prepare(generation, version, "3aaaaaaaaaaa2", scheduleID.String(), CommandAccepted)
+	prepare(generation, version, rkey, "invalid-schedule-id", CommandAccepted)
+	prepare(generation, version, rkey, scheduleID.String(), CommandRejected)
+
+	now = now.Add(ReplayRetention)
+	if count, err := store.CompactExpired(ctx, 10); err != nil || count != 5 {
+		t.Fatalf("compaction with unresolved schedule = %d, err=%v, want five unrelated commands", count, err)
+	}
+	if replay, err := store.LookupCommand(ctx, owner, exact.OperationKind, exact.OperationKey); err != nil || replay == nil || replay.Result.State != CommandAccepted {
+		t.Fatalf("accepted scheduled command unavailable for recovery: %+v err=%v", replay, err)
+	}
+
+	// Local finalization removes the active schedule in the same transaction
+	// that records its publication tombstone and enqueues private media cleanup.
+	if _, err := pool.Exec(ctx, `DELETE FROM scheduled_posts WHERE id=$1`, scheduleID); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := store.CompactExpired(ctx, 10); err != nil || count != 1 {
+		t.Fatalf("compaction after resolution = %d err=%v, want one", count, err)
+	}
+	if _, err := store.PrepareOrReplay(ctx, exact); !errors.Is(err, ErrIdempotencyConflict) {
+		t.Fatalf("compacted command replay = %v, want idempotency conflict", err)
+	}
+}
+
+func TestCommandCompactionDoesNotWriteAfterOwnerBecomesTerminal(t *testing.T) {
+	pool := testdb.WithMigratedSchema(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	now := time.Date(2026, 9, 23, 19, 0, 0, 0, time.UTC)
+	owner := syntax.DID("did:plc:compaction-terminal-owner")
+	departed := syntax.DID("did:plc:compaction-departed-owner")
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO owner_lifecycles(
+			owner_did,state,generation,auth_epoch,transition_reason,transitioned_at,created_at,updated_at
+		) VALUES($1,'active',1,1,'test',$3,$3,$3),($2,'departed',2,2,'test',$3,$3,$3)
+	`, owner, departed, now); err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewStore(StoreConfig{Pool: pool, Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, did := range []syntax.DID{owner, departed} {
+		command, err := store.PrepareOrReplay(ctx, PrepareRequest{
+			Owner: did, OwnerGeneration: 1, OperationKind: "scheduled_post_publish", OperationKey: uuid.New(),
+			FingerprintVersion: 1, ImmutableRequest: json.RawMessage(`{}`),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.CompleteCommand(ctx, command.ID, TerminalResult{State: CommandAccepted, HTTPStatus: 201}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// The candidate scan still sees an active owner while the transition is
+	// uncommitted. Compaction must wait, then leave the journal to terminal purge.
+	now = now.Add(ReplayRetention)
+	transition, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer transition.Rollback(ctx)
+	if _, err := transition.Exec(ctx, `
+		UPDATE owner_lifecycles SET state='terminal', generation=2, auth_epoch=2, terminal_at=$2
+		WHERE owner_did=$1
+	`, owner, now); err != nil {
+		t.Fatal(err)
+	}
+	var blockerPID int32
+	if err := transition.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&blockerPID); err != nil {
+		t.Fatal(err)
+	}
+	type compactResult struct {
+		count int
+		err   error
+	}
+	result := make(chan compactResult, 1)
+	go func() {
+		count, err := store.CompactExpired(ctx, 10)
+		result <- compactResult{count, err}
+	}()
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		var waiting bool
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))
+		`, blockerPID).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case early := <-result:
+			t.Fatalf("compactor did not wait for terminal transition: %+v", early)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-tick.C:
+		}
+	}
+	if err := transition.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case done := <-result:
+		if done.err != nil || done.count != 1 {
+			t.Fatalf("compaction with departed/terminal owners: %+v, want only the departed owner compacted", done)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	var commandCount, tombstoneCount int
+	if err := pool.QueryRow(ctx, `
+		SELECT (SELECT count(*) FROM pds_commands WHERE owner_did=$1),
+		       (SELECT count(*) FROM pds_command_tombstones WHERE owner_did=$1)
+	`, owner).Scan(&commandCount, &tombstoneCount); err != nil {
+		t.Fatal(err)
+	}
+	if commandCount != 1 || tombstoneCount != 0 {
+		t.Fatalf("terminal owner retained commands/tombstones %d/%d, want 1/0 before purge", commandCount, tombstoneCount)
+	}
+}
+
 func TestPrepareOrReplayRejectsTerminalOwnerWithoutCreatingState(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.WithMigratedSchema(t)

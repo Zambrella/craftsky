@@ -1,23 +1,25 @@
 import { label } from '#lib/public.ts';
+import { craftKey } from './craft-feeds';
+import { craftIconMask } from './craft-icons';
 
-const branded = new Set([
-	'sewing',
-	'knitting',
-	'crochet',
-	'quilting',
-	'embroidery'
-]);
+export interface IdentityCraft {
+	id: string;
+	name: string;
+	icon?: string;
+}
 
-export function identityCrafts(crafts?: readonly string[] | null) {
+export function identityCrafts(
+	crafts?: readonly string[] | null
+): IdentityCraft[] {
 	const entries = new Map<string, string>();
 	for (const craft of crafts ?? []) {
-		const id = craft.split('#').at(-1)?.trim().toLowerCase() || '';
+		const id = craftKey(craft);
 		if (id) entries.set(id, label(id));
 	}
 	return [...entries].map(([id, name]) => ({
 		id,
 		name,
-		icon: branded.has(id)
+		icon: craftIconMask(id)
 	}));
 }
 
@@ -45,4 +47,8 @@ export function fittingIdentityCrafts(
 		visible--;
 	}
 	return visible;
+}
+
+export function identityCraftLabel(entries: readonly IdentityCraft[]) {
+	return 'Crafts: ' + entries.map((entry) => entry.name).join(', ');
 }

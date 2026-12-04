@@ -1,23 +1,42 @@
 import type { CraftskyAPI, ProfilePins, Post } from '#lib/api/client.ts';
 import { pinSlot } from './model';
+
 class ProfilePinState {
 	value = $state<ProfilePins>();
-	busy = $state(false);
+	changes = $state({ standard: 0, project: 0 });
+	private pending = $state({ standard: false, project: false });
 	private loading?: Promise<void>;
+	private generation = 0;
+
 	constructor(private readonly api: CraftskyAPI) {}
+
 	async load() {
 		if (this.value) return;
 		if (this.loading) return this.loading;
+		const generation = this.generation;
 		this.loading = this.api.posts
 			.pins()
 			.then((value) => {
-				this.value = value;
+				if (generation === this.generation) this.value = value;
 			})
 			.finally(() => {
-				this.loading = undefined;
+				if (generation === this.generation) this.loading = undefined;
 			});
 		return this.loading;
 	}
+
+	clear() {
+		if (!this.value && !this.loading) return;
+		this.generation++;
+		this.value = undefined;
+		this.loading = undefined;
+		this.pending = { standard: false, project: false };
+		this.changes = {
+			standard: this.changes.standard + 1,
+			project: this.changes.project + 1
+		};
+	}
+
 	isPinned(post: Post) {
 		const slot = pinSlot(post);
 		return slot === 'standard'
@@ -26,19 +45,38 @@ class ProfilePinState {
 				? this.value?.projectPostUri === post.uri
 				: false;
 	}
+
+	isPending(post: Post) {
+		const slot = pinSlot(post);
+		return slot !== undefined && this.pending[slot];
+	}
+
 	async set(post: Post, pinned: boolean) {
-		if (this.busy || !pinSlot(post) || !this.value) return;
-		this.busy = true;
+		const slot = pinSlot(post);
+		if (!slot || this.pending[slot] || !this.value) return false;
+		this.pending[slot] = true;
+		const generation = this.generation;
 		try {
-			this.value = await (pinned
+			const response = await (pinned
 				? this.api.posts.pin(post.author.did, post.rkey)
 				: this.api.posts.unpin(post.author.did, post.rkey));
+			if (generation !== this.generation) return false;
+			this.value = {
+				...this.value,
+				...(slot === 'standard'
+					? { standardPostUri: response.standardPostUri }
+					: { projectPostUri: response.projectPostUri })
+			};
+			this.changes[slot]++;
+			return true;
 		} finally {
-			this.busy = false;
+			if (generation === this.generation) this.pending[slot] = false;
 		}
 	}
 }
+
 const stores = new WeakMap<CraftskyAPI, ProfilePinState>();
+
 export function profilePins(api: CraftskyAPI) {
 	let value = stores.get(api);
 	if (!value) {

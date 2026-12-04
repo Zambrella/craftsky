@@ -22,15 +22,22 @@ class ScheduledPosts extends _$ScheduledPosts {
   @override
   Future<ScheduledPostListState> build(AccountKey account) async {
     final ownership = _captureOwnership(account);
-    final result = await _load(account);
+    final repository = await ref.watch(
+      accountScheduledPostRepositoryProvider(account).future,
+    );
+    _assertCurrent(ownership);
+    final result = ScheduledPostListState(await repository.list());
     _assertCurrent(ownership);
     return result;
   }
 
   Future<void> refresh() async {
-    final ownership = _captureOwnership(account);
-    final result = await _load(account);
-    ownership.publish(() => state = AsyncData(result));
+    ref.invalidateSelf();
+    try {
+      await future;
+    } on Object {
+      // The provider exposes the load error to the list's retry UI.
+    }
   }
 
   ActiveAccountOperation _captureOwnership(AccountKey account) {
@@ -46,13 +53,6 @@ class ScheduledPosts extends _$ScheduledPosts {
     if (!ownership.isCurrent) {
       throw DiagnosticStateError('scheduled-post account changed');
     }
-  }
-
-  Future<ScheduledPostListState> _load(AccountKey account) async {
-    final repository = await ref.read(
-      accountScheduledPostRepositoryProvider(account).future,
-    );
-    return ScheduledPostListState(await repository.list());
   }
 }
 

@@ -58,6 +58,7 @@ type UpdateParams struct {
 
 type UpdateResult struct {
 	PayloadVersion int64
+	OperationID    uuid.UUID
 }
 
 func (s *Store) Create(ctx context.Context, params CreateParams) (ScheduledPost, error) {
@@ -328,46 +329,87 @@ func (s *Store) Update(ctx context.Context, params UpdateParams) (UpdateResult, 
 		return UpdateResult{}, fmt.Errorf("lock scheduled post effect for update: %w", err)
 	}
 
-	var status Status
-	var currentVersion int64
-	if err := tx.QueryRow(ctx, selectScheduledPostForUpdateSQL, params.OwnerDID, params.ID, ownerGeneration).
-		Scan(&status, &currentVersion); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return UpdateResult{}, ErrScheduleNotFound
-		}
-		return UpdateResult{}, fmt.Errorf("lock scheduled post update: %w", err)
-	}
-	if !status.AllowsMemberMutation() {
-		return UpdateResult{}, ErrMutationLocked
+	if err := lockEditableScheduledPost(ctx, tx, params.OwnerDID, params.ID, ownerGeneration); err != nil {
+		return UpdateResult{}, err
 	}
 
+	if err := replaceScheduledMedia(ctx, tx, params, ownerGeneration, mediaReferences); err != nil {
+		return UpdateResult{}, err
+	}
+
+	var updated UpdateResult
+	if err := tx.QueryRow(ctx, updateScheduledPostSQL,
+		params.OwnerDID, params.ID, ownerGeneration, params.ScheduledAt.UTC(), params.PayloadBytes,
+		params.PayloadHash[:], params.Now.UTC()).Scan(&updated.PayloadVersion, &updated.OperationID); err != nil {
+		return UpdateResult{}, fmt.Errorf("update scheduled post: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return UpdateResult{}, err
+	}
+	return updated, nil
+}
+
+// Callers hold the schedule's effect lock while checking its publication
+// journal. A dispatched command must retain its payload and stable record key.
+func lockEditableScheduledPost(ctx context.Context, tx pgx.Tx, owner syntax.DID, id uuid.UUID, generation int64) error {
+	claim := PublishingClaim{ID: id, OwnerDID: owner, OwnerGeneration: generation}
+	var status Status
+	var frozen bool
+	if err := tx.QueryRow(ctx, selectScheduledPostForUpdateSQL, owner, id, generation).
+		Scan(&status, &claim.PayloadVersion, &frozen); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrScheduleNotFound
+		}
+		return fmt.Errorf("lock scheduled post for mutation: %w", err)
+	}
+	if !status.AllowsMemberMutation() {
+		return ErrMutationLocked
+	}
+	if frozen {
+		dispatched, _, err := readDispatchedPublication(ctx, tx, claim)
+		if err != nil {
+			return err
+		}
+		if dispatched {
+			return ErrMutationLocked
+		}
+	}
+	return nil
+}
+
+func replaceScheduledMedia(
+	ctx context.Context,
+	tx pgx.Tx,
+	params UpdateParams,
+	ownerGeneration int64,
+	mediaReferences []scheduledMediaReference,
+) error {
 	type attachedMedia struct {
-		id              uuid.UUID
-		objectKey       string
-		ownerGeneration int64
+		id        uuid.UUID
+		objectKey string
 	}
 	attached := make([]attachedMedia, 0, 4)
 	rows, err := tx.Query(
 		ctx, selectAttachedScheduledMediaForUpdateSQL, params.OwnerDID, params.ID, ownerGeneration,
 	)
 	if err != nil {
-		return UpdateResult{}, fmt.Errorf("select scheduled post media for update: %w", err)
+		return fmt.Errorf("select scheduled post media for update: %w", err)
 	}
 	for rows.Next() {
 		var media attachedMedia
-		if err := rows.Scan(&media.id, &media.objectKey, &media.ownerGeneration); err != nil {
+		if err := rows.Scan(&media.id, &media.objectKey); err != nil {
 			rows.Close()
-			return UpdateResult{}, fmt.Errorf("scan scheduled post media for update: %w", err)
+			return fmt.Errorf("scan scheduled post media for update: %w", err)
 		}
 		attached = append(attached, media)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return UpdateResult{}, fmt.Errorf("read scheduled post media for update: %w", err)
+		return fmt.Errorf("read scheduled post media for update: %w", err)
 	}
 	rows.Close()
 
-	for ordinal, mediaID := range params.MediaIDs {
+	for _, reference := range mediaReferences {
 		var state string
 		var scheduleID *uuid.UUID
 		var mimeType string
@@ -376,46 +418,46 @@ func (s *Store) Update(ctx context.Context, params UpdateParams) (UpdateResult, 
 			ctx,
 			selectScheduledMediaForClaimSQL,
 			params.OwnerDID,
-			mediaID,
+			reference.id,
 			ownerGeneration,
 		).Scan(&state, &scheduleID, &mimeType, &sizeBytes); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return UpdateResult{}, ErrScheduledMediaUnavailable
+				return ErrScheduledMediaUnavailable
 			}
-			return UpdateResult{}, fmt.Errorf("lock replacement scheduled post media: %w", err)
+			return fmt.Errorf("lock replacement scheduled post media: %w", err)
 		}
 		if state != "ready" || (scheduleID != nil && *scheduleID != params.ID) {
-			return UpdateResult{}, ErrScheduledMediaUnavailable
+			return ErrScheduledMediaUnavailable
 		}
-		if err := validateScheduledMediaReference(mediaReferences[ordinal], mimeType, sizeBytes); err != nil {
-			return UpdateResult{}, err
+		if err := validateScheduledMediaReference(reference, mimeType, sizeBytes); err != nil {
+			return err
 		}
 	}
 	if _, err := tx.Exec(
 		ctx, detachScheduledMediaForUpdateSQL, params.OwnerDID, params.ID, ownerGeneration,
 	); err != nil {
-		return UpdateResult{}, fmt.Errorf("detach scheduled post media for update: %w", err)
+		return fmt.Errorf("detach scheduled post media for update: %w", err)
 	}
-	for ordinal, mediaID := range params.MediaIDs {
+	for ordinal, reference := range mediaReferences {
 		result, err := tx.Exec(
 			ctx,
 			attachScheduledMediaSQL,
 			params.OwnerDID,
-			mediaID,
+			reference.id,
 			ownerGeneration,
 			params.ID,
 			ordinal,
 		)
 		if err != nil {
-			return UpdateResult{}, fmt.Errorf("attach replacement scheduled post media: %w", err)
+			return fmt.Errorf("attach replacement scheduled post media: %w", err)
 		}
 		if result.RowsAffected() != 1 {
-			return UpdateResult{}, ErrScheduledMediaUnavailable
+			return ErrScheduledMediaUnavailable
 		}
 	}
-	retained := make(map[uuid.UUID]struct{}, len(params.MediaIDs))
-	for _, mediaID := range params.MediaIDs {
-		retained[mediaID] = struct{}{}
+	retained := make(map[uuid.UUID]struct{}, len(mediaReferences))
+	for _, reference := range mediaReferences {
+		retained[reference.id] = struct{}{}
 	}
 	for _, media := range attached {
 		if _, ok := retained[media.id]; ok {
@@ -423,29 +465,19 @@ func (s *Store) Update(ctx context.Context, params UpdateParams) (UpdateResult, 
 		}
 		result, err := tx.Exec(
 			ctx, deleteUnclaimedPrivateMediaSQL,
-			params.OwnerDID, media.ownerGeneration, media.id,
+			params.OwnerDID, ownerGeneration, media.id,
 		)
 		if err != nil {
-			return UpdateResult{}, fmt.Errorf("delete replaced scheduled post media: %w", err)
+			return fmt.Errorf("delete replaced scheduled post media: %w", err)
 		}
 		if result.RowsAffected() != 1 {
-			return UpdateResult{}, ErrScheduledMediaUnavailable
+			return ErrScheduledMediaUnavailable
 		}
 		if _, err := tx.Exec(ctx, insertCleanupJobSQL, uuid.New(), media.objectKey, params.Now.UTC()); err != nil {
-			return UpdateResult{}, fmt.Errorf("enqueue replaced scheduled post media: %w", err)
+			return fmt.Errorf("enqueue replaced scheduled post media: %w", err)
 		}
 	}
-
-	var version int64
-	if err := tx.QueryRow(ctx, updateScheduledPostSQL,
-		params.OwnerDID, params.ID, ownerGeneration, params.ScheduledAt.UTC(), params.PayloadBytes,
-		params.PayloadHash[:], params.Now.UTC()).Scan(&version); err != nil {
-		return UpdateResult{}, fmt.Errorf("update scheduled post: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return UpdateResult{}, err
-	}
-	return UpdateResult{PayloadVersion: version}, nil
+	return nil
 }
 
 func (s *Store) Delete(
@@ -473,18 +505,13 @@ func (s *Store) Delete(
 	if _, err := tx.Exec(ctx, lockScheduleEffectForTransactionSQL, ownerDID, id); err != nil {
 		return fmt.Errorf("lock scheduled post effect for delete: %w", err)
 	}
-	var status Status
-	var version int64
-	if err := tx.QueryRow(ctx, selectScheduledPostForUpdateSQL, ownerDID, id, ownerGeneration).
-		Scan(&status, &version); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+	if err := lockEditableScheduledPost(ctx, tx, ownerDID, id, ownerGeneration); err != nil {
+		if errors.Is(err, ErrScheduleNotFound) {
 			return nil
 		}
-		return fmt.Errorf("lock scheduled post delete: %w", err)
+		return err
 	}
-	if !status.AllowsMemberMutation() {
-		return ErrMutationLocked
-	}
+
 	rows, err := tx.Query(
 		ctx, selectScheduledMediaForFinalizationSQL, ownerDID, id, ownerGeneration,
 	)

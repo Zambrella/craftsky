@@ -49,8 +49,12 @@ func NewCatalog(config CatalogConfig) (*Catalog, error) {
 	return catalog, nil
 }
 
-func (c *Catalog) Authorize(projectID, environment, productID string) (ProductMapping, bool) {
-	if c == nil || projectID != c.projectID || environment != c.environment {
+func (c *Catalog) Authorize(projectID, environment, store, productID string) (ProductMapping, bool) {
+	if c == nil || projectID != c.projectID {
+		return ProductMapping{}, false
+	}
+	// TestFlight purchases appear as Apple App Store sandbox transactions.
+	if environment != c.environment && !(c.environment == "production" && environment == "sandbox" && store == "app_store") {
 		return ProductMapping{}, false
 	}
 	mapping, ok := c.products[productID]
@@ -64,4 +68,26 @@ func (c *Catalog) Authorize(projectID, environment, productID string) (ProductMa
 		return ProductMapping{}, false
 	}
 	return mapping, true
+}
+
+// AuthorizePromotional maps trusted project tier entitlements, not store products.
+func (c *Catalog) AuthorizePromotional(environment string, entitlements []ProviderEntitlementSnapshot) (Tier, bool) {
+	if c == nil || environment != "production" || environment != c.environment {
+		return TierFree, false
+	}
+	tier := TierFree
+	for _, entitlement := range entitlements {
+		if entitlement.ID == "" || entitlement.ProjectID != c.projectID {
+			continue
+		}
+		switch entitlement.LookupKey {
+		case "business":
+			tier = TierBusiness
+		case "plus":
+			if tier == TierFree {
+				tier = TierPlus
+			}
+		}
+	}
+	return tier, tier.Paid()
 }

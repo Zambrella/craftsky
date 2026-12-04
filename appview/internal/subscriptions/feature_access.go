@@ -11,6 +11,24 @@ import (
 )
 
 var ErrFeatureAccessRequired = errors.New("subscription feature access required")
+var ErrFeatureAccessUnavailable = errors.New("subscription feature access unavailable")
+
+// RequirePlusTx checks effective access on the mutation's own transaction and
+// fences entitlement changes until that transaction ends. Call it after any
+// blocking writes, immediately before commit, so timed grants are current.
+func (s *Store) RequirePlusTx(ctx context.Context, tx pgx.Tx, did syntax.DID) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, accessFenceKey(did)); err != nil {
+		return fmt.Errorf("%w: acquire subscription transaction fence: %w", ErrFeatureAccessUnavailable, err)
+	}
+	access, err := s.selfAccessUsing(ctx, tx, did, time.Now())
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrFeatureAccessUnavailable, err)
+	}
+	if !access.AllowsPlus() {
+		return ErrFeatureAccessRequired
+	}
+	return nil
+}
 
 // WithPlusAccess holds a shared, per-DID PostgreSQL session fence across the
 // final publication check and external effect. Access-loss transactions acquire
@@ -41,7 +59,9 @@ func (s *Store) WithPlusAccess(ctx context.Context, did syntax.DID, effect func(
 		}
 		conn.Release()
 	}()
-	access, err := s.SelfAccess(ctx, did, time.Now())
+	// Reuse the session holding the fence. A second pool acquisition can
+	// deadlock the access check when concurrent publishers occupy the pool.
+	access, err := s.selfAccessUsing(ctx, conn, did, time.Now())
 	if err != nil {
 		return fmt.Errorf("read fenced subscription access: %w", err)
 	}

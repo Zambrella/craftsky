@@ -9,6 +9,7 @@ import 'package:craftsky_app/auth/pages/welcome_page.dart';
 import 'package:craftsky_app/auth/providers/active_account_initialization_provider.dart';
 import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
+import 'package:craftsky_app/business/pages/business_details_settings_page.dart';
 import 'package:craftsky_app/business/pages/event_detail_page.dart';
 import 'package:craftsky_app/business/pages/events_settings_page.dart';
 import 'package:craftsky_app/business/pages/products_settings_page.dart';
@@ -23,6 +24,8 @@ import 'package:craftsky_app/feed/pages/post_thread_page.dart';
 import 'package:craftsky_app/feed/providers/post_interaction_lists_provider.dart';
 import 'package:craftsky_app/home/pages/home_page.dart';
 import 'package:craftsky_app/instagram_migration/pages/instagram_migration_page.dart';
+import 'package:craftsky_app/instagram_migration/pages/instagram_post_import_page.dart';
+import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/pages/languages_page.dart';
 import 'package:craftsky_app/moderation/pages/account_standing_page.dart';
 import 'package:craftsky_app/notifications/pages/notification_settings_page.dart';
@@ -63,6 +66,7 @@ import 'package:craftsky_app/shared/observability/sentry_error_reporter.dart';
 import 'package:craftsky_app/subscriptions/pages/subscription_page.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
 import 'package:craftsky_app/subscriptions/subscription_build_config.dart';
+import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -127,7 +131,7 @@ class _RouterRefresh extends ChangeNotifier {
 }
 
 @riverpod
-GoRouter goRouter(Ref ref) {
+Raw<GoRouter> goRouter(Ref ref) {
   final refresh = _RouterRefresh();
   void refreshRouter(Object? _, Object? _) => refresh.fire();
 
@@ -137,7 +141,7 @@ GoRouter goRouter(Ref ref) {
     ..listen(sessionRegistryProvider, refreshRouter)
     ..listen(activeAccountInitializationProvider, refreshRouter);
 
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: RouteLocations.feed,
     navigatorKey: _NavigatorKeys.rootNavigatorKey,
     observers: [diagnosticNavigationObserver()],
@@ -206,6 +210,8 @@ GoRouter goRouter(Ref ref) {
     errorBuilder: (context, state) =>
         ErrorScreen(error: state.error ?? 'Unknown routing error'),
   );
+  ref.onDispose(router.dispose);
+  return router;
 }
 
 @visibleForTesting
@@ -409,6 +415,10 @@ class AccountEligibilityRoute extends GoRouteData
                   path: RouteLocations.aboutChild,
                   name: 'settings-about',
                 ),
+                TypedGoRoute<BusinessDetailsRoute>(
+                  path: RouteLocations.businessChild,
+                  name: 'settings-business-details',
+                ),
                 TypedGoRoute<BusinessProductsRoute>(
                   path: RouteLocations.productsChild,
                   name: 'settings-business-products',
@@ -424,6 +434,24 @@ class AccountEligibilityRoute extends GoRouteData
                 TypedGoRoute<InstagramMigrationRoute>(
                   path: RouteLocations.instagramMigrationChild,
                   name: 'instagram-migration',
+                  routes: [
+                    TypedGoRoute<InstagramPostImportRoute>(
+                      path: RouteLocations.instagramPostImportChild,
+                      name: 'instagram-post-import',
+                    ),
+                    TypedGoRoute<InstagramFollowingImportRoute>(
+                      path: RouteLocations.instagramFollowingImportChild,
+                      name: 'instagram-following-import',
+                    ),
+                    TypedGoRoute<InstagramSuggestionsRoute>(
+                      path: RouteLocations.instagramSuggestionsChild,
+                      name: 'instagram-suggestions',
+                    ),
+                    TypedGoRoute<InstagramAccountRoute>(
+                      path: RouteLocations.instagramAccountChild,
+                      name: 'instagram-account',
+                    ),
+                  ],
                 ),
                 TypedGoRoute<FollowersRoute>(
                   path: RouteLocations.followersChild,
@@ -477,6 +505,14 @@ class AccountEligibilityRoute extends GoRouteData
       path: '${RouteLocations.profiles}/:did',
       name: 'user-profile',
       routes: [
+        TypedGoRoute<ProfileFollowersRoute>(
+          path: RouteLocations.followersChild,
+          name: 'profile-followers',
+        ),
+        TypedGoRoute<ProfileFollowingRoute>(
+          path: RouteLocations.followingChild,
+          name: 'profile-following',
+        ),
         TypedGoRoute<ProfileMutualFollowersRoute>(
           path: RouteLocations.mutualFollowersChild,
           name: 'profile-mutual-followers',
@@ -784,6 +820,18 @@ class AboutRoute extends GoRouteData with $AboutRoute {
   Widget build(BuildContext context, GoRouterState state) => const AboutPage();
 }
 
+class BusinessDetailsRoute extends GoRouteData with $BusinessDetailsRoute {
+  const new();
+
+  @override
+  FutureOr<String?> redirect(BuildContext context, GoRouterState state) =>
+      _businessOwnerRouteRedirect(context);
+
+  @override
+  Widget build(BuildContext context, GoRouterState state) =>
+      const BusinessDetailsSettingsPage();
+}
+
 class BusinessProductsRoute extends GoRouteData with $BusinessProductsRoute {
   const new();
 
@@ -814,12 +862,18 @@ Future<String?> _businessOwnerRouteRedirect(BuildContext context) async {
     final registry = await container.read(sessionRegistryProvider.future);
     final lease = registry.activeLease?.session;
     if (lease == null) return const SettingsRoute().location;
-    final access = await container.read(
-      subscriptionAccessProvider(lease).future,
-    );
-    return access.did == lease.account.did && access.allowsBusiness
-        ? null
-        : const SettingsRoute().location;
+    final provider = subscriptionAccessProvider(lease);
+    // The destination cannot watch access until this redirect finishes. Own
+    // the auto-dispose lookup across frames while its request is pending.
+    final subscription = container.listen(provider, (_, _) {});
+    try {
+      final access = await container.read(provider.future);
+      return access.did == lease.account.did && access.allowsBusiness
+          ? null
+          : const SettingsRoute().location;
+    } finally {
+      subscription.close();
+    }
   } on Object {
     return const SettingsRoute().location;
   }
@@ -847,6 +901,62 @@ class InstagramMigrationRoute extends GoRouteData
   @override
   Widget build(BuildContext context, GoRouterState state) =>
       const InstagramMigrationPage();
+}
+
+class InstagramPostImportRoute extends GoRouteData
+    with $InstagramPostImportRoute {
+  const new();
+
+  @override
+  Widget build(BuildContext context, GoRouterState state) => Consumer(
+    builder: (context, ref, _) {
+      final registry = ref.watch(sessionRegistryProvider);
+      final lease = registry.value?.activeLease;
+      if (lease != null && !registry.hasError) {
+        return InstagramPostImportPage(key: ValueKey(lease), lease: lease);
+      }
+      final l10n = AppLocalizations.of(context);
+      return Scaffold(
+        appBar: AppBar(title: Text(l10n.instagramPostImportTitle)),
+        body: Center(
+          child: registry.isLoading
+              ? const StitchProgressIndicator()
+              : Text(
+                  registry.hasError
+                      ? l10n.instagramMigrationLoadError
+                      : l10n.instagramMigrationNoActiveAccount,
+                  textAlign: TextAlign.center,
+                ),
+        ),
+      );
+    },
+  );
+}
+
+class InstagramFollowingImportRoute extends GoRouteData
+    with $InstagramFollowingImportRoute {
+  const new();
+
+  @override
+  Widget build(BuildContext context, GoRouterState state) =>
+      const InstagramMigrationPage(view: InstagramMigrationView.following);
+}
+
+class InstagramSuggestionsRoute extends GoRouteData
+    with $InstagramSuggestionsRoute {
+  const new();
+
+  @override
+  Widget build(BuildContext context, GoRouterState state) =>
+      const InstagramMigrationPage(view: InstagramMigrationView.suggestions);
+}
+
+class InstagramAccountRoute extends GoRouteData with $InstagramAccountRoute {
+  const new();
+
+  @override
+  Widget build(BuildContext context, GoRouterState state) =>
+      const InstagramMigrationPage(view: InstagramMigrationView.account);
 }
 
 class FollowersRoute extends GoRouteData with $FollowersRoute {
@@ -1132,6 +1242,34 @@ class UserProfileRoute extends GoRouteData with $UserProfileRoute {
       );
 }
 
+class ProfileFollowersRoute extends GoRouteData with $ProfileFollowersRoute {
+  const new({
+    @TypedQueryParameter<Did>(
+      encoder: _encodeDidRouteParameter,
+      decoder: _decodeDidRouteParameter,
+    )
+    required this.did,
+  });
+  final Did did;
+  @override
+  Widget build(BuildContext context, GoRouterState state) =>
+      FollowListPage(kind: FollowListKind.followers, targetDid: did);
+}
+
+class ProfileFollowingRoute extends GoRouteData with $ProfileFollowingRoute {
+  const new({
+    @TypedQueryParameter<Did>(
+      encoder: _encodeDidRouteParameter,
+      decoder: _decodeDidRouteParameter,
+    )
+    required this.did,
+  });
+  final Did did;
+  @override
+  Widget build(BuildContext context, GoRouterState state) =>
+      FollowListPage(kind: FollowListKind.following, targetDid: did);
+}
+
 class ProfileMutualFollowersRoute extends GoRouteData
     with $ProfileMutualFollowersRoute {
   const new({
@@ -1219,14 +1357,16 @@ class ChatSettingsRoute extends GoRouteData with $ChatSettingsRoute {
 }
 
 class ChatConversationRoute extends GoRouteData with $ChatConversationRoute {
-  const new({required this.conversationId});
+  const new({required this.conversationId, this.$extra});
   static final GlobalKey<NavigatorState> $parentNavigatorKey =
       _NavigatorKeys.authenticatedShellNavigatorKey;
   final String conversationId;
+  final ChatLinkPrefill? $extra;
   @override
   Widget build(BuildContext context, GoRouterState state) => MessagingRoutePage(
     destination: MessagingDestination.conversation,
     conversationId: conversationId,
+    linkPrefill: $extra,
   );
 }
 

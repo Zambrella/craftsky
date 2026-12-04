@@ -30,6 +30,16 @@ function setup(value: unknown = {}, status = 200, headers?: HeadersInit) {
 }
 
 describe('AppView wire contracts', () => {
+	it('distinguishes preserving, clearing, and setting a saved folder', async () => {
+		const { api, request } = setup({ savedAt: '2026-11-16T12:00:00Z' });
+		await api.saved.save('did:plc:bob', 'one');
+		expect(request().json).toEqual({});
+		await api.saved.save('did:plc:bob', 'one', null);
+		expect(request().json).toEqual({ folderId: null });
+		await api.saved.save('did:plc:bob', 'one', 'knitting');
+		expect(request().json).toEqual({ folderId: 'knitting' });
+	});
+
 	it('publishes account-scoped policy changes for every successful relationship mutation', async () => {
 		const changed = vi.fn();
 		const otherChanged = vi.fn();
@@ -59,6 +69,35 @@ describe('AppView wire contracts', () => {
 			APIError
 		);
 		expect(changed).toHaveBeenCalledTimes(6);
+	});
+
+	it('prepares the matching paywall without accepting customer identity', async () => {
+		const { api, request } = setup({
+			apiKey: 'strp_sb_fixture',
+			appUserId: 'private-owner',
+			offering: 'business'
+		});
+		await api.billing.paywall('business');
+		expect(request().url).toBe('/api/appview/v1/billing/web-paywall');
+		expect(request().method).toBe('POST');
+		expect(request().json).toEqual({ tier: 'business' });
+	});
+
+	it('cancels a retained checkout without customer or session identifiers', async () => {
+		const { api, request } = setup({ status: 'canceled' });
+		await api.billing.cancelCheckout();
+		expect(request().url).toBe('/api/appview/v1/billing/web-checkout/cancel');
+		expect(request().method).toBe('POST');
+		expect(request().body).toBeUndefined();
+	});
+	it('requests account-owned management without accepting a provider customer ID', async () => {
+		const { api, request } = setup({
+			url: 'https://billing.stripe.com/p/session/test_fixture'
+		});
+		await api.billing.manage();
+		expect(request().url).toBe('/api/appview/v1/billing/web-management');
+		expect(request().method).toBe('POST');
+		expect(request().body).toBeUndefined();
 	});
 
 	it('pages the extended network feed and preserves its connection attribution', async () => {
@@ -135,7 +174,7 @@ describe('AppView wire contracts', () => {
 		const summary = {
 			importId: 'import-1',
 			state: 'active',
-			sourceType: 'manual',
+			sourceType: 'instagramJson',
 			followingCount: 1,
 			createdAt: '2026-11-01T12:00:00Z'
 		};
@@ -144,13 +183,13 @@ describe('AppView wire contracts', () => {
 			201
 		);
 		const result = await api.instagram.createImport({
-			sourceType: 'manual',
+			sourceType: 'instagramJson',
 			entries: [{ username: 'stitches' }]
 		});
 		expect(result.import.importId).toBe('import-1');
 		expect(result.counts.followingCount).toBe(1);
 		expect(request().json).toEqual({
-			sourceType: 'manual',
+			sourceType: 'instagramJson',
 			entries: [{ username: 'stitches' }]
 		});
 	});
@@ -340,16 +379,45 @@ describe('AppView wire contracts', () => {
 			status: 'publishing'
 		});
 	});
-	it('uses the mention resolver route and canonical follower growth periods', async () => {
+	it('uses the mention resolver route', async () => {
 		const { api, request } = setup({ did: 'did:plc:maker' });
 		await api.search.resolveMention('maker.example');
 		expect(request().url).toBe(
 			'/api/appview/v1/facets/mentions/resolve?handle=maker.example'
 		);
-		await api.profiles.followerGrowth('30d');
+	});
+	it('reads canonical follower growth periods and preserves missing observations', async () => {
+		const growth = {
+			period: '30d',
+			rangeStart: '2026-10-03',
+			rangeEnd: '2026-11-01',
+			availableFrom: '2026-11-01',
+			latestSnapshotDate: '2026-11-01',
+			latestCapturedAt: '2026-11-01T06:00:00Z',
+			latestFollowerCount: 0,
+			netChange: null,
+			points: [
+				{ date: '2026-10-31', count: null },
+				{ date: '2026-11-01', count: 0 }
+			]
+		};
+		const { api, request } = setup(growth);
+		expect(await api.profiles.followerGrowth('30d')).toEqual(growth);
 		expect(request().url).toBe(
 			'/api/appview/v1/profiles/me/follower-growth?period=30d'
 		);
+		await expect(api.profiles.followerGrowth('7d')).rejects.toMatchObject({
+			code: 'invalid_response'
+		});
+		const { api: outOfRange } = setup({
+			...growth,
+			latestSnapshotDate: '2026-11-02'
+		});
+		await expect(
+			outOfRange.profiles.followerGrowth('30d')
+		).rejects.toMatchObject({
+			code: 'invalid_response'
+		});
 	});
 });
 
@@ -420,15 +488,21 @@ describe('transport failure and mutation semantics', () => {
 			).rejects.toBeInstanceOf(MutationOutcomeUnknownError);
 		}
 	);
-	it('distinguishes a definite missing video rejection from an unknown write', async () => {
-		const { api } = setup(
-			{ error: 'video_blob_missing', message: 'Upload again' },
-			503
-		);
-		await expect(
-			api.posts.like('did:plc:a', 'post', key)
-		).rejects.toMatchObject({ name: 'APIError', code: 'video_blob_missing' });
-	});
+	it.each([
+		['video_blob_missing', 503],
+		['pds_write_rejected', 502]
+	] as const)(
+		'distinguishes definitive %s from an unknown write',
+		async (code, status) => {
+			const { api } = setup(
+				{ error: code, message: 'Publication rejected' },
+				status
+			);
+			await expect(
+				api.posts.like('did:plc:a', 'post', key)
+			).rejects.toMatchObject({ name: 'APIError', code, retryable: false });
+		}
+	);
 	it('retains the PDS key after network loss and classifies read network loss separately', async () => {
 		const fetcher = vi.fn<typeof fetch>(async () => {
 			throw new TypeError('offline');

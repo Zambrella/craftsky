@@ -53,6 +53,7 @@ import 'package:craftsky_app/theme/brand_colors.dart';
 import 'package:craftsky_app/theme/craftsky_card.dart';
 import 'package:craftsky_app/theme/craftsky_context_menu.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
+import 'package:craftsky_app/theme/plus_tier_icon.dart';
 import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -165,17 +166,21 @@ Future<void> _pump(
   List<dynamic> overrides = const [],
   ThemeData? theme,
   SubscriptionTier pinTier = SubscriptionTier.plus,
+  Future<SubscriptionTier> Function()? loadPinTier,
 }) {
   return tester.pumpWidget(
     ProviderScope(
       overrides: List.from([
         subscriptionAccessProvider.overrideWith(
-          (ref, lease) async => SubscriptionAccess(
-            did: lease.account.did,
-            effectiveTier: pinTier,
-            givesAccess: pinTier != SubscriptionTier.free,
-            assignedTier: pinTier == SubscriptionTier.free ? null : pinTier,
-          ),
+          (ref, lease) async {
+            final tier = loadPinTier == null ? pinTier : await loadPinTier();
+            return SubscriptionAccess(
+              did: lease.account.did,
+              effectiveTier: tier,
+              givesAccess: tier != SubscriptionTier.free,
+              assignedTier: tier == SubscriptionTier.free ? null : tier,
+            );
+          },
         ),
         ...overrides,
       ]),
@@ -621,10 +626,54 @@ void main() {
       expect(
         find.descendant(
           of: icon,
-          matching: find.byIcon(CraftskyIcons.plusTier),
+          matching: find.byType(PlusTierIcon),
         ),
         subscriptionsEnabled ? findsOneWidget : findsNothing,
       );
+    });
+
+    testWidgets('pin action locks while paid access refreshes', (tester) async {
+      final refreshedTier = Completer<SubscriptionTier>();
+      var loads = 0;
+      var writes = 0;
+      await _pump(
+        tester,
+        PostCard(post: _post(), allowProfilePinAction: true),
+        loadPinTier: () => loads++ == 0
+            ? Future.value(SubscriptionTier.plus)
+            : refreshedTier.future,
+        overrides: [
+          authSessionProvider.overrideWith(
+            () => SignedInAuthSession(did: 'did:plc:alice'),
+          ),
+          secureSessionRegistryStorageProvider.overrideWithValue(
+            _PinRegistryStorage(),
+          ),
+          postRepositoryProvider.overrideWithValue(
+            FakePostRepository(
+              onProfilePins: () async => const ProfilePinState(),
+              onPin: (_, _) async {
+                writes++;
+                return const ProfilePinState();
+              },
+            ),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PostCard)),
+      );
+      await tester.tap(find.byIcon(CraftskyIconsBold.more));
+      await tester.pumpAndSettle();
+      container.invalidate(subscriptionAccessProvider);
+      await tester.pumpAndSettle();
+      expect(loads, 2);
+      await tester.tap(find.text('Pin post'));
+      await tester.pumpAndSettle();
+      expect(writes, 0);
+      refreshedTier.complete(SubscriptionTier.free);
+      await tester.pumpAndSettle();
     });
 
     testWidgets('UT-005 derives Unpin and rejects non-owner and reply cards', (
@@ -2000,8 +2049,8 @@ void main() {
       expect(find.text('PATTERN'), findsOneWidget);
       expect(find.text('Wiksten Haori'), findsOneWidget);
       expect(find.text('Jenny Gordy'), findsOneWidget);
-      expect(find.text('SIZE'), findsOneWidget);
-      expect(find.text('Medium'), findsOneWidget);
+      expect(find.text('SIZE'), findsNothing);
+      expect(find.text('Medium'), findsNothing);
       expect(find.text('Process shots, swipe through.'), findsOneWidget);
       expect(
         tester.getCenter(find.byKey(const Key('post-image-carousel'))).dy,
@@ -2030,11 +2079,6 @@ void main() {
           epsilon: 1,
         ),
       );
-      expect(
-        tester.getCenter(find.text('SIZE')).dy,
-        moreOrLessEquals(tester.getCenter(find.text('Medium')).dy, epsilon: 1),
-      );
-
       expect(
         tester.getBottomLeft(find.byKey(const Key('post-image-carousel'))).dy,
         lessThan(
@@ -2162,7 +2206,7 @@ void main() {
       expect(find.text('PATTERN'), findsNothing);
     });
 
-    testWidgets('renders craft-specific size metadata', (tester) async {
+    testWidgets('hides retired craft-specific size metadata', (tester) async {
       await _pump(
         tester,
         PostCard(
@@ -2176,8 +2220,8 @@ void main() {
           ),
         ),
       );
-      expect(find.text('FINISHED SIZE'), findsOneWidget);
-      expect(find.text('40 in bust'), findsOneWidget);
+      expect(find.text('FINISHED SIZE'), findsNothing);
+      expect(find.text('40 in bust'), findsNothing);
 
       await _pump(
         tester,
@@ -2192,8 +2236,8 @@ void main() {
           ),
         ),
       );
-      expect(find.text('FINISHED SIZE'), findsOneWidget);
-      expect(find.text('Baby blanket'), findsOneWidget);
+      expect(find.text('FINISHED SIZE'), findsNothing);
+      expect(find.text('Baby blanket'), findsNothing);
 
       await _pump(
         tester,
@@ -2208,8 +2252,8 @@ void main() {
           ),
         ),
       );
-      expect(find.text('SIZE'), findsOneWidget);
-      expect(find.text('60 x 72 in'), findsOneWidget);
+      expect(find.text('SIZE'), findsNothing);
+      expect(find.text('60 x 72 in'), findsNothing);
 
       await _pump(
         tester,
@@ -2730,6 +2774,79 @@ void main() {
       expect(taps, 0);
       expect(likes, 0);
     });
+
+    for (final (leading, trailing) in [
+      (700.0, 2000.0),
+      (700.0, 0.0),
+      (0.0, 2000.0),
+    ]) {
+      testWidgets(
+        'Show less preserves its anchor '
+        'with $leading before and $trailing after',
+        (tester) async {
+          tester.view.physicalSize = const Size(390, 700);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final controller = ScrollController();
+          addTearDown(controller.dispose);
+          final text = List.generate(
+            120,
+            (index) => 'Line $index: knitting a colourful scarf.',
+          ).join('\n');
+          await _pump(
+            tester,
+            ListView.builder(
+              controller: controller,
+              scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+              itemCount: 3,
+              itemBuilder: (context, index) => switch (index) {
+                0 => SizedBox(height: leading),
+                1 => PostCard(post: _post(text: text), collapseBody: true),
+                _ => SizedBox(height: trailing),
+              },
+            ),
+          );
+          await tester.pumpAndSettle();
+          controller.jumpTo(leading);
+          await tester.pumpAndSettle();
+          expect(find.text('Show more').hitTestable(), findsOneWidget);
+          final beforeExpansion = controller.offset;
+          await tester.tap(find.text('Show more'));
+          await tester.pump(const Duration(milliseconds: 350));
+          await tester.pumpAndSettle();
+          expect(controller.offset, beforeExpansion);
+          await Scrollable.ensureVisible(
+            tester.element(find.text('Show less')),
+            alignment: leading == 0 ? 1 : 0,
+          );
+          await tester.pumpAndSettle();
+          final expandedOffset = controller.offset;
+          final anchorY = tester.getBottomLeft(find.text('Show less')).dy;
+          await tester.tap(find.text('Show less'));
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(find.text('Show more').hitTestable(), findsOneWidget);
+          if (leading > 0) {
+            expect(
+              tester.getBottomLeft(find.text('Show more')).dy,
+              closeTo(anchorY, 1),
+            );
+          }
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Show more').hitTestable(), findsOneWidget);
+          expect(controller.offset, lessThan(expandedOffset));
+          if (leading == 0) {
+            expect(controller.offset, 0);
+          } else {
+            expect(
+              tester.getBottomLeft(find.text('Show more')).dy,
+              closeTo(anchorY, 1),
+            );
+          }
+        },
+      );
+    }
 
     testWidgets('keeps facets before the collapsed cutoff active', (
       tester,
@@ -3347,7 +3464,11 @@ final class _PostCardSavedRepository implements SavedPostRepository {
   Completer<void>? unsaveCompleter;
 
   @override
-  Future<SavedPostState> save(Post post, {required String? folderId}) async {
+  Future<SavedPostState> save(
+    Post post, {
+    required String? folderId,
+    bool clearFolder = false,
+  }) async {
     saveCalls++;
     return SavedPostState(
       savedAt: DateTime.utc(2026, 7, 21),

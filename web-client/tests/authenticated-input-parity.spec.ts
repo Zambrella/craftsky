@@ -7,7 +7,7 @@ const alice = {
 };
 test.beforeEach(async ({ context, page }) => {
 	await fetch('http://127.0.0.1:19847/__test/reset');
-	await page.route('https://status.craftsky.social/app.json', (route) =>
+	await page.route('**/api/service-status', (route) =>
 		route.fulfill({ json: { schemaVersion: 2, revision: 'fixture-healthy' } })
 	);
 	await context.addCookies([
@@ -185,22 +185,56 @@ test('onboarding keeps one editor across steps, uses fixed actions and retains u
 	await page.screenshot({
 		path: test.info().outputPath('onboarding-profile.png')
 	});
+	// The gap below the progress bar belongs to the fixed area, outside the
+	// scrollport where the form could otherwise show above its sticky title.
+	const progress = page.getByRole('progressbar', {
+		name: 'Profile setup progress'
+	});
+	const scroller = page.locator('.onboarding-scroll');
+	await scroller.evaluate((element) => {
+		element.scrollTop = 150;
+	});
+	const bar = (await progress.boundingBox())!;
+	const viewport = (await scroller.boundingBox())!;
+	expect(viewport.y).toBeGreaterThan(bar.y + bar.height);
+	await expect(
+		page.getByRole('heading', { name: 'Make it yours' })
+	).toBeInViewport();
+	expect(
+		await scroller.evaluate((element) => element.scrollTop)
+	).toBeGreaterThan(0);
+
 	const next = page.getByRole('button', { name: 'Next', exact: true });
 	await expect(next).toBeInViewport();
 	await next.click();
 	await expect(
 		page.getByRole('heading', { name: 'What do you make?' })
 	).toBeVisible();
+	await expect
+		.poll(() => scroller.evaluate((element) => element.scrollTop))
+		.toBe(0);
 	await page.screenshot({
 		path: test.info().outputPath('onboarding-crafts.png')
 	});
+	await scroller.evaluate((element) => {
+		element.scrollTop = element.scrollHeight;
+	});
+	expect(
+		await scroller.evaluate((element) => element.scrollTop)
+	).toBeGreaterThan(0);
 	await next.click();
 	await expect(
 		page.getByRole('button', { name: 'Finish', exact: true })
 	).toBeDisabled();
+	await expect
+		.poll(() => scroller.evaluate((element) => element.scrollTop))
+		.toBe(0);
 	await page.screenshot({
 		path: test.info().outputPath('onboarding-guidelines.png')
 	});
+	await expect(
+		page.getByRole('link', { name: /Safety and support/ })
+	).toHaveCount(0);
 	await page.getByRole('button', { name: 'Previous onboarding step' }).click();
 	await page.getByRole('checkbox', { name: 'Crochet', exact: true }).check();
 	await page.getByRole('button', { name: 'Previous onboarding step' }).click();

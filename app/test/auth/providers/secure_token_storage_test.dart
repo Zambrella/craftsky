@@ -43,6 +43,53 @@ class _StorageReporter implements ErrorReporter {
 }
 
 void main() {
+  for (final (version, field) in [
+    (3, 'billingOwner'),
+    (4, 'billingCustomers'),
+  ]) {
+    test('removes obsolete billing identity from version $version', () async {
+      final registry = SessionRegistry.empty().upsertAndActivate(
+        token: 'token-alice',
+        did: 'did:plc:alice',
+        handle: 'alice.test',
+      );
+      final snapshot = jsonDecode(registry.toJson()) as Map<String, dynamic>
+        ..['schemaVersion'] = version
+        ..[field] = {'stale': 'discarded'};
+      final backend = _MemoryBackend()
+        ..values[SecureSessionRegistryStorage.storageKey] = jsonEncode(
+          snapshot,
+        );
+      final storage = SecureSessionRegistryStorage.withBackend(backend);
+
+      expect((await storage.read()).toJson(), registry.toJson());
+      expect(backend.values.values.single, registry.toJson());
+    });
+  }
+
+  test('billing cleanup write failure preserves signed-in sessions', () async {
+    final registry = SessionRegistry.empty().upsertAndActivate(
+      token: 'token-alice',
+      did: 'did:plc:alice',
+      handle: 'alice.test',
+    );
+    final snapshot = jsonDecode(registry.toJson()) as Map<String, dynamic>
+      ..['schemaVersion'] = 4
+      ..['billingCustomers'] = {'stale': 'discarded'};
+    final backend = _MemoryBackend()
+      ..values[SecureSessionRegistryStorage.storageKey] = jsonEncode(snapshot)
+      ..failWrites = true;
+    final reporter = _StorageReporter();
+    final storage = SecureSessionRegistryStorage.withBackend(
+      backend,
+      reporter: reporter,
+    );
+
+    expect((await storage.read()).toJson(), registry.toJson());
+    await Future<void>.delayed(Duration.zero);
+    expect(reporter.errors.single, isA<SessionRegistryStorageException>());
+  });
+
   test(
     'SIM-T02 consumed registry read failure has an explicit capture owner',
     () async {

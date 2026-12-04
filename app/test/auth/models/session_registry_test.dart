@@ -151,7 +151,7 @@ void main() {
       expect(registry.pendingAccountDeletion?.jobId, pending.jobId);
       expect(registry.pendingAccountDeletion?.confirmationDid, 'did:plc:alice');
       final encoded = jsonDecode(registry.toJson()) as Map<String, dynamic>;
-      expect(encoded['schemaVersion'], 3);
+      expect(encoded['schemaVersion'], 5);
       expect(
         registry.pendingAccountDeletion?.isCurrent(
           registry.activeLease,
@@ -238,7 +238,7 @@ void main() {
           sessionGeneration: 11,
           lastUsedOrdinal: 19,
           cachedCustomisation: const ProfileCustomisation(
-            colour: 'teal',
+            colour: 'seafoam',
           ),
         ),
       },
@@ -258,7 +258,7 @@ void main() {
     });
     expect(
       restored.sessions[AccountKey('did:plc:bob').did]?.cachedCustomisation,
-      const ProfileCustomisation(colour: 'teal'),
+      const ProfileCustomisation(colour: 'seafoam'),
     );
     final diagnostic = '$restored ${restored.sessions.values.join(' ')}';
     expect(diagnostic, isNot(contains('secret-token')));
@@ -322,73 +322,11 @@ void main() {
       restored.orderedSessions.single.cachedCustomisation,
       ProfileCustomisation.defaults,
     );
-    expect(restored.billingOwner, isNull);
     expect(
       (jsonDecode(restored.toJson()) as Map<String, dynamic>)['schemaVersion'],
-      3,
+      5,
     );
   });
-
-  test('UT-002 reserves one billing owner before UUID completion', () {
-    final active = SessionRegistry.empty().upsertAndActivate(
-      token: 'alice-token',
-      did: 'did:plc:alice',
-      handle: 'alice.test',
-    );
-
-    final reserved = active.reserveBillingOwner('did:plc:alice');
-
-    expect(reserved.billingOwner?.did.value, 'did:plc:alice');
-    expect(reserved.billingOwner?.revenueCatAppUserId, isNull);
-    expect(
-      () => reserved.reserveBillingOwner('did:plc:bob'),
-      throwsStateError,
-    );
-    expect(
-      SessionRegistry.fromJson(reserved.toJson()).billingOwner?.did.value,
-      'did:plc:alice',
-    );
-  });
-
-  test(
-    'IT-004 completes only the reserved DID and preserves it on removal',
-    () {
-      var registry = SessionRegistry.empty().upsertAndActivate(
-        token: 'alice-token',
-        did: 'did:plc:alice',
-        handle: 'alice.test',
-      );
-      registry = registry
-          .reserveBillingOwner('did:plc:alice')
-          .completeBillingOwner(
-            'did:plc:alice',
-            '20000000-0000-4000-8000-000000000001',
-          );
-
-      expect(
-        registry.billingOwner?.revenueCatAppUserId,
-        '20000000-0000-4000-8000-000000000001',
-      );
-      expect(
-        () => registry.completeBillingOwner(
-          'did:plc:bob',
-          '20000000-0000-4000-8000-000000000002',
-        ),
-        throwsStateError,
-      );
-      expect(
-        () => registry.completeBillingOwner(
-          'did:plc:alice',
-          '20000000-0000-4000-8000-000000000002',
-        ),
-        throwsStateError,
-      );
-      expect(
-        registry.remove('did:plc:alice').billingOwner?.did.value,
-        'did:plc:alice',
-      );
-    },
-  );
 
   test('additively upserts and enforces the five-account limit', () {
     var registry = SessionRegistry.empty();
@@ -474,13 +412,13 @@ void main() {
       displayName: 'Alice',
       crafts: const ['knitting', 'crochet'],
       avatarUrl: 'https://example.test/alice.jpg',
-      customisation: const ProfileCustomisation(colour: 'teal'),
+      customisation: const ProfileCustomisation(colour: 'seafoam'),
     );
 
     expect(updated.sessions[lease.account.did]?.cachedDisplayName, 'Alice');
     expect(
       updated.sessions[lease.account.did]?.cachedCustomisation.colour,
-      'teal',
+      'seafoam',
     );
     expect(
       updated.updateCachedIdentity(

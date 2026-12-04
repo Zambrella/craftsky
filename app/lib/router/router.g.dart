@@ -316,6 +316,12 @@ RouteBase get $authenticatedShellRoute => ShellRouteData.$route(
                   factory: $AboutRoute._fromState,
                 ),
                 GoRouteData.$route(
+                  path: 'business',
+                  name: 'settings-business-details',
+                  hasOverriddenOnExit: false,
+                  factory: $BusinessDetailsRoute._fromState,
+                ),
+                GoRouteData.$route(
                   path: 'products',
                   name: 'settings-business-products',
                   hasOverriddenOnExit: false,
@@ -338,6 +344,32 @@ RouteBase get $authenticatedShellRoute => ShellRouteData.$route(
                   name: 'instagram-migration',
                   hasOverriddenOnExit: false,
                   factory: $InstagramMigrationRoute._fromState,
+                  routes: [
+                    GoRouteData.$route(
+                      path: 'posts',
+                      name: 'instagram-post-import',
+                      hasOverriddenOnExit: false,
+                      factory: $InstagramPostImportRoute._fromState,
+                    ),
+                    GoRouteData.$route(
+                      path: 'following',
+                      name: 'instagram-following-import',
+                      hasOverriddenOnExit: false,
+                      factory: $InstagramFollowingImportRoute._fromState,
+                    ),
+                    GoRouteData.$route(
+                      path: 'suggestions',
+                      name: 'instagram-suggestions',
+                      hasOverriddenOnExit: false,
+                      factory: $InstagramSuggestionsRoute._fromState,
+                    ),
+                    GoRouteData.$route(
+                      path: 'account',
+                      name: 'instagram-account',
+                      hasOverriddenOnExit: false,
+                      factory: $InstagramAccountRoute._fromState,
+                    ),
+                  ],
                 ),
                 GoRouteData.$route(
                   path: 'followers',
@@ -413,6 +445,18 @@ RouteBase get $authenticatedShellRoute => ShellRouteData.$route(
       hasOverriddenOnExit: false,
       factory: $UserProfileRoute._fromState,
       routes: [
+        GoRouteData.$route(
+          path: 'followers',
+          name: 'profile-followers',
+          hasOverriddenOnExit: false,
+          factory: $ProfileFollowersRoute._fromState,
+        ),
+        GoRouteData.$route(
+          path: 'following',
+          name: 'profile-following',
+          hasOverriddenOnExit: false,
+          factory: $ProfileFollowingRoute._fromState,
+        ),
         GoRouteData.$route(
           path: 'mutual-followers',
           name: 'profile-mutual-followers',
@@ -630,6 +674,7 @@ mixin $ChatConversationRoute on GoRouteData {
   static ChatConversationRoute _fromState(GoRouterState state) =>
       ChatConversationRoute(
         conversationId: state.pathParameters['conversationId']!,
+        $extra: state.extra as ChatLinkPrefill?,
       );
 
   ChatConversationRoute get _self => this as ChatConversationRoute;
@@ -640,17 +685,19 @@ mixin $ChatConversationRoute on GoRouteData {
   );
 
   @override
-  void go(BuildContext context) => context.go(location);
+  void go(BuildContext context) => context.go(location, extra: _self.$extra);
 
   @override
-  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+  Future<T?> push<T>(BuildContext context) =>
+      context.push<T>(location, extra: _self.$extra);
 
   @override
   void pushReplacement(BuildContext context) =>
-      context.pushReplacement(location);
+      context.pushReplacement(location, extra: _self.$extra);
 
   @override
-  void replace(BuildContext context) => context.replace(location);
+  void replace(BuildContext context) =>
+      context.replace(location, extra: _self.$extra);
 }
 
 mixin $NotificationsRoute on GoRouteData {
@@ -1029,6 +1076,27 @@ mixin $AboutRoute on GoRouteData {
   void replace(BuildContext context) => context.replace(location);
 }
 
+mixin $BusinessDetailsRoute on GoRouteData {
+  static BusinessDetailsRoute _fromState(GoRouterState state) =>
+      const BusinessDetailsRoute();
+
+  @override
+  String get location => GoRouteData.$location('/settings/business');
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
 mixin $BusinessProductsRoute on GoRouteData {
   static BusinessProductsRoute _fromState(GoRouterState state) =>
       const BusinessProductsRoute();
@@ -1098,6 +1166,91 @@ mixin $InstagramMigrationRoute on GoRouteData {
 
   @override
   String get location => GoRouteData.$location('/settings/instagram');
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
+mixin $InstagramPostImportRoute on GoRouteData {
+  static InstagramPostImportRoute _fromState(GoRouterState state) =>
+      const InstagramPostImportRoute();
+
+  @override
+  String get location => GoRouteData.$location('/settings/instagram/posts');
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
+mixin $InstagramFollowingImportRoute on GoRouteData {
+  static InstagramFollowingImportRoute _fromState(GoRouterState state) =>
+      const InstagramFollowingImportRoute();
+
+  @override
+  String get location => GoRouteData.$location('/settings/instagram/following');
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
+mixin $InstagramSuggestionsRoute on GoRouteData {
+  static InstagramSuggestionsRoute _fromState(GoRouterState state) =>
+      const InstagramSuggestionsRoute();
+
+  @override
+  String get location =>
+      GoRouteData.$location('/settings/instagram/suggestions');
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
+mixin $InstagramAccountRoute on GoRouteData {
+  static InstagramAccountRoute _fromState(GoRouterState state) =>
+      const InstagramAccountRoute();
+
+  @override
+  String get location => GoRouteData.$location('/settings/instagram/account');
 
   @override
   void go(BuildContext context) => context.go(location);
@@ -1406,6 +1559,60 @@ mixin $UserProfileRoute on GoRouteData {
       context.replace(location, extra: _self.$extra);
 }
 
+mixin $ProfileFollowersRoute on GoRouteData {
+  static ProfileFollowersRoute _fromState(GoRouterState state) =>
+      ProfileFollowersRoute(
+        did: _decodeDidRouteParameter(state.pathParameters['did']!),
+      );
+
+  ProfileFollowersRoute get _self => this as ProfileFollowersRoute;
+
+  @override
+  String get location => GoRouteData.$location(
+    '/profiles/${Uri.encodeComponent(_encodeDidRouteParameter(_self.did))}/followers',
+  );
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
+mixin $ProfileFollowingRoute on GoRouteData {
+  static ProfileFollowingRoute _fromState(GoRouterState state) =>
+      ProfileFollowingRoute(
+        did: _decodeDidRouteParameter(state.pathParameters['did']!),
+      );
+
+  ProfileFollowingRoute get _self => this as ProfileFollowingRoute;
+
+  @override
+  String get location => GoRouteData.$location(
+    '/profiles/${Uri.encodeComponent(_encodeDidRouteParameter(_self.did))}/following',
+  );
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
 mixin $ProfileMutualFollowersRoute on GoRouteData {
   static ProfileMutualFollowersRoute _fromState(GoRouterState state) =>
       ProfileMutualFollowersRoute(
@@ -1650,8 +1857,8 @@ mixin $SafetyRoute on GoRouteData {
 final goRouterProvider = GoRouterProvider._();
 
 final class GoRouterProvider
-    extends $FunctionalProvider<GoRouter, GoRouter, GoRouter>
-    with $Provider<GoRouter> {
+    extends $FunctionalProvider<Raw<GoRouter>, Raw<GoRouter>, Raw<GoRouter>>
+    with $Provider<Raw<GoRouter>> {
   GoRouterProvider._()
     : super(
         from: null,
@@ -1668,21 +1875,21 @@ final class GoRouterProvider
 
   @$internal
   @override
-  $ProviderElement<GoRouter> $createElement($ProviderPointer pointer) =>
+  $ProviderElement<Raw<GoRouter>> $createElement($ProviderPointer pointer) =>
       $ProviderElement(pointer);
 
   @override
-  GoRouter create(Ref ref) {
+  Raw<GoRouter> create(Ref ref) {
     return goRouter(ref);
   }
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(GoRouter value) {
+  Override overrideWithValue(Raw<GoRouter> value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<GoRouter>(value),
+      providerOverride: $SyncValueProvider<Raw<GoRouter>>(value),
     );
   }
 }
 
-String _$goRouterHash() => r'6a72251ea626ad0eaeb22c68712474debe8ae105';
+String _$goRouterHash() => r'246ef567d54a6aa382bb0cb8816f03de258a5eb7';

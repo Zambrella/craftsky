@@ -144,12 +144,18 @@ class _FollowerTotal extends StatelessWidget {
     final locale = Localizations.localeOf(context).toString();
     final formattedCount = formatFollowerCount(count, locale);
     final label = l10n.growthLatestCount(formattedCount);
+    final snapshotDate = growth.latestSnapshotDate;
+    final snapshotLabel = snapshotDate == null
+        ? null
+        : l10n.growthLatestSnapshot(
+            formatFollowerGrowthDate(snapshotDate, locale),
+          );
     final countStart = label.indexOf(formattedCount);
     final countEnd = countStart + formattedCount.length;
     final descriptor =
         '${label.substring(0, countStart)}${label.substring(countEnd)}'.trim();
     return Semantics(
-      label: label,
+      label: [label, ?snapshotLabel].join('. '),
       child: ExcludeSemantics(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -168,6 +174,8 @@ class _FollowerTotal extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+            if (snapshotLabel != null)
+              Text(snapshotLabel, textAlign: TextAlign.center),
           ],
         ),
       ),
@@ -185,10 +193,9 @@ class _GrowthContent extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final spacing =
         Theme.of(context).extension<SpacingTheme>() ?? const SpacingTheme();
-    final observedCount = growth.points
-        .where((point) => point.count != null)
-        .length;
-    final missingCount = growth.points.length - observedCount;
+    final locale = Localizations.localeOf(context).toString();
+    final missingCount = growth.missingDayCount;
+    final hasObservations = missingCount < growth.points.length;
     final hasHistory = growth.availableFrom != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -199,23 +206,27 @@ class _GrowthContent extends StatelessWidget {
             title: l10n.growthMetricLabel,
             subtitle: l10n.growthNoHistory,
           )
-        else if (observedCount == 0)
+        else if (!hasObservations)
           CraftskyEmptyState(
             icon: CraftskyIcons.trending,
             title: l10n.growthTrendLabel,
             subtitle: l10n.growthNoObservationsInPeriod,
           ),
-        if (observedCount > 0)
-          FollowerGrowthChart(growth: growth, period: growth.period),
+        if (hasObservations) ...[
+          ExcludeSemantics(
+            child: Text(
+              followerGrowthChangeLabel(growth.netChange, l10n, locale),
+            ),
+          ),
+          SizedBox(height: spacing.sp2),
+          FollowerGrowthChart(growth: growth),
+        ],
         if (growth.availableFrom case final availableFrom?) ...[
           if (availableFrom.isAfter(growth.rangeStart)) ...[
             SizedBox(height: spacing.sp4),
             Text(
               l10n.growthHistoryAvailableSince(
-                formatFollowerGrowthDate(
-                  availableFrom,
-                  Localizations.localeOf(context).toString(),
-                ),
+                formatFollowerGrowthDate(availableFrom, locale),
               ),
             ),
           ],

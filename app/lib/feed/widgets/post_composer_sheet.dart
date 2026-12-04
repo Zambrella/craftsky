@@ -8,6 +8,8 @@ import 'package:craftsky_app/auth/providers/unsaved_work_guard_provider.dart';
 import 'package:craftsky_app/drafts/composer/composer_draft_session.dart';
 import 'package:craftsky_app/drafts/composer/draft_composer_hydrator.dart';
 import 'package:craftsky_app/drafts/composer/draft_schedule_restoration.dart';
+import 'package:craftsky_app/drafts/composer/instagram_publication_recovery.dart';
+import 'package:craftsky_app/drafts/composer/save_composer_snapshot.dart';
 import 'package:craftsky_app/drafts/composer/standard_draft_snapshot_adapter.dart';
 import 'package:craftsky_app/drafts/data/local_post_draft_repository.dart';
 import 'package:craftsky_app/drafts/models/local_post_draft.dart';
@@ -29,8 +31,10 @@ import 'package:craftsky_app/feed/composer/submission_screen_awake.dart';
 import 'package:craftsky_app/feed/composer/video_failure_message.dart';
 import 'package:craftsky_app/feed/composer/video_publication_coordinator.dart';
 import 'package:craftsky_app/feed/models/create_post_video.dart';
+import 'package:craftsky_app/feed/models/instagram_post_import_source.dart';
 import 'package:craftsky_app/feed/models/link_preview.dart';
 import 'package:craftsky_app/feed/models/post.dart';
+import 'package:craftsky_app/feed/models/video_thumbnail_frame.dart';
 import 'package:craftsky_app/feed/providers/composer_image_state.dart';
 import 'package:craftsky_app/feed/providers/composer_images_provider.dart';
 import 'package:craftsky_app/feed/providers/composer_video_controller.dart';
@@ -50,7 +54,6 @@ import 'package:craftsky_app/feed/widgets/submission_blocking_overlay.dart';
 import 'package:craftsky_app/keys.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/post_language_selection.dart';
-import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
 import 'package:craftsky_app/profile/models/profile_handle.dart';
 import 'package:craftsky_app/profile/widgets/compact_profile_identity.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
@@ -74,6 +77,8 @@ import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
 import 'package:craftsky_app/shared/messaging/message_action.dart';
 import 'package:craftsky_app/shared/messaging/widgets/craftsky_snack_bar.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
+import 'package:craftsky_app/shared/observability/error_reporter_provider.dart';
+import 'package:craftsky_app/shared/rich_text/hashtag_budget.dart';
 import 'package:craftsky_app/shared/rich_text/providers/facet_suggestion_providers.dart';
 import 'package:craftsky_app/shared/rich_text/widgets/facet_autocomplete_editor.dart';
 import 'package:craftsky_app/shared/text/record_text_limits.dart';
@@ -86,6 +91,7 @@ import 'package:craftsky_app/theme/publishing_progress_indicator.dart';
 import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
 import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
@@ -184,6 +190,9 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     with WidgetsBindingObserver {
   final _controller = FacetTextEditingController();
   final _focusNode = FocusNode(debugLabel: 'postComposerText');
+  final GlobalKey _responseEditorAnchor = GlobalKey();
+  double? _responseOpeningInset;
+  var _responseKeyboardHasClosed = false;
   late final String _composerId;
   late final String? _existingExternalMediaId;
   String? _replacementExternalMediaId;
@@ -225,6 +234,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
   VideoPublicationProgress? _videoProgress;
   Object? _videoFailure;
   var _usesStoredDraftVideo = false;
+  var _restoringDraftVideo = false;
   var _isSubmitting = false;
   var _isSavingDraft = false;
   var _isDeletingSchedule = false;
@@ -234,6 +244,8 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
   var _submissionSucceeded = false;
   Post? _pendingPublishedDraftPost;
   late final ComposerDraftSession _origin;
+  InstagramPostImportSource? get _instagramImport =>
+      _origin.draft?.instagramImport;
   List<ComposerImageDraft> _publishedImages = const [];
   late final PublishedPostEmbedEdit? _publishedEmbed;
   Future<void> Function()? _retryPublishedEdit;
@@ -255,6 +267,8 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       widget.scheduledPost,
     );
     _origin = ComposerDraftSession(widget.draftSeed?.draft);
+    _restoringDraftVideo =
+        _origin.draft?.video != null && widget.draftOwner != null;
     _publishedEmbed = widget.publishedEdit == null
         ? null
         : PublishedPostEmbedEdit(
@@ -264,11 +278,13 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     _mediaUploader = ComposerMediaUploader();
     _submissionCoordinator = ComposerSubmissionCoordinator(
       screenAwake: const WakelockSubmissionScreenAwake(),
+      reporter: ref.read(errorReporterProvider),
     );
     _videoController =
         widget.videoController ??
         ComposerVideoController(
           picker: ImagePickerExistingVideo(),
+          reporter: ref.read(errorReporterProvider),
           checkEligibility: () =>
               ref.read(postApiClientProvider).getVideoUploadLimits(),
         );
@@ -387,39 +403,43 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
   Widget build(BuildContext context) {
     ref.watch(publishingAnimationFileProvider);
     final l10n = AppLocalizations.of(context);
+    final recoveringPublication =
+        !_isSubmitting && _origin.draft?.instagramPublication != null;
     final theme = Theme.of(context);
     final spacing = theme.extension<SpacingTheme>()!;
     final swatches = theme.extension<BrandSwatchTheme>()!;
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final keyboardVisible = keyboardInset > 0;
     final createState = ref.watch(createPostProvider);
     final editState = widget.publishedEdit == null
         ? null
         : ref.watch(editPostProvider);
     final controlsBusy =
-        _isSubmitting || editState?.error is PdsMutationUnresolvedException;
+        _isSubmitting ||
+        _restoringDraftVideo ||
+        editState?.error is PdsMutationUnresolvedException;
     final editUnresolved = editState?.error is PdsMutationUnresolvedException;
     final editUnavailable = switch (editState?.error) {
       ApiBadRequest(code: 'post_not_found') => true,
       _ => false,
     };
 
-    final preferences = ref.watch(activeLanguagePreferencesProvider);
-    _languages ??= PostLanguageSelection.fromPrimary(
-      preferences.primaryLanguage,
-    );
-    _initialLanguages ??= List.of(_languages!.values);
     final imagesProvider = composerImagesProvider(_composerId);
     final imagesState = ref.watch(imagesProvider);
     final selectedVideo = _videoController.selection;
     final isResponse =
         widget.replyTarget != null ||
         widget.publishedEdit?.seed.post.reply != null;
+    final hasMediaInputs = !isResponse || widget.publishedEdit != null;
     final isComment = widget.replyTarget?.reply == null && isResponse;
     final isQuote =
         widget.quoteTarget != null ||
         widget.publishedEdit?.seed.post.quote != null;
     final isSchedulable =
-        !isResponse && !isQuote && widget.publishedEdit == null;
+        !isResponse &&
+        !isQuote &&
+        widget.publishedEdit == null &&
+        _instagramImport == null;
     final registry = ref.watch(sessionRegistryProvider);
     final activeLease = registry.value?.activeLease;
     if (widget.publishedEdit case final edit?) {
@@ -436,6 +456,17 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         activeLease != _videoPublicationOwner) {
       _videoPublication?.cancel();
     }
+    if (_instagramImport != null &&
+        registry.hasValue &&
+        activeLease != widget.draftOwner) {
+      final route = ModalRoute.of(context);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && route?.isCurrent == true) {
+          Navigator.of(context).pop();
+        }
+      });
+      return const SizedBox.shrink();
+    }
     if (widget.scheduledPost != null && _scheduledOwner == null) {
       _scheduledOwner = activeLease;
     }
@@ -448,6 +479,10 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         }
       });
     }
+    final primaryLanguage = ref.watch(composerPrimaryLanguageProvider);
+    if (primaryLanguage == null) return const SizedBox.shrink();
+    _languages ??= PostLanguageSelection.fromPrimary(primaryLanguage);
+    _initialLanguages ??= List.of(_languages!.values);
     final account = activeLease?.session.account;
     final scheduleAccess = activeLease == null
         ? null
@@ -501,7 +536,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     if (account != null) {
       ref.listen(draftSaveControllerProvider(account), (_, _) {});
     }
-    final scheduledCount = account == null
+    final scheduledCount = account == null || _instagramImport != null
         ? 0
         : ref.watch(scheduledPostsProvider(account)).value?.items.length ?? 0;
     final capacity = ScheduleCapacityState.derive(
@@ -512,6 +547,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     final trimmedText = _text.trim();
     final tooLong = !RecordTextLimits.post.accepts(_text);
     final canSubmit =
+        !_restoringDraftVideo &&
         !editUnavailable &&
         (widget.publishedEdit == null ||
             activeLease == widget.publishedEdit!.ownership) &&
@@ -549,6 +585,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
 
     ref
       ..listen(createPostProvider, (previous, next) {
+        if (recoveringPublication) return;
         switch ((previous, next)) {
           case (AsyncLoading(), AsyncData(:final value?)):
             if (_origin.draft != null) {
@@ -569,8 +606,23 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
             }
             context.showInfo(l10n.postCreateSuccess);
             ref.read(createPostProvider.notifier).reset();
-          case (AsyncLoading(), AsyncError()):
-            context.showError(l10n.postCreateError);
+          case (AsyncLoading(), AsyncError(:final error)):
+            if (_origin.draft?.instagramPublication != null &&
+                error is PdsMutationUnresolvedException) {
+              ref.read(createPostProvider.notifier).reset();
+              break;
+            }
+            context.showError(
+              _instagramImport == null
+                  ? l10n.postCreateError
+                  : switch (error) {
+                      ApiBadRequest(code: 'instagram_verification_required') =>
+                        l10n.instagramPostImportVerificationRequired,
+                      ApiBadRequest(code: 'instagram_post_already_imported') =>
+                        l10n.instagramPostImportAlreadyPublished,
+                      _ => l10n.postCreateError,
+                    },
+            );
             ref.read(createPostProvider.notifier).reset();
           case _:
             break;
@@ -590,16 +642,152 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         ref.read(imagesProvider.notifier).clearNotice(notice.id);
       });
 
-    return PopScope<Post?>(
+    final responseTarget = widget.replyTarget;
+    final openingInset = _responseOpeningInset;
+    if (!keyboardVisible && openingInset != null && openingInset > 0) {
+      _responseKeyboardHasClosed = true;
+    }
+    if (responseTarget != null &&
+        (openingInset == null ||
+            (!_responseKeyboardHasClosed && keyboardInset > openingInset))) {
+      _responseOpeningInset = keyboardInset;
+      final binding = WidgetsBinding.instance;
+      binding.addPostFrameCallback((_) {
+        // Position the title after autofocus has scheduled its caret scroll.
+        binding
+          ..addPostFrameCallback(
+            (_) => scheduleMicrotask(() {
+              final anchor = _responseEditorAnchor.currentContext;
+              final target = anchor?.findRenderObject();
+              if (anchor == null || target == null) return;
+              final viewport = RenderAbstractViewport.of(target);
+              final offset = viewport.getOffsetToReveal(target, 0).offset;
+              final position = Scrollable.of(anchor).position;
+              position.jumpTo(
+                offset.clamp(
+                  position.minScrollExtent,
+                  position.maxScrollExtent,
+                ),
+              );
+            }),
+          )
+          ..ensureVisualUpdate();
+      });
+    }
+
+    Widget buildComposerForm({required Widget child}) {
+      Widget scrollView(Widget content) => SingleChildScrollView(
+        clipBehavior: responseTarget == null ? Clip.none : Clip.hardEdge,
+        padding: EdgeInsets.fromLTRB(
+          spacing.sp4,
+          spacing.sp5,
+          spacing.sp4,
+          0,
+        ),
+        child: content,
+      );
+
+      return SafeArea(
+        top: false,
+        bottom: false,
+        child: responseTarget == null
+            ? scrollView(child)
+            : scrollView(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _ComposerTargetPreview(
+                      post: responseTarget,
+                      showFullText: true,
+                    ),
+                    Padding(
+                      key: _responseEditorAnchor,
+                      padding: EdgeInsets.only(top: spacing.sp4),
+                      child: child,
+                    ),
+                  ],
+                ),
+              ),
+      );
+    }
+
+    Widget buildComposerBody(Widget form) {
+      final action = SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: spacing.sp4),
+          child: ComposerBottomAction(
+            keyboardVisible: keyboardVisible && hasMediaInputs,
+            doneKey: const Key('post-composer-done'),
+            actionKey: keys.feed.submit,
+            label: submitLabel,
+            onPressed: editUnresolved
+                ? (!_isSubmitting &&
+                          _submissionOwnershipIsCurrent(
+                            widget.publishedEdit?.ownership,
+                          )
+                      ? _retryPublishedEdit
+                      : null)
+                : canSubmit
+                ? () => _submitPost(trimmedText: trimmedText)
+                : null,
+            child:
+                createState.isLoading || (_isScheduling && !_isDeletingSchedule)
+                ? const StitchProgressIndicator(size: 18)
+                : null,
+          ),
+        ),
+      );
+
+      if (responseTarget != null) {
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: () {
+            if (_focusNode.hasFocus) dismissComposerKeyboard(context);
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: form),
+              Padding(
+                padding: EdgeInsetsDirectional.only(
+                  start: spacing.sp4,
+                  top: spacing.sp4,
+                  end: spacing.sp4,
+                ),
+                child: action,
+              ),
+            ],
+          ),
+        );
+      }
+
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          form,
+          PositionedDirectional(
+            start: spacing.sp4,
+            end: spacing.sp4,
+            bottom: 0,
+            child: action,
+          ),
+        ],
+      );
+    }
+
+    final composer = PopScope<Post?>(
       canPop:
-          !_isSavingDraft &&
-          !_isDeletingSchedule &&
-          !_isSubmitting &&
-          (_pendingPublishedDraftPost != null ||
-              !hasDraft ||
-              createState.isLoading),
+          recoveringPublication ||
+          (!_isSavingDraft &&
+              !_isDeletingSchedule &&
+              !_isSubmitting &&
+              (_pendingPublishedDraftPost != null ||
+                  !hasDraft ||
+                  createState.isLoading)),
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
+        if (didPop || recoveringPublication) return;
         if (_isSubmitting || _isSavingDraft || _isDeletingSchedule) return;
         final shouldClose = await _confirmClose(imagesState);
         if (!shouldClose) return;
@@ -642,360 +830,309 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
                   ),
               ],
             ),
-            body: Stack(
-              fit: StackFit.expand,
-              children: [
-                SafeArea(
-                  top: false,
-                  bottom: false,
-                  child: SingleChildScrollView(
-                    clipBehavior: Clip.none,
-                    padding: EdgeInsets.fromLTRB(
-                      spacing.sp4,
-                      spacing.sp5,
-                      spacing.sp4,
-                      0,
+            body: buildComposerBody(
+              buildComposerForm(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.publishedEdit case final edit?)
+                      PublishedPostEditContext(post: edit.seed.post),
+                    if (editUnresolved) ...[
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(l10n.postEditUnresolved),
+                      ),
+                      SizedBox(height: spacing.sp4),
+                    ],
+                    if (widget.quoteTarget case final quoteTarget?) ...[
+                      _ComposerTargetPreview(post: quoteTarget),
+                      SizedBox(height: spacing.sp4),
+                    ],
+                    FacetAutocompleteEditor(
+                      key: keys.feed.composerBody,
+                      maxLength: RecordTextLimits.post.graphemes,
+                      maxBytes: RecordTextLimits.post.bytes,
+                      label: isComment
+                          ? l10n.postComposeCommentHint
+                          : isResponse
+                          ? l10n.postComposeReplyHint
+                          : isQuote
+                          ? l10n.postComposeQuoteLabel
+                          : l10n.postComposeHint,
+                      hintText: isQuote
+                          ? l10n.postComposeQuoteHint
+                          : isResponse
+                          ? null
+                          : '${l10n.postComposeBodyHint}\n\n'
+                                '${l10n.composerBodyInputHelp}',
+                      controller: _controller,
+                      focusNode: _focusNode,
+                      required: true,
+                      requiredLabel: l10n.postComposeRequiredLabel,
+                      minLines: isResponse ? 5 : 3,
+                      maxLines: 12,
+                      textInputAction: TextInputAction.newline,
+                      keyboardType: TextInputType.multiline,
+                      enabled:
+                          !createState.isLoading &&
+                          !_isSavingDraft &&
+                          !_isScheduling &&
+                          !controlsBusy,
+                      errorText: bodyErrorText,
+                      helperAlignment: AlignmentDirectional.centerEnd,
+                      onChanged: (value) {
+                        setState(() => _text = value);
+                        _lastPreviewSyncedText = value;
+                        _lastPreviewAccount = account;
+                        previewController?.updateText(_previewText(value));
+                      },
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (widget.publishedEdit case final edit?)
-                          PublishedPostEditContext(post: edit.seed.post),
-                        if (editUnresolved) ...[
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(l10n.postEditUnresolved),
+                    if (_instagramImport != null)
+                      Text(l10n.instagramPostImportHistoricalNote),
+                    ComposerMetadataControls(
+                      languages: _languages!,
+                      onLanguagesChanged:
+                          createState.isLoading ||
+                              _isSavingDraft ||
+                              _isScheduling ||
+                              controlsBusy
+                          ? null
+                          : (value) => setState(() => _languages = value),
+                      sponsored: _sponsored,
+                      onSponsoredChanged:
+                          !createState.isLoading &&
+                              !_isSavingDraft &&
+                              !controlsBusy &&
+                              !_isScheduling
+                          ? (value) => setState(() => _sponsored = value)
+                          : null,
+                      showSponsored: !isResponse,
+                      scheduledAtLocal: _scheduledAtLocal,
+                      showSchedule: isSchedulable,
+                      scheduleAccess: scheduleAccess,
+                      onScheduleAccessRetry: activeLease == null
+                          ? null
+                          : () => ref.invalidate(
+                              subscriptionAccessProvider(
+                                activeLease.session,
+                              ),
+                            ),
+                      onSchedulePressed:
+                          isSchedulable &&
+                              !_isScheduling &&
+                              !_isSavingDraft &&
+                              !controlsBusy
+                          ? (menuContext) => _chooseWhen(
+                              menuContext,
+                              scheduleEnabled: capacity.scheduleEnabled,
+                            )
+                          : null,
+                    ),
+                    if (isSchedulable) ...[
+                      if (capacity.showCapacityWarning)
+                        const ScheduledPostCapacityWarning(),
+                      if (capacity.showManageLink)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton(
+                            onPressed: () =>
+                                const ScheduledPostsRoute().go(context),
+                            child: Text(l10n.scheduledPostManageAction),
                           ),
-                          SizedBox(height: spacing.sp4),
-                        ],
-                        if (widget.replyTarget case final replyTarget?) ...[
-                          _ComposerTargetPreview(
-                            post: replyTarget,
-                            showFullText: true,
+                        ),
+                      if (_missedScheduledAtLocal case final missed?)
+                        Text(
+                          l10n.scheduledPostMissedTime(
+                            _localTimeLabel(context, missed),
                           ),
-                          SizedBox(height: spacing.sp4),
-                        ],
-                        if (widget.quoteTarget case final quoteTarget?) ...[
-                          _ComposerTargetPreview(post: quoteTarget),
-                          SizedBox(height: spacing.sp4),
-                        ],
-                        FacetAutocompleteEditor(
-                          key: keys.feed.composerBody,
-                          maxLength: RecordTextLimits.post.graphemes,
-                          maxBytes: RecordTextLimits.post.bytes,
-                          label: isComment
-                              ? l10n.postComposeCommentHint
-                              : isResponse
-                              ? l10n.postComposeReplyHint
-                              : isQuote
-                              ? l10n.postComposeQuoteLabel
-                              : l10n.postComposeHint,
-                          hintText: isQuote
-                              ? l10n.postComposeQuoteHint
-                              : isResponse
-                              ? null
-                              : l10n.postComposeBodyHint,
-                          controller: _controller,
-                          focusNode: _focusNode,
-                          required: true,
-                          requiredLabel: l10n.postComposeRequiredLabel,
-                          minLines: isResponse ? 5 : 3,
-                          maxLines: 12,
-                          textInputAction: TextInputAction.newline,
-                          keyboardType: TextInputType.multiline,
+                        ),
+                      if (widget.scheduledPost != null)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            onPressed:
+                                _isScheduling || _isSavingDraft || controlsBusy
+                                ? null
+                                : _deleteExistingSchedule,
+                            icon: ActionProgress(
+                              isLoading: _isDeletingSchedule,
+                              child: const Icon(CraftskyIconsBold.delete),
+                            ),
+                            label: Text(l10n.scheduledPostsDeleteTooltip),
+                          ),
+                        ),
+                      if (_isScheduling &&
+                          (_stagedImageTotal > 0 || _isSavingSchedule)) ...[
+                        SizedBox(height: spacing.sp3),
+                        ScheduledStagingProgress(
+                          completed: _stagedImageCount,
+                          total: _stagedImageTotal,
+                          creating: _isSavingSchedule,
+                        ),
+                      ],
+                    ],
+                    if (_publishedEmbed?.hasExternal == true)
+                      ComposerLinkPreviewCarousel(
+                        preview: (
+                          uri: _publishedEmbed!.externalUri,
+                          title: _publishedEmbed.externalTitle,
+                          description: _publishedEmbed.externalDescription,
+                          thumbnail: null,
+                        ),
+                        thumbnailUrl: widget
+                            .publishedEdit
+                            ?.seed
+                            .post
+                            .external
+                            ?.thumb
+                            ?.url,
+                        current: 1,
+                        total: 1,
+                        loading: false,
+                        onPrevious: () {},
+                        onNext: () {},
+                        onDismiss: () {
+                          if (controlsBusy) return;
+                          setState(() => _publishedEmbed.remove());
+                        },
+                      ),
+                    if (!publishedEmbedIsFixed &&
+                        selectedVideo == null &&
+                        previewController != null &&
+                        previewState != null &&
+                        !previewState.dismissed &&
+                        !previewState.suppressed) ...[
+                      ComposerLinkPreviewCarousel(
+                        preview: selectedPreview == null
+                            ? null
+                            : (
+                                uri: selectedPreview.preview.url.toString(),
+                                title: selectedPreview.preview.title,
+                                description:
+                                    selectedPreview.preview.description,
+                                thumbnail: selectedPreview.preview.thumbnail,
+                              ),
+                        current: selectedPreview == null
+                            ? 0
+                            : availablePreviews.indexWhere(
+                                    (item) =>
+                                        item.candidate.identity ==
+                                        selectedPreview.candidate.identity,
+                                  ) +
+                                  1,
+                        total: availablePreviews.length,
+                        loading: previewState.inFlightIdentity != null,
+                        onPrevious: previewController.selectPrevious,
+                        onNext: previewController.selectNext,
+                        onDismiss: () => _dismissLinkPreviews(
+                          previewController,
+                          l10n,
+                        ),
+                      ),
+                    ],
+                    if (hasMediaInputs) ...[
+                      if (_isLoadingScheduledMedia)
+                        const Center(child: CircularProgressIndicator())
+                      else if (_scheduledMediaLoadFailed)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(l10n.scheduledPostsLoadError),
+                            TextButton(
+                              onPressed: _hydrateScheduledMedia,
+                              child: Text(l10n.scheduledPostsRetryAction),
+                            ),
+                          ],
+                        )
+                      else if (_publishedEmbed?.hasRetainedVideo == true &&
+                          selectedVideo == null)
+                        ComposerVideoAttachmentCard.published(
+                          altText: _publishedEmbed!.videoAlt,
+                          enabled:
+                              !controlsBusy &&
+                              !_isSavingDraft &&
+                              !_isScheduling,
+                          onAltTextChanged: (value) => setState(
+                            () => _publishedEmbed.videoAlt = value,
+                          ),
+                          onRemove: () =>
+                              setState(() => _publishedEmbed.remove()),
+                        )
+                      else if (selectedVideo != null)
+                        ComposerVideoAttachmentCard(
+                          selection: selectedVideo,
+                          onThumbnailChanged: _setVideoThumbnail,
+                          onThumbnailFrameChanged: _setVideoThumbnailFrame,
+                          checkLimits: _videoController.recheckEligibility,
+                          enabled:
+                              !createState.isLoading &&
+                              !controlsBusy &&
+                              !_isSavingDraft &&
+                              !_isScheduling,
+                          onAltTextChanged: (value) {
+                            setState(
+                              () => _videoController.setAltText(value),
+                            );
+                          },
+                          onRemove: () {
+                            setState(() {
+                              _usesStoredDraftVideo = false;
+                              _videoController.remove();
+                            });
+                          },
+                        )
+                      else if (_publishedEmbed?.hasExternal != true)
+                        ComposerImageAttachmentSection(
+                          onEditImage: _editImage,
+                          key: keys.composerImages.section('composer'),
+                          useDetailsRoute: true,
+                          imagesProvider: imagesProvider,
+                          imagesState: imagesState,
                           enabled:
                               !createState.isLoading &&
                               !_isSavingDraft &&
                               !_isScheduling &&
                               !controlsBusy,
-                          errorText: bodyErrorText,
-                          helperAlignment: AlignmentDirectional.centerEnd,
-                          onChanged: (value) {
-                            setState(() => _text = value);
-                            _lastPreviewSyncedText = value;
-                            _lastPreviewAccount = account;
-                            previewController?.updateText(_previewText(value));
-                          },
+                          onAddImages: () =>
+                              ref.read(imagesProvider.notifier).addImages(),
+                          onTakePhoto: () =>
+                              ref.read(imagesProvider.notifier).takePhoto(),
+                          onAltTextChanged: (imageId, value) => ref
+                              .read(imagesProvider.notifier)
+                              .setAltText(imageId, value),
+                          onRemove: (imageId) =>
+                              ref.read(imagesProvider.notifier).remove(imageId),
+                          onReplaceUnavailable: (imageId, source) => ref
+                              .read(imagesProvider.notifier)
+                              .replaceUnavailable(imageId, source: source),
+                          onReorder: (fromIndex, toIndex) => ref
+                              .read(imagesProvider.notifier)
+                              .reorder(
+                                fromIndex: fromIndex,
+                                toIndex: toIndex,
+                              ),
+                          supportsVideo:
+                              !isResponse &&
+                              !isQuote &&
+                              widget
+                                      .publishedEdit
+                                      ?.seed
+                                      .editable['unsupportedEmbed'] !=
+                                  true &&
+                              _scheduleChoice == ScheduleChoice.now &&
+                              widget.scheduledPost == null,
+                          onAddVideo: _selectVideo,
                         ),
-                        ComposerMetadataControls(
-                          languages: _languages!,
-                          onLanguagesChanged:
-                              createState.isLoading ||
-                                  _isSavingDraft ||
-                                  _isScheduling ||
-                                  controlsBusy
-                              ? null
-                              : (value) => setState(() => _languages = value),
-                          sponsored: _sponsored,
-                          onSponsoredChanged:
-                              !createState.isLoading &&
-                                  !_isSavingDraft &&
-                                  !controlsBusy &&
-                                  !_isScheduling
-                              ? (value) => setState(() => _sponsored = value)
-                              : null,
-                          showSponsored: !isResponse,
-                          scheduledAtLocal: _scheduledAtLocal,
-                          showSchedule: isSchedulable,
-                          scheduleAccess: scheduleAccess,
-                          onScheduleAccessRetry: activeLease == null
-                              ? null
-                              : () => ref.invalidate(
-                                  subscriptionAccessProvider(
-                                    activeLease.session,
-                                  ),
-                                ),
-                          onSchedulePressed:
-                              isSchedulable &&
-                                  !_isScheduling &&
-                                  !_isSavingDraft &&
-                                  !controlsBusy
-                              ? (menuContext) => _chooseWhen(
-                                  menuContext,
-                                  scheduleEnabled: capacity.scheduleEnabled,
-                                )
-                              : null,
-                        ),
-                        if (isSchedulable) ...[
-                          if (capacity.showCapacityWarning)
-                            const ScheduledPostCapacityWarning(),
-                          if (capacity.showManageLink)
-                            Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: TextButton(
-                                onPressed: () =>
-                                    const ScheduledPostsRoute().go(context),
-                                child: Text(l10n.scheduledPostManageAction),
-                              ),
-                            ),
-                          if (_missedScheduledAtLocal case final missed?)
-                            Text(
-                              l10n.scheduledPostMissedTime(
-                                _localTimeLabel(context, missed),
-                              ),
-                            ),
-                          if (widget.scheduledPost != null)
-                            Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: TextButton.icon(
-                                onPressed:
-                                    _isScheduling ||
-                                        _isSavingDraft ||
-                                        controlsBusy
-                                    ? null
-                                    : _deleteExistingSchedule,
-                                icon: ActionProgress(
-                                  isLoading: _isDeletingSchedule,
-                                  child: const Icon(CraftskyIconsBold.delete),
-                                ),
-                                label: Text(l10n.scheduledPostsDeleteTooltip),
-                              ),
-                            ),
-                          if (_isScheduling &&
-                              (_stagedImageTotal > 0 || _isSavingSchedule)) ...[
-                            SizedBox(height: spacing.sp3),
-                            ScheduledStagingProgress(
-                              completed: _stagedImageCount,
-                              total: _stagedImageTotal,
-                              creating: _isSavingSchedule,
-                            ),
-                          ],
-                        ],
-                        if (_publishedEmbed?.hasExternal == true)
-                          ComposerLinkPreviewCarousel(
-                            preview: (
-                              uri: _publishedEmbed!.externalUri,
-                              title: _publishedEmbed.externalTitle,
-                              description: _publishedEmbed.externalDescription,
-                              thumbnail: null,
-                            ),
-                            thumbnailUrl: widget
-                                .publishedEdit
-                                ?.seed
-                                .post
-                                .external
-                                ?.thumb
-                                ?.url,
-                            current: 1,
-                            total: 1,
-                            loading: false,
-                            onPrevious: () {},
-                            onNext: () {},
-                            onDismiss: () {
-                              if (controlsBusy) return;
-                              setState(() => _publishedEmbed.remove());
-                            },
-                          ),
-                        if (!publishedEmbedIsFixed &&
-                            selectedVideo == null &&
-                            previewController != null &&
-                            previewState != null &&
-                            !previewState.dismissed &&
-                            !previewState.suppressed) ...[
-                          ComposerLinkPreviewCarousel(
-                            preview: selectedPreview == null
-                                ? null
-                                : (
-                                    uri: selectedPreview.preview.url.toString(),
-                                    title: selectedPreview.preview.title,
-                                    description:
-                                        selectedPreview.preview.description,
-                                    thumbnail:
-                                        selectedPreview.preview.thumbnail,
-                                  ),
-                            current: selectedPreview == null
-                                ? 0
-                                : availablePreviews.indexWhere(
-                                        (item) =>
-                                            item.candidate.identity ==
-                                            selectedPreview.candidate.identity,
-                                      ) +
-                                      1,
-                            total: availablePreviews.length,
-                            loading: previewState.inFlightIdentity != null,
-                            onPrevious: previewController.selectPrevious,
-                            onNext: previewController.selectNext,
-                            onDismiss: () => _dismissLinkPreviews(
-                              previewController,
-                              l10n,
-                            ),
-                          ),
-                        ],
-                        if (!isResponse || widget.publishedEdit != null) ...[
-                          if (_isLoadingScheduledMedia)
-                            const Center(child: CircularProgressIndicator())
-                          else if (_scheduledMediaLoadFailed)
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(l10n.scheduledPostsLoadError),
-                                TextButton(
-                                  onPressed: _hydrateScheduledMedia,
-                                  child: Text(l10n.scheduledPostsRetryAction),
-                                ),
-                              ],
-                            )
-                          else if (_publishedEmbed?.hasRetainedVideo == true &&
-                              selectedVideo == null)
-                            ComposerVideoAttachmentCard.published(
-                              altText: _publishedEmbed!.videoAlt,
-                              enabled:
-                                  !controlsBusy &&
-                                  !_isSavingDraft &&
-                                  !_isScheduling,
-                              onAltTextChanged: (value) => setState(
-                                () => _publishedEmbed.videoAlt = value,
-                              ),
-                              onRemove: () =>
-                                  setState(() => _publishedEmbed.remove()),
-                            )
-                          else if (selectedVideo != null)
-                            ComposerVideoAttachmentCard(
-                              selection: selectedVideo,
-                              enabled:
-                                  !createState.isLoading &&
-                                  !controlsBusy &&
-                                  !_isSavingDraft &&
-                                  !_isScheduling,
-                              onAltTextChanged: (value) {
-                                setState(
-                                  () => _videoController.setAltText(value),
-                                );
-                              },
-                              onRemove: () {
-                                setState(() {
-                                  _usesStoredDraftVideo = false;
-                                  _videoController.remove();
-                                });
-                              },
-                            )
-                          else if (_publishedEmbed?.hasExternal != true)
-                            ComposerImageAttachmentSection(
-                              onEditImage: _editImage,
-                              key: keys.composerImages.section('composer'),
-                              useDetailsRoute: true,
-                              imagesProvider: imagesProvider,
-                              imagesState: imagesState,
-                              enabled:
-                                  !createState.isLoading &&
-                                  !_isSavingDraft &&
-                                  !_isScheduling &&
-                                  !controlsBusy,
-                              onAddImages: () =>
-                                  ref.read(imagesProvider.notifier).addImages(),
-                              onTakePhoto: () =>
-                                  ref.read(imagesProvider.notifier).takePhoto(),
-                              onAltTextChanged: (imageId, value) => ref
-                                  .read(imagesProvider.notifier)
-                                  .setAltText(imageId, value),
-                              onRemove: (imageId) => ref
-                                  .read(imagesProvider.notifier)
-                                  .remove(imageId),
-                              onReplaceUnavailable: (imageId, source) => ref
-                                  .read(imagesProvider.notifier)
-                                  .replaceUnavailable(imageId, source: source),
-                              onReorder: (fromIndex, toIndex) => ref
-                                  .read(imagesProvider.notifier)
-                                  .reorder(
-                                    fromIndex: fromIndex,
-                                    toIndex: toIndex,
-                                  ),
-                              supportsVideo:
-                                  !isResponse &&
-                                  !isQuote &&
-                                  widget
-                                          .publishedEdit
-                                          ?.seed
-                                          .editable['unsupportedEmbed'] !=
-                                      true &&
-                                  _scheduleChoice == ScheduleChoice.now &&
-                                  widget.scheduledPost == null,
-                              onAddVideo: _selectVideo,
-                            ),
-                        ],
-                        SizedBox(
-                          key: const Key('post-composer-bottom-safe-space'),
-                          height:
-                              spacing.sp9 +
-                              MediaQuery.paddingOf(context).bottom,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                PositionedDirectional(
-                  start: spacing.sp4,
-                  end: spacing.sp4,
-                  bottom: 0,
-                  child: SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: EdgeInsets.only(bottom: spacing.sp4),
-                      child: ComposerBottomAction(
-                        keyboardVisible: keyboardVisible,
-                        doneKey: const Key('post-composer-done'),
-                        actionKey: keys.feed.submit,
-                        label: submitLabel,
-                        onPressed: editUnresolved
-                            ? (!_isSubmitting &&
-                                      _submissionOwnershipIsCurrent(
-                                        widget.publishedEdit?.ownership,
-                                      )
-                                  ? _retryPublishedEdit
-                                  : null)
-                            : canSubmit
-                            ? () => _submitPost(trimmedText: trimmedText)
-                            : null,
-                        child:
-                            createState.isLoading ||
-                                (_isScheduling && !_isDeletingSchedule)
-                            ? const StitchProgressIndicator(size: 18)
-                            : null,
+                    ],
+                    if (responseTarget == null)
+                      SizedBox(
+                        key: const Key('post-composer-bottom-safe-space'),
+                        height:
+                            spacing.sp9 + MediaQuery.paddingOf(context).bottom,
                       ),
-                    ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
           if (_isSubmitting)
@@ -1014,14 +1151,35 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         ],
       ),
     );
+    if (_instagramImport == null || widget.draftOwner == null) return composer;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Offstage(
+          offstage: recoveringPublication,
+          child: ExcludeFocus(
+            excluding: recoveringPublication,
+            child: composer,
+          ),
+        ),
+        if (recoveringPublication)
+          InstagramPublicationRecovery(
+            session: _origin,
+            owner: widget.draftOwner!,
+            onCleared: () => setState(() {}),
+          ),
+      ],
+    );
   }
 
   String _previewText(String text) =>
-      widget.publishedEdit != null &&
-          (text == _initialText ||
-              _publishedEmbed?.hasExternal == true ||
-              _publishedEmbed?.hasRetainedVideo == true ||
-              widget.publishedEdit!.seed.editable['unsupportedEmbed'] == true)
+      (_instagramImport != null && text == _initialText) ||
+          widget.publishedEdit != null &&
+              (text == _initialText ||
+                  _publishedEmbed?.hasExternal == true ||
+                  _publishedEmbed?.hasRetainedVideo == true ||
+                  widget.publishedEdit!.seed.editable['unsupportedEmbed'] ==
+                      true)
       ? ''
       : text;
 
@@ -1089,7 +1247,11 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         _scheduledAtLocal != _initialScheduledAtLocal ||
         _sponsored != _initialSponsored ||
         mediaChanged ||
-        _videoController.selection != null;
+        _origin.videoChanged(
+          selection: _videoController.selection,
+          useStoredVideo: _usesStoredDraftVideo,
+          restoring: _restoringDraftVideo,
+        );
   }
 
   Future<void> _editImage(String imageId) async {
@@ -1112,7 +1274,8 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
   }
 
   Future<void> _saveDraft(ComposerImagesState imagesState) async {
-    if (ref.read(composerImagesProvider(_composerId)).hasImageEditsInFlight) {
+    if (_restoringDraftVideo ||
+        ref.read(composerImagesProvider(_composerId)).hasImageEditsInFlight) {
       return;
     }
     final active = ref.read(sessionRegistryProvider).value?.activeLease;
@@ -1179,13 +1342,29 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         ).future,
       );
       final video = await _origin.restoreVideo(seed, repository);
-      if (!mounted || video == null) return;
+      if (!mounted) return;
+      if (video == null) {
+        if (_instagramImport != null) {
+          context.showError(
+            AppLocalizations.of(context).postVideoSelectionFailed,
+          );
+        }
+        return;
+      }
       setState(() {
         _videoController.restoredSelection = video;
         _usesStoredDraftVideo = true;
       });
     } on Object {
-      // Damaged drafts remain editable after the missing video is replaced.
+      if (mounted && _instagramImport != null) {
+        context.showError(
+          AppLocalizations.of(context).postVideoSelectionFailed,
+        );
+      }
+    } finally {
+      if (mounted && _restoringDraftVideo) {
+        setState(() => _restoringDraftVideo = false);
+      }
     }
   }
 
@@ -1210,6 +1389,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       widget.publishedEdit == null &&
       (hasDraft ?? _hasDraft(imagesState)) &&
       imagesState.canSaveDraftMedia() &&
+      !_restoringDraftVideo &&
       !_isSavingDraft &&
       !_isSubmitting;
 
@@ -1244,7 +1424,9 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       _unsavedRegistration,
       owner: owner,
       isDirty: () =>
-          mounted && _hasDraft(ref.read(composerImagesProvider(_composerId))),
+          mounted &&
+          _origin.draft?.instagramPublication == null &&
+          _hasDraft(ref.read(composerImagesProvider(_composerId))),
       confirmAndClose: () async {
         if (!mounted) return true;
         final imagesState = ref.read(composerImagesProvider(_composerId));
@@ -1255,6 +1437,14 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         return true;
       },
     );
+  }
+
+  void _setVideoThumbnailFrame(VideoThumbnailFrame value) {
+    if (mounted) setState(() => _videoController.setThumbnailFrame(value));
+  }
+
+  void _setVideoThumbnail(Uint8List? value) {
+    if (mounted) setState(() => _videoController.setThumbnail(value));
   }
 
   Future<void> _selectVideo() async {
@@ -1274,12 +1464,15 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       if (quota != null) {
         context.showInfo(quota);
       }
-      setState(() => _usesStoredDraftVideo = false);
       final selected = _videoController.selection;
       if (selected != null && !identical(previous, selected)) {
+        setState(() => _usesStoredDraftVideo = false);
         await showComposerVideoDetails(
           context,
           selection: selected,
+          onThumbnailChanged: _setVideoThumbnail,
+          onThumbnailFrameChanged: _setVideoThumbnailFrame,
+          checkLimits: _videoController.recheckEligibility,
           onAltTextChanged: (value) {
             if (mounted) setState(() => _videoController.setAltText(value));
           },
@@ -1308,6 +1501,12 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       final created = await ref
           .read(createPostProvider.notifier)
           .create(
+            instagramImport: _instagramImport,
+            checkpointInstagramPublication: instagramPublicationCheckpoint(
+              ref,
+              _origin,
+              owner,
+            ),
             text: trimmedText,
             langs: _languages!.values,
             sponsored: _sponsored,
@@ -1327,6 +1526,12 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         final created = await ref
             .read(createPostProvider.notifier)
             .create(
+              instagramImport: _instagramImport,
+              checkpointInstagramPublication: instagramPublicationCheckpoint(
+                ref,
+                _origin,
+                owner,
+              ),
               text: trimmedText,
               langs: _languages!.values,
               sponsored: _sponsored,
@@ -1335,7 +1540,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
               ownership: owner,
               allowVideoBlobRecovery: allowBlobRecovery,
             );
-        if (created == null) throw const VideoPublicationException(null);
+        if (created == null) throw const ComposerSubmissionFailure();
         _submissionSucceeded = true;
       },
       onProgress: (progress) {
@@ -1624,6 +1829,12 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       final created = await ref
           .read(createPostProvider.notifier)
           .create(
+            instagramImport: _instagramImport,
+            checkpointInstagramPublication: instagramPublicationCheckpoint(
+              ref,
+              _origin,
+              submissionOwner,
+            ),
             text: trimmedText,
             langs: _languages!.values,
             sponsored: widget.replyTarget == null && _sponsored,
@@ -1643,7 +1854,10 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     ActiveAccountLease? submissionOwner,
     Future<void> Function() operation,
   ) async {
-    if (_submissionCoordinator.isRunning) return;
+    if (_submissionCoordinator.isRunning ||
+        _origin.draft?.instagramPublication != null) {
+      return;
+    }
     _submissionSucceeded = false;
     _pendingPublishedDraftPost = null;
     _videoFailure = null;
@@ -1652,6 +1866,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       isCurrent: () => _submissionOwnershipIsCurrent(submissionOwner),
     );
     await _submissionCoordinator.run(
+      accountDid: submissionOwner?.session.account.did.value,
       presentOverlay: () async {
         await WidgetsBinding.instance.endOfFrame;
         if (!mounted) throw DiagnosticStateError('composer disposed');
@@ -1672,6 +1887,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         if (mounted) setState(() => _isSubmitting = running);
       },
       onFailure: (_) {
+        if (_origin.draft?.instagramPublication != null) return;
         if (mounted &&
             (widget.publishedEdit == null ||
                 _submissionOwnershipIsCurrent(submissionOwner))) {
@@ -1756,14 +1972,14 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     expectedOwner: widget.draftOwner,
     activeOwner: ref.read(sessionRegistryProvider).value?.activeLease,
     save: (owner) {
-      return ref
-          .read(draftSaveControllerProvider(owner).notifier)
-          .save(
-            _draftWriteRequest(
-              owner,
-              ref.read(composerImagesProvider(_composerId)),
-            ),
-          );
+      return saveComposerSnapshot(
+        container: ProviderScope.containerOf(context, listen: false),
+        owner: owner,
+        request: _draftWriteRequest(
+          owner,
+          ref.read(composerImagesProvider(_composerId)),
+        ),
+      );
     },
   );
 
@@ -1791,16 +2007,20 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
   Future<List<Map<String, dynamic>>> _facetsForSubmission(String text) async {
     final stored = widget.scheduledPost?.payload['facets'];
     if (widget.scheduledPost != null &&
-        text == _initialText.trim() &&
+        text == _initialText &&
         stored is List<dynamic>) {
-      return stored
-          .whereType<Map<dynamic, dynamic>>()
-          .map(
-            (facet) => facet.map(
-              (key, value) => MapEntry(key.toString(), value),
-            ),
-          )
-          .toList(growable: false);
+      return budgetedFacets(
+        text,
+        stored
+            .whereType<Map<dynamic, dynamic>>()
+            .map(
+              (facet) => facet.map(
+                (key, value) => MapEntry(key.toString(), value),
+              ),
+            )
+            .toList(growable: false),
+        acceptedHashtags(hashtagsInText(text)),
+      );
     }
     return await ref.read(facetGeneratorProvider).generate(text);
   }
@@ -1877,8 +2097,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       repository: () => ref.read(
         accountScheduledPostRepositoryProvider(account).future,
       ),
-      refresh: () =>
-          ref.read(scheduledPostsProvider(account).notifier).refresh(),
+      invalidateList: () => ref.invalidate(scheduledPostsProvider(account)),
       materializeMedia: ref.read(scheduledComposerMediaMaterializerProvider),
     );
   }
@@ -1969,13 +2188,13 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         existing: widget.scheduledPost,
         images: imagesState.images,
         onProgress: _scheduleProgress,
-        payload: (repository, media) => _scheduledPostPayload(
+        payload: (stageMedia, media) => _scheduledPostPayload(
           trimmedText: trimmedText,
           facets: facets,
           media: media,
           previewSelection: previewSelection,
           externalDisposition: externalDisposition,
-          stageMedia: repository.stageMedia,
+          stageMedia: stageMedia,
         ),
       ),
     );
@@ -2001,13 +2220,13 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         existing: existing,
         images: imagesState.images,
         onProgress: _scheduleProgress,
-        payload: (repository, media) => _scheduledPostPayload(
+        payload: (stageMedia, media) => _scheduledPostPayload(
           trimmedText: trimmedText,
           facets: facets,
           media: media,
           previewSelection: previewSelection,
           externalDisposition: externalDisposition,
-          stageMedia: repository.stageMedia,
+          stageMedia: stageMedia,
         ),
       ),
     );
@@ -2262,6 +2481,8 @@ class _ComposerTargetPreview extends StatelessWidget {
                     handle: post.author.handle.toString(),
                     displayName: displayName,
                     crafts: post.author.crafts,
+                    isBusiness: post.author.isBusiness,
+                    customisation: post.author.customisation,
                   ),
                 ),
               ],

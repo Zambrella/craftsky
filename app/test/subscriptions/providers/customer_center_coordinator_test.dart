@@ -1,13 +1,41 @@
+import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/models/session_registry.dart';
 import 'package:craftsky_app/subscriptions/data/subscription_api_client.dart';
 import 'package:craftsky_app/subscriptions/models/billing_state.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
 import 'package:craftsky_app/subscriptions/providers/customer_center_coordinator.dart';
-import 'package:craftsky_app/subscriptions/services/billing_owner_guard.dart';
+import 'package:craftsky_app/subscriptions/services/billing_account_guard.dart';
 import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+String? _customerFor(AccountSessionLease lease) =>
+    lease.account.did.value == 'did:plc:alice'
+    ? '20000000-0000-4000-8000-000000000001'
+    : null;
+
 void main() {
+  for (final error in [
+    const StoreAccountConflictException(),
+    const StoreOwnershipUnverifiedException(),
+  ]) {
+    test(
+      'ownership ${error.runtimeType} prevents Customer Center presentation',
+      () async {
+        final service = _CustomerCenterService(ownershipError: error);
+        final result = await _coordinator(
+          _ScriptedApi([_state(1, 1)]),
+          service,
+        ).present();
+        expect(
+          result.outcome,
+          error is StoreAccountConflictException
+              ? CustomerCenterOutcome.storeAccountConflict
+              : CustomerCenterOutcome.providerError,
+        );
+        expect(service.presentations, 0);
+      },
+    );
+  }
   test(
     'IT-009 management callback reconciles and refreshes owner state',
     () async {
@@ -80,7 +108,7 @@ void main() {
         ]),
         service,
       ).present(),
-      throwsA(isA<BillingOwnerGuardException>()),
+      throwsA(isA<BillingAccountGuardException>()),
     );
     expect(service.presentations, 0);
   });
@@ -120,6 +148,27 @@ void main() {
     expect(result.outcome, CustomerCenterOutcome.cancelled);
     expect(service.presentations, 0);
   });
+
+  test(
+    'a failed refresh after plain dismissal leaves no pending action',
+    () async {
+      final api = _ScriptedApi(
+        [_state(7, 7)],
+        onRead: (read) {
+          if (read == 2) throw StateError('offline');
+        },
+      );
+
+      final result = await _coordinator(
+        api,
+        _CustomerCenterService(),
+      ).present();
+
+      expect(result.outcome, CustomerCenterOutcome.failed);
+      expect(result.retry, isNull);
+      expect(api.reconciliationCalls, 0);
+    },
+  );
 
   test('IT-010 stale post-Customer Center owner read is cancelled', () async {
     var registry = _registry();
@@ -173,7 +222,7 @@ CustomerCenterCoordinator _coordinator(
   bool Function()? isForeground,
   SessionRegistry Function()? readRegistry,
 }) => CustomerCenterCoordinator(
-  ownerGuard: BillingOwnerGuard(readRegistry ?? _registry),
+  ownerGuard: BillingAccountGuard(readRegistry ?? _registry, _customerFor),
   api: api,
   revenueCat: service,
   wait: (_) async {},
@@ -182,17 +231,11 @@ CustomerCenterCoordinator _coordinator(
   maxReconciliationAttempts: 3,
 );
 
-SessionRegistry _registry() => SessionRegistry.empty()
-    .upsertAndActivate(
-      token: 'alice-token',
-      did: 'did:plc:alice',
-      handle: 'alice.test',
-    )
-    .reserveBillingOwner('did:plc:alice')
-    .completeBillingOwner(
-      'did:plc:alice',
-      '20000000-0000-4000-8000-000000000001',
-    );
+SessionRegistry _registry() => SessionRegistry.empty().upsertAndActivate(
+  token: 'alice-token',
+  did: 'did:plc:alice',
+  handle: 'alice.test',
+);
 
 SessionRegistry _beneficiaryActiveRegistry() => _registry().upsertAndActivate(
   token: 'bob-token',
@@ -237,17 +280,31 @@ BillingState _state(
       : const [],
 );
 
-final class _CustomerCenterService implements RevenueCatService {
+final class _CustomerCenterService
+    implements RevenueCatService, NativeStoreOwnershipService {
   new({
     this.event,
     this.appUserId = '20000000-0000-4000-8000-000000000001',
     this.onPresent,
+    this.ownershipError,
   });
 
   final CustomerCenterEvent? event;
   final String appUserId;
   final void Function()? onPresent;
   int presentations = 0;
+  final Exception? ownershipError;
+  @override
+  String get store => 'app_store';
+  @override
+  bool get supportsPlanChanges => false;
+  @override
+  Future<void> verifyStoreOwnership(
+    String appUserId, {
+    bool requireNoActiveSubscription = false,
+  }) async {
+    if (ownershipError case final error?) throw error;
+  }
 
   @override
   BillingAvailability get availability => BillingAvailability.available;
@@ -299,15 +356,8 @@ final class _ScriptedApi implements SubscriptionApi {
   Future<void> requestReconciliation() async => reconciliationCalls++;
 
   @override
-  Future<BillingAssignment> assign(String licenseId, String targetDid) =>
-      throw UnimplementedError();
-
-  @override
   Future<BillingState> ensureBillingAccount() => throw UnimplementedError();
 
   @override
   Future<SubscriptionAccess> getAccess() => throw UnimplementedError();
-
-  @override
-  Future<void> unassign(String licenseId) => throw UnimplementedError();
 }

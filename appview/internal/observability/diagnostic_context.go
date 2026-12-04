@@ -60,6 +60,7 @@ func (o *Observer) CaptureDiagnostic(ctx context.Context, input DiagnosticInput)
 	for key, value := range input.Context {
 		fields[key] = value
 	}
+	addRequestDiagnosticRoute(ctx, fields)
 	for key, value := range providerDiagnosticFields(DescribeError(input.Error, input.Context)) {
 		fields[key] = value
 	}
@@ -123,6 +124,7 @@ func WithRequestObserver(ctx context.Context, observer *Observer) context.Contex
 		ctx = sentry.SetHubOnContext(ctx, hub.Clone())
 	}
 	ctx = context.WithValue(ctx, requestObserverKey{}, observer)
+	ctx = ctxkeys.WithDiagnosticOccurrenceFactory(ctx, WithDiagnosticOccurrence)
 	return ctxkeys.WithDiagnosticBoundary(ctx, func(ctx context.Context, err error, fields map[string]any) []slog.Attr {
 		observer.CaptureDiagnostic(ctx, DiagnosticInput{Error: err, Context: EventContext(fields)})
 		return []slog.Attr{slog.Any("causes", DescribeError(err, EventContext(fields)))}

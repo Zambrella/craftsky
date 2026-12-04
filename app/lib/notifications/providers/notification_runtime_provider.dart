@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:craftsky_app/auth/models/account_key.dart';
+import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/providers/account_activation_coordinator.dart';
 import 'package:craftsky_app/auth/providers/account_boundary_provider.dart';
 import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
@@ -23,6 +24,21 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'notification_runtime_provider.g.dart';
 
 @Riverpod(keepAlive: true)
+List<AccountSessionLease> _eligibleNotificationAccounts(Ref ref) {
+  final registry = ref.watch(sessionRegistryProvider).value;
+  if (registry == null) return const [];
+  return [
+    for (final account in registry.sessions.keys)
+      if (registry.leaseFor(AccountKey(account.value)) case final lease?)
+        // Registration owns onboarding while the account is retained,
+        // including accounts with no active widget watching their status.
+        // ignore: riverpod_lint/only_use_keep_alive_inside_keep_alive
+        if (ref.watch(onboardingStatusProvider(lease)).value?.completed == true)
+          lease,
+  ];
+}
+
+@Riverpod(keepAlive: true)
 Raw<Stream<NotificationEffect>> notificationEffectStream(Ref ref) =>
     ref.watch(_notificationEffectControllerProvider).stream;
 
@@ -43,10 +59,18 @@ NotificationRuntime notificationRuntime(Ref ref) {
         : NotificationPlatform.ios,
     registerAccount:
         ({required lease, required platform, required token}) async {
-          final repository = await ref.read(
-            accountNotificationDeviceRepositoryProvider(lease.account).future,
+          final target = accountNotificationDeviceRepositoryProvider(
+            lease.account,
           );
-          return await repository.register(platform: platform, token: token);
+          // Registration runs outside widgets, so own the auto-disposed
+          // repository and its transport until this attempt completes.
+          final subscription = ref.listen(target, (_, _) {});
+          try {
+            final repository = await ref.read(target.future);
+            return await repository.register(platform: platform, token: token);
+          } finally {
+            subscription.close();
+          }
         },
     saveBindingForLease: ({required lease, required binding}) async {
       await ref
@@ -60,6 +84,8 @@ NotificationRuntime notificationRuntime(Ref ref) {
     commitActivation: ref.read(sessionRegistryProvider.notifier).activate,
     invalidateAccountState: ref.read(accountStateInvalidatorProvider),
     resetToHome: () async =>
+        // The app's router config owns the router during runtime callbacks.
+        // ignore: riverpod_lint/only_use_keep_alive_inside_keep_alive
         ref.read(goRouterProvider).go(const FeedRoute().location),
     confirmLeave: ref.read(unsavedWorkGuardProvider).confirmLeave,
   );
@@ -99,18 +125,11 @@ NotificationRuntime notificationRuntime(Ref ref) {
       }
     },
     activateRecipient: activation.activate,
-    eligibleAccounts: () {
-      final registry = ref.read(sessionRegistryProvider).value;
-      if (registry == null) return const [];
-      return [
-        for (final account in registry.sessions.keys)
-          if (registry.leaseFor(AccountKey(account.value)) case final lease?)
-            if (ref.read(onboardingStatusProvider(lease)).value?.completed ??
-                false)
-              lease,
-      ];
-    },
+    eligibleAccounts: () => ref.read(_eligibleNotificationAccountsProvider),
   );
+  ref.listen(_eligibleNotificationAccountsProvider, (_, _) {
+    unawaited(runtime.refreshAccounts());
+  });
   unawaited(runtime.start());
   ref.onDispose(() => unawaited(runtime.dispose()));
   return runtime;
