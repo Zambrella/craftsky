@@ -129,24 +129,14 @@ class SettingsPage extends ConsumerWidget {
             },
             onTap: () => const AppearanceRoute().go(context),
           ),
-          PlusFeatureLock(
-            feature: l10n.profileCustomisationTitle,
-            access: subscriptionAccess,
-            showPlusBadge: false,
-            onUnlocked: () => const ProfileCustomisationRoute().go(context),
-            onRetry: activeLease == null
-                ? null
-                : () => ref.invalidate(subscriptionAccessProvider(activeLease)),
-            child: SettingsRowTile(
-              descriptor: const SettingsRowDescriptor(
-                id: SettingsRowId.customisation,
-                kind: SettingsRowKind.disclosure,
-              ),
-              label: l10n.profileCustomisationTitle,
-              leading: CraftskyIcons.palette,
-              locked: subscriptionAccess?.value?.allowsPlus != true,
-              onTap: () => const ProfileCustomisationRoute().go(context),
+          SettingsRowTile(
+            descriptor: const SettingsRowDescriptor(
+              id: SettingsRowId.customisation,
+              kind: SettingsRowKind.disclosure,
             ),
+            label: l10n.profileCustomisationTitle,
+            leading: CraftskyIcons.palette,
+            onTap: () => const ProfileCustomisationRoute().go(context),
           ),
           SettingsRowTile(
             descriptor: const SettingsRowDescriptor(

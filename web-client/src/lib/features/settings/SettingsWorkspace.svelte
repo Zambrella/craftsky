@@ -194,16 +194,12 @@
 									slug === 'feedback'}<a
 									class="settings-tile"
 									class:coming-soon={!subscriptionsEnabled() &&
-										['growth', 'customisation'].includes(slug)}
-									aria-label={!subscriptionsEnabled() &&
-									['growth', 'customisation'].includes(slug)
+										slug === 'growth'}
+									aria-label={!subscriptionsEnabled() && slug === 'growth'
 										? label + ' is coming soon'
 										: undefined}
 									onclick={(event) => {
-										if (
-											!premium.allowed() &&
-											['growth', 'customisation'].includes(slug)
-										) {
+										if (slug === 'growth' && !premium.allowed()) {
 											event.preventDefault();
 											void premium.require(label);
 										}
@@ -220,7 +216,7 @@
 									><span class="tile-leading"
 										><SettingsIcon
 											name={slug}
-										/>{#if subscriptionsEnabled() && free && ['growth', 'customisation'].includes(slug)}<span
+										/>{#if subscriptionsEnabled() && free && slug === 'growth'}<span
 												class="plus-mark"
 												aria-hidden="true"
 												data-plus-badge><PlusTierIcon size={12} /></span
@@ -247,14 +243,10 @@
 					></button
 				>
 			{/if}
-		{:else if !subscriptionsEnabled() && ['customisation', 'growth', 'subscriptions', 'billing', 'products', 'events', 'business'].includes(section)}<h1
+		{:else if !subscriptionsEnabled() && ['growth', 'subscriptions', 'billing', 'products', 'events', 'business'].includes(section)}<h1
 				class="workspace-heading"
 			>
-				{section === 'growth'
-					? 'Growth'
-					: section === 'customisation'
-						? 'Customisation'
-						: 'Subscriptions'} is coming soon
+				{section === 'growth' ? 'Growth' : 'Subscriptions'} is coming soon
 			</h1>
 			<p class="empty">
 				This feature isn't available yet. We'll let you know when it launches.

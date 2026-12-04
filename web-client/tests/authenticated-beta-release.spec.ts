@@ -50,13 +50,18 @@ test('beta release hides subscriptions and keeps unavailable actions local', asy
 	).toBeVisible();
 	await page.getByRole('button', { name: 'OK', exact: true }).click();
 	await expect(page).toHaveURL(/\/settings$/);
-	await page.goto('/settings/customisation');
+	await page.getByRole('link', { name: 'Customisation', exact: true }).click();
+	await expect(page).toHaveURL(/\/settings\/customisation$/);
+	await expect(page.getByLabel('Profile customisation preview')).toBeVisible();
+	await page.getByRole('radio', { name: 'Rose', exact: true }).check();
+	const save = page.getByRole('button', { name: 'Save', exact: true });
+	await expect(save.locator('[data-plus-badge] svg')).toBeVisible();
+	await save.click();
 	await expect(
-		page.getByRole('heading', { name: 'Customisation is coming soon' })
+		page.getByRole('dialog', { name: 'Customisation is coming soon' })
 	).toBeVisible();
-	await expect(
-		page.getByRole('button', { name: 'Save', exact: true })
-	).toHaveCount(0);
+	await page.getByRole('button', { name: 'OK', exact: true }).click();
+	await page.getByRole('radio', { name: 'Cobalt', exact: true }).check();
 	await page.goto('/compose');
 	await page
 		.getByRole('button', { name: 'Scheduled posts is coming soon' })
