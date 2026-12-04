@@ -2,7 +2,7 @@
 
 ## 1. Initial Request
 
-Enable members to link existing makes from regular posts and publish successive project posts about the same make without repeatedly entering its details. Provide project URL previews, project selection from within the composer, and an update action on existing project posts. Group updates for project discovery and counting while retaining individual social posts and navigable history.
+Enable members to link existing makes from regular posts and publish successive project posts about the same make without repeatedly entering its details. Provide clickable project names in regular posts, an optional project-name label for pasted update URLs, and a Project update action in New post and on owned project cards. Group updates for project discovery and counting while retaining individual social posts and navigable history.
 
 Feedback source: [Could we link existing projects to regular posts?](https://userinput.app/d/did:plc:7guflfpkmnk7efz5wz67ofou/3mz6vjpmbgd27). The original discussion and all seven comments were retrieved during discovery on 2026-11-10 through public AT Protocol records and UserInput's public thread endpoint.
 
@@ -22,7 +22,7 @@ This document records requirements only. It authorizes no implementation, schema
 
 ### D1: How should users select a project from a regular post?
 
-Confirmed: provide a visible **Link project** action opening a searchable picker. The user subsequently removed the text shortcut from scope; typing a prefix such as `!` shall not invoke project selection. Pasted project URLs remain supported.
+Type `!` at the start of a regular post or immediately after a space to open owned-project suggestions. A project icon beside Schedule inserts the trigger at the cursor and opens the same suggestions. Suggestions start newest first by publication time of each make’s latest project update. Selection replaces the search token with the make’s clickable display name and binds it to the selected update’s canonical post URL.
 
 ### D2: Can a regular post link multiple projects?
 
@@ -38,26 +38,76 @@ Confirmed: current details, with history accessible from each result. Historical
 
 ### D5: Which grouping approach should requirements use?
 
-Discovery recommends a stable identity per make, with previous-update relationships between its project posts. This document carries that direction forward as ASM-001. The user expressly confirmed the presentation/search decisions above; the exact public record representation has not been selected.
+Confirmed: use a stable identity per make and retain structured project snapshots on individual posts. Previous-update references record the update the author continued from; concurrent posts may share a predecessor. Grouping must not require a perfectly linear list or an available original post. No separate mutable project record is required.
 
 ### D6: Should update composition reuse previously uploaded media?
 
 Confirmed: no. Prefill structured project details only; provide no selection or reuse of media from earlier posts. Authors may attach media through the normal upload flow. Project-card thumbnails may still display linked project media; they are not attachments on the new post.
 
+### D7: What is the maximum number of linked projects?
+
+Confirmed: a regular post may link at most **10 distinct makes**. Count named and ordinary canonical links together when their targets resolve to eligible project posts. Different update URLs for one make count once and keep their individual destinations. Ordinary non-project links and unresolved targets consume no slot. AppView applies the same rule to create, edit, and schedule validation, including validation at scheduled publication.
+
+### D8: Whose projects can be linked?
+
+Confirmed: the picker searches the author’s own makes. A pasted URL can link to another maker’s visible project post. The link grants no permission to update that make.
+
+### D9: What contributes to the project count?
+
+Confirmed: count each distinct eligible make once, regardless of WIP/finished status, number of updates, or number of linked regular posts. A change in status does not create another make.
+
+### D10: What happens when project posts are deleted?
+
+Confirmed: deleting the latest project update lets the latest surviving valid update represent the make in project views. Each regular-post link opens its specific update and becomes unavailable if that target is deleted. The regular post stays in the make’s history only if another qualifying link remains. Deleting the last update removes the make from project discovery and counts. Apply existing moderation and visibility policy separately from deletion.
+
+### D11: Can published relationships be edited?
+
+Confirmed: authors may add/remove regular-post project links when editing. A published project update's make identity stays fixed. Moving updates between makes and merging makes are out of scope.
+
+### D12: How is the latest update selected?
+
+Confirmed: use publication order, never edit time or indexing arrival time. A deterministic technical tie-breaker for simultaneous/external records must be specified in the coding plan.
+
+### D13: What happens to stale drafts and concurrent updates?
+
+Confirmed: when newer project information exists, show this in interactive draft composition and let the author keep their draft details or explicitly load the latest structured details. Never silently replace their work. Scheduled updates publish their saved snapshot without silently refreshing it. Two posts based on the same predecessor both remain valid posts of the same make; the later publication determines current details.
+
+### D14: How should history be presented?
+
+Confirmed: All posts about this project shows eligible project updates and regular posts with at least one qualifying link to an eligible update of that make, newest first. Each post appears once per make and is identified by type. Individual updates offer Previous update, Latest update, and All posts where applicable. Previous update follows the recorded predecessor.
+
+### D15: What public reference approach should technical design start with?
+
+Confirmed: use the original project post’s stable AT URI as the starting approach for the make’s internal identity. Later project updates carry that identity even if the original record is deleted. Reuse existing canonical post URLs for public navigation. Keep existing post collections and OAuth permissions as the starting point for technical design.
+
+### D16: What happens when someone pastes a URL to a specific project update?
+
+Confirmed: offer **Link to project** for a pasted canonical URL to a visible project post. Accepting replaces the displayed URL with the project name and keeps the same destination. Dismissing leaves the original URL as a normal link. Both forms qualify for associated history when the exact target is an eligible project post.
+
+### D17: Where do owners start a project update?
+
+In **New post**, **Project update** is the third option. It opens a searchable list of the author’s own makes, newest first by latest project-update publication. Selecting a make opens the update composer. **Project update** in the context menu of an owned project card opens the same composer for that make directly, including from an earlier update.
+
+### D18: Do projects need a name?
+
+Confirmed: **Project name** stays optional for initial posts and updates. Make the field easy to find and explain that a name helps people find and link the make. The suggested hint is “Give your project a name so it’s easier to find and link later.”
+
+Use the chosen post’s nonblank project name, then its nonblank pattern name, then the craft label and short publication date, for example **Knitting project · 4 Dec**. Both pickers use the same rule. A newly inserted link uses the label of its exact target post. Thumbnails and status help distinguish similar results when available.
+
 ## 4. Candidate Approaches
 
-### Option A: Stable make identity with linked project updates — recommended
+### Option A: Stable make identity with linked project updates — selected
 
-Each project post remains a self-contained snapshot, belongs to one make, and can identify a preceding update. Regular posts reference one or more makes.
+Each project post remains a self-contained snapshot, belongs to one make, and can identify the update it continued from; concurrent updates may share a predecessor. Regular posts reference specific updates through inline links. AppView can identify the make from each available target.
 
-- Pros: fits existing project-post records; enables distinct counts, current-details discovery, history, and links that survive an interrupted chain.
-- Cons: requires public relationship metadata and consistent AppView grouping/latest selection.
+- Pros: fits existing project-post records and URLs. Supports distinct counts, current-details discovery, and grouping that survives missing updates.
+- Cons: requires public update metadata and consistent AppView projection of make identity, latest updates, and eligible linked posts.
 - Risks: concurrent publication, invalid relationships, and source deletion require explicit handling.
 
 ### Option B: Copy details and rely solely on previous-post links
 
 - Pros: smaller conceptual addition and straightforward prefilling.
-- Cons: grouping depends on traversing a potentially incomplete chain; branching and deletion complicate stable links and counting.
+- Cons: grouping depends on traversing a potentially incomplete chain. Branching and deletion complicate history and counting.
 - Risks: duplicate project results or fragmented groups. Does not adequately satisfy the agreed resilience requirements on its own.
 
 ### Option C: Separate project record with associated posts
@@ -66,11 +116,17 @@ Each project post remains a self-contained snapshot, belongs to one make, and ca
 - Cons: introduces a separate public entity and lifecycle alongside the existing project snapshot model.
 - Risks: additional authoring, consistency, and migration decisions. Not selected for this scope unless architectural review establishes a compelling need.
 
+### Regular-post link representation
+
+- **Proposed standard link facet.** Annotate the selected project name with the target update’s existing canonical HTTPS post URL. Use the same link recognition for named links and URLs left in the post text as ordinary link facets. Track the label and destination through surrounding text edits. Hydrate any project preview from the exact target under existing viewer policy.
+- **CraftSky-specific facet or separate reference data.** A dedicated field would carry independent association metadata and add a public schema choice and synchronization work. A strong ref could identify a particular record revision through its CID. The agreed behavior needs the existing post URL, which keeps pointing to that post across its edits.
+- **Quote repost.** The existing quote embed can point to one project update and shares its slot with video and external cards. It suits sharing a specific update. Inline links support the required combinations of projects and attachments.
+
 ## 5. Recommended Direction
 
-Use one stable identity per make and retain full project details on each project update. The latest published project update supplies current project details. Regular posts may link multiple makes without becoming project updates. AppView derives grouping, history, counts, and current search results from public owner-authored relationships.
+Use one stable identity per make and retain each project update’s structured snapshot. The latest published update supplies current project details. Regular posts link to specific updates using existing canonical post URLs. AppView derives each eligible regular-post history association by resolving those targets to their make identities.
 
-Preserve WIP and finished statuses. Keep **Edit post**, **Post an update**, and copying details into a **new make** distinct. Support this behavior in Flutter on iOS/Android and the Svelte web client.
+Preserve WIP and finished statuses. Keep **Edit post**, **Project update**, and copying details into a **new make** distinct. Support this behavior in Flutter on iOS/Android and the Svelte web client.
 
 ## 6. Problem / Opportunity
 
@@ -92,7 +148,7 @@ Members repeatedly share the same make: WIP progress, completion, alternative ph
 - NG-005: Search historical project metadata as current metadata; collapse social timelines to latest-only entries.
 - NG-006: Replace the existing media, OAuth, moderation, or deployment architecture.
 - NG-007: Add desktop Flutter targets or expand existing quote/draft/scheduling capabilities unrelated to project relationships.
-- NG-008: Text-prefix shortcuts for linking projects in post composers; use the visible Link project action or paste a project URL.
+- NG-008: A separate public URL for each make, auto-retargeting a link to a newer update, and inferring associations from unannotated URL strings in externally authored records.
 - NG-009: Selecting, copying, or attaching previously uploaded project media to a new update by reference. This does not remove linked-project preview images or change existing published-post editing behavior.
 
 ## 9. Users / Actors
@@ -111,79 +167,91 @@ Project metadata is attached to individual posts. The inspected schemas do not d
 
 ## 11. Desired Behavior
 
-A member can compose an outfit post, select several existing projects, attach their own photos or video, and publish project cards alongside the post. Each card opens the linked make's current project presentation, from which the reader can find all associated posts.
+A member can compose an outfit post, link several projects by name within the text, and attach photos or video. Each link opens its exact project update, where Latest update and All posts about this project provide further navigation. Link to project gives a pasted update URL a readable project name and preserves its destination.
 
-An owner can choose **Post an update** on a project or explicitly select an existing project in the project composer. The composer identifies the make and prefills its latest structured details for review, with fresh text and no media copied from earlier posts. Authors add attachments through the normal upload flow. Publication creates a new social post within that make. Discovery now represents the make using the new update, while earlier posts retain their own text, details, media, timestamps, and interactions.
+An owner can choose **Project update** as the third option under **New post** and select an owned make, or open **Project update** directly from their own project card’s context menu. The composer identifies the make and prefills its latest structured details for review, with fresh text and no media copied from earlier posts. Authors add attachments through the normal upload flow. Publication creates a new social post within that make. Discovery now represents the make using the new update, while earlier posts retain their own text, details, media, timestamps, and interactions.
 
 ## 12. Requirements
 
-Sources: **Prompt** = initial user proposal; **Feedback** = discussion/comments; **D1–D6** = decisions above; **Codebase** = section 2 and repository guidance; **Assumption** = section 20.
+Sources: **Prompt** = initial user proposal; **Feedback** = discussion/comments; **D1–D18** = product decisions above; **Codebase** = section 2 and repository guidance.
 
 | ID | Type | Priority | Requirement | Rationale | Source | Acceptance Criteria |
 |---|---|---|---|---|---|---|
 | BR-001 | Business | Must | Members shall link existing makes without leaving the active regular-post composer. | Remove copy-link interruption. | Feedback, D1 | AC-001, AC-002 |
 | BR-002 | Business | Must | Owners shall publish several detailed project posts about one make without entering all structured details again. | Support recurring sharing. | Prompt, Feedback | AC-004, AC-005 |
 | BR-003 | Business | Must | Readers shall discover one project per make and access its associated posts. | Combine accurate discovery with history. | D3 | AC-008, AC-009, AC-010 |
-| FR-001 | Functional | Must | Regular-post composers shall provide a visible Link project action and an in-composer name-search picker for the author's existing projects, with thumbnail when available, display name, and status when present. Selection shall retain existing composer content. | Discoverable selection with disambiguation. | D1, Discovery | AC-001 |
-| FR-002 | Functional | Must | The picker shall support linking at least two distinct projects in one regular post in the initial release; authors shall be able to remove each selected link independently. Re-selecting the same make shall not create another link. | Outfit combinations and correction. | D2 | AC-002 |
-| FR-003 | Functional | Must | Pasting a supported CraftSky project-post URL shall offer or create a rich project preview associated with that make; selection and pasted URLs shall resolve consistently and deduplicate by make identity. | Equivalent URL and picker workflows. | Prompt, D1 | AC-003 |
-| FR-004 | Functional | Must | Project cards shall expose the make's current display name, status and preview image when available, plus an accessible way to open it. Following the card or a supported CraftSky post link shall navigate within the active client. | Useful previews and coherent navigation. | Prompt, Feedback | AC-003, AC-012 |
-| FR-006 | Functional | Must | An owner's project context menu shall offer Post an update; the project composer shall also support explicit selection of an existing make through project-name search. Both paths shall identify the selected make and prefill its latest available structured project details, editable before publication. | Equivalent update entry points. | Prompt, Feedback | AC-004 |
+| FR-001 | Functional | Must | Regular-post composers shall provide name suggestions for the author’s existing makes. List each make once, newest first by publication time of its latest project update, with a display name and available thumbnail and status. Typing narrows the list by display label, including a pattern-name fallback. Selecting a result replaces the active search token with a clickable project name bound to the selected update’s canonical post URL. Surrounding text and attachments are preserved. | Discoverable inline selection. | D1, D8, D12 | AC-001 |
+| FR-002 | Functional | Must | A regular post shall support up to 10 distinct makes resolved from eligible canonical post links, including named links and ordinary pasted links. Multiple eligible targets in the same make consume one slot and retain any independently authored destinations. Re-selecting a linked make in the picker shall avoid duplicate insertion. Authors can remove links individually. Both clients apply the limit, and AppView validates create, edit, and scheduled writes. | Limit distinct makes across both authoring paths. | D2, D7 | AC-002 |
+| FR-003 | Functional | Must | For a pasted canonical URL to a visible CraftSky project post, offer Link to project. Accepting inserts the target’s display label and retains the exact post URL. Dismissing keeps the pasted URL as an ordinary link. Both forms qualify for history and the distinct-make limit. Links to other makers’ visible posts grant no update permission. | Preserve the selected post and offer readable text. | D1, D8, D16 | AC-003 |
+| FR-004 | Functional | Must | Inline project links shall be accessible and open the referenced post in the active client. Publishing another update shall leave each existing link pointed at its selected post. If that post becomes unavailable, use the existing unavailable-post behavior. Any displayed preview uses available name, thumbnail, and status from that exact post under existing visibility rules. | Predictable in-client navigation. | Prompt, Feedback, D10, D15, D16 | AC-003, AC-012 |
+| FR-005 | Functional | Must | In the regular-post composer, typing an exclamation mark at the start of the post or immediately after a space shall open project suggestions. A project icon beside Schedule shall insert a valid trigger at the cursor and open the same suggestions. Dismissing suggestions shall preserve ordinary punctuation and existing composer content. | Fast inline entry and a visible control. | D1 | AC-018 |
+| FR-006 | Functional | Must | The third New post option shall be Project update and shall open a searchable picker of the author’s own makes, one per make and newest first by latest project-update publication time. Selecting a make opens the update composer. Project update on an owned project card shall open that composer directly. Both paths prefill the selected make’s latest structured details, editable before publication. | Equivalent update entry points. | Prompt, Feedback, D12, D17 | AC-004 |
 | FR-007 | Functional | Must | Update composition shall start with fresh post text and no attachments from earlier posts. Authors shall add media through the normal upload flow; no control shall select or attach previously uploaded project media by reference. Selecting an existing project shall preserve media already added to the active composer. | Keep update composition simple while retaining normal attachments. | D6 | AC-005 |
-| FR-008 | Functional | Must | The authoring flow shall distinguish posting about the same make from using copied details for a new make. A matching name alone shall never join two makes. | Avoid accidental grouping. | Discovery, ASM-001 | AC-006 |
-| FR-009 | Functional | Must | Each project update shall retain the make identity and a previous-update relationship where applicable; an initial project post shall form its own make. Missing historical posts shall not prevent remaining valid posts from being grouped. | Stable grouping and history. | D5, Assumption | AC-007, AC-014 |
+| FR-008 | Functional | Must | The authoring flow shall distinguish posting about the same make from using copied details for a new make. A matching name alone shall never join two makes. | Avoid accidental grouping. | D5 | AC-006 |
+| FR-009 | Functional | Must | Each project update shall retain the make identity and identify the update it continued from where applicable; concurrent updates may share a predecessor without invalidating the make or its posts; an initial project post shall form its own make. Missing historical posts shall not prevent remaining valid posts from being grouped. | Stable grouping and history. | D5, D10, D13 | AC-007, AC-014 |
 | FR-010 | Functional | Must | Project grids and project search shall return at most one card per eligible make, represented by its latest project update. Project metadata filters and project-field relevance shall use that update's current details, not earlier snapshots or linked regular-post metadata. | Agreed discovery contract. | D3, D4 | AC-008 |
-| FR-011 | Functional | Must | A project presentation shall provide All posts about this project, containing eligible project updates and linked regular posts, with each post appearing once. | Make the complete story reachable. | D3 | AC-009 |
-| FR-012 | Functional | Must | Earlier project updates shall provide access to the latest available update, preceding update when available, and project history. Existing direct post URLs shall continue to open the referenced post. | Navigate forward without losing historical context. | D3 | AC-010 |
+| FR-011 | Functional | Must | All posts about this project shall show eligible project updates and eligible regular posts with at least one published canonical link facet to an eligible available update of that make. Include both named and ordinary links. List each post once per make, newest first, with its post type. | Make project history available from each update. | D3, D10, D14, D16 | AC-009 |
+| FR-012 | Functional | Must | Earlier project updates shall provide access to the latest available update, preceding update when available, and project history. Existing direct post URLs shall continue to open the referenced post. | Navigate forward without losing historical context. | D3, D14 | AC-010 |
 | FR-013 | Functional | Must | Social timelines shall retain individual eligible posts in their existing chronological order. Publishing an update shall not change earlier publication timestamps or combine their comments, likes, or reposts. | Preserve social behavior. | D3, Codebase | AC-011 |
-| FR-014 | Functional | Must | Existing supported save/reopen, retry, and scheduled-publication paths for affected post types shall preserve selected make links, update identity, previous-update context, and reviewed prefills. Drafts shall not affect published counts, history, or latest selection. | Avoid relationship loss and phantom updates. | Codebase, Assumption | AC-013 |
-| NFR-001 | Non-functional | Must | All Must user-facing behavior shall be available in Flutter iOS/Android and Svelte web, with keyboard/screen-reader operable selection, removal, previews, and history navigation. | Supported-client parity and accessibility. | Codebase | AC-019 |
-| NFR-002 | Non-functional | Must | Public make/update relationships shall be persisted in owner PDS records and remain sufficient to reconstruct grouping in AppView without private-only authoritative relationship state. Existing optional and unknown public fields shall survive affected record round trips. | Data ownership and federation. | Codebase | AC-015 |
+| FR-014 | Functional | Must | Existing supported save/reopen, retry, and scheduled-publication paths for affected post types shall preserve inline project labels and destinations, update identity, previous-update context, and reviewed prefills. Drafts shall not affect published counts, history, or latest selection. | Avoid relationship loss and phantom updates. | Codebase, D13 | AC-013 |
+| FR-015 | Functional | Must | When a newer project update exists than an interactive draft's source, the composer shall inform the author and let them retain draft details or explicitly load the latest structured details without losing draft text or active attachments. Scheduled updates shall publish the saved snapshot without silently refreshing it. | Preserve reviewed work while making staleness visible. | D13 | AC-025 |
+| FR-016 | Functional | Must | Authors shall be able to add/remove project links on an existing regular post through its supported edit flow, subject to the same 10-make limit and visibility rules. Published project updates shall not offer reassignment to another make. | Allow corrections without introducing regrouping. | D11 | AC-026 |
+| FR-017 | Functional | Must | Initial project posts and updates shall publish with or without a project name. Show the optional field with a short hint about finding and linking the project. In both project pickers and when inserting a named inline link, use the target post’s nonblank project name, otherwise its nonblank pattern name, otherwise its craft label and short publication date. Search both pickers by the displayed label. Treat whitespace-only names as absent. Compute the fallback for display without storing it as the project name. Naming or renaming a make preserves its identity, published link destinations, and history. | Keep quick publishing available and give unnamed makes useful labels. | D18 | AC-029 |
+| NFR-001 | Non-functional | Must | All Must user-facing behavior shall be available in Flutter iOS/Android and Svelte web. The project icon, suggestions, inline links, conversion, removal, and history navigation shall support keyboard and screen-reader operation. | Supported-client parity and accessibility. | Codebase | AC-019 |
+| NFR-002 | Non-functional | Must | Public post records shall carry the make identity and update relationships needed to rebuild grouping. Rebuild regular-post history from published canonical link facets and their available targets, including qualifying facets published before the feature. Preserve permitted optional and unknown public fields through affected writes and round trips. | Data ownership and reproducible projections. | Codebase, D15, D16 | AC-015 |
 | NFR-003 | Non-functional | Must | Publication retries and duplicate/out-of-order ingestion shall converge to one consistent grouping, latest update, and count; paginated results shall not duplicate makes because multiple matching updates exist. | Reliable derived views. | Codebase, Discovery | AC-016 |
 | NFR-004 | Non-functional | Must | Existing posts without relationship metadata shall remain readable, editable under existing rules, and independently discoverable as standalone makes when they contain project metadata. Non-project posts shall remain non-project posts when linked. | Preserve existing content. | Codebase | AC-017 |
 | RULE-001 | Business rule | Must | A project update may belong to exactly one make owned by its author. Regular-post links do not confer ownership and shall not advance a make's latest update. Invalid external relationships shall not merge unrelated owners or create cyclic history. | Integrity and ownership. | Discovery, Codebase | AC-007, AC-020 |
-| RULE-002 | Business rule | Must | Project counts shall count distinct eligible makes rather than project posts; another update or regular-post link shall not increase that count. This feature shall not introduce a new rule excluding WIP-only makes. | Accurate counts without redefining WIP policy. | D3, ASM-004 | AC-021 |
-| RULE-003 | Business rule | Must | Publishing a project update shall create a new post. Editing a published post shall retain its post and make identity and original publication time, shall not silently regroup it, and shall not make an older update the latest merely because it was edited. Earlier snapshots shall not be rewritten by later updates. | Distinguish correction from new sharing. | Discovery, ADR 022 | AC-022 |
-| RULE-004 | Business rule | Must | Every picker result, preview, project result, count, and history item shall respect applicable moderation, block, mute, owner-lifecycle, anonymous-access, and media-visibility policy. Linking shall not grant access to unavailable content or substitute historical content to bypass a current restriction. | Preserve established access controls. | Codebase | AC-023 |
+| RULE-002 | Business rule | Must | Project counts shall count each distinct eligible make exactly once, regardless of WIP/finished status, number of project updates, or regular-post links. A change of status shall not change the make identity or increase the count. | Count makes rather than posts or statuses. | D3, D9 | AC-021 |
+| RULE-003 | Business rule | Must | Publishing a project update shall create a new post. Editing a published post shall retain its post and make identity and original publication time, shall not reassign it to another make, and shall not make an older update the latest merely because it was edited. Earlier snapshots shall not be rewritten by later updates. | Distinguish correction from new sharing. | D11, D12, ADR 022 | AC-022 |
+| RULE-004 | Business rule | Must | Apply existing moderation, block, mute, owner lifecycle, anonymous access, and media visibility rules to lookup, preview, direct navigation, discovery, counts, and history. A visible regular post retains its authored link label and destination under that post’s policy. Hydration and history membership independently check each exact target for the viewer. A restricted target contributes no metadata or history association through that link. Apply existing policy to project views without treating restriction as deletion or exposing a hidden update through an older one. | Preserve existing visibility at both ends of a link. | Codebase, D10, D16 | AC-023 |
 | RULE-005 | Business rule | Must | Project links shall coexist with supported text, images, video, and existing embed behavior; linking a project shall not silently discard another attachment. Unsupported combinations shall use existing explicit validation rather than data loss. | Outfit media and attachment integrity. | Discovery, Codebase | AC-024 |
+| RULE-006 | Business rule | Must | Latest project selection shall follow publication order, independent of edit time and event arrival order; simultaneous/external records shall have a deterministic tie-breaker defined in technical design. Concurrent valid updates sharing a predecessor shall remain grouped and eligible. | Stable current details without forced linear history. | D5, D12, D13 | AC-027 |
+| RULE-007 | Business rule | Must | Deleting the latest project update leaves the latest surviving valid update as the make’s representative. Deleting the exact target of a regular-post link leaves the link on the regular post as an unavailable destination and removes its history contribution. A separate qualifying link can keep that post in the same make’s history. When no project updates remain, the make leaves discovery and counts. | Separate deletion of a post from deletion of a make’s remaining representation. | D10 | AC-028 |
 
 ## 13. Acceptance Criteria
 
 | ID | Requirement IDs | Acceptance Criterion |
 |---|---|---|
-| AC-001 | BR-001, FR-001 | Given a regular-post composer with text and media, when the author opens Link project and searches a name, then matching owned projects are identifiable and selection preserves the text/media without leaving composition. No-result and failed-search states retain composition and allow recovery. |
-| AC-002 | BR-001, FR-002 | Given two different makes, when the author selects both, re-selects one, and removes the other, then exactly one link remains; publishing with both selected produces two independently navigable project cards. |
-| AC-003 | FR-003, FR-004 | Given a supported URL to a current or earlier project post, when pasted into composition, then its make can be linked with a rich preview; selecting that make again via the picker creates no duplicate. An unrelated or malformed URL does not become a project relationship. |
-| AC-004 | BR-002, FR-006 | Given an owned make with several updates, when Post an update or composer project selection is used, then both select that make and prefill its latest structured common/craft-specific details; changing a prefilled value before publication is reflected in the new post. |
-| AC-005 | BR-002, FR-007 | Given a new update composer, then previous post text and media are not copied and no prior-media selection control is offered; when the author adds media, it follows the normal upload flow. Selecting a project after adding media preserves those active attachments. Linked-project card thumbnails remain previews rather than new-post attachments. |
+| AC-001 | BR-001, FR-001 | Given a regular-post composer with text and media, opening project suggestions shows each eligible owned make once, newest first by latest update publication. Typing narrows the results. Selecting a result replaces the search token with a clickable project label and preserves surrounding text and media. No-result and failed-search states retain composition and allow recovery. |
+| AC-002 | BR-001, FR-002 | Authors can add and remove links independently. Selecting the same make twice through the picker adds no duplicate. Named and ordinary links to 10 distinct makes are accepted. Two different updates of one make keep both destinations and consume one slot. Non-project URLs and unresolved targets consume no slot. The eleventh distinct make gets clear client feedback and AppView rejects it on create, edit, schedule save, or scheduled publication without silently discarding links. |
+| AC-003 | FR-003, FR-004 | A pasted canonical URL to a visible project update offers Link to project, including on another maker’s post. Accepting displays the project label with the same destination. Dismissing keeps the URL as the link text. Either form qualifies for history and the limit. Unrelated or malformed URLs use ordinary link handling. |
+| AC-004 | BR-002, FR-006 | Given several owned makes, the third New post option opens a searchable Project update picker in newest-first order by latest project-update publication. Selecting a make, or choosing Project update on its own project card including an earlier card, opens the same composer with the latest structured common and craft-specific details. Editing those details before publishing changes the new snapshot. Another author’s card has no update action. |
+| AC-005 | BR-002, FR-007 | Given a new update composer, then previous post text and media are not copied and no prior-media selection control is offered; when the author adds media, it follows the normal upload flow. Selecting a project after adding media preserves those active attachments. Any linked-project thumbnail is part of its preview and stays separate from the new post’s attachments. |
 | AC-006 | FR-008 | Given identical names or copied details, when the author chooses a new make, then publication creates a distinct make; choosing an existing make explicitly instead creates an associated update. |
 | AC-007 | FR-009, RULE-001 | Given an initial project and two successive valid updates, when indexed, then all share one make, the updates have the appropriate previous relationship, and the initial post has no required predecessor. A regular post linking that make does not become its latest update. |
 | AC-008 | BR-003, FR-010 | Given an older WIP update with metadata X and a later finished update with metadata Y, when browsing/searching projects, then the make appears once using the later update; project-field filters match Y and do not match solely because X occurred in history. Editing the current update's details refreshes this projection. |
-| AC-009 | BR-003, FR-011 | Given project updates and regular posts linking one or several makes, when All posts about this project is opened, then each eligible associated post appears once and can be opened. A multi-project regular post is reachable from each linked make. |
+| AC-009 | BR-003, FR-011 | All posts about this project shows eligible project updates and regular posts whose named or ordinary links resolve to its eligible updates. Each appears once, newest first, with its type and a way to open it. One regular post can appear in several makes’ histories. Multiple links to updates of the same make contribute one entry. |
 | AC-010 | BR-003, FR-012 | Given an older update's direct URL, when opened, then that post remains the destination and the reader can navigate to the latest update, available predecessor, or complete history. |
 | AC-011 | FR-013 | Given existing project posts with comments/likes and a new update, when viewing social timelines, then eligible posts remain individual chronological entries and earlier timestamps/interactions are unchanged. |
-| AC-012 | FR-004 | Given visible linked project content, when a card or supported canonical post URL is activated in either client, then it opens an internal destination; missing optional title/status/image has a useful fallback without a broken control. |
-| AC-013 | FR-014 | Given an affected post type's supported draft or scheduled flow, when relationships are saved and reopened or published later, then they and the reviewed details survive. A failed/retried publication does not lose them or create an extra logical update, and an unpublished draft does not affect public projections. |
+| AC-012 | FR-004 | An existing link to update A opens A in the active client even after update B is published. Latest update on A opens B when available. Deleting A leaves its link unavailable. Any displayed preview uses available information from A under existing viewer policy. |
+| AC-013 | FR-014 | Given an affected post type's supported draft or scheduled flow, when relationships are saved and reopened or published later, then they and the reviewed details survive, including each inline label and its destination. A failed/retried publication does not lose them or create an extra logical update, and an unpublished draft does not affect public projections. |
 | AC-014 | FR-009 | Given valid updates whose initial or intermediate post is unavailable/deleted, when the remaining records are indexed or read, then their shared identity still groups them and history navigation handles the gap without a loop or broken whole-project view. Content restrictions still apply. |
-| AC-015 | NFR-002 | Given public project relationships written through AppView or ingested from another client, when rebuilding projections from valid available records, then grouping and links are recovered; affected edit/publish round trips retain permitted unknown fields. |
+| AC-015 | NFR-002 | Rebuilding from available public records recovers make grouping and the same history associations as normal indexing. A pre-feature public link facet to an eligible project post contributes history. A canonical link to a non-project post does not. A missing target cannot supply an association. Affected write round trips retain permitted unknown fields. |
 | AC-016 | NFR-003 | Given retries, duplicate events, reversed delivery order, concurrent update candidates, and multiple search pages, when processing settles, then latest selection is deterministic, counts agree, and no make is duplicated due to its updates. Concurrent composition must not silently overwrite an existing post or the author's reviewed details. |
 | AC-017 | NFR-004 | Given legacy project posts without grouping metadata and ordinary posts, when reading/editing/discovering them, then legacy project posts remain standalone makes and regular posts remain regular even after linking makes. No title-based automatic merge occurs. |
-| AC-019 | NFR-001 | Given each Must journey, when exercised on iOS, Android, and web, then its outcome agrees across clients; keyboard and assistive-technology users can search/select/remove links and navigate cards/history with meaningful labels and focus. |
-| AC-020 | RULE-001 | Given attempted cross-owner updates, duplicate/self/cyclic references, or references to non-project records, when submitted or ingested, then they cannot corrupt valid make grouping or ownership. An unrelated member's regular link cannot change the project's current details. |
-| AC-021 | RULE-002 | Given one eligible make and several updates/regular links, when project counts are read, then it contributes one; a separate make adds one, and WIP status alone does not newly exclude a make. |
-| AC-022 | RULE-003 | Given an older update, when edited, then its identity, make, original publication time, and position as an older update remain; a new update instead creates a new post and leaves the earlier snapshot untouched. |
-| AC-023 | RULE-004 | Given a restricted or unavailable target/history item and viewers with different access, when searching, rendering cards, counting, or reading history, then established policy applies without leaking protected text/media or exposing a hidden latest update through an older snapshot. |
+| AC-018 | FR-005 | Typing an exclamation mark at the start of a post or after a space opens owned-project suggestions. Typing it immediately after a non-space character leaves it as ordinary punctuation. Using the project icon beside Schedule opens the same suggestions at the cursor with a valid trigger. Dismissing suggestions preserves the text and attachments. |
+| AC-019 | NFR-001 | Each required journey has the same outcome on iOS, Android, and web. Keyboard and assistive technology users can use the project icon, search and select suggestions, open or remove links, accept or dismiss conversion, and navigate history. Controls have meaningful labels and predictable focus. |
+| AC-020 | RULE-001 | Given attempted cross-owner updates, duplicate/self/cyclic references, or references to non-project records, when submitted or ingested, then they cannot corrupt valid make grouping or ownership. A regular link to another maker’s visible project cannot change its current details. |
+| AC-021 | RULE-002 | Given one eligible make and several updates/regular links, when project counts are read, then it contributes one; a separate make adds one, whether the make is WIP or finished. Changing its status does not change its contribution of one. |
+| AC-022 | RULE-003 | Given an older update, when edited, then its identity, make, original publication time, and position as an older update remain; a new update instead creates a new post and leaves the earlier snapshot untouched. Reassigning that published update to another make is unavailable in first-party editing. |
+| AC-023 | RULE-004 | Given visible regular post R linking to restricted update B and visible update A of the same make, R retains its authored label and destination under R’s policy. No hydrated fields from B or history entry based solely on that link are shown to the restricted viewer. Adding a separate link to eligible A makes R appear once. Other viewers receive the applicable owner, member, or guest results. |
 | AC-024 | RULE-005 | Given links to several projects and otherwise valid image/video/embed content, when composed, reopened where supported, and published, then links and supported attachments survive together; any pre-existing invalid combination receives explicit validation without silent attachment loss. |
+| AC-025 | FR-015 | Given a draft based on update A and a newer published update B, when the draft is composed/reopened, then the author sees that newer information exists and can keep their draft details or explicitly load B's structured details without losing draft text/attachments. When a scheduled snapshot based on A publishes after B, it publishes its saved details without automatic refresh. |
+| AC-026 | FR-016 | Given an owned regular post, when its project links are added, removed, or shifted by editing surrounding text and saved, then their labels and correct destinations survive readback, the link count obeys the 10-make limit, and the appropriate associated-post histories update without creating project updates. Published project-post editing offers no reassignment to another make. |
+| AC-027 | RULE-006 | Given updates B and C published in that order from the same predecessor A, when they arrive at AppView in either order or A/B is later edited, then both remain in the make, both retain A as predecessor, and C remains latest. For equal publication ordering values, the documented deterministic technical tie-breaker selects the same latest post after reindexing. |
+| AC-028 | RULE-007 | Deleting the latest update leaves the latest valid survivor representing the same make and keeps its distinct count unchanged. Deleting a link’s exact target leaves the source post and its URL intact, makes the destination unavailable, and removes the source from history if that link was its only qualifying one. If another qualifying link survives, the source still appears once. Deleting the last update removes the make from results and counts. |
+| AC-029 | FR-017 | An author can publish or update a make with the name blank, including with no pattern name. A named make uses its project name. An unnamed make with a named pattern uses the pattern name. If both are absent or blank, the label follows the craft-and-publication-date format, such as Knitting project · 4 Dec. Both pickers use the same label for the same displayed update, and an inserted link uses the label of its exact target. Fallback rendering does not create a stored name. Naming or renaming the make later leaves pre-existing link destinations, grouping, history, and counts intact. |
 
 ## 14. Edge Cases
 
 | ID | Case | Expected Behavior | Requirement IDs |
 |---|---|---|---|
-| EC-001 | Identical, absent, or renamed project titles | Stable identity determines grouping; picker has useful disambiguation/fallbacks. | FR-001, FR-008 |
-| EC-002 | Old and current URLs for the same make | One association; historical direct links still open their original posts. | FR-003, FR-012 |
-| EC-003 | Two update drafts or scheduled updates based on the same predecessor | Preserve reviewed content, avoid overwrites, and converge to one deterministic latest update; exact conflict interaction is a planning decision. | FR-014, NFR-003 |
-| EC-004 | Initial/intermediate/latest record deleted | Preserve valid remaining group identity; show unavailable history gaps. Latest deletion fallback follows ASM-005 and must not bypass moderation. | FR-009, RULE-004 |
-| EC-005 | Latest update blocked, hidden, or filtered | Apply existing policy; do not silently promote older snapshots to circumvent restrictions. | RULE-004 |
+| EC-001 | Identical, absent, or renamed project names | Use the agreed display fallback and available thumbnail/status. Stable identity distinguishes makes with identical labels and preserves grouping and links through renames. | FR-001, FR-008, FR-017 |
+| EC-002 | Named and ordinary links to updates of one make | Links keep their exact post targets. Both forms qualify when their targets are eligible. Multiple targets in the same make consume one slot and contribute one history entry per source post. | FR-002, FR-003, FR-011, FR-012 |
+| EC-003 | Two update drafts or scheduled updates based on the same predecessor | Show newer information in interactive drafts with explicit keep/load choices; schedules retain saved details. Allow concurrent posts with a shared predecessor and determine latest by publication order. | FR-014, FR-015, RULE-006 |
+| EC-004 | Initial, intermediate, or latest update deleted | Preserve surviving grouping. Exact links to the deleted update become unavailable. Keep the regular post in history only if another link still qualifies. | FR-009, FR-011, RULE-007 |
+| EC-005 | Regular post links to a restricted update while another update is visible | Keep the source post’s authored text and links under its usual policy. Withhold target hydration and omit history membership through the restricted target. An independently eligible link still qualifies. | RULE-004 |
 | EC-006 | Same regular post links several makes | One history entry per linked make and no extra project counts. | FR-002, FR-011, RULE-002 |
 | EC-007 | Picker cancelled, slow, empty, or failing | Preserve composer and selected links; offer meaningful recovery. | FR-001 |
 | EC-008 | Existing project selected after the author adds media | Preserve the active attachments without copying or selecting media from the previous project post. | FR-006, FR-007 |
@@ -191,25 +259,25 @@ Sources: **Prompt** = initial user proposal; **Feedback** = discussion/comments;
 
 ## 15. Data / Persistence Impact
 
-- New public concepts: stable make identity, regular-post associations to multiple makes, and previous-project-update references. Exact field names, reference forms, limits, and record location belong to the ADR/coding design, not this document.
-- Changed projections: latest-update lookup, current-details project discovery, associated-post retrieval, distinct project counts, and relevant draft/scheduled payloads.
+- Public data uses the original project post’s AT URI as the starting internal identity. Update relationships live in public post records. Standard link facets are the proposed representation of named and ordinary links to existing canonical post URLs. AppView resolves these links to their available post targets and derives make history. Existing public facets can participate without rewriting PDS records.
+- Changed projections include latest-update lookup, current-details discovery, one count per make, and associated-post retrieval. Rebuilds apply the same history eligibility rules to existing canonical link facets. Backfill uses the public records available to AppView.
 - Snapshot semantics: current project metadata is derived from the latest project update; earlier post metadata is not rewritten. Post edits continue following ADR 022.
 - Migration required: expected AppView projection/storage changes; exact migration/backfill strategy is deferred. Existing project posts have standalone identity semantics without requiring public PDS rewrites.
 - Compatibility: preserve existing records and unknown fields; public additions require the atproto-lexicon skill, an ADR, generated types/schema catalog updates, and normal schema/release review. No migration or publication is authorized here.
 
 ## 16. UI / API / CLI Impact
 
-- UI: both clients gain visible project selection, multi-project cards/removal, update entry points, explicit same/new-make selection, and history/latest navigation.
-- API: expected support for project lookup, make relationships on authoring, hydrated previews, current project results, and paginated associated posts. Preserve `/v1/`, camelCase JSON, session authorization, error envelope, and opaque cursors. Read the API architecture spec before defining routes.
+- UI: both clients gain inline project suggestions, a project icon beside Schedule, clickable labels for pasted update links, two Project update entry points, and history and latest-update navigation.
+- API design should cover owned-project lookup, recognition of canonical post links, optional previews, current project results, and paginated associated posts. Reuse existing post destinations and write validation where possible. Preserve the project’s existing API conventions.
 - CLI: none required for the user journey.
-- Background jobs: existing indexing, scheduled publication, and retry paths must carry relationships consistently; no separate recurring job is prescribed.
+- Background jobs: existing indexing and scheduled publication preserve and validate links. Schedule save and scheduled publication use the same distinct-make rule. A link whose target is unavailable does not consume a slot and retains its authored destination. An over-limit scheduled write reports an explicit validation failure before publication.
 
 ## 17. Security / Privacy / Permissions
 
 - Authentication: retain existing member/anonymous read boundaries and authenticated authoring requirements.
 - Authorization: only the owner can publish a project update for a make. A reference never conveys ownership or access rights.
 - Sensitive data: private drafts and scheduled media remain private until publication. Public relationship records are public PDS data; do not include credentials or private payloads.
-- Abuse cases: validate public references and ownership; bound queries and relationship traversal; reject/isolate malicious cycles and cross-owner claims without damaging valid groups. Exact public limits require design review.
+- Abuse cases: validate project-update ownership and guard against cycles. Link resolution must recognize supported canonical post URLs and apply viewer policy to each target before preview hydration or history inclusion.
 - OAuth and media: no broader credential handoff or permission expansion is assumed. New update attachments use the existing upload and publication rules; this feature introduces no prior-media reuse capability.
 
 ## 18. Observability
@@ -226,49 +294,44 @@ Sources: **Prompt** = initial user proposal; **Feedback** = discussion/comments;
 | RISK-001 | Public identity/reference choice becomes difficult to evolve | Broken portable grouping or costly schema changes | Review ADR and Lexicon design before implementation. |
 | RISK-002 | Latest-only results hide an earlier photo a reader expects | Reduced discoverability of associated posts | Clearly expose all associated posts; use current metadata consistently. |
 | RISK-003 | Concurrent/stale updates and unordered events disagree on latest | Unstable search, counts, or history | Deterministic projection and explicit publication-conflict handling. |
-| RISK-004 | Existing embed slot conflicts with multi-project links/media | Attachment loss or missing feature combinations | Represent project association independently enough to preserve supported combinations. |
-| RISK-005 | Deletion or moderation resurrects restricted historical content | Visibility-policy breach | Test unavailable/latest cases and prohibit fallback that bypasses restrictions. |
+| RISK-004 | Inline link labels detach from their URLs during editing or draft restore | Wrong destination or missing project history | Test edits on both sides of link spans, including multibyte text, plus save/reopen and publish readback. |
+| RISK-005 | Target restrictions or deletion leave stale history or preview data | Hidden metadata or relationships can leak through a visible link | Verify target gating, deletion, replay, and rebuild. Track authored text and hydrated metadata separately in tests. |
 | RISK-006 | Draft, schedule, or client paths omit relationship metadata | Misgrouped or duplicate makes after publication | End-to-end payload/round-trip coverage across supported paths and clients. |
 
 ## 20. Assumptions
 
-| ID | Assumption | Impact If Wrong |
-|---|---|---|
-| ASM-001 | Stable make identity plus snapshot posts is accepted as the requirements basis; no separate mutable project record is required. | Revisit data design and update semantics before coding. |
-| ASM-003 | Picker searches the author's own makes. Pasted URLs may reference another visible maker's project as an ordinary link, without authorizing updates or copying private information. | Adjust selection scope and cross-owner link acceptance before test design. |
-| ASM-004 | Existing WIP inclusion policy remains; only duplicate counting changes. | A finished-only count would need a separately agreed requirement. |
-| ASM-005 | Deleting the latest post allows the latest surviving valid project update to represent the make; deleting the last project update leaves no discoverable/countable project, although surviving regular posts retain unavailable references. Hiding/restricting a post is not equivalent to deletion. | Deletion-related tests and projections need a different lifecycle policy. |
-| ASM-006 | First-party edits may add/remove regular-post links, but do not reassign a published project update to another make or merge existing makes. | Requires an additional regrouping/correction journey. |
+None identified. Earlier assumptions were resolved in D5 and D8–D16. Use existing public canonical link facets during reindex. Unannotated text in externally authored records is out of scope for history inference.
 
 ## 21. Open Questions
 
-No blocking product question prevents this draft from being reviewed. Resolve assumptions before treating affected acceptance tests as approved.
+Preview presentation still needs a decision. A compact, author-selected preview is proposed. Confirm its default behavior and how many previews a post can show.
 
-- Non-blocking: confirm ASM-001 and ASM-003–ASM-006 during requirements review.
-- Non-blocking: select the finite maximum number of linked projects; the maximum must allow multiple projects and be consistent across clients, API, and public schema.
-- Non-blocking for requirements, required before coding: define deterministic latest ordering, stale-draft/conflicting-predecessor handling, and tie-breaking for externally authored records. Do not silently replace reviewed content.
-- Non-blocking: choose history ordering and navigation presentation. Discovery and social timeline ordering remain as specified regardless.
-- Non-blocking for requirements, required before coding: decide the stable public reference representation and whether any new collection/OAuth permission is actually necessary; prefer existing boundaries where sufficient.
+Technical design should specify:
+
+- Publication-order representation and deterministic tie-breaking for simultaneous/external records, independent of ingestion arrival or edit time.
+- Exact public update fields and canonical post URL recognition. Confirm use of standard link facets and define how both editors preserve labels and link spans through editing and draft restore. Specify AppView validation for create, edit, and scheduled publication, including how it identifies and deduplicates available targets.
+- API, pagination, projection/migration design, and detailed UI layout for newest-first history and the approved draft review choices.
+- Confirm existing post collections/OAuth scope are sufficient; bring any demonstrated need for a new collection or broader permission back for architectural review.
 
 ## 22. Review Status
 
-Status: Draft
+Status: Revised to address the document review. Existing canonical post URLs are the agreed public destination.
 
 Risk level: Medium — user-visible behavior and public data relationships across clients, authoring, and projections. Existing security policies are preserved; review any unexpected permission or destructive migration expansion separately.
 
-Review recommended: Yes; the user may explicitly skip requirements review.
+Review follow-up: this revision and the updated test specification address DR-001–DR-005 in `03-document-review.md`.
 
-Reviewer: Pending user review.
+Decision source: the user confirmed the existing-post-URL approach and requested that the review findings be applied to both documents.
 
-Date: 2026-11-10.
+Date: 2026-12-04.
 
-Notes: User-confirmed decisions are D1–D4 and D6. Technical recommendation D5 and additional lifecycle assumptions remain explicitly identified. The user removed text shortcuts from scope. FR-005, AC-018, and ASM-002 are retired; remaining IDs are preserved. No implementation or stage commit has been requested.
+Notes: FR-005 and AC-018 cover the shortcut and project icon. Standard link facets remain the proposed public representation for links. Preview presentation and exact public update fields remain design questions.
 
 ## 23. Handoff To Test Design
 
 - Requirements file: `docs/changes/2026-11-10-project-linking-and-updates/01-requirements.md`.
-- Next test specification: `02-acceptance-tests.md` in this folder, using `write-acceptance-tests` after review or an explicit review skip.
-- Must-cover requirement IDs: BR-001–BR-003, FR-001–FR-004, FR-006–FR-014, NFR-001–NFR-004, RULE-001–RULE-005.
+- Next test specification: `02-acceptance-tests.md` in this folder covers the revised product behavior and records pending design decisions.
+- Must-cover requirement IDs: BR-001–BR-003, FR-001–FR-017, NFR-001–NFR-004, RULE-001–RULE-007.
 - Suggested test levels: public-record/schema round trips; Go integration tests for ownership, ingestion, current search, count and pagination; Flutter/widget and web component tests for composer state and cards; supported-client journeys covering multi-project publication, updates, drafts, history, and visibility.
-- Blocking open questions: none for drafting. Ratify applicable assumptions before final test expectations; resolve the identified design decisions before implementation.
+- The acceptance specification includes exact destinations, history parity, mixed-link limits, viewer policy, and rebuild of existing facets. Finalize optional preview behavior and ordering and reference fixtures during design.
 - Coverage checks: every Must requirement has an acceptance reference; every acceptance criterion maps to declared requirements. Automated test creation, migrations, schema changes, and production actions remain later work.
