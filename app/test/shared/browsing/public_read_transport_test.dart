@@ -34,6 +34,8 @@ void main() {
     );
     for (final path in [
       '/v1/profiles/me',
+      '/v1/profiles/me/project-suggestions',
+      '/v1/posts/did:plc:alice/key/project-update-source',
       '/v1/profiles/recent',
       '/v1/search/suggestions',
       '/v1/search/hashtags/top',
@@ -117,6 +119,23 @@ void main() {
     expect(replyPage.items.single.post.text, 'public');
     expect(replyPage.items.single.flattened, isFalse);
     expect(replyPage.cursor, 'next-branch-page');
+    final history = PublicReadRequest.resolve(
+      '/v1/posts/did:plc:alice/key/project-history',
+      'GET',
+      {'cursor': 'next-history-page'},
+    );
+    expect(history.path, '/v1/public/posts/did:plc:alice/key/project-history');
+    expect(history.query['cursor'], 'next-history-page');
+    final historyPage =
+        history.adapt({
+              'items': [
+                {'kind': 'linkedPost', 'post': post},
+              ],
+            })!
+            as Map<String, dynamic>;
+    final items = (historyPage['items']! as List).cast<Map<String, dynamic>>();
+    expect(items.single['kind'], 'linkedPost');
+    expect((items.single['post']! as Map)['viewerHasLiked'], false);
     final profile =
         adaptPublicDisplay({
               'did': 'did:plc:alice',

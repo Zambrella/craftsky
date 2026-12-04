@@ -749,6 +749,49 @@ void main() {
       expect(find.text('Unpin post'), findsNothing);
     });
 
+    testWidgets('unpins a displayed project update through the saved target', (
+      tester,
+    ) async {
+      const saved = 'at://did:plc:alice/social.craftsky.feed.post/original';
+      final update = PostMapper.fromMap({
+        ..._post(
+          project: const Project(
+            common: ProjectCommon(
+              craftType: 'social.craftsky.feed.defs#knitting',
+            ),
+          ),
+        ).toMap(),
+        'profilePinSourceUri': saved,
+      });
+      final writes = <String>[];
+      final repository = FakePostRepository(
+        onProfilePins: () async => const ProfilePinState(projectPostUri: saved),
+        onUnpin: (did, rkey) async {
+          writes.add('$did/$rkey');
+          return const ProfilePinState();
+        },
+      );
+      await _pump(
+        tester,
+        PostCard(post: update, allowProfilePinAction: true),
+        overrides: [
+          authSessionProvider.overrideWith(
+            () => SignedInAuthSession(did: 'did:plc:alice'),
+          ),
+          secureSessionRegistryStorageProvider.overrideWithValue(
+            _PinRegistryStorage(),
+          ),
+          postRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(CraftskyIconsBold.more));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unpin post'));
+      await tester.pumpAndSettle();
+      expect(writes, ['did:plc:alice/original']);
+    });
+
     testWidgets('UT-005 disables only actions in the pending slot', (
       tester,
     ) async {

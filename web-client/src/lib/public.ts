@@ -52,6 +52,8 @@ export type Post = {
 	sponsored: boolean;
 	externalImport?: APIPost['externalImport'];
 	project?: Project;
+	projectNavigation?: APIPost['projectNavigation'];
+	facets?: Facet[] | null;
 	video?: { playlist: string; thumbnail?: string; alt: string };
 };
 export type PostPage = { items: Post[]; cursor?: string };

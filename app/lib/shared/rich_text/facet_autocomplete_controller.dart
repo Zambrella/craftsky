@@ -2,7 +2,7 @@ import 'package:craftsky_app/shared/rich_text/facet_syntax.dart';
 import 'package:flutter/widgets.dart';
 
 /// Active autocomplete token kind.
-enum ActiveFacetTokenKind { mention, hashtag }
+enum ActiveFacetTokenKind { mention, hashtag, project }
 
 /// A mention or hashtag token currently under the caret.
 class ActiveFacetToken {
@@ -30,7 +30,10 @@ class ActiveFacetToken {
 /// Pure helpers for facet autocomplete token behavior.
 class FacetAutocompleteController {
   /// Detects an active `@` or `#` token at the collapsed caret.
-  static ActiveFacetToken? detectActiveToken(TextEditingValue value) {
+  static ActiveFacetToken? detectActiveToken(
+    TextEditingValue value, {
+    bool allowProjectLinks = false,
+  }) {
     final selection = value.selection;
     if (!selection.isCollapsed || selection.baseOffset < 0) {
       return null;
@@ -44,17 +47,35 @@ class FacetAutocompleteController {
     final textBeforeCaret = value.text.substring(0, caret);
     final atIndex = textBeforeCaret.lastIndexOf('@');
     final hashIndex = textBeforeCaret.lastIndexOf('#');
-    final triggerIndex = atIndex > hashIndex ? atIndex : hashIndex;
+    final standardIndex = atIndex > hashIndex ? atIndex : hashIndex;
+    final projectIndex = allowProjectLinks
+        ? textBeforeCaret.lastIndexOf('!')
+        : -1;
+    final triggerIndex = projectIndex > standardIndex
+        ? projectIndex
+        : standardIndex;
     if (triggerIndex < 0) {
       return null;
     }
 
     final trigger = value.text[triggerIndex];
+    final query = value.text.substring(triggerIndex + 1, caret);
+    if (trigger == '!') {
+      if ((triggerIndex > 0 && value.text[triggerIndex - 1] != ' ') ||
+          containsFacetWhitespace(query)) {
+        return null;
+      }
+      return ActiveFacetToken(
+        kind: ActiveFacetTokenKind.project,
+        start: triggerIndex,
+        end: caret,
+        query: query,
+      );
+    }
     if (!hasFacetTokenBoundary(value.text, triggerIndex)) {
       return null;
     }
 
-    final query = value.text.substring(triggerIndex + 1, caret);
     if (query.isEmpty || containsFacetWhitespace(query)) {
       return null;
     }

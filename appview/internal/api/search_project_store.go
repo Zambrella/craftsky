@@ -109,7 +109,8 @@ func (s *SearchStore) searchProjectsObserved(
 			COALESCE(re.reply_count, 0)::int AS reply_count,
 			(COALESCE(l.like_count, 0) + (2 * COALESCE(re.reply_count, 0)) + (3 * COALESCE(r.repost_count, 0))) /
 				pow(1 + greatest(extract(epoch from ($14::timestamptz - LEAST(p.created_at, p.indexed_at, p.profile_sort_at))) / 3600, 0) / 72, 1.5) AS popularity_score
-		FROM craftsky_posts p
+		FROM craftsky_current_projects current_project
+		JOIN craftsky_posts p ON p.uri = current_project.uri
 		JOIN craftsky_project_posts pp ON pp.uri = p.uri
 		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
 		LEFT JOIN (SELECT subject_uri, count(*) AS like_count FROM pds_set_aggregates WHERE kind='like' AND NOT appview_owner_is_terminal(actor_did) GROUP BY subject_uri) l ON l.subject_uri = p.uri
@@ -129,9 +130,7 @@ func (s *SearchStore) searchProjectsObserved(
 			  )
 			GROUP BY reply_root_uri
 		) re ON re.subject_uri = p.uri
-		WHERE p.is_project = true
-		  AND p.reply_root_uri IS NULL AND p.reply_parent_uri IS NULL AND p.quote_uri IS NULL
-		  AND (cardinality($2::text[]) = 0 OR lower(pp.common_craft_type) = ANY($2::text[]))
+		WHERE (cardinality($2::text[]) = 0 OR lower(pp.common_craft_type) = ANY($2::text[]))
 		  AND (cardinality($3::text[]) = 0 OR lower(coalesce(pp.common_status, '')) = ANY($3::text[]))
 		  AND ` + patternFilterSQL("$4", "$12") + `
 		  AND ` + projectItemFilterSQL("$5", "projectType") + `

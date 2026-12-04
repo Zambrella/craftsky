@@ -193,6 +193,7 @@ func (c *CraftskyPost) handleUpsert(ctx context.Context, ev tap.Event) error {
 		isProject = true
 		projectCraftType = project.Common.CraftType
 	}
+	publicationOrder := postPublicationOrder(ev.Rkey)
 
 	tx, err := c.database().Begin(ctx)
 	if err != nil {
@@ -205,9 +206,9 @@ func (c *CraftskyPost) handleUpsert(ctx context.Context, ev tap.Event) error {
 			(uri, did, rkey, cid, text, sponsored, facets, images,
 			 reply_root_uri, reply_root_cid, reply_parent_uri, reply_parent_cid,
 			 quote_uri, quote_cid, tags, langs, is_project, project_craft_type, record, created_at,
-			 external_import_source, profile_sort_at, edited_at)
+			 external_import_source, profile_sort_at, edited_at, publication_order, project_projection_ready)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-		        $21, LEAST(COALESCE($22::timestamptz, now()), now()), $23)
+		        $21, LEAST(COALESCE($22::timestamptz, now()), now()), $23, $24, true)
 		ON CONFLICT (uri) DO UPDATE SET
 			cid              = EXCLUDED.cid,
 			text             = EXCLUDED.text,
@@ -229,9 +230,11 @@ func (c *CraftskyPost) handleUpsert(ctx context.Context, ev tap.Event) error {
 			external_import_source = EXCLUDED.external_import_source,
 			profile_sort_at  = craftsky_posts.profile_sort_at,
 			edited_at        = EXCLUDED.edited_at,
+			publication_order = EXCLUDED.publication_order,
+			project_projection_ready = true,
 			record_revision  = NULL,
 			indexed_at       = now()
-		WHERE craftsky_posts.cid IS DISTINCT FROM EXCLUDED.cid
+		WHERE craftsky_posts.cid IS DISTINCT FROM EXCLUDED.cid OR NOT craftsky_posts.project_projection_ready
 	`
 	_, err = tx.Exec(ctx, q,
 		ev.URI, ev.DID, ev.Rkey, ev.CID,
@@ -248,17 +251,21 @@ func (c *CraftskyPost) handleUpsert(ctx context.Context, ev tap.Event) error {
 		ev.Record,
 		createdAt,
 		storedExternalImportSource,
-		profileSortAt, editedAt,
+		profileSortAt, editedAt, publicationOrder,
 	)
 	if err != nil {
 		return fmt.Errorf("upsert %s: %w", ev.URI, err)
 	}
 	if project != nil {
-		if err := upsertProjectMaterialization(ctx, tx, ev.URI, project, tags); err != nil {
+		makeURI, previousURI := indexedProjectUpdate(ev, rec.Project.Update, publicationOrder)
+		if err := upsertProjectMaterialization(ctx, tx, ev.URI, project, tags, makeURI, previousURI); err != nil {
 			return err
 		}
 	} else if _, err := tx.Exec(ctx, `DELETE FROM craftsky_project_posts WHERE uri = $1`, ev.URI); err != nil {
 		return fmt.Errorf("delete stale project %s: %w", ev.URI, err)
+	}
+	if err := replaceProjectLinkEdges(ctx, tx, ev.URI, isProject, rec.Text, facetsJSON); err != nil {
+		return fmt.Errorf("project link projection %s: %w", ev.URI, err)
 	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM profile_pins pin
@@ -612,7 +619,7 @@ func stringPtrValue(value *string) string {
 	return *value
 }
 
-func upsertProjectMaterialization(ctx context.Context, tx pgx.Tx, uri syntax.ATURI, project *indexedProject, tags []string) error {
+func upsertProjectMaterialization(ctx context.Context, tx pgx.Tx, uri syntax.ATURI, project *indexedProject, tags []string, makeURI, previousURI *syntax.ATURI) error {
 	common := project.Common
 	var patternURL, patternName, patternDifficulty, patternDesigner, patternPublisher *string
 	var patternSelfDrafted *bool
@@ -638,7 +645,8 @@ func upsertProjectMaterialization(ctx context.Context, tx pgx.Tx, uri syntax.ATU
 			knitting_project_type, knitting_project_subtype, knitting_yarn_weight, knitting_needle_size_mm, knitting_gauge, knitting_finished_size,
 			crochet_project_type, crochet_project_subtype, crochet_yarn_weight, crochet_hook_size_mm, crochet_gauge, crochet_finished_size,
 			quilting_project_type, quilting_project_subtype, quilting_piecing_technique, quilting_quilting_method, quilting_size,
-			sewing_project_type, sewing_project_subtype, sewing_size_made, sewing_fit_notes
+			sewing_project_type, sewing_project_subtype, sewing_size_made, sewing_fit_notes,
+			declared_make_uri, declared_previous_uri
 		)
 		VALUES (
 			$1, $2, $3, $4, $5, $6,
@@ -647,7 +655,7 @@ func upsertProjectMaterialization(ctx context.Context, tx pgx.Tx, uri syntax.ATU
 			$22, $23, $24, $25, $26, $27,
 			$28, $29, $30, $31, $32, $33,
 			$34, $35, $36, $37, $38,
-			$39, $40, $41, $42
+			$39, $40, $41, $42, $43, $44
 		)
 		ON CONFLICT (uri) DO UPDATE SET
 			raw_project = EXCLUDED.raw_project,
@@ -691,9 +699,13 @@ func upsertProjectMaterialization(ctx context.Context, tx pgx.Tx, uri syntax.ATU
 			sewing_project_subtype = EXCLUDED.sewing_project_subtype,
 			sewing_size_made = EXCLUDED.sewing_size_made,
 			sewing_fit_notes = EXCLUDED.sewing_fit_notes,
+			declared_make_uri = EXCLUDED.declared_make_uri,
+			declared_previous_uri = EXCLUDED.declared_previous_uri,
 			indexed_at = now()
 		WHERE craftsky_project_posts.raw_project IS DISTINCT FROM EXCLUDED.raw_project
 		   OR craftsky_project_posts.project_tags IS DISTINCT FROM EXCLUDED.project_tags
+		   OR craftsky_project_posts.declared_make_uri IS DISTINCT FROM EXCLUDED.declared_make_uri
+		   OR craftsky_project_posts.declared_previous_uri IS DISTINCT FROM EXCLUDED.declared_previous_uri
 	`
 	_, err := tx.Exec(ctx, q,
 		uri, project.RawProject, common.CraftType, common.Status, common.Title, common.Duration,
@@ -703,6 +715,7 @@ func upsertProjectMaterialization(ctx context.Context, tx pgx.Tx, uri syntax.ATU
 		detailCols.crochetProjectType, detailCols.crochetProjectSubtype, detailCols.crochetYarnWeight, detailCols.crochetHookSizeMM, detailCols.crochetGauge, detailCols.crochetFinishedSize,
 		detailCols.quiltingProjectType, detailCols.quiltingProjectSubtype, detailCols.quiltingPiecingTechnique, detailCols.quiltingQuiltingMethod, detailCols.quiltingSize,
 		detailCols.sewingProjectType, detailCols.sewingProjectSubtype, detailCols.sewingSizeMade, detailCols.sewingFitNotes,
+		makeURI, previousURI,
 	)
 	if err != nil {
 		return fmt.Errorf("upsert project %s: %w", uri, err)

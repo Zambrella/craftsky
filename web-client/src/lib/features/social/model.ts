@@ -8,6 +8,11 @@ import type {
 import type { Post as PublicPost } from '#lib/public.ts';
 import { craftBackgroundIds } from './craft-icons';
 import palettes from './palette.json';
+import {
+	canonicalProjectPost,
+	projectPostPath,
+	utf8Offsets
+} from '#lib/project-links.ts';
 export function visible(value: PostPresentation): value is Post {
 	return (
 		'author' in value && !!value.author && !!value.uri && !value.availability
@@ -45,7 +50,9 @@ export function publicPost(post: Post): PublicPost {
 		project: post.project,
 		video: post.video,
 		sponsored: post.sponsored,
-		externalImport: post.externalImport
+		externalImport: post.externalImport,
+		projectNavigation: post.projectNavigation,
+		facets: post.facets
 	};
 }
 export function safeLink(raw: string) {
@@ -61,20 +68,12 @@ export interface TextPart {
 	href?: string;
 	external?: boolean;
 }
-const encoder = new TextEncoder();
 export function facetParts(
 	text: string,
 	facets: Facet[] | null | undefined
 ): TextPart[] {
 	if (!Array.isArray(facets) || !facets.length) return [{ text }];
-	const offsets = new Map<number, number>([[0, 0]]);
-	let bytes = 0,
-		index = 0;
-	for (const point of text) {
-		bytes += encoder.encode(point).length;
-		index += point.length;
-		offsets.set(bytes, index);
-	}
+	const offsets = utf8Offsets(text);
 	const out: TextPart[] = [];
 	let end = 0;
 	const annotations = Array.isArray(facets)
@@ -105,8 +104,9 @@ export function facetParts(
 			if (!feature || typeof feature !== 'object') continue;
 			const type = String(feature.$type || '');
 			if (type.endsWith('#link') && typeof feature.uri === 'string') {
-				href = safeLink(feature.uri);
-				external = !!href;
+				const project = canonicalProjectPost(feature.uri);
+				href = project ? projectPostPath(project) : safeLink(feature.uri);
+				external = !!href && !project;
 			}
 			if (
 				type.endsWith('#mention') &&

@@ -13,10 +13,12 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 		return nil, "", fmt.Errorf("search store unavailable")
 	}
 	kind := relevanceCursorKindPosts
+	from := `craftsky_posts p`
 	scope := `p.is_project = false AND p.reply_root_uri IS NULL AND p.reply_parent_uri IS NULL`
 	if project {
 		kind = relevanceCursorKindProjects
-		scope = `p.is_project = true AND pp.uri IS NOT NULL AND p.reply_root_uri IS NULL AND p.reply_parent_uri IS NULL AND p.quote_uri IS NULL`
+		from = `craftsky_current_projects current_project JOIN craftsky_posts p ON p.uri=current_project.uri`
+		scope = `pp.uri IS NOT NULL`
 	}
 	// Posts use empty filter arrays; project filters retain their existing semantics.
 	scope += `
@@ -44,7 +46,7 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 	q := `WITH eligible AS MATERIALIZED (
   SELECT p.*, ` + fields + ` AS search_fields, ` + weights + ` AS search_weights,
    EXISTS(SELECT 1 FROM unnest(p.langs) lang WHERE lower(split_part(lang,'-',1))='en') AS search_english
-  FROM craftsky_posts p
+  FROM ` + from + `
   LEFT JOIN craftsky_project_posts pp ON pp.uri=p.uri
   WHERE ` + scope + relationshipTopLevelPredicate("$6") + postReadPredicate(ctx) + languageVisibilityPredicate("p", "$6", "$7") + `
  ), reliable AS MATERIALIZED (

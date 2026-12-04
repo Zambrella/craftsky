@@ -29,6 +29,7 @@ import (
 
 	"social.craftsky/appview/internal/app"
 	"social.craftsky/appview/internal/buildinfo"
+	"social.craftsky/appview/internal/index"
 	"social.craftsky/appview/internal/instagram"
 	"social.craftsky/appview/internal/observability"
 )
@@ -51,6 +52,12 @@ type instagramWebhookBatchProcessor interface {
 
 type scheduledBatchProcessor interface {
 	ProcessBatch(context.Context) (int, error)
+}
+
+type batchProcessorFunc func(context.Context) (int, error)
+
+func (process batchProcessorFunc) ProcessBatch(ctx context.Context) (int, error) {
+	return process(ctx)
 }
 
 type instagramReconciliationBatchProcessor interface {
@@ -482,7 +489,11 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		safetyEmail = deps.SafetyEmail
 	}
 	safetyEmailDone := startBatchWorker(consumerCtx, safetyEmail, deps.Logger, 30*time.Second, "safety_email", "deliver")
+	projectBackfillDone := startBatchWorker(consumerCtx, batchProcessorFunc(func(ctx context.Context) (int, error) {
+		return index.BackfillProjectProjectionBatch(ctx, deps.DB, 32)
+	}), deps.Logger, time.Minute, "project_projection", "backfill")
 	workerDone := []<-chan struct{}{
+		projectBackfillDone,
 		safetyEmailDone,
 		bunnyCleanupDone,
 		consumerDone,

@@ -897,6 +897,26 @@
   "postTypeProjectDescription": "Add photos and structured project details.",
   "@postTypeProjectDescription": { "description": "Brief description for the project-post option in the top-level post-type chooser." },
 
+  "projectUpdateLabel": "Project update",
+  "projectUpdateDescription": "Share progress on a project you already posted.",
+  "projectSearchHint": "Search your projects",
+  "projectSearchEmpty": "No projects match your search.",
+  "projectSearchFailed": "Could not load your projects.",
+  "projectLoadMore": "Load more projects",
+  "projectUpdateUnavailable": "This project is unavailable. Open a recent update and try again.",
+  "projectUpdatesNewerDetails": "This project has a newer update.",
+  "projectKeepDraftDetails": "Keep draft details",
+  "projectLoadLatestDetails": "Load latest details",
+  "projectLinkLabel": "Link to project",
+  "projectLinkLimit": "You can link up to 10 projects in one post.",
+  "projectAlreadyLinked": "This project is already linked.",
+  "projectHistoryLabel": "All posts about this project",
+  "projectLatestUpdate": "Latest update",
+  "projectPreviousUpdate": "Previous update",
+  "projectLinkedPost": "Linked post",
+  "projectHistoryUnavailable": "Could not load posts about this project.",
+  "projectLoadMorePosts": "Load more posts",
+
   "projectComposerTitle": "Project post",
   "@projectComposerTitle": { "description": "Title of the project composer sheet." },
 
@@ -909,10 +929,10 @@
   "projectComposerOptionalDetailsPrompt": "This information is optional but will help others find your project",
   "@projectComposerOptionalDetailsPrompt": { "description": "Short helper text shown at the top of the optional details page in the project composer." },
 
-  "projectComposerProjectTitleLabel": "Project title",
+  "projectComposerProjectTitleLabel": "Project name (optional)",
   "@projectComposerProjectTitleLabel": { "description": "Label for the optional project-title field in the project composer." },
 
-  "projectComposerProjectTitleHint": "Add a short project title",
+  "projectComposerProjectTitleHint": "Give your project a name so it’s easier to find and link later.",
   "@projectComposerProjectTitleHint": { "description": "Placeholder text for the optional project-title field in the project composer." },
 
   "projectComposerDurationLabel": "Duration",

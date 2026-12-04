@@ -1,5 +1,5 @@
 import type { CraftskyAPI, ProfilePins, Post } from '#lib/api/client.ts';
-import { pinSlot } from './model';
+import { pinSlot, postAddress } from './model';
 
 class ProfilePinState {
 	value = $state<ProfilePins>();
@@ -38,12 +38,19 @@ class ProfilePinState {
 	}
 
 	isPinned(post: Post) {
+		return this.pinnedTarget(post) !== undefined;
+	}
+
+	private pinnedTarget(post: Post) {
 		const slot = pinSlot(post);
-		return slot === 'standard'
-			? this.value?.standardPostUri === post.uri
-			: slot === 'project'
-				? this.value?.projectPostUri === post.uri
-				: false;
+		if (slot === 'standard' && this.value?.standardPostUri === post.uri)
+			return post.rkey;
+		if (slot !== 'project') return undefined;
+		const saved = this.value?.projectPostUri;
+		if (saved === post.uri) return post.rkey;
+		if (!saved || saved !== post.profilePinSourceUri) return undefined;
+		const address = postAddress(saved);
+		return address?.did === post.author.did ? address.rkey : undefined;
 	}
 
 	isPending(post: Post) {
@@ -54,12 +61,14 @@ class ProfilePinState {
 	async set(post: Post, pinned: boolean) {
 		const slot = pinSlot(post);
 		if (!slot || this.pending[slot] || !this.value) return false;
+		const rkey = pinned ? post.rkey : this.pinnedTarget(post);
+		if (!rkey) return false;
 		this.pending[slot] = true;
 		const generation = this.generation;
 		try {
 			const response = await (pinned
-				? this.api.posts.pin(post.author.did, post.rkey)
-				: this.api.posts.unpin(post.author.did, post.rkey));
+				? this.api.posts.pin(post.author.did, rkey)
+				: this.api.posts.unpin(post.author.did, rkey));
 			if (generation !== this.generation) return false;
 			this.value = {
 				...this.value,

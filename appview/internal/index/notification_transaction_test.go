@@ -30,7 +30,7 @@ func (f failingRetractionLifecycle) Retract(ctx context.Context, tx pgx.Tx, retr
 }
 
 func TestPostDeletionRollsBackSourceNotificationAndDeliveryTogether(t *testing.T) {
-	pool := testdb.WithSchema(t, craftskyPostsDDL)
+	pool := postIndexerTestPool(t, craftskyPostsDDL)
 	applyNotificationMigration(t, pool)
 	seedCraftskyMember(t, pool, "did:plc:actor")
 	seedCraftskyMember(t, pool, "did:plc:recipient")

@@ -8,11 +8,10 @@ import (
 	"social.craftsky/appview/internal/index"
 	"social.craftsky/appview/internal/notifications"
 	"social.craftsky/appview/internal/tap"
-	"social.craftsky/appview/internal/testdb"
 )
 
 func TestPostNotificationUsesReplyOverQuoteAndMentionForSameRecipient(t *testing.T) {
-	pool := testdb.WithSchema(t, craftskyPostsDDL)
+	pool := postIndexerTestPool(t, craftskyPostsDDL)
 	applyNotificationMigration(t, pool)
 	seedCraftskyMember(t, pool, "did:plc:recipient")
 	seedCraftskyMember(t, pool, "did:plc:actor")
@@ -61,7 +60,7 @@ func TestPostNotificationUsesReplyOverQuoteAndMentionForSameRecipient(t *testing
 }
 
 func TestPostMentionOfNonMemberIndexesPostWithoutNotification(t *testing.T) {
-	pool := testdb.WithSchema(t, craftskyPostsDDL)
+	pool := postIndexerTestPool(t, craftskyPostsDDL)
 	applyNotificationMigration(t, pool)
 	seedCraftskyMember(t, pool, "did:plc:actor")
 	ev := tap.Event{
@@ -87,7 +86,7 @@ func TestPostMentionOfNonMemberIndexesPostWithoutNotification(t *testing.T) {
 }
 
 func TestPostNotificationDeliveryWindow(t *testing.T) {
-	pool := testdb.WithSchema(t, craftskyPostsDDL)
+	pool := postIndexerTestPool(t, craftskyPostsDDL)
 	applyNotificationMigration(t, pool)
 	seedCraftskyMember(t, pool, "did:plc:actor")
 	seedCraftskyMember(t, pool, "did:plc:recipient")

@@ -86,13 +86,14 @@ type PostCreateRequest struct {
 	// pass-through to the PDS, which validates it. The tag-extraction
 	// path in the create handler does its own non-strict decode for the
 	// synthetic response.
-	Facets  json.RawMessage               `json:"facets,omitempty"`
-	Reply   *ReplyRef                     `json:"reply,omitempty"`
-	Embed   *EmbedRequest                 `json:"embed,omitempty"`
-	Images  []PostImage                   `json:"images,omitempty"`
-	Project *Project                      `json:"project,omitempty"`
-	Langs   []string                      `json:"langs,omitempty"`
-	Crafts  []*craftskylex.FeedPost_Craft `json:"crafts,omitempty"`
+	Facets              json.RawMessage               `json:"facets,omitempty"`
+	Reply               *ReplyRef                     `json:"reply,omitempty"`
+	Embed               *EmbedRequest                 `json:"embed,omitempty"`
+	Images              []PostImage                   `json:"images,omitempty"`
+	Project             *Project                      `json:"project,omitempty"`
+	ProjectUpdateSource *ProjectUpdateSource          `json:"projectUpdateSource,omitempty"`
+	Langs               []string                      `json:"langs,omitempty"`
+	Crafts              []*craftskylex.FeedPost_Craft `json:"crafts,omitempty"`
 }
 
 type PostImage struct {
@@ -159,7 +160,21 @@ func DecodePostCreate(body io.Reader) (PostCreateRequest, error) {
 			Fields: map[string]string{"_": err.Error()},
 		}
 	}
+	if err := rejectClientProjectUpdate(out.Project); err != nil {
+		return PostCreateRequest{}, err
+	}
 	return out, nil
+}
+
+func rejectClientProjectUpdate(project *Project) error {
+	if project != nil {
+		if _, present := project.ExtraFields["update"]; present {
+			return &FieldError{Code: "unexpected_field", Fields: map[string]string{
+				"project.update": "the server derives the relationship from the selected project source",
+			}}
+		}
+	}
+	return nil
 }
 
 // ValidatePostCreate enforces lexicon rules: non-empty text, ≤ 2000
@@ -178,6 +193,9 @@ func validatePostCreateWithLimits(req PostCreateRequest, limits MediaLimits, req
 	limits = normalizeMediaLimits(limits)
 	fields := map[string]string{}
 	validateInstagramPostImport(req, fields)
+	if source := req.ProjectUpdateSource; source != nil && (req.Project == nil || source.MakeURI == "" || source.PreviousURI == "") {
+		fields["projectUpdateSource"] = "must identify an earlier post for this project"
+	}
 	if !utf8.ValidString(req.Text) {
 		fields["text"] = "must be valid UTF-8"
 	} else if req.Text == "" {

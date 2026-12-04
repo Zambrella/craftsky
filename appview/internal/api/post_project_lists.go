@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"maps"
 )
 
 type projectListFields struct{ legacy, list string }
@@ -85,6 +86,10 @@ func projectForResponse(project *Project) *Project {
 		return nil
 	}
 	out := *project
+	if _, exists := project.ExtraFields["update"]; exists {
+		out.ExtraFields = maps.Clone(project.ExtraFields)
+		delete(out.ExtraFields, "update")
+	}
 	out.Common.Patterns = project.Common.effectivePatterns()
 	out.Common.Pattern = nil
 	if len(out.Common.Patterns) == 1 {

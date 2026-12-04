@@ -3,7 +3,13 @@
 	import { reportFailure } from '../diagnostics/client.ts';
 	import { expectedFailure } from '../diagnostics/privacy.ts';
 	import Avatar from '#lib/Avatar.svelte';
-	import type { Author } from '#lib/api/types.ts';
+	import type { Author, ProjectTarget } from '#lib/api/types.ts';
+	import {
+		projectPostURL,
+		type NamedProjectLink,
+		type TextEditRange
+	} from '#lib/project-links.ts';
+	import Icon from '../shell/Icon.svelte';
 	import FieldCounter from './FieldCounter.svelte';
 	import { limitText, recordTextLimit } from './text-limit';
 	import { onDestroy, tick, untrack } from 'svelte';
@@ -27,12 +33,16 @@
 		precedingHashtags = [],
 		maximum,
 		maximumBytes,
+		projectLinks = [],
+		filterProjectSuggestions,
+		onprojectlink,
+		onprojectpaste,
 		onsubmit = () => {}
 	}: {
 		api: CraftskyAPI;
 		label: string;
 		value: string;
-		onchange: (value: string) => void;
+		onchange: (value: string, edit?: TextEditRange) => void;
 		rows?: number;
 		placeholder?: string;
 		disabled?: boolean;
@@ -42,6 +52,17 @@
 		precedingHashtags?: string[];
 		maximum?: number;
 		maximumBytes?: number;
+		projectLinks?: NamedProjectLink[];
+		filterProjectSuggestions?: (
+			projects: ProjectTarget[],
+			signal: AbortSignal
+		) => Promise<ProjectTarget[]>;
+		onprojectlink?: (
+			link: NamedProjectLink,
+			text: string,
+			edit: TextEditRange
+		) => Promise<boolean>;
+		onprojectpaste?: (text: string, start: number) => void;
 		onsubmit?: () => void;
 	} = $props();
 	const uid = $props.id();
@@ -51,8 +72,15 @@
 	let composing = $state(false);
 	let token = $state<ActiveFacetToken>();
 	let choices = $state<
-		{ value: string; name: string; description?: string; author?: Author }[]
+		{
+			value: string;
+			name: string;
+			description?: string;
+			author?: Author;
+			project?: ProjectTarget;
+		}[]
 	>([]);
+	let projectCursor = $state<string>();
 	let active = $state(0);
 	let loading = $state(false);
 	let failed = $state(false);
@@ -62,18 +90,21 @@
 	let generation = 0;
 	let dead = false;
 	let dismissed = '';
+	let pendingEdit: (TextEditRange & { source: string }) | undefined;
+	const choiceCount = $derived(choices.length + (projectCursor ? 1 : 0));
 	const open = $derived(
 		focused &&
 			!disabled &&
 			!composing &&
 			!!token &&
-			(loading || choices.length > 0 || failed)
+			(loading || choices.length > 0 || failed || token.kind === 'project')
 	);
 	function close() {
 		generation++;
 		clearTimeout(timer);
 		controller?.abort();
 		choices = [];
+		projectCursor = undefined;
 		loading = false;
 		failed = false;
 		token = undefined;
@@ -94,9 +125,14 @@
 		const current = activeFacetToken(
 			editor.value,
 			editor.selectionStart,
-			editor.selectionEnd
+			editor.selectionEnd,
+			!!onprojectlink
 		);
-		if (!current || !current.query || !allowed.includes(current.kind)) {
+		if (
+			!current ||
+			(current.kind !== 'project' && !current.query) ||
+			!allowed.includes(current.kind)
+		) {
 			close();
 			dismissed = '';
 			return;
@@ -119,6 +155,10 @@
 		controller = new AbortController();
 		const signal = controller.signal;
 		timer = setTimeout(() => {
+			if (current.kind === 'project') {
+				void loadProjectSuggestions(current, revision, signal);
+				return;
+			}
 			void (
 				current.kind === 'mention'
 					? api.search
@@ -148,62 +188,204 @@
 						failureReported = false;
 					}
 				})
-				.catch((error) => {
-					if (!dead && revision === generation && !signal.aborted) {
-						const unexpected = !expectedFailure(error);
-						if (!unexpected || !failureReported)
-							void reportFailure(error, 'composer.suggestions');
-						if (unexpected) failureReported = true;
-						loading = false;
-						failed = true;
-					}
-				});
+				.catch((error) => suggestionsFailed(error, revision, signal));
 		}, 220);
+	}
+	function suggestionsFailed(
+		error: unknown,
+		revision: number,
+		signal: AbortSignal
+	) {
+		if (dead || revision !== generation || signal.aborted) return;
+		const unexpected = !expectedFailure(error);
+		if (!unexpected || !failureReported)
+			void reportFailure(error, 'composer.suggestions');
+		if (unexpected) failureReported = true;
+		loading = false;
+		failed = true;
+	}
+	async function loadProjectSuggestions(
+		current: ActiveFacetToken,
+		revision: number,
+		signal: AbortSignal,
+		cursor?: string
+	) {
+		try {
+			const page = await api.profiles.projectSuggestions(current.query, {
+				limit: 20,
+				signal,
+				cursor
+			});
+			if (signal.aborted) return;
+			const projects = await (filterProjectSuggestions?.(page.items, signal) ??
+				page.items);
+			if (signal.aborted || dead || revision !== generation) return;
+			const existing = new Set(
+				choices.map((option) => option.project?.makeUri)
+			);
+			const additions = projects.filter(
+				(project) => !existing.has(project.makeUri)
+			);
+			const firstNew = choices.length;
+			choices = [
+				...choices,
+				...additions.map((project) => ({
+					value: project.displayName,
+					name: project.displayName,
+					description: project.status?.endsWith('#finished')
+						? 'Finished'
+						: project.status?.endsWith('#wip')
+							? 'In progress'
+							: undefined,
+					project
+				}))
+			];
+			projectCursor = page.cursor ?? undefined;
+			loading = false;
+			failureReported = false;
+			if (cursor) {
+				active = Math.max(0, Math.min(firstNew, choiceCount - 1));
+				void scrollActive();
+			}
+		} catch (error) {
+			suggestionsFailed(error, revision, signal);
+		}
+	}
+	function loadMoreProjects() {
+		if (!projectCursor || !controller || loading || token?.kind !== 'project')
+			return;
+		loading = true;
+		failed = false;
+		void loadProjectSuggestions(
+			token,
+			generation,
+			controller.signal,
+			projectCursor
+		);
+	}
+	async function scrollActive() {
+		await tick();
+		document
+			.getElementById(`${uid}-option-${active}`)
+			?.scrollIntoView({ block: 'nearest' });
 	}
 	async function choose(index: number) {
 		if (!editor || !choices[index] || !token) return;
 		const current = activeFacetToken(
 			editor.value,
 			editor.selectionStart,
-			editor.selectionEnd
+			editor.selectionEnd,
+			!!onprojectlink
 		);
 		if (
 			!current ||
 			current.start !== token.start ||
-			current.query !== token.query
+			current.query !== token.query ||
+			current.kind !== token.kind
 		)
 			return;
-		const next = replaceFacetToken(editor.value, current, choices[index].value);
+		const choice = choices[index];
+		const next = replaceFacetToken(editor.value, current, choice.value);
+		if (choice.project && onprojectlink) {
+			const label = choice.name.trim();
+			if (
+				!(await onprojectlink(
+					{
+						start: current.start,
+						end: current.start + label.length,
+						label,
+						url: projectPostURL(choice.project.postRef),
+						makeUri: choice.project.makeUri
+					},
+					next.text,
+					current
+				))
+			)
+				return;
+		}
 		close();
-		onchange(
-			maximum
-				? limitText(next.text, {
-						graphemes: maximum,
-						bytes: maximumBytes ?? maximum * 10
-					})
-				: next.text
-		);
+		if (!choice.project)
+			onchange(
+				maximum
+					? limitText(next.text, {
+							graphemes: maximum,
+							bytes: maximumBytes ?? maximum * 10
+						})
+					: next.text,
+				current
+			);
 		await tick();
 		if (dead || !editor) return;
 		editor.focus();
 		editor.setSelectionRange(next.caret, next.caret);
 	}
+	export async function insertProjectTrigger() {
+		if (!editor || disabled || !onprojectlink) return;
+		const { selectionStart: start, selectionEnd: end, value: current } = editor;
+		const prefix = start === 0 || current[start - 1] === ' ' ? '' : ' ';
+		const suffix = end < current.length && current[end] !== ' ' ? ' ' : '';
+		const caret = start + prefix.length + 1;
+		onchange(
+			current.slice(0, start) + prefix + '!' + suffix + current.slice(end),
+			{ start, end }
+		);
+		dismissed = '';
+		await tick();
+		focusAt(caret);
+		update();
+	}
+	export function focusAt(caret: number) {
+		editor?.focus();
+		editor?.setSelectionRange(caret, caret);
+	}
+	function rememberEdit(field: HTMLTextAreaElement) {
+		pendingEdit = {
+			start: field.selectionStart,
+			end: field.selectionEnd,
+			source: field.value
+		};
+	}
+	function input(event: Event & { currentTarget: HTMLTextAreaElement }) {
+		const next = event.currentTarget.value;
+		const previous = pendingEdit;
+		pendingEdit = undefined;
+		dismissed = '';
+		let range: TextEditRange | undefined;
+		if (previous?.source === value) {
+			let { start, end } = previous;
+			const deleted = value.length - next.length;
+			if (start === end && deleted > 0 && event instanceof InputEvent) {
+				if (event.inputType.endsWith('Backward')) start -= deleted;
+				if (event.inputType.endsWith('Forward')) end += deleted;
+			}
+			range = { start, end };
+		}
+		onchange(next, range);
+		update();
+	}
 	function keydown(event: KeyboardEvent) {
 		if (composing || event.isComposing) return;
-		if (
-			open &&
-			choices.length &&
-			['ArrowDown', 'ArrowUp'].includes(event.key)
-		) {
+		if (open && failed && token?.kind === 'project' && event.key === 'Enter') {
 			event.preventDefault();
-			active =
-				(active + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) %
-				choices.length;
+			if (projectCursor) loadMoreProjects();
+			else {
+				close();
+				update();
+			}
 			return;
 		}
-		if (open && choices.length && event.key === 'Enter') {
+		if (open && choiceCount && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
 			event.preventDefault();
-			void choose(active);
+			active =
+				(active + (event.key === 'ArrowDown' ? 1 : -1) + choiceCount) %
+				choiceCount;
+			void scrollActive();
+			return;
+		}
+		if (open && choiceCount && event.key === 'Enter') {
+			event.preventDefault();
+			if (active === choices.length) loadMoreProjects();
+			else void choose(active);
 			return;
 		}
 		if (rows === 1 && event.key === 'Enter') {
@@ -234,6 +416,7 @@
 		bind:this={editor}
 		use:textareaPresentation={{
 			value,
+			projectLinks,
 			precedingHashtags,
 			position: (next) => {
 				if (next.left !== caret.left || next.top !== caret.top) caret = next;
@@ -251,15 +434,19 @@
 		aria-describedby={hint ? uid + '-hint' : undefined}
 		aria-autocomplete="list"
 		aria-controls={open ? `${uid}-suggestions` : undefined}
-		aria-activedescendant={open && choices.length
+		aria-activedescendant={open && choiceCount
 			? `${uid}-option-${active}`
 			: undefined}
 		aria-haspopup="listbox"
 		autocomplete="off"
-		oninput={(e) => {
-			dismissed = '';
-			onchange(e.currentTarget.value);
-			update();
+		onbeforeinput={(event) => rememberEdit(event.currentTarget)}
+		oninput={input}
+		onpaste={(event) => {
+			rememberEdit(event.currentTarget);
+			onprojectpaste?.(
+				event.clipboardData?.getData('text/plain') ?? '',
+				event.currentTarget.selectionStart
+			);
 		}}
 		onfocus={() => {
 			focused = true;
@@ -295,7 +482,9 @@
 				role="listbox"
 				aria-label={token?.kind === 'mention'
 					? 'Account suggestions'
-					: 'Hashtag suggestions'}
+					: token?.kind === 'project'
+						? 'Project suggestions'
+						: 'Hashtag suggestions'}
 			>
 				{#each choices as choice, index}<div
 						role="option"
@@ -309,9 +498,18 @@
 						}}
 					>
 						<span class="suggestion-avatar"
-							>{#if choice.author}<Avatar author={choice.author} />{:else}<span
+							>{#if choice.author}<Avatar
+									author={choice.author}
+								/>{:else if choice.project}<span
 									class="hashtag-symbol"
-									aria-hidden="true">#</span
+									aria-hidden="true"
+									>{#if choice.project.thumbnail?.thumb || choice.project.thumbnail?.url}<img
+											src={choice.project.thumbnail.thumb ||
+												choice.project.thumbnail.url}
+											alt=""
+											loading="lazy"
+										/>{:else}<Icon name="projectPost" />{/if}</span
+								>{:else}<span class="hashtag-symbol" aria-hidden="true">#</span
 								>{/if}</span
 						><span class="suggestion-copy"
 							><strong>{choice.name}</strong>{#if choice.description}<small
@@ -319,11 +517,31 @@
 								>{/if}</span
 						>
 					</div>{/each}
+				{#if projectCursor}<div
+						role="option"
+						tabindex="-1"
+						id={`${uid}-option-${choices.length}`}
+						aria-selected={active === choices.length}
+						class:current={active === choices.length}
+						onpointerdown={(event) => {
+							event.preventDefault();
+							loadMoreProjects();
+						}}
+					>
+						Load more projects
+					</div>{/if}
 			</div>
-			{#if loading || failed}<p class="facet-hint" role="status">
+			{#if loading || failed || (token?.kind === 'project' && !choiceCount)}<p
+					class="facet-hint"
+					role="status"
+				>
 					{loading
 						? 'Finding suggestions…'
-						: 'Suggestions could not load. You can keep typing.'}
+						: failed
+							? token?.kind === 'project'
+								? 'Projects could not load. Press Enter to retry.'
+								: 'Suggestions could not load. You can keep typing.'
+							: 'No matching projects.'}
 				</p>{/if}
 		</div>{/if}
 </div>
@@ -348,6 +566,12 @@
 		height: 41px;
 		font-size: 24px;
 		color: var(--primary);
+	}
+	.hashtag-symbol img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		border-radius: 6px;
 	}
 
 	.facet-input {

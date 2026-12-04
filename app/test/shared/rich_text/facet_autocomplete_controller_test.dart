@@ -2,11 +2,65 @@
 // ignore_for_file: prefer_const_constructors
 
 import 'package:craftsky_app/shared/rich_text/facet_autocomplete_controller.dart';
+import 'package:craftsky_app/shared/rich_text/widgets/facet_autocomplete_editor.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'UT-014 preserves a link when its first character is inserted before it',
+    () {
+      final controller = FacetTextEditingController(text: 'Scarf done');
+      addTearDown(controller.dispose);
+      const url = 'https://app.craftsky.social/posts/did:plc:alice/project';
+      controller
+        ..selection = const TextSelection.collapsed(offset: 0)
+        ..addProjectLink((start: 0, end: 5, url: url))
+        ..value = const TextEditingValue(
+          text: 'SScarf done',
+          selection: TextSelection.collapsed(offset: 1),
+        );
+
+      expect(controller.projectFacetsFor(controller.text), [
+        {
+          'index': {'byteStart': 1, 'byteEnd': 6},
+          'features': [
+            {r'$type': 'app.bsky.richtext.facet#link', 'uri': url},
+          ],
+        },
+      ]);
+
+      controller
+        ..selection = const TextSelection.collapsed(offset: 3)
+        ..value = const TextEditingValue(
+          text: 'SSccarf done',
+          selection: TextSelection.collapsed(offset: 4),
+        );
+      expect(controller.projectFacetsFor(controller.text), isEmpty);
+    },
+  );
+
   group('FacetAutocompleteController', () {
+    test(
+      'UT-013 recognizes project triggers only at the start or after a space',
+      () {
+        ActiveFacetToken? projectToken(String text) =>
+            FacetAutocompleteController.detectActiveToken(
+              TextEditingValue(
+                text: text,
+                selection: TextSelection.collapsed(offset: text.length),
+              ),
+              allowProjectLinks: true,
+            );
+        expect(projectToken('!')?.query, '');
+        expect(projectToken('Made !sock')?.query, 'sock');
+        expect(projectToken('Made!sock'), isNull);
+        expect(projectToken('Made\n!sock'), isNull);
+        expect(projectToken('Made\t!sock'), isNull);
+        expect(projectToken('Made (!sock'), isNull);
+        expect(_activeToken('!sock'), isNull);
+      },
+    );
     test('UT-011 detects active tokens only at valid boundaries', () {
       expect(
         _activeToken('@ali'),

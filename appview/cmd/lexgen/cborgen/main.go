@@ -55,6 +55,7 @@ func main() {
 		craftsky.ProjectDefs_Pattern{},
 		craftsky.ProjectDefs_Project{},
 		craftsky.ProjectDefs_ProjectCommon{},
+		craftsky.ProjectDefs_ProjectUpdate{},
 		craftsky.ProjectDyeing_Details{},
 		craftsky.ProjectEmbroidery_Details{},
 		craftsky.ProjectEmbroidery_MethodSelection{},

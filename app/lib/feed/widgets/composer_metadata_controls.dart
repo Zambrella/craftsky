@@ -38,6 +38,7 @@ class ComposerMetadataControls extends StatelessWidget {
     this.onScheduleAccessRetry,
     this.showSponsored = true,
     this.showSchedule = true,
+    this.onLinkProject,
     super.key,
   });
 
@@ -51,6 +52,7 @@ class ComposerMetadataControls extends StatelessWidget {
   final VoidCallback? onScheduleAccessRetry;
   final bool showSponsored;
   final bool showSchedule;
+  final VoidCallback? onLinkProject;
 
   @override
   Widget build(BuildContext context) {
@@ -107,6 +109,13 @@ class ComposerMetadataControls extends StatelessWidget {
                   icon: const Icon(CraftskyIcons.sponsored),
                 ),
               ),
+            ),
+          if (onLinkProject != null)
+            IconButton(
+              key: const Key('composer-project-link-control'),
+              tooltip: l10n.projectLinkLabel,
+              onPressed: onLinkProject,
+              icon: const Icon(CraftskyIconsBold.projectPost),
             ),
           if (showSchedule)
             Builder(

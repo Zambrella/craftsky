@@ -9,6 +9,8 @@ import 'package:craftsky_app/feed/media/media_config.dart';
 import 'package:craftsky_app/feed/models/instagram_import_publication.dart';
 import 'package:craftsky_app/feed/models/instagram_post_import_source.dart';
 import 'package:craftsky_app/feed/models/video_thumbnail_frame.dart';
+import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/projects/models/project_relationships.dart';
 
 export 'package:craftsky_app/drafts/models/draft_manifest_error.dart';
 
@@ -122,17 +124,26 @@ abstract final class DraftManifestCodec {
 
   static Map<String, Object?> _encodeContent(LocalDraftContent content) =>
       switch (content) {
-        StandardDraftContent(:final text, :final languages, :final sponsored) =>
+        StandardDraftContent(
+          :final text,
+          :final languages,
+          :final projectLinkFacets,
+          :final sponsored,
+        ) =>
           {
             'type': 'standard',
             'text': text,
             'languages': languages,
             'sponsored': sponsored,
+            if (projectLinkFacets.isNotEmpty)
+              'projectLinkFacets': projectLinkFacets,
           },
         ProjectDraftContent(
           :final body,
           :final languages,
           :final knownProjectFieldValues,
+          :final projectUpdateSource,
+          :final updateProjectSnapshot,
           :final sponsored,
         ) =>
           {
@@ -140,6 +151,8 @@ abstract final class DraftManifestCodec {
             'body': body,
             'languages': languages,
             'knownProjectFieldValues': knownProjectFieldValues,
+            'projectUpdateSource': ?projectUpdateSource?.toMap(),
+            'updateProjectSnapshot': ?updateProjectSnapshot?.toMap(),
             'sponsored': sponsored,
           },
       };
@@ -150,6 +163,10 @@ abstract final class DraftManifestCodec {
       'standard' => StandardDraftContent(
         text: content['text']! as String,
         languages: List.unmodifiable(languages),
+        projectLinkFacets: [
+          for (final item in content['projectLinkFacets'] as List? ?? const [])
+            (item as Map).cast<String, dynamic>(),
+        ],
         sponsored: content['sponsored'] == true,
       ),
       'project' => ProjectDraftContent(
@@ -158,6 +175,17 @@ abstract final class DraftManifestCodec {
         knownProjectFieldValues: Map.unmodifiable(
           content['knownProjectFieldValues']! as Map<String, Object?>,
         ),
+        projectUpdateSource: content['projectUpdateSource'] is Map
+            ? ProjectUpdateSource.fromMap(
+                content['projectUpdateSource']! as Map,
+              )
+            : null,
+        updateProjectSnapshot: switch (content['updateProjectSnapshot']) {
+          final Map<String, dynamic> snapshot => ProjectMapper.fromMap(
+            snapshot,
+          ),
+          _ => null,
+        },
         sponsored: content['sponsored'] == true,
       ),
       _ => throw const FormatException('Draft manifest is unavailable'),

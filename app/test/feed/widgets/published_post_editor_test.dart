@@ -21,6 +21,7 @@ import 'package:craftsky_app/feed/widgets/published_post_editor.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
+import 'package:craftsky_app/projects/data/project_relationships_api.dart';
 import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
@@ -45,6 +46,145 @@ import '../../test_support/session_registry_storage.dart';
 import '../fakes/fake_post_repository.dart';
 
 void main() {
+  testWidgets('AT-002 blocks an eleventh pasted project before editing', (
+    tester,
+  ) async {
+    final seed = _seed();
+    final messenger = RecordingMessenger();
+    var writes = 0;
+    var lookups = 0;
+    final dio = Dio(BaseOptions(baseUrl: 'https://appview.example.com'));
+    addTearDown(dio.close);
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          lookups++;
+          final key = options.path.split('/')[4];
+          final uri = 'at://did:plc:alice/social.craftsky.feed.post/$key';
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              data: {
+                'postRef': {'did': 'did:plc:alice', 'rkey': key, 'uri': uri},
+                'makeUri': uri,
+                'displayName': key,
+              },
+            ),
+          );
+        },
+      ),
+    );
+    await _pumpEditor(
+      tester,
+      FakePostRepository(
+        onFetchEdit: (_, _) async => seed,
+        onEdit:
+            (
+              _,
+              _, {
+              required changes,
+              required expectedCid,
+              required operationKey,
+            }) async {
+              writes++;
+              return PostEditResult(
+                post: seed.post,
+                acceptedCid: seed.baseCid,
+                changed: true,
+              );
+            },
+      ),
+      seed: seed,
+      messenger: messenger,
+      projectApi: ProjectRelationshipsApi(dio),
+      previews: _FixedPreviewRepository(),
+    );
+    final caption = List.generate(
+      11,
+      (index) => 'https://app.craftsky.social/posts/did:plc:alice/make$index',
+    ).join(' ');
+    await tester.enterText(_bodyField(false), caption);
+    await _save(tester);
+    expect(writes, 0);
+    expect(lookups, greaterThanOrEqualTo(11));
+    expect(
+      messenger.calls.last.$2,
+      'You can link up to 10 projects in one post.',
+    );
+    expect(
+      tester.widget<TextField>(_bodyField(false)).controller!.text,
+      caption,
+    );
+  });
+
+  testWidgets('AT-013 facet-only changes keep offsets in the saved caption', (
+    tester,
+  ) async {
+    const caption = '  First and Second';
+    const firstUrl = 'https://app.craftsky.social/posts/did:plc:alice/first';
+    const secondUrl = 'https://app.craftsky.social/posts/did:plc:alice/second';
+    const facets = <Map<String, dynamic>>[
+      {
+        'index': {'byteStart': 2, 'byteEnd': 7},
+        'features': [
+          {r'$type': 'app.bsky.richtext.facet#link', 'uri': firstUrl},
+          {r'$type': 'example.com.facet#extension', 'value': 'keep first'},
+        ],
+      },
+      {
+        'index': {'byteStart': 12, 'byteEnd': 18},
+        'features': [
+          {r'$type': 'app.bsky.richtext.facet#link', 'uri': secondUrl},
+          {r'$type': 'example.com.facet#extension', 'value': 'keep second'},
+        ],
+      },
+    ];
+    final base = _seed();
+    final seed = PostEditSeed(
+      post: base.post.copyWith(text: caption, facets: facets),
+      baseCid: base.baseCid,
+      recordRevision: base.recordRevision,
+      editable: {...base.editable, 'text': caption, 'facets': facets},
+    );
+    PostEditChanges? saved;
+    await _pumpEditor(
+      tester,
+      FakePostRepository(
+        onFetchEdit: (_, _) async => seed,
+        onEdit:
+            (
+              _,
+              _, {
+              required changes,
+              required expectedCid,
+              required operationKey,
+            }) async {
+              saved = changes;
+              return PostEditResult(
+                post: seed.post,
+                acceptedCid: seed.baseCid,
+                changed: true,
+              );
+            },
+      ),
+      seed: seed,
+    );
+    tester
+        .widget<InputChip>(find.widgetWithText(InputChip, 'Second'))
+        .onDeleted!();
+    await tester.pumpAndSettle();
+    await _save(tester);
+    expect(saved!.toMap(), {
+      'facets': [
+        facets.first,
+        {
+          ...facets.last,
+          'features': [(facets.last['features']! as List).last],
+        },
+      ],
+    });
+  });
+
   testWidgets(
     'IT-005 budgets a later pattern from exact saved caption facets',
     (
@@ -1332,6 +1472,7 @@ Future<ProviderContainer> _pumpEditor(
 
   LinkPreviewRepository? previews,
   LocalPostDraftRepository? drafts,
+  ProjectRelationshipsApi? projectApi,
 }) async {
   final registry = SessionRegistry.empty().upsertAndActivate(
     token: 'alice-token',
@@ -1342,6 +1483,8 @@ Future<ProviderContainer> _pumpEditor(
     ProviderScope(
       retry: (_, _) => null,
       overrides: [
+        if (projectApi != null)
+          projectRelationshipsApiProvider.overrideWithValue(projectApi),
         if (drafts != null)
           accountLocalPostDraftRepositoryProvider.overrideWith(
             (ref, account) async => drafts,

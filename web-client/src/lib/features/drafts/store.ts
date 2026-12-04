@@ -3,8 +3,10 @@ import type {
 	BlobReference,
 	JsonObject,
 	PostEditSeed,
+	ProjectUpdateSource,
 	StrongRef
 } from '#lib/api/client.ts';
+import type { NamedProjectLink } from '#lib/project-links.ts';
 
 import type { VideoThumbnailPercent } from '../composer/video-thumbnail-frames';
 
@@ -50,6 +52,9 @@ export interface Draft {
 	/** Local import handoff and durable recovery; never a public source identifier. */
 	instagramImport?: { sourceKey: string; createdAt: string };
 	project?: JsonObject;
+	projectUpdateSource?: ProjectUpdateSource;
+	projectReviewedThrough?: string;
+	projectLinks?: NamedProjectLink[];
 	images: DraftMedia[];
 	video?: DraftMedia;
 	videoRecovery?: number;

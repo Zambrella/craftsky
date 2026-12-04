@@ -14,6 +14,7 @@
 		type Author
 	} from '#lib/api/client.ts';
 	import MemberPost from './MemberPost.svelte';
+	import ProjectHistory from './ProjectHistory.svelte';
 	import { Publications, publicationsContext } from './publications.svelte';
 	import { visible, postAddress } from './model';
 	import { rememberPage } from '../shell/page-history';
@@ -267,6 +268,17 @@
 			void goto('/feed');
 		}}
 	/>{/if}
+{#if !section && post && visible(post) && post.projectNavigation}
+	{#key `${session?.id ?? 'guest'}:${did}/${rkey}`}
+		<ProjectHistory
+			{api}
+			{did}
+			{rkey}
+			viewer={session?.did}
+			navigation={post.projectNavigation}
+		/>
+	{/key}
+{/if}
 {#if !section && post && visible(post) && (post.likeCount || post.repostCount || post.quoteCount)}<nav
 		class="thread-interactions"
 		aria-label="Post interactions"

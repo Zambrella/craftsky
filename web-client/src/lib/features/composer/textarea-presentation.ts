@@ -1,4 +1,5 @@
 import { facetSegments } from './facet-input';
+import type { NamedProjectLink } from '#lib/project-links.ts';
 
 /** Keep native textarea editing/IME/selection, painting facets in a noninteractive mirror. */
 export function textareaPresentation(
@@ -6,6 +7,7 @@ export function textareaPresentation(
 	options: {
 		value: string;
 		precedingHashtags?: string[];
+		projectLinks?: NamedProjectLink[];
 		position: (point: { left: number; top: number }) => void;
 	}
 ) {
@@ -55,13 +57,39 @@ export function textareaPresentation(
 			layer.style.width = node.offsetWidth + 'px';
 			layer.style.height = node.offsetHeight + 'px';
 		}
+		const ranges = options.projectLinks ?? [];
+		let offset = 0;
 		mirror.replaceChildren(
-			...facetSegments(options.value, options.precedingHashtags).map((part) => {
-				const span = document.createElement('span');
-				span.textContent = part.text;
-				span.style.color = part.facet ? 'var(--primary)' : 'var(--ink)';
-				return span;
-			})
+			...facetSegments(options.value, options.precedingHashtags).flatMap(
+				(part) => {
+					const start = offset;
+					offset += part.text.length;
+					const boundaries = [
+						...new Set([
+							start,
+							offset,
+							...ranges
+								.flatMap((link) => [link.start, link.end])
+								.filter((edge) => edge > start && edge < offset)
+						])
+					].sort((a, b) => a - b);
+					return boundaries.slice(0, -1).map((boundary, index) => {
+						const span = document.createElement('span');
+						span.textContent = options.value.slice(
+							boundary,
+							boundaries[index + 1]
+						);
+						span.style.color =
+							part.facet ||
+							ranges.some(
+								(link) => link.start <= boundary && boundary < link.end
+							)
+								? 'var(--primary)'
+								: 'var(--ink)';
+						return span;
+					});
+				}
+			)
 		);
 		mirror.append(document.createTextNode('\u200b'));
 		mirror.scrollTop = node.scrollTop;

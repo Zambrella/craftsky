@@ -256,6 +256,20 @@ createServer((req, res) => {
 			replies: { items: [] }
 		});
 	if (path === 'posts/did:plc:bob/reply') return send(200, reply);
+	if (path === 'posts/did:plc:alice/first/project-history')
+		return send(200, { items: [{ kind: 'projectUpdate', post }] });
+	if (path === 'posts/did:plc:alice/first')
+		return send(200, {
+			...post,
+			projectNavigation: {
+				hasHistory: true,
+				latestPost: {
+					uri: 'at://did:plc:alice/social.craftsky.feed.post/newer',
+					did: author.did,
+					rkey: 'newer'
+				}
+			}
+		});
 	if (/^posts\/[^/]+\/[^/]+\/thread$/.test(path))
 		return send(200, { post, ancestors: [], replies: { items: [reply] } });
 	if (/^posts\/[^/]+\/[^/]+\/(likes|reposts)$/.test(path))

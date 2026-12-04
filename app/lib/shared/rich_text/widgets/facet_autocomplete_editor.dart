@@ -5,15 +5,22 @@ import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/profile/models/profile_handle.dart';
 import 'package:craftsky_app/profile/widgets/compact_profile_identity.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
+import 'package:craftsky_app/projects/data/project_relationships_api.dart';
+import 'package:craftsky_app/projects/models/project_named_links.dart';
+import 'package:craftsky_app/projects/models/project_relationships.dart';
+import 'package:craftsky_app/projects/widgets/project_suggestion_tile.dart';
+import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
 import 'package:craftsky_app/shared/rich_text/data/facet_suggestion_repository.dart';
 import 'package:craftsky_app/shared/rich_text/facet_autocomplete_controller.dart';
 import 'package:craftsky_app/shared/rich_text/facet_syntax.dart';
+import 'package:craftsky_app/shared/rich_text/facet_token_parser.dart';
 import 'package:craftsky_app/shared/rich_text/hashtag_budget.dart';
 import 'package:craftsky_app/shared/rich_text/providers/facet_suggestion_providers.dart';
 import 'package:craftsky_app/shared/text/record_text_limits.dart';
 import 'package:craftsky_app/theme/brand_text_field.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,6 +28,62 @@ import 'package:material_ui/material_ui.dart';
 class FacetTextEditingController extends TextEditingController {
   /// Creates a facet-aware editing controller.
   new({super.text});
+
+  List<ProjectNamedLink> _projectLinks = const [];
+  VoidCallback? _showProjectSuggestions;
+
+  List<ProjectNamedLink> get projectLinks => List.unmodifiable(_projectLinks);
+
+  void hydrateProjectLinks(List<Map<String, dynamic>>? facets) {
+    _projectLinks = namedProjectLinksFromFacets(text, facets);
+  }
+
+  void openProjectSuggestions() => _showProjectSuggestions?.call();
+
+  void addProjectLink(ProjectNamedLink link) {
+    _projectLinks = [
+      for (final existing in _projectLinks)
+        if (existing.end <= link.start || existing.start >= link.end) existing,
+      link,
+    ];
+    notifyListeners();
+  }
+
+  void removeProjectLink(ProjectNamedLink link) {
+    _projectLinks = _projectLinks.where((item) => item != link).toList();
+    notifyListeners();
+  }
+
+  List<Map<String, dynamic>> projectFacetsFor(String submittedText) =>
+      rawNamedProjectFacets(
+        links: _projectLinks,
+        text: submittedText,
+        leadingTrim: submittedText == text.trim()
+            ? text.length - text.trimLeft().length
+            : 0,
+      );
+
+  @override
+  set value(TextEditingValue next) {
+    _projectLinks = rebaseProjectLinks(_projectLinks, value, next);
+    super.value = next;
+  }
+
+  void replaceProjectText(TextRange range, String replacement) {
+    final next = TextEditingValue(
+      text: text.replaceRange(range.start, range.end, replacement),
+      selection: TextSelection.collapsed(
+        offset: range.start + replacement.length,
+      ),
+    );
+    _projectLinks = rebaseProjectLinks(
+      _projectLinks,
+      value,
+      next,
+      replacedRange: range,
+    );
+    super.value = next;
+  }
 
   @override
   TextSpan buildTextSpan({
@@ -35,15 +98,27 @@ class FacetTextEditingController extends TextEditingController {
       ...prefix,
       ...hashtagsInText(value.text),
     ]);
-    final ranges = _editableFacetTokenRanges(value.text)
-        .where(
-          (range) =>
-              !value.text.substring(range.start, range.end).startsWith('#') ||
-              accepted.contains(
-                value.text.substring(range.start + 1, range.end).toLowerCase(),
-              ),
-        )
-        .toList();
+    final ranges =
+        _editableFacetTokenRanges(value.text)
+            .where(
+              (range) =>
+                  !value.text
+                      .substring(range.start, range.end)
+                      .startsWith('#') ||
+                  accepted.contains(
+                    value.text
+                        .substring(range.start + 1, range.end)
+                        .toLowerCase(),
+                  ),
+            )
+            .toList()
+          ..addAll(
+            _projectLinks.map(
+              (link) =>
+                  _EditableFacetTokenRange(start: link.start, end: link.end),
+            ),
+          )
+          ..sort((left, right) => left.start.compareTo(right.start));
     if (ranges.isEmpty) {
       return super.buildTextSpan(
         context: context,
@@ -60,6 +135,7 @@ class FacetTextEditingController extends TextEditingController {
     final children = <InlineSpan>[];
     var cursor = 0;
     for (final range in ranges) {
+      if (range.start < cursor) continue;
       if (range.start > cursor) {
         children.add(TextSpan(text: text.substring(cursor, range.start)));
       }
@@ -185,6 +261,7 @@ class FacetAutocompleteEditor extends ConsumerStatefulWidget {
     this.onSubmitted,
     this.onChanged,
     this.allowedTokenKinds,
+    this.enableProjectLinks = false,
     this.precedingHashtags,
     this.required = false,
     this.requiredLabel = 'required',
@@ -247,6 +324,8 @@ class FacetAutocompleteEditor extends ConsumerStatefulWidget {
   /// Autocomplete token kinds this editor should respond to.
   final Set<ActiveFacetTokenKind>? allowedTokenKinds;
 
+  final bool enableProjectLinks;
+
   final List<String> Function()? precedingHashtags;
 
   /// Whether the label should display the required marker.
@@ -275,6 +354,15 @@ class _FacetAutocompleteEditorState
   ActiveFacetToken? _activeToken;
   List<AccountSuggestion>? _accountSuggestions;
   List<HashtagSuggestion>? _hashtagSuggestions;
+  List<ProjectTarget>? _projectSuggestions;
+  int _projectSelection = 0;
+  bool _projectSuggestionsFailed = false;
+  String? _projectSuggestionsCursor;
+  Timer? _linkTimer;
+  int _linkLookupRevision = 0;
+  LinkFacetToken? _pastedLink;
+  ProjectTarget? _pastedProject;
+  final _dismissedLinks = <String>{};
 
   @override
   void initState() {
@@ -282,6 +370,9 @@ class _FacetAutocompleteEditorState
     WidgetsBinding.instance.addObserver(this);
     _focusNode = widget.focusNode ?? (_internalFocusNode = FocusNode());
     _focusNode.addListener(_onFocusChanged);
+    if (widget.enableProjectLinks) {
+      widget.controller._showProjectSuggestions = _showProjectSuggestions;
+    }
   }
 
   @override
@@ -292,12 +383,20 @@ class _FacetAutocompleteEditorState
       _focusNode = widget.focusNode ?? (_internalFocusNode ??= FocusNode());
       _focusNode.addListener(_onFocusChanged);
     }
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller._showProjectSuggestions = null;
+    }
+    widget.controller._showProjectSuggestions = widget.enableProjectLinks
+        ? _showProjectSuggestions
+        : null;
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _debounceTimer?.cancel();
+    _linkTimer?.cancel();
+    widget.controller._showProjectSuggestions = null;
     _focusNode.removeListener(_onFocusChanged);
     _internalFocusNode?.dispose();
     _removeSuggestionOverlay();
@@ -318,14 +417,17 @@ class _FacetAutocompleteEditorState
       _activeToken = null;
       _accountSuggestions = null;
       _hashtagSuggestions = null;
+      _projectSuggestions = null;
     });
     _removeSuggestionOverlay();
   }
 
   Future<void> _onChanged(String text) async {
     widget.onChanged?.call(text);
+    if (widget.enableProjectLinks) _checkForPastedProject(text);
     final token = FacetAutocompleteController.detectActiveToken(
       widget.controller.value,
+      allowProjectLinks: widget.enableProjectLinks,
     );
     _debounceTimer?.cancel();
     if (token == null ||
@@ -343,6 +445,8 @@ class _FacetAutocompleteEditorState
       _activeToken = token;
       _accountSuggestions = null;
       _hashtagSuggestions = null;
+      _projectSuggestions = null;
+      _projectSuggestionsFailed = false;
     });
     _removeSuggestionOverlay();
 
@@ -357,6 +461,8 @@ class _FacetAutocompleteEditorState
         }
         setState(() => _accountSuggestions = suggestions);
         _updateSuggestionOverlay();
+      } else if (token.kind == ActiveFacetTokenKind.project) {
+        await _loadProjectSuggestions(token);
       } else {
         final suggestions = await ref
             .read(hashtagSuggestionRepositoryProvider)
@@ -368,6 +474,223 @@ class _FacetAutocompleteEditorState
         _updateSuggestionOverlay();
       }
     });
+  }
+
+  Future<void> _loadProjectSuggestions(
+    ActiveFacetToken token, {
+    bool append = false,
+  }) async {
+    final api = ref.read(projectRelationshipsApiProvider);
+    try {
+      final page = await api.suggestions(
+        token.query,
+        cursor: append ? _projectSuggestionsCursor : null,
+      );
+      if (!mounted ||
+          _activeToken != token ||
+          (_focusNode.hasFocus &&
+              widget.controller.selection.end != token.end) ||
+          !identical(api, ref.read(projectRelationshipsApiProvider))) {
+        return;
+      }
+      setState(() {
+        if (!append) _projectSelection = 0;
+        _projectSuggestions = [
+          ...?(append ? _projectSuggestions : null),
+          ...page.items,
+        ];
+        _projectSuggestionsCursor = page.cursor;
+        _projectSuggestionsFailed = false;
+      });
+    } on Object {
+      if (!mounted ||
+          _activeToken != token ||
+          !identical(api, ref.read(projectRelationshipsApiProvider))) {
+        return;
+      }
+      setState(() {
+        _projectSuggestions ??= const [];
+        _projectSuggestionsFailed = true;
+      });
+    }
+    _updateSuggestionOverlay();
+  }
+
+  void _showProjectSuggestions() {
+    if (!widget.enabled || !widget.enableProjectLinks) return;
+    final controller = widget.controller;
+    final selection = controller.selection;
+    final start = selection.isValid ? selection.start : controller.text.length;
+    final end = selection.isValid ? selection.end : start;
+    final trigger = start == 0 || controller.text[start - 1] == ' '
+        ? '!'
+        : ' !';
+    final text = controller.text.replaceRange(start, end, trigger);
+    if (!_acceptsReplacement(text)) return;
+    controller.replaceProjectText(TextRange(start: start, end: end), trigger);
+    _focusNode.requestFocus();
+    unawaited(_onChanged(text));
+  }
+
+  void _checkForPastedProject(String text) {
+    _linkTimer?.cancel();
+    final revision = ++_linkLookupRevision;
+    if (_pastedLink != null) {
+      setState(() {
+        _pastedLink = null;
+        _pastedProject = null;
+      });
+    }
+    final controller = widget.controller;
+    final named = controller.projectLinks;
+    final candidates = [
+      for (final link in detectSupportedFacetTokens(
+        text,
+      ).whereType<LinkFacetToken>())
+        if (!_dismissedLinks.contains(link.uri) &&
+            !named.any(
+              (item) => item.start < link.charEnd && item.end > link.charStart,
+            ))
+          if (projectPostAddressFromPermalink(link.uri) case final address?)
+            (link: link, address: address),
+    ];
+    if (candidates.isEmpty) return;
+    _linkTimer = Timer(const Duration(milliseconds: 350), () async {
+      final api = ref.read(projectRelationshipsApiProvider);
+      for (final candidate in candidates.reversed) {
+        ProjectTarget? project;
+        try {
+          project = await api.linkTarget(candidate.address);
+        } on Object {
+          // Keep ordinary and unavailable URLs as authored.
+        }
+        if (!mounted ||
+            revision != _linkLookupRevision ||
+            !identical(widget.controller, controller) ||
+            controller.text != text ||
+            !identical(api, ref.read(projectRelationshipsApiProvider))) {
+          return;
+        }
+        if (project == null) continue;
+        setState(() {
+          _pastedLink = candidate.link;
+          _pastedProject = project;
+        });
+        break;
+      }
+    });
+  }
+
+  void _linkProject(
+    ProjectTarget project,
+    int start,
+    int end, {
+    String? exactUrl,
+  }) {
+    final controller = widget.controller;
+    if (start < 0 || end > controller.text.length) return;
+    final label = project.displayName.trim();
+    if (label.isEmpty) return;
+    final trailing =
+        exactUrl != null ||
+            (end < controller.text.length && controller.text[end] == ' ')
+        ? ''
+        : ' ';
+    final text = controller.text.replaceRange(start, end, '$label$trailing');
+    if (!_acceptsReplacement(text)) return;
+    controller
+      ..replaceProjectText(
+        TextRange(start: start, end: end),
+        '$label$trailing',
+      )
+      ..addProjectLink((
+        start: start,
+        end: start + label.length,
+        url: exactUrl ?? projectPostPermalink(project.post),
+      ));
+    widget.onChanged?.call(text);
+    _focusNode.requestFocus();
+    setState(() {
+      _activeToken = null;
+      _projectSuggestions = null;
+      _pastedProject = null;
+      _pastedLink = null;
+    });
+    _removeSuggestionOverlay();
+    _checkForPastedProject(text);
+  }
+
+  Future<void> _selectProject(ProjectTarget project) async {
+    final token = _activeToken;
+    final controller = widget.controller;
+    if (token == null ||
+        token.kind != ActiveFacetTokenKind.project ||
+        controller.selection.end != token.end) {
+      return;
+    }
+    final value = controller.value;
+    final api = ref.read(projectRelationshipsApiProvider);
+    final urls = {
+      ...controller.projectLinks.map((link) => link.url),
+      for (final link in detectSupportedFacetTokens(
+        value.text,
+      ).whereType<LinkFacetToken>())
+        link.uri,
+    };
+    final addresses = {
+      for (final url in urls) ?projectPostAddressFromPermalink(url),
+    };
+    final makes = await api.resolveLinkedMakes(addresses);
+    if (!mounted ||
+        _activeToken != token ||
+        !identical(controller, widget.controller) ||
+        controller.value != value ||
+        !identical(api, ref.read(projectRelationshipsApiProvider))) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    if (makes.contains(project.makeUri) || addresses.contains(project.post)) {
+      context.showInfo(l10n.projectAlreadyLinked);
+      return;
+    }
+    if (makes.length >= maxLinkedProjects) {
+      context.showError(l10n.projectLinkLimit);
+      return;
+    }
+    _linkProject(project, token.start, token.end);
+  }
+
+  KeyEventResult _projectKeys(FocusNode node, KeyEvent event) {
+    if (_activeToken?.kind != ActiveFacetTokenKind.project ||
+        event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    final suggestions = _projectSuggestions;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      setState(() => _activeToken = null);
+      _removeSuggestionOverlay();
+      return KeyEventResult.handled;
+    }
+    if (suggestions == null || suggestions.isEmpty) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown ||
+        event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      final delta = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
+      setState(
+        () => _projectSelection = (_projectSelection + delta).clamp(
+          0,
+          suggestions.length - 1,
+        ),
+      );
+      _updateSuggestionOverlay();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.enter) {
+      unawaited(_selectProject(suggestions[_projectSelection]));
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   bool _acceptsReplacement(String text) =>
@@ -429,6 +752,7 @@ class _FacetAutocompleteEditorState
       ActiveFacetTokenKind.mention => _accountSuggestions != null,
       ActiveFacetTokenKind.hashtag =>
         _hashtagSuggestions != null && _hashtagSuggestions!.isNotEmpty,
+      ActiveFacetTokenKind.project => _projectSuggestions != null,
       null => false,
     };
   }
@@ -566,8 +890,44 @@ class _FacetAutocompleteEditorState
             .toList(),
         onSelected: _selectHashtag,
       ),
+      ActiveFacetTokenKind.project => _buildProjectSuggestions(),
       null => const SizedBox.shrink(),
     };
+  }
+
+  Widget _buildProjectSuggestions() {
+    final l10n = AppLocalizations.of(context);
+    final suggestions = _projectSuggestions ?? const <ProjectTarget>[];
+    return Material(
+      child: ListView(
+        padding: EdgeInsets.zero,
+        shrinkWrap: true,
+        children: [
+          for (final (index, project) in suggestions.indexed)
+            ProjectSuggestionTile(
+              project: project,
+              selected: index == _projectSelection,
+              onTap: () => _selectProject(project),
+            ),
+          if (_projectSuggestionsFailed)
+            ListTile(
+              title: Text(l10n.projectSearchFailed),
+              trailing: TextButton(
+                onPressed: () => _loadProjectSuggestions(_activeToken!),
+                child: Text(l10n.retryButton),
+              ),
+            )
+          else if (suggestions.isEmpty)
+            ListTile(title: Text(l10n.projectSearchEmpty))
+          else if (_projectSuggestionsCursor != null)
+            TextButton(
+              onPressed: () =>
+                  _loadProjectSuggestions(_activeToken!, append: true),
+              child: Text(l10n.projectLoadMore),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -578,30 +938,85 @@ class _FacetAutocompleteEditorState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          BrandTextField(
-            label: widget.label,
-            textFieldKey: _textFieldKey,
-            controller: widget.controller,
-            focusNode: _focusNode,
-            hintText: widget.hintText,
-            minLines: widget.minLines,
-            maxLines: widget.maxLines,
-            maxLength: widget.maxLength,
-            maxBytes: widget.maxBytes,
-            enabled: widget.enabled,
-            errorText: widget.errorText,
-            helperText: widget.helperText,
-            betweenLabelAndField: widget.betweenLabelAndField,
-            helperAlignment: widget.helperAlignment,
-            suffixIcon: widget.suffixIcon,
-            required: widget.required,
-            requiredLabel: widget.requiredLabel,
-            keyboardType: widget.keyboardType,
-            textInputAction: widget.textInputAction,
-            textCapitalization: widget.textCapitalization,
-            onSubmitted: widget.onSubmitted,
-            onChanged: _onChanged,
+          Focus(
+            canRequestFocus: false,
+            onKeyEvent: _projectKeys,
+            child: BrandTextField(
+              label: widget.label,
+              textFieldKey: _textFieldKey,
+              controller: widget.controller,
+              focusNode: _focusNode,
+              hintText: widget.hintText,
+              minLines: widget.minLines,
+              maxLines: widget.maxLines,
+              maxLength: widget.maxLength,
+              maxBytes: widget.maxBytes,
+              enabled: widget.enabled,
+              errorText: widget.errorText,
+              helperText: widget.helperText,
+              betweenLabelAndField: widget.betweenLabelAndField,
+              helperAlignment: widget.helperAlignment,
+              suffixIcon: widget.suffixIcon,
+              required: widget.required,
+              requiredLabel: widget.requiredLabel,
+              keyboardType: widget.keyboardType,
+              textInputAction: widget.textInputAction,
+              textCapitalization: widget.textCapitalization,
+              onSubmitted: widget.onSubmitted,
+              onChanged: _onChanged,
+            ),
           ),
+          if (widget.enableProjectLinks &&
+              _pastedProject != null &&
+              _pastedLink != null)
+            Row(
+              children: [
+                TextButton(
+                  onPressed: widget.enabled
+                      ? () {
+                          final link = _pastedLink!;
+                          _linkProject(
+                            _pastedProject!,
+                            link.charStart,
+                            link.charEnd,
+                            exactUrl: link.uri,
+                          );
+                        }
+                      : null,
+                  child: Text(AppLocalizations.of(context).projectLinkLabel),
+                ),
+                TextButton(
+                  onPressed: widget.enabled
+                      ? () {
+                          _dismissedLinks.add(_pastedLink!.uri);
+                          _checkForPastedProject(widget.controller.text);
+                        }
+                      : null,
+                  child: Text(AppLocalizations.of(context).dialogCancelDefault),
+                ),
+              ],
+            ),
+          if (widget.enableProjectLinks &&
+              widget.controller.projectLinks.isNotEmpty)
+            Wrap(
+              spacing: 4,
+              children: [
+                for (final link in widget.controller.projectLinks)
+                  InputChip(
+                    label: Text(
+                      widget.controller.text.substring(link.start, link.end),
+                    ),
+                    onDeleted: widget.enabled
+                        ? () {
+                            setState(
+                              () => widget.controller.removeProjectLink(link),
+                            );
+                            widget.onChanged?.call(widget.controller.text);
+                          }
+                        : null,
+                  ),
+              ],
+            ),
         ],
       ),
     );

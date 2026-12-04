@@ -1,5 +1,29 @@
 import { test, expect } from '@playwright/test';
 
+test('a guest can browse public project history without authoring controls', async ({
+	page
+}) => {
+	await page.goto('/posts/did%3Aplc%3Aalice/first');
+	await expect(
+		page.getByRole('link', { name: 'Latest update', exact: true })
+	).toHaveAttribute('href', '/posts/did%3Aplc%3Aalice/newer');
+	await page
+		.getByRole('button', { name: 'All posts about this project' })
+		.click();
+	const history = page.getByRole('region', {
+		name: 'All posts about this project'
+	});
+	await expect(
+		history.getByText('Guest knitting project', { exact: true })
+	).toBeVisible();
+	await expect(
+		history.getByRole('link', { name: 'Project update', exact: true })
+	).toHaveCount(0);
+	await expect(
+		page.getByRole('button', { name: 'Link project', exact: true })
+	).toHaveCount(0);
+});
+
 test('profile bio links open mentions, tags and external confirmation', async ({
 	page
 }) => {

@@ -12,6 +12,14 @@ import 'package:craftsky_app/shared/mutations/pds_record_reconciliation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderFamily;
 
+/// The newly published post is eligible for timelines. Its project grid row
+/// comes from AppView, which chooses one published update per make.
+final class ProjectUpdateOverlay {
+  const new(this.post);
+
+  final Post post;
+}
+
 /// An accepted edit can replace a visible row, but cannot insert a publication
 /// into another list. Keep this distinct from ordinary create overlays.
 final class PostEditOverlay {
@@ -234,7 +242,11 @@ Post? applyPostRecordOverlay(Ref ref, Post source, {bool reconcile = true}) {
       recordRevision: edited.recordRevision,
     );
   }
-  return optimistic is Post ? optimistic : null;
+  return switch (optimistic) {
+    final Post post => post,
+    ProjectUpdateOverlay(:final post) => post,
+    _ => null,
+  };
 }
 
 Post _applyQuotedPostEdit(Ref ref, Post post, {required bool reconcile}) {
@@ -299,12 +311,19 @@ Post _applyQuotedPostEdit(Ref ref, Post post, {required bool reconcile}) {
   return post;
 }
 
-Iterable<Post> optimisticPostRecordOverlays(Ref ref, {Object? listKey}) sync* {
+Iterable<Post> optimisticPostRecordOverlays(
+  Ref ref, {
+  Object? listKey,
+  bool includeProjectUpdates = true,
+}) sync* {
   if (ref.read(isGuestBrowsingProvider)) return;
   final controller = ref.read(pdsRecordOperationControllerProvider);
   for (final overlay in controller.activeOverlays) {
     final optimistic = overlay.optimisticValue;
     if (optimistic is Post) yield optimistic;
+    if (includeProjectUpdates && optimistic is ProjectUpdateOverlay) {
+      yield optimistic.post;
+    }
     if (optimistic is PostEditOverlay &&
         optimistic.publicationLists.contains(listKey)) {
       yield optimistic.post;
@@ -318,6 +337,7 @@ List<Post> applyPostRecordListOverlays(
   required bool Function(Post post) includes,
   bool reconcile = true,
   Object? listKey,
+  bool includeProjectUpdates = true,
 }) {
   if (ref.read(isGuestBrowsingProvider)) return authoritative.toList();
   if (reconcile) observePostListMembership(ref, authoritative, listKey);
@@ -329,6 +349,7 @@ List<Post> applyPostRecordListOverlays(
   for (final optimistic in optimisticPostRecordOverlays(
     ref,
     listKey: listKey,
+    includeProjectUpdates: includeProjectUpdates,
   )) {
     if (includes(optimistic) && seen.add(optimistic.uri)) {
       recordPublicationList(ref, optimistic, listKey);
@@ -359,5 +380,8 @@ void recordPublicationList(Ref ref, Post post, Object? listKey) {
   final overlay = ref
       .read(pdsRecordOperationControllerProvider)
       .overlayFor(postRecordMutationScope(ref, post));
-  if (overlay?.optimisticValue is Post) overlay!.publicationLists.add(listKey);
+  if (overlay?.optimisticValue is Post ||
+      overlay?.optimisticValue is ProjectUpdateOverlay) {
+    overlay!.publicationLists.add(listKey);
+  }
 }

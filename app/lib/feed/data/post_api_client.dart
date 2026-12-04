@@ -21,6 +21,7 @@ import 'package:craftsky_app/moderation/models/report_result.dart';
 import 'package:craftsky_app/moderation/models/report_submission.dart';
 import 'package:craftsky_app/profile/models/profile_account_page.dart';
 import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:craftsky_app/shared/api/api_unwrap.dart';
 import 'package:craftsky_app/shared/api/pds_mutation_contract.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
@@ -184,6 +185,7 @@ class PostApiClient {
     PostRef? quote,
     String? quoteImageCid,
     Project? project,
+    ProjectUpdateSource? projectUpdateSource,
     List<CreatePostImage>? images,
     CreatePostExternal? external,
     CreatePostVideo? video,
@@ -223,6 +225,7 @@ class PostApiClient {
         langs: langs,
         sponsored: sponsored,
         project: project,
+        projectUpdateSource: projectUpdateSource,
         reply: reply,
         quote: quote,
         quoteImageCid: quoteImageCid,
@@ -243,6 +246,7 @@ class PostApiClient {
     PostRef? quote,
     String? quoteImageCid,
     Project? project,
+    ProjectUpdateSource? projectUpdateSource,
     List<CreatePostImage>? images,
     CreatePostExternal? external,
     CreatePostVideo? video,
@@ -253,6 +257,7 @@ class PostApiClient {
     'langs': langs,
     'sponsored': sponsored,
     'project': ?project?.toCreateMap(),
+    'projectUpdateSource': ?projectUpdateSource?.toMap(),
     'reply': ?reply?.toMap(),
     'embed': ?switch ((quote, external, video)) {
       (final quote?, _, _) => {

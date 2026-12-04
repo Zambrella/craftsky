@@ -66,6 +66,18 @@ void main() {
     expect(updated.projectCount, 4);
     expect(updated.postsLast7Days, 4);
     expect(overlay.apply(updated).postsLast7Days, 4);
+    overlay.accept(
+      post.copyWith(
+        uri: 'at://did:plc:alice/social.craftsky.feed.post/project-update',
+        project: const Project(
+          common: ProjectCommon(craftType: 'social.craftsky.feed.defs#sewing'),
+        ),
+      ),
+      baseline,
+      isProjectUpdate: true,
+    );
+    expect(overlay.apply(baseline).projectCount, 4);
+    expect(overlay.apply(baseline).postsLast7Days, 5);
     expect(
       overlay.apply(baseline.copyWith(did: 'did:plc:bob')).postsLast7Days,
       2,
@@ -73,6 +85,6 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     expect(overlay.hasPending, isFalse);
     expect(overlay.apply(baseline).postsLast7Days, 2);
-    expect(changes, 3);
+    expect(changes, 4);
   });
 }

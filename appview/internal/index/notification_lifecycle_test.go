@@ -10,7 +10,6 @@ import (
 	"social.craftsky/appview/internal/index"
 	"social.craftsky/appview/internal/notifications"
 	"social.craftsky/appview/internal/tap"
-	"social.craftsky/appview/internal/testdb"
 )
 
 func TestPostProducerDeletionRetractsAndCancelsUnsentStates(t *testing.T) {
@@ -22,7 +21,7 @@ func TestPostProducerDeletionRetractsAndCancelsUnsentStates(t *testing.T) {
 	} {
 		for _, status := range []string{"pending", "retry", "leased"} {
 			t.Run(producer+"_"+status, func(t *testing.T) {
-				pool := testdb.WithSchema(t, craftskyPostsDDL)
+				pool := postIndexerTestPool(t, craftskyPostsDDL)
 				applyNotificationMigration(t, pool)
 				seedCraftskyMember(t, pool, "did:plc:actor")
 				seedCraftskyMember(t, pool, "did:plc:recipient")

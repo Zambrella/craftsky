@@ -79,7 +79,9 @@ export function publicReadPath(
 		key(record || '') &&
 		(parts.length === 3 ||
 			(parts.length === 4 &&
-				['thread', 'likes', 'reposts', 'quotes'].includes(section)));
+				['thread', 'likes', 'reposts', 'quotes', 'project-history'].includes(
+					section
+				)));
 	const event =
 		area === 'events' &&
 		parts.length === 3 &&

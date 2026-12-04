@@ -71,7 +71,7 @@ func TestPostStoreListByAuthorAcceptsLegacyIndexedAtCursor(t *testing.T) {
 func TestPostStoreListProjectsByAuthorAcceptsLegacyIndexedAtCursor(t *testing.T) {
 	t.Parallel()
 
-	pool := testdb.WithSchema(t, postStoreDDL)
+	pool := projectPostStoreTestPool(t, postStoreDDL)
 	seedMember(t, pool, "did:plc:alice")
 
 	olderAt := time.Date(2026, 7, 21, 12, 0, 0, 0, time.UTC)

@@ -1,20 +1,109 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/projects/data/project_relationships_api.dart';
+import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/image/image_cache_providers.dart';
+import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/shared/rich_text/data/facet_suggestion_repository.dart';
 import 'package:craftsky_app/shared/rich_text/data/mock_facet_suggestion_repository.dart';
 import 'package:craftsky_app/shared/rich_text/providers/facet_suggestion_providers.dart';
 import 'package:craftsky_app/shared/rich_text/widgets/facet_autocomplete_editor.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../fakes/image_cache_fakes.dart';
+import '../../fakes/recording_messenger.dart';
 
 void main() {
+  testWidgets(
+    'AT-002 a lost exact target frees a slot without removing its link',
+    (
+      tester,
+    ) async {
+      const base = 'https://app.craftsky.social/posts/did:plc:alice/';
+      final dio = _projectDio(
+        unavailable: {'make0'},
+        suggestions: ['replacement'],
+      );
+      addTearDown(dio.close);
+      final labelText = List.generate(10, (index) => 'make$index').join(' ');
+      final controller = FacetTextEditingController(text: labelText);
+      addTearDown(controller.dispose);
+      for (var index = 0; index < 10; index++) {
+        controller.addProjectLink((
+          start: index * 6,
+          end: index * 6 + 5,
+          url: '${base}make$index',
+        ));
+      }
+      await tester.pumpWidget(
+        _wrap(
+          overrides: [
+            projectRelationshipsApiProvider.overrideWithValue(
+              ProjectRelationshipsApi(dio),
+            ),
+            facetAutocompleteDebounceProvider.overrideWithValue(Duration.zero),
+          ],
+          child: MessengerScope(
+            messenger: RecordingMessenger(),
+            child: FacetAutocompleteEditor(
+              label: 'Caption',
+              controller: controller,
+              enableProjectLinks: true,
+            ),
+          ),
+        ),
+      );
+      controller.openProjectSuggestions();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('replacement'));
+      await tester.pumpAndSettle();
+      expect(controller.projectLinks.map((link) => link.url), [
+        for (var index = 0; index < 10; index++) '${base}make$index',
+        '${base}replacement',
+      ]);
+    },
+  );
+
+  testWidgets('AT-003 offers conversion after an unrelated post URL', (
+    tester,
+  ) async {
+    const base = 'https://app.craftsky.social/posts/did:plc:alice/';
+    const ordinary = '${base}ordinary';
+    const project = '${base}project';
+    final dio = _projectDio(unavailable: {'ordinary'});
+    addTearDown(dio.close);
+    final controller = FacetTextEditingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _wrap(
+        overrides: [
+          projectRelationshipsApiProvider.overrideWithValue(
+            ProjectRelationshipsApi(dio),
+          ),
+        ],
+        child: FacetAutocompleteEditor(
+          label: 'Caption',
+          controller: controller,
+          enableProjectLinks: true,
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '$ordinary $project');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Link to project'));
+    await tester.pumpAndSettle();
+    expect(controller.text, '$ordinary project');
+    expect(controller.projectLinks.single.url, project);
+  });
+
   testWidgets(
     'shared budget paints excess tags as prose and frees deleted slots',
     (tester) async {
@@ -714,6 +803,48 @@ void main() {
       expect(find.byType(Card), findsNothing);
     });
   });
+}
+
+Dio _projectDio({
+  Set<String> unavailable = const {},
+  List<String> suggestions = const [],
+}) {
+  final dio = Dio(BaseOptions(baseUrl: 'https://appview.example.com'));
+  Map<String, dynamic> target(String key) {
+    final uri = 'at://did:plc:alice/social.craftsky.feed.post/$key';
+    return {
+      'postRef': {'did': 'did:plc:alice', 'rkey': key, 'uri': uri},
+      'makeUri': uri,
+      'displayName': key,
+    };
+  }
+
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (options, handler) {
+        final isSuggestions = options.path.endsWith('/project-suggestions');
+        final key = isSuggestions ? '' : options.path.split('/')[4];
+        if (unavailable.contains(key)) {
+          handler.reject(
+            DioException(
+              requestOptions: options,
+              error: const ApiBadRequest('not_found'),
+            ),
+          );
+          return;
+        }
+        handler.resolve(
+          Response<Map<String, dynamic>>(
+            requestOptions: options,
+            data: isSuggestions
+                ? {'items': suggestions.map(target).toList()}
+                : target(key),
+          ),
+        );
+      },
+    ),
+  );
+  return dio;
 }
 
 TextSpan? _spanForText(TextSpan root, String text) {

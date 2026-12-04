@@ -85,6 +85,9 @@ it('rejects all mutations, private reads and discovery before fetch', async () =
 				'018f4d5c-7a61-7d40-a1a2-777777777777'
 			),
 		() => api.profiles.me(),
+		() => api.profiles.projectSuggestions(''),
+		() => api.posts.projectLinkTarget('did:plc:alice', 'first'),
+		() => api.posts.projectUpdateSource('did:plc:alice', 'first'),
 		() => api.profiles.recent(),
 		() => api.search.suggestions('knit'),
 		() => api.search.topHashtags(),
@@ -95,6 +98,31 @@ it('rejects all mutations, private reads and discovery before fetch', async () =
 		});
 	}
 	expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('adapts typed project history entries on the closed public endpoint', async () => {
+	const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+		Response.json({
+			items: [{ kind: 'projectUpdate', post: wire }],
+			cursor: 'after'
+		})
+	);
+	const api = new PublicCraftskyAPI(fetcher);
+	await expect(
+		api.posts.projectHistory('did:plc:alice', 'first', { limit: 5 })
+	).resolves.toMatchObject({
+		items: [
+			{
+				kind: 'projectUpdate',
+				post: { viewerHasLiked: false, author: { did: 'did:plc:alice' } }
+			}
+		],
+		cursor: 'after'
+	});
+	expect(fetcher).toHaveBeenCalledWith(
+		'/api/public/posts/did%3Aplc%3Aalice/first/project-history?limit=5',
+		expect.objectContaining({ credentials: 'omit' })
+	);
 });
 it('adapts public thread sections for the shared reading UI', async () => {
 	const fetcher = vi.fn<typeof fetch>().mockResolvedValue(

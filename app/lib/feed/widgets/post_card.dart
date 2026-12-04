@@ -36,8 +36,11 @@ import 'package:craftsky_app/profile/widgets/compact_profile_identity.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar_hero.dart';
 import 'package:craftsky_app/projects/widgets/project_card.dart';
+import 'package:craftsky_app/projects/widgets/project_history.dart';
+import 'package:craftsky_app/projects/widgets/project_picker.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/saved_posts/widgets/saved_post_bookmark_button.dart';
+import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/shared/browsing/browsing_provider.dart';
 import 'package:craftsky_app/shared/browsing/guest_frame.dart';
 import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
@@ -395,11 +398,20 @@ class PostCard extends ConsumerWidget {
         ? null
         : ref.watch(subscriptionAccessProvider(activeLease.session));
     final pinEligible = _confirmedPinAccess(pinAccess)?.allowsPlus == true;
-    final isCurrentPin =
-        pinEligible &&
-        pinSlot != null &&
-        pinPresentation != null &&
-        pinPresentation.confirmed.postUriFor(pinSlot) == post.uri.value;
+    final savedPinUri = pinEligible && pinSlot != null
+        ? pinPresentation?.confirmed.postUriFor(pinSlot)
+        : null;
+    final pinSource = post.profilePinSourceUri;
+    final unpinRkey = switch (savedPinUri) {
+      final uri when uri == post.uri.value => post.rkey,
+      final uri?
+          when pinSlot == ProfilePinSlot.project &&
+              pinSource != null &&
+              pinSource.value == uri =>
+        parseCraftskyPostUri(pinSource)?.rkey,
+      _ => null,
+    };
+    final isCurrentPin = unpinRkey != null;
     final isPinPending =
         pinSlot != null &&
         pinPresentation != null &&
@@ -606,6 +618,9 @@ class PostCard extends ConsumerWidget {
                       SizedBox(height: spacing.sp3),
                     ],
                     if (post.project != null) postBody(),
+                    if (projectVariant == ProjectCardVariant.detail &&
+                        post.project != null)
+                      ProjectHistoryActions(post: post),
                     if (post.external case final external?
                         when post.images?.isNotEmpty != true &&
                             post.video == null) ...[
@@ -738,7 +753,7 @@ class PostCard extends ConsumerWidget {
                                     activeLease,
                                     pinProvider,
                                     pinSlot,
-                                    isCurrentPin,
+                                    unpinRkey,
                                   ),
                                 ),
                           onEdit:
@@ -755,6 +770,24 @@ class PostCard extends ConsumerWidget {
                                 )
                               : null,
                           onDelete: guest ? null : onDelete,
+                          onProjectUpdate:
+                              isViewerOwned &&
+                                  post.project != null &&
+                                  ownerLease != null &&
+                                  ownerLease.session.account.did ==
+                                      post.author.did
+                              ? () => unawaited(
+                                  showProjectUpdateFromPost(
+                                    context,
+                                    (
+                                      uri: post.uri,
+                                      did: post.author.did,
+                                      rkey: post.rkey,
+                                    ),
+                                    owner: ownerLease,
+                                  ),
+                                )
+                              : null,
                           onReport: guest
                               ? () => showPostReportSheet(
                                   context,
@@ -833,7 +866,7 @@ class PostCard extends ConsumerWidget {
     ActiveAccountLease lease,
     ProfilePinsProvider provider,
     ProfilePinSlot slot,
-    bool isCurrentPin,
+    RecordKey? unpinRkey,
   ) async {
     if (!context.mounted ||
         ref.read(sessionRegistryProvider).value?.activeLease != lease) {
@@ -853,10 +886,10 @@ class PostCard extends ConsumerWidget {
       return;
     }
     final notifier = ref.read(provider.notifier);
-    final outcome = isCurrentPin
+    final outcome = unpinRkey != null
         ? await notifier.unpin(
             did: post.author.did,
-            rkey: post.rkey,
+            rkey: unpinRkey,
             slot: slot,
           )
         : await notifier.pin(
@@ -1258,6 +1291,7 @@ class _PostCardMenu extends StatelessWidget {
     required this.onPinToggle,
     required this.onDelete,
     required this.onEdit,
+    required this.onProjectUpdate,
     required this.onReport,
     required this.isMuted,
     required this.isBlocking,
@@ -1281,6 +1315,7 @@ class _PostCardMenu extends StatelessWidget {
   final VoidCallback? onPinToggle;
   final VoidCallback? onDelete;
   final VoidCallback? onEdit;
+  final VoidCallback? onProjectUpdate;
   final VoidCallback? onReport;
   final String? tooltip;
   final String? label;
@@ -1331,6 +1366,12 @@ class _PostCardMenu extends StatelessWidget {
                   text: l10n.postEditAction,
                   icon: CraftskyIcons.edit,
                   onPressed: onEdit,
+                ),
+              if (onProjectUpdate != null)
+                CraftskyContextMenuItem(
+                  text: l10n.projectUpdateLabel,
+                  icon: CraftskyIconsBold.projectPost,
+                  onPressed: onProjectUpdate,
                 ),
               if (pinLabel != null)
                 CraftskyContextMenuItem(

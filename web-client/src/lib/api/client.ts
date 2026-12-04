@@ -174,6 +174,24 @@ export class CraftskyAPI {
 			this.transport.get<T.PostPresentation>(postPath(did, rkey)),
 		editSeed: (did: string, rkey: string) =>
 			this.transport.get<T.PostEditSeed>(`${postPath(did, rkey)}/edit`),
+		projectLinkTarget: (did: string, rkey: string, signal?: AbortSignal) =>
+			this.transport.get<T.ProjectTarget>(
+				`${postPath(did, rkey)}/project-link-target`,
+				undefined,
+				signal
+			),
+		projectUpdateSource: (did: string, rkey: string, signal?: AbortSignal) =>
+			this.transport.get<T.ProjectUpdateSeed>(
+				`${postPath(did, rkey)}/project-update-source`,
+				undefined,
+				signal
+			),
+		projectHistory: (did: string, rkey: string, options: T.PageQuery = {}) =>
+			this.transport.page<T.ProjectHistoryItem>(
+				`${postPath(did, rkey)}/project-history`,
+				pageQuery(options),
+				options.signal
+			),
 		create: (
 			payload: T.PostPayload,
 			operationKey: string,
@@ -289,6 +307,12 @@ export class CraftskyAPI {
 			)
 	};
 	readonly profiles = {
+		projectSuggestions: (q: string, options: T.PageQuery = {}) =>
+			this.transport.page<T.ProjectTarget>(
+				'/v1/profiles/me/project-suggestions',
+				{ ...pageQuery(options), q },
+				options.signal
+			),
 		pins: () => this.transport.get<T.ProfilePins>('/v1/profiles/me/pins'),
 		me: () => this.transport.get<T.Profile>('/v1/profiles/me'),
 		get: (id: string) => this.transport.get<T.Profile>(profilePath(id)),

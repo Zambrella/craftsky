@@ -95,6 +95,17 @@ class _FacetedTextState extends ConsumerState<FacetedText> {
       baseStyle: baseStyle,
       facetColor: theme.colorScheme.primary,
       linkStyle: widget.linkStyle,
+      projectLinkForRange: (range, label, style) => Semantics(
+        link: true,
+        child: InkWell(
+          onTap: () => handler.handle(
+            context,
+            feature: range.feature,
+            visibleText: label,
+          ),
+          child: Text(label, style: style),
+        ),
+      ),
       recognizerForRange: (range) {
         final visibleText = widget.text.substring(
           range.charStart,

@@ -372,6 +372,11 @@ func writeScheduledPostError(writer http.ResponseWriter, request *http.Request, 
 	runID := middleware.GetRunID(request.Context())
 	var fieldError *FieldError
 	switch {
+	case errors.Is(err, scheduledposts.ErrProjectLinkLimit):
+		failure := projectLinkLimitFieldError()
+		envelope.WriteError(writer, http.StatusUnprocessableEntity, failure.Code, "post links to too many projects", runID, failure.Fields)
+	case errors.Is(err, scheduledposts.ErrProjectUpdateSourceUnavailable):
+		envelope.WriteError(writer, http.StatusConflict, "project_update_source_unavailable", "reopen the project update from an available project post", runID, nil)
 	case errors.Is(err, scheduledposts.ErrInvalidScheduledAt):
 		envelope.WriteError(writer, http.StatusUnprocessableEntity, "invalid_scheduled_at", "scheduled time is invalid", runID, map[string]string{"scheduledAt": "must be a whole minute from five minutes through 28 days"})
 	case errors.Is(err, scheduledposts.ErrIneligibleScheduledPost):
@@ -400,6 +405,10 @@ func writeScheduledPostError(writer http.ResponseWriter, request *http.Request, 
 
 func scheduledPostErrorClass(err error) string {
 	switch {
+	case errors.Is(err, scheduledposts.ErrProjectLinkLimit):
+		return "project_link_limit"
+	case errors.Is(err, scheduledposts.ErrProjectUpdateSourceUnavailable):
+		return "project_update_source_unavailable"
 	case errors.Is(err, scheduledposts.ErrInvalidScheduledAt):
 		return "invalid_time"
 	case errors.Is(err, scheduledposts.ErrIneligibleScheduledPost):
