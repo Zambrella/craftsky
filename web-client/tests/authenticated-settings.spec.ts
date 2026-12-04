@@ -1690,10 +1690,17 @@ test('product manager reorders and confirms removal outside the editor', async (
 	await page
 		.getByRole('button', { name: 'Remove product', exact: true })
 		.click();
+	const removal = page.waitForResponse(
+		(response) =>
+			new URL(response.url()).pathname ===
+				'/api/appview/v1/profiles/me/business' &&
+			response.request().method() === 'PUT'
+	);
 	await page
 		.getByRole('dialog', { name: 'Remove product?', exact: true })
 		.getByRole('button', { name: 'Remove', exact: true })
 		.click();
+	expect((await removal).ok()).toBe(true);
 	await expect(
 		page.getByRole('button', { name: 'Edit Second product', exact: true })
 	).toHaveCount(0);

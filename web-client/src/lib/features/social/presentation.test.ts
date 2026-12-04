@@ -23,24 +23,43 @@ describe('native social presentation policy', () => {
 			business: { products: [] }
 		} as unknown as Profile;
 		expect(profileTabs(profile, false)).toEqual([
-			'about',
 			'posts',
+			'about',
 			'projects',
 			'comments',
 			'reposts'
 		]);
 		expect(profileTabs(profile, true)).toEqual([
+			'posts',
+			'about',
 			'products',
 			'events',
-			'about',
-			'posts',
 			'projects',
 			'comments',
 			'reposts'
 		]);
-		expect(profileTabs({ ...profile, hasUpcomingEvents: true }, false)[0]).toBe(
-			'events'
+		expect(profileTabs({ ...profile, hasUpcomingEvents: true }, false)).toEqual(
+			['posts', 'about', 'events', 'projects', 'comments', 'reposts']
 		);
+		expect(
+			profileTabs(
+				{
+					...profile,
+					business: {
+						cid: 'business-cid',
+						products: [{ title: 'Pattern', images: [] }]
+					}
+				},
+				false
+			)
+		).toEqual([
+			'posts',
+			'about',
+			'products',
+			'projects',
+			'comments',
+			'reposts'
+		]);
 		expect(profileTabs({ ...profile, blocking: true }, false)).toEqual([
 			'posts',
 			'projects',

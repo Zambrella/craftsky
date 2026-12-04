@@ -29,10 +29,13 @@ abstract final class ProfileTabPolicy {
   ];
 
   static const businessTabs = <ProfileTab>[
+    ProfileTab.posts,
+    ProfileTab.about,
     ProfileTab.products,
     ProfileTab.upcomingEvents,
-    ProfileTab.about,
-    ...ordinaryTabs,
+    ProfileTab.projects,
+    ProfileTab.comments,
+    ProfileTab.reposts,
   ];
 
   static List<ProfileTab> forProfile({

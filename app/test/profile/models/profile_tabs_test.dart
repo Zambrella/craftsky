@@ -35,10 +35,10 @@ void main() {
       );
 
       expect(tabs, const [
+        ProfileTab.posts,
+        ProfileTab.about,
         ProfileTab.products,
         ProfileTab.upcomingEvents,
-        ProfileTab.about,
-        ProfileTab.posts,
         ProfileTab.projects,
         ProfileTab.comments,
         ProfileTab.reposts,
@@ -58,8 +58,8 @@ void main() {
       );
 
       expect(empty, const [
-        ProfileTab.about,
         ProfileTab.posts,
+        ProfileTab.about,
         ProfileTab.projects,
         ProfileTab.comments,
         ProfileTab.reposts,
@@ -72,9 +72,9 @@ void main() {
           hasProducts: true,
         ),
         const [
-          ProfileTab.products,
-          ProfileTab.about,
           ProfileTab.posts,
+          ProfileTab.about,
+          ProfileTab.products,
           ProfileTab.projects,
           ProfileTab.comments,
           ProfileTab.reposts,
@@ -87,9 +87,9 @@ void main() {
           hasUpcomingEvents: true,
         ),
         const [
-          ProfileTab.upcomingEvents,
-          ProfileTab.about,
           ProfileTab.posts,
+          ProfileTab.about,
+          ProfileTab.upcomingEvents,
           ProfileTab.projects,
           ProfileTab.comments,
           ProfileTab.reposts,

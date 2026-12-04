@@ -159,18 +159,18 @@ void main() {
     );
 
     expect(_tabLabels(tester), [
-      'About',
       'Posts',
+      'About',
       'Projects',
       'Comments & replies',
       'Reposts',
     ]);
-    expect(_selectedTab(tester), 'About');
+    expect(_selectedTab(tester), 'Posts');
     expect(find.text('Products'), findsNothing);
     expect(find.text('Upcoming Events'), findsNothing);
   });
 
-  testWidgets('AT-003 visitor defaults to events when products are absent', (
+  testWidgets('AT-003 visitor sees events when products are absent', (
     tester,
   ) async {
     await _pumpProfile(
@@ -186,14 +186,14 @@ void main() {
     );
 
     expect(_tabLabels(tester), [
-      'Upcoming Events',
-      'About',
       'Posts',
+      'About',
+      'Upcoming Events',
       'Projects',
       'Comments & replies',
       'Reposts',
     ]);
-    expect(_selectedTab(tester), 'Upcoming Events');
+    expect(_selectedTab(tester), 'Posts');
   });
 
   testWidgets('AT-003 owner always sees product and event tabs', (
@@ -212,15 +212,15 @@ void main() {
     );
 
     expect(_tabLabels(tester), [
+      'Posts',
+      'About',
       'Products',
       'Upcoming Events',
-      'About',
-      'Posts',
       'Projects',
       'Comments & replies',
       'Reposts',
     ]);
-    expect(_selectedTab(tester), 'Products');
+    expect(_selectedTab(tester), 'Posts');
 
     await tester.tap(find.widgetWithText(Tab, 'Products'));
     await tester.pumpAndSettle();
@@ -230,6 +230,7 @@ void main() {
     );
     expect(find.text('Manage products'), findsOneWidget);
 
+    await tester.ensureVisible(find.widgetWithText(Tab, 'Upcoming Events'));
     await tester.tap(find.widgetWithText(Tab, 'Upcoming Events'));
     await tester.pumpAndSettle();
     expect(
