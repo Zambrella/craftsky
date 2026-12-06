@@ -86,10 +86,12 @@ final class ProjectTarget {
     required this.displayName,
     this.thumbnailUrl,
     this.status,
+    this.summaryPost,
   });
 
   factory fromMap(Map<Object?, Object?> map) {
     final thumbnail = map['thumbnail'] as Map<Object?, Object?>?;
+    final summaryPost = map['post'] as Map?;
     return ProjectTarget(
       post: projectPostAddressFromMap(map['postRef']! as Map<Object?, Object?>),
       makeUri: AtUri.parse(map['makeUri']! as String),
@@ -99,6 +101,9 @@ final class ProjectTarget {
           thumbnail?['fullsize'] as String? ??
           thumbnail?['url'] as String?,
       status: map['status'] as String?,
+      summaryPost: summaryPost == null
+          ? null
+          : PostMapper.fromMap(summaryPost.cast<String, dynamic>()),
     );
   }
 
@@ -107,6 +112,7 @@ final class ProjectTarget {
   final String displayName;
   final String? thumbnailUrl;
   final String? status;
+  final Post? summaryPost;
 }
 
 typedef ProjectTargetPage = ({List<ProjectTarget> items, String? cursor});

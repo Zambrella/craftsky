@@ -15,21 +15,29 @@ final class ProjectRelationshipsApi {
 
   final Dio _dio;
 
-  Future<ProjectTargetPage> suggestions(String query, {String? cursor}) =>
-      unwrapApi(() async {
-        final response = await _dio.get<Map<String, dynamic>>(
-          '/v1/profiles/me/project-suggestions',
-          queryParameters: {'q': query, 'limit': 20, 'cursor': ?cursor},
-        );
-        final data = response.data!;
-        return (
-          items: (data['items']! as List)
-              .cast<Map<Object?, Object?>>()
-              .map(ProjectTarget.fromMap)
-              .toList(),
-          cursor: data['cursor'] as String?,
-        );
-      });
+  Future<ProjectTargetPage> suggestions(
+    String query, {
+    String? cursor,
+    bool includePost = false,
+  }) => unwrapApi(() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/v1/profiles/me/project-suggestions',
+      queryParameters: {
+        'q': query,
+        'limit': 20,
+        'cursor': ?cursor,
+        if (includePost) 'includePost': true,
+      },
+    );
+    final data = response.data!;
+    return (
+      items: (data['items']! as List)
+          .cast<Map<Object?, Object?>>()
+          .map(ProjectTarget.fromMap)
+          .toList(),
+      cursor: data['cursor'] as String?,
+    );
+  });
 
   Future<ProjectTarget> linkTarget(ProjectPostAddress post) =>
       unwrapApi(() async {
@@ -53,13 +61,16 @@ final class ProjectRelationshipsApi {
     }
   }
 
-  Future<ProjectUpdateSeed> updateSource(ProjectPostAddress post) =>
-      unwrapApi(() async {
-        final response = await _dio.get<Map<String, dynamic>>(
-          '${_path(post)}/project-update-source',
-        );
-        return ProjectUpdateSeed.fromMap(response.data!);
-      });
+  Future<ProjectUpdateSeed> updateSource(
+    ProjectPostAddress post, {
+    CancelToken? cancelToken,
+  }) => unwrapApi(() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '${_path(post)}/project-update-source',
+      cancelToken: cancelToken,
+    );
+    return ProjectUpdateSeed.fromMap(response.data!);
+  });
 
   Future<ProjectHistoryPage> history(
     ProjectPostAddress post, {

@@ -113,7 +113,7 @@ func TestProjectProjectionBackfillsServingRecordsInBatches(t *testing.T) {
 		}
 	}
 	entries, _, err := api.NewPostStore(pipeline.pool).ReadProjectHistory(t.Context(), root.URI, owner, 20, "")
-	if err != nil || len(entries) != 3 || entries[0].Post.URI != linked.URI.String() || entries[1].Post.URI != update.URI.String() {
+	if err != nil || len(entries) != 2 || entries[0].Post.URI != linked.URI.String() || entries[1].Post.URI != update.URI.String() {
 		t.Fatalf("expected replayed history for the same make: %v: %v", entries, err)
 	}
 }
@@ -224,16 +224,20 @@ func TestProjectHistoryPagesDeduplicateExactLinkTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page) != 2 || page[0].Post.URI != linked.URI.String() || page[0].Kind != "linkedPost" || page[1].Post.URI != update.URI.String() || page[1].Kind != "projectUpdate" || cursor == "" {
-		t.Fatalf("first page = %+v with cursor %q, want linked post and current update", page, cursor)
+	if len(page) != 2 || page[0].Post.URI != linked.URI.String() || page[0].Kind != "linkedPost" || page[1].Post.URI != update.URI.String() || page[1].Kind != "projectUpdate" || cursor != "" {
+		t.Fatalf("history from root = %+v with cursor %q, want linked post and newer update on one page", page, cursor)
 	}
-	page, cursor, err = store.ReadProjectHistory(t.Context(), root.URI, owner, 2, cursor)
+	page, cursor, err = store.ReadProjectHistory(t.Context(), update.URI, owner, 1, "")
+	if err != nil || len(page) != 1 || page[0].Post.URI != linked.URI.String() || page[0].Kind != "linkedPost" || cursor == "" {
+		t.Fatalf("first page from newer update = %+v with cursor %q and error %v, want linked post", page, cursor, err)
+	}
+	page, cursor, err = store.ReadProjectHistory(t.Context(), update.URI, owner, 1, cursor)
 	if err != nil || len(page) != 1 || page[0].Post.URI != root.URI.String() || page[0].Kind != "projectUpdate" || cursor != "" {
-		t.Fatalf("second page = %+v with cursor %q and error %v, want original project", page, cursor, err)
+		t.Fatalf("second page from newer update = %+v with cursor %q and error %v, want original project", page, cursor, err)
 	}
 	pipeline.exec(`UPDATE craftsky_posts SET langs=ARRAY['fr'] WHERE uri IN ($1, $2)`, root.URI, update.URI)
 	page, _, err = store.ReadProjectHistory(t.Context(), root.URI, "did:plc:recipient", 20, "")
-	if err != nil || len(page) != 3 {
+	if err != nil || len(page) != 2 {
 		t.Fatalf("an accessible project should retain its updates across feed language preferences: %v: %v", page, err)
 	}
 }
@@ -255,8 +259,8 @@ func TestProjectHistoryStopsUsingDeletedExactLinkTarget(t *testing.T) {
 	}
 	store := api.NewPostStore(pipeline.pool)
 	entries, _, err := store.ReadProjectHistory(t.Context(), root.URI, owner, 20, "")
-	if err != nil || len(entries) != 3 {
-		t.Fatalf("expected the original, update and linked post before deletion, got %v: %v", entries, err)
+	if err != nil || len(entries) != 2 || entries[0].Post.URI != linked.URI.String() || entries[1].Post.URI != update.URI.String() {
+		t.Fatalf("expected the newer update and linked post before deletion, got %v: %v", entries, err)
 	}
 	deleted := update
 	deleted.ID = 4
@@ -265,8 +269,8 @@ func TestProjectHistoryStopsUsingDeletedExactLinkTarget(t *testing.T) {
 	pipeline.ingest(deleted)
 	pipeline.drain()
 	entries, _, err = store.ReadProjectHistory(t.Context(), root.URI, owner, 20, "")
-	if err != nil || len(entries) != 1 || entries[0].Post.URI != root.URI.String() {
-		t.Fatalf("expected only the original after deleting the exact target, got %v: %v", entries, err)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("expected no other posts after deleting the exact target, got %v: %v", entries, err)
 	}
 	row, err := store.ReadPostByURI(t.Context(), linked.URI.String())
 	if err != nil || !strings.Contains(string(row.Facets), permalink) {

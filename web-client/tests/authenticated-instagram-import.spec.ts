@@ -231,7 +231,7 @@ test('verified users review locally, see durable duplicate status and can reuse 
 	});
 	for (const [action, icon] of [
 		[createPost, nativeIconPaths.textAlignLeft.bold!],
-		[createProject, nativeIconPaths.cards.bold!]
+		[createProject, nativeIconPaths.notebook.bold!]
 	] as const) {
 		await expect(action).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 		await expect(action).toHaveCSS('border-top-width', '0px');

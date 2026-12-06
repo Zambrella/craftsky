@@ -115,7 +115,7 @@ class ComposerMetadataControls extends StatelessWidget {
               key: const Key('composer-project-link-control'),
               tooltip: l10n.projectLinkLabel,
               onPressed: onLinkProject,
-              icon: const Icon(CraftskyIconsBold.projectPost),
+              icon: const Icon(CraftskyIcons.projectPost),
             ),
           if (showSchedule)
             Builder(

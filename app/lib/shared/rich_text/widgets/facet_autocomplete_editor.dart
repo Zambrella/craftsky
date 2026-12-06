@@ -898,35 +898,36 @@ class _FacetAutocompleteEditorState
   Widget _buildProjectSuggestions() {
     final l10n = AppLocalizations.of(context);
     final suggestions = _projectSuggestions ?? const <ProjectTarget>[];
-    return Material(
-      child: ListView(
-        padding: EdgeInsets.zero,
-        shrinkWrap: true,
-        children: [
-          for (final (index, project) in suggestions.indexed)
-            ProjectSuggestionTile(
-              project: project,
-              selected: index == _projectSelection,
-              onTap: () => _selectProject(project),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, project) in suggestions.indexed)
+          ProjectSuggestionTile(
+            project: project,
+            selected: index == _projectSelection,
+            onTap: () => _selectProject(project),
+          ),
+        if (_projectSuggestionsFailed)
+          ListTile(
+            title: Text(l10n.projectSearchFailed),
+            trailing: TextButton(
+              onPressed: () => _loadProjectSuggestions(_activeToken!),
+              child: Text(l10n.retryButton),
             ),
-          if (_projectSuggestionsFailed)
-            ListTile(
-              title: Text(l10n.projectSearchFailed),
-              trailing: TextButton(
-                onPressed: () => _loadProjectSuggestions(_activeToken!),
-                child: Text(l10n.retryButton),
-              ),
-            )
-          else if (suggestions.isEmpty)
-            ListTile(title: Text(l10n.projectSearchEmpty))
-          else if (_projectSuggestionsCursor != null)
-            TextButton(
-              onPressed: () =>
-                  _loadProjectSuggestions(_activeToken!, append: true),
-              child: Text(l10n.projectLoadMore),
-            ),
-        ],
-      ),
+          )
+        else if (suggestions.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(l10n.projectSearchEmpty),
+          )
+        else if (_projectSuggestionsCursor != null)
+          TextButton(
+            onPressed: () =>
+                _loadProjectSuggestions(_activeToken!, append: true),
+            child: Text(l10n.projectLoadMore),
+          ),
+      ],
     );
   }
 
@@ -1066,7 +1067,13 @@ class _SuggestionOverlay extends StatelessWidget {
     return Positioned.fill(
       child: CustomSingleChildLayout(
         delegate: _SuggestionOverlayLayout(geometry),
-        child: SingleChildScrollView(child: child),
+        child: SingleChildScrollView(
+          child: Card(
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: child,
+          ),
+        ),
       ),
     );
   }
@@ -1122,57 +1129,51 @@ class _MentionSuggestionList extends StatelessWidget {
         )?.handleUnavailable ??
         'Handle unavailable';
     if (suggestions.isEmpty) {
-      return Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text('No results', style: theme.textTheme.bodyMedium),
-        ),
+      return Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text('No results', style: theme.textTheme.bodyMedium),
       );
     }
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final suggestion in suggestions)
-            InkWell(
-              onTap: ProfileHandle(suggestion.handle).isAliasEligible
-                  ? () => onSelected(suggestion)
-                  : null,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Semantics(
-                      label: _avatarLabel(suggestion, unavailableHandleLabel),
-                      container: true,
-                      child: ExcludeSemantics(
-                        child: ProfileAvatar(
-                          avatarUrl: suggestion.avatar,
-                          size: ProfileAvatarSize.small,
-                          seed: ProfileHandle(suggestion.handle).displayLabel(
-                            displayName: suggestion.displayName,
-                            unavailableLabel: unavailableHandleLabel,
-                          ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final suggestion in suggestions)
+          InkWell(
+            onTap: ProfileHandle(suggestion.handle).isAliasEligible
+                ? () => onSelected(suggestion)
+                : null,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Semantics(
+                    label: _avatarLabel(suggestion, unavailableHandleLabel),
+                    container: true,
+                    child: ExcludeSemantics(
+                      child: ProfileAvatar(
+                        avatarUrl: suggestion.avatar,
+                        size: ProfileAvatarSize.small,
+                        seed: ProfileHandle(suggestion.handle).displayLabel(
+                          displayName: suggestion.displayName,
+                          unavailableLabel: unavailableHandleLabel,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: CompactProfileIdentity(
-                        handle: suggestion.handle,
-                        displayName: suggestion.displayName,
-                        crafts: suggestion.crafts,
-                      ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: CompactProfileIdentity(
+                      handle: suggestion.handle,
+                      displayName: suggestion.displayName,
+                      crafts: suggestion.crafts,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
@@ -1204,40 +1205,37 @@ class _HashtagSuggestionList extends StatelessWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final suggestion in suggestions)
-            InkWell(
-              onTap: () => onSelected(suggestion),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Expanded(child: Text('#${suggestion.tag}')),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          CraftskyIcons.trending,
-                          size: 16,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${suggestion.postCount} posts',
-                          style: popularityStyle,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final suggestion in suggestions)
+          InkWell(
+            onTap: () => onSelected(suggestion),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Expanded(child: Text('#${suggestion.tag}')),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        CraftskyIcons.trending,
+                        size: 16,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${suggestion.postCount} posts',
+                        style: popularityStyle,
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

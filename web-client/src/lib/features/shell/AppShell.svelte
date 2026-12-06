@@ -1044,7 +1044,7 @@
 			></a
 		>
 		<a href="/compose/project?update=1" onclick={chosePostType}
-			><Icon name="projectPost" bold /><span
+			><Icon name="projectUpdate" bold /><span
 				><strong>Project update</strong><small
 					>Continue a project you’ve shared.</small
 				></span
@@ -1074,7 +1074,7 @@
 		></a
 	>
 	<a href="/compose/project?update=1" onclick={chosePostType}
-		><Icon name="projectPost" bold /><span
+		><Icon name="projectUpdate" bold /><span
 			><strong>Project update</strong><small
 				>Continue a project you’ve shared.</small
 			></span

@@ -1319,19 +1319,35 @@ test('notification post Back returns to the notification list', async ({
 test('external preview confirms and nested hover leaves the outer post unchanged', async ({
 	page
 }) => {
+	const thumbnail = 'https://fixture.craftsky.test/external-preview.png';
+	await page.route(thumbnail, (route) =>
+		route.fulfill({ path: 'static/app-icon.png' })
+	);
 	await timeline(
 		page,
 		post('external', {
 			external: {
 				uri: 'https://example.com/pattern',
 				title: 'External pattern',
-				description: 'A pattern preview'
+				description: 'A pattern preview',
+				thumb: { url: thumbnail }
 			}
 		})
 	);
 	await page.goto('/feed');
 	const card = page.locator('.member-post').first();
 	const link = card.locator('.external-card');
+	const image = link.locator('img');
+	await expect(image).toHaveJSProperty('complete', true);
+	const [imageBounds, titleBounds, descriptionBounds] = await Promise.all([
+		image.boundingBox(),
+		link.getByText('External pattern', { exact: true }).boundingBox(),
+		link.getByText('A pattern preview', { exact: true }).boundingBox()
+	]);
+	expect(imageBounds!.y + imageBounds!.height).toBeLessThan(titleBounds!.y);
+	expect(titleBounds!.y + titleBounds!.height).toBeLessThan(
+		descriptionBounds!.y
+	);
 	await page.mouse.move(0, 0);
 	const background = await card.evaluate(
 		(el) => getComputedStyle(el).backgroundColor

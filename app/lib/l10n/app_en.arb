@@ -915,6 +915,7 @@
   "projectPreviousUpdate": "Previous update",
   "projectLinkedPost": "Linked post",
   "projectHistoryUnavailable": "Could not load posts about this project.",
+  "projectHistoryEmpty": "There are no other posts about this project.",
   "projectLoadMorePosts": "Load more posts",
 
   "projectComposerTitle": "Project post",
@@ -929,11 +930,8 @@
   "projectComposerOptionalDetailsPrompt": "This information is optional but will help others find your project",
   "@projectComposerOptionalDetailsPrompt": { "description": "Short helper text shown at the top of the optional details page in the project composer." },
 
-  "projectComposerProjectTitleLabel": "Project name (optional)",
+  "projectComposerProjectTitleLabel": "Project name",
   "@projectComposerProjectTitleLabel": { "description": "Label for the optional project-title field in the project composer." },
-
-  "projectComposerProjectTitleHint": "Give your project a name so it’s easier to find and link later.",
-  "@projectComposerProjectTitleHint": { "description": "Placeholder text for the optional project-title field in the project composer." },
 
   "projectComposerDurationLabel": "Duration",
   "projectComposerDurationHint": "e.g. 2 days or 4 weeks",

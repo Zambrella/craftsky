@@ -165,6 +165,7 @@ export interface ProjectTarget {
 	status?: string;
 	thumbnail?: { url?: string; thumb?: string; fullsize?: string };
 	publishedAt: string;
+	post?: Post;
 }
 export interface ProjectUpdateSource {
 	makeUri: ATURI;

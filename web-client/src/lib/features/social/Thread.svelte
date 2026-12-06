@@ -274,6 +274,7 @@
 			{api}
 			{did}
 			{rkey}
+			currentPostUri={post.uri}
 			viewer={session?.did}
 			navigation={post.projectNavigation}
 		/>

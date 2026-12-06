@@ -1100,6 +1100,7 @@ class _ExpandablePostBodyState extends State<_ExpandablePostBody> {
       text: collapsed ? collapsedText : widget.text,
       facets: widget.facets,
       style: widget.style,
+      showProjectLinkIcon: true,
       suffixText: canCollapse ? (collapsed ? '… ' : ' ') : null,
       actionLabel: canCollapse
           ? (collapsed ? widget.showMoreLabel : widget.showLessLabel)
@@ -1370,7 +1371,7 @@ class _PostCardMenu extends StatelessWidget {
               if (onProjectUpdate != null)
                 CraftskyContextMenuItem(
                   text: l10n.projectUpdateLabel,
-                  icon: CraftskyIconsBold.projectPost,
+                  icon: CraftskyIcons.projectUpdate,
                   onPressed: onProjectUpdate,
                 ),
               if (pinLabel != null)

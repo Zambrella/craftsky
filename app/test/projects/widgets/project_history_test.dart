@@ -37,7 +37,12 @@ void main() {
             'items': [
               {
                 'kind': 'projectUpdate',
+                'post': postWirePayload(text: 'Current project update'),
+              },
+              {
+                'kind': 'projectUpdate',
                 'post': postWirePayload(
+                  rkey: firstPage ? 'old-page' : 'new-page',
                   text: firstPage ? 'Old page' : 'New first page',
                 ),
               },
@@ -48,6 +53,7 @@ void main() {
       );
     });
     expect(find.text('Old page'), findsOneWidget);
+    expect(find.text('Current project update'), findsNothing);
     await tester.tap(find.text('Load more posts'));
     await tester.pumpAndSettle();
     expect(cursors, [null, 'expired', null]);
@@ -67,7 +73,10 @@ void main() {
               {
                 'kind': 'linkedPost',
                 'post': {
-                  ...postWirePayload(text: 'Warned caption canary'),
+                  ...postWirePayload(
+                    rkey: 'linked',
+                    text: 'Warned caption canary',
+                  ),
                   'moderation': {'warningKind': 'post'},
                 },
               },
@@ -86,6 +95,31 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Visible caption'), findsOneWidget);
+  });
+
+  testWidgets('history with only the current update shows an empty message', (
+    tester,
+  ) async {
+    await _openHistory(tester, (options, handler) {
+      handler.resolve(
+        Response<Map<String, dynamic>>(
+          requestOptions: options,
+          data: {
+            'items': [
+              {
+                'kind': 'projectUpdate',
+                'post': postWirePayload(text: 'Current project update'),
+              },
+            ],
+          },
+        ),
+      );
+    });
+    expect(find.text('Current project update'), findsNothing);
+    expect(
+      find.text('There are no other posts about this project.'),
+      findsOneWidget,
+    );
   });
 }
 

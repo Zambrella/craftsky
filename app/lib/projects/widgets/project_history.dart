@@ -117,7 +117,10 @@ class _ProjectHistoryState extends ConsumerState<_ProjectHistory> {
           !identical(api, ref.read(projectRelationshipsApiProvider))) {
         return;
       }
-      final seen = _items.map((entry) => entry.post.uri).toSet();
+      final seen = {
+        widget.post.uri,
+        ..._items.map((entry) => entry.post.uri),
+      };
       setState(() {
         _items = [
           ..._items,
@@ -200,6 +203,11 @@ class _ProjectHistoryState extends ConsumerState<_ProjectHistory> {
                       TextButton(
                         onPressed: _load,
                         child: Text(l10n.projectLoadMorePosts),
+                      )
+                    else if (!_loading && _items.isEmpty)
+                      Semantics(
+                        liveRegion: true,
+                        child: ListTile(title: Text(l10n.projectHistoryEmpty)),
                       ),
                   ],
                 ),

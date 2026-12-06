@@ -2037,7 +2037,6 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           maxBytes: RecordTextLimits.projectTitle.bytes,
           label: l10n.projectComposerProjectTitleLabel,
           textCapitalization: TextCapitalization.words,
-          hintText: l10n.projectComposerProjectTitleHint,
           textFieldKey: const Key('project-title-input'),
           enabled: controlsEnabled,
         ),

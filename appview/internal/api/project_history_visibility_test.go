@@ -102,7 +102,7 @@ func TestProjectHistoryRequiresAnEligibleExactTarget(t *testing.T) {
 			}
 		}
 	}
-	checkHistory([]string{original}, false)
+	checkHistory(nil, false)
 	direct, err := public.PublicPost(ctx, author, "regular-link")
 	if err != nil || direct.Text != hiddenLabel+" "+visibleLabel || !containsJSON(direct.Facets, hiddenLink) {
 		t.Fatalf("regular post should retain its authored label and link even while absent from history: post=%+v, err=%v", direct, err)
@@ -112,7 +112,7 @@ func TestProjectHistoryRequiresAnEligibleExactTarget(t *testing.T) {
 	visibleFacet := linkFacet(visibleStart, visibleStart+len(visibleLabel), visibleLink)
 	exec(`UPDATE craftsky_posts SET facets=$2::jsonb WHERE uri=$1`, regular, "["+hiddenFacet+","+visibleFacet+"]")
 	exec(`INSERT INTO craftsky_project_link_edges(source_uri,target_uri) VALUES ($1,$2)`, regular, original)
-	checkHistory([]string{regular, original}, true)
+	checkHistory([]string{regular}, true)
 }
 
 func TestProjectHistoryOmitsRepliesBeforePagination(t *testing.T) {

@@ -24,6 +24,7 @@ type ProjectTarget struct {
 	Status      *string        `json:"status,omitempty"`
 	Thumbnail   *PostImageView `json:"thumbnail,omitempty"`
 	PublishedAt time.Time      `json:"publishedAt"`
+	Post        *PostResponse  `json:"post,omitempty"`
 }
 
 var projectCraftLabels = func() json.RawMessage {
@@ -52,13 +53,21 @@ const projectTargetOrder = `COALESCE(p.publication_order, (EXTRACT(EPOCH FROM p.
 func (s *PostStore) scanProjectTarget(row pgx.Row) (*ProjectTarget, int64, error) {
 	var out ProjectTarget
 	var order int64
-	post, err := scanPostRowWithExtra(row, &out.MakeURI, &out.DisplayName, &out.CraftType, &out.Status, &order)
+	var handle *syntax.Handle
+	post, err := scanPostRowWithExtra(row, &out.MakeURI, &out.DisplayName, &out.CraftType, &out.Status, &order, &handle)
 	if err != nil {
 		return nil, 0, err
 	}
 	out.PostRef = postAddress(syntax.ATURI(post.URI))
 	out.PublishedAt = post.CreatedAt
-	if images := buildPostResponse(post, "", s).Images; len(images) > 0 {
+	var images []PostImageView
+	if handle != nil {
+		out.Post = buildPostResponse(post, *handle, s)
+		images = out.Post.Images
+	} else {
+		images = buildPostImageViews(post)
+	}
+	if len(images) > 0 {
 		out.Thumbnail = &images[0]
 	}
 	return &out, order, nil
@@ -76,7 +85,7 @@ func (s *PostStore) readProjectTarget(ctx context.Context, anchor syntax.ATURI, 
 			JOIN craftsky_posts p ON p.uri=current_project.uri`
 	}
 	query := projectHistoryAnchor(projectHistoryPolicy(ctx)) + `
-		SELECT ` + postSelectColumns + `, membership.make_uri, ` + projectTargetLabel("$3") + `, pp.common_craft_type, pp.common_status, ` + projectTargetOrder + `
+		SELECT ` + postSelectColumns + `, membership.make_uri, ` + projectTargetLabel("$3") + `, pp.common_craft_type, pp.common_status, ` + projectTargetOrder + `, NULL::text
 		FROM ` + from + `
 		JOIN craftsky_project_posts pp ON pp.uri=p.uri
 		LEFT JOIN bluesky_profiles bp ON bp.did=p.did
@@ -91,7 +100,7 @@ func (s *PostStore) readProjectTarget(ctx context.Context, anchor syntax.ATURI, 
 	return target, nil
 }
 
-func (s *PostStore) ListProjectSuggestions(ctx context.Context, owner syntax.DID, search string, limit int, cursor string) ([]ProjectTarget, string, error) {
+func (s *PostStore) ListProjectSuggestions(ctx context.Context, owner syntax.DID, search string, limit int, cursor string, includePost bool) ([]ProjectTarget, string, error) {
 	search = strings.TrimSpace(search)
 	var priorOrder *int64
 	var priorURI string
@@ -108,7 +117,10 @@ func (s *PostStore) ListProjectSuggestions(ctx context.Context, owner syntax.DID
 		}
 		priorOrder = &order
 	}
-	query := `SELECT ` + postSelectColumns + `, current_project.make_uri, label.value, pp.common_craft_type, pp.common_status, ` + projectTargetOrder + `
+	// All suggestions belong to the same owner. Resolve the cached handle once
+	// as part of the query when returning compact post previews.
+	query := `SELECT ` + postSelectColumns + `, current_project.make_uri, label.value, pp.common_craft_type, pp.common_status, ` + projectTargetOrder + `,
+		CASE WHEN $7::boolean THEN COALESCE(NULLIF((SELECT handle FROM atproto_identity_cache WHERE did=$1), ''), 'handle.invalid') END
 		FROM craftsky_current_projects current_project
 		JOIN craftsky_posts p ON p.uri=current_project.uri
 		JOIN craftsky_project_posts pp ON pp.uri=p.uri
@@ -119,7 +131,7 @@ func (s *PostStore) ListProjectSuggestions(ctx context.Context, owner syntax.DID
 		  AND ($5::bigint IS NULL OR (` + projectTargetOrder + `,p.uri COLLATE "C")<($5,$6::text COLLATE "C"))
 		` + postVisibleModerationPredicate + postUnwarnedPredicate + `
 		ORDER BY ` + projectTargetOrder + ` DESC, p.uri COLLATE "C" DESC LIMIT $3`
-	rows, err := s.pool.Query(ctx, query, owner, search, limit+1, projectCraftLabels, priorOrder, priorURI)
+	rows, err := s.pool.Query(ctx, query, owner, search, limit+1, projectCraftLabels, priorOrder, priorURI, includePost)
 	if err != nil {
 		return nil, "", fmt.Errorf("read project suggestions: %w", err)
 	}

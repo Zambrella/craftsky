@@ -32,6 +32,14 @@ const post = {
 		}
 	}
 };
+const newerUpdate = {
+	...post,
+	uri: 'at://did:plc:alice/social.craftsky.feed.post/newer',
+	rkey: 'newer',
+	cid: 'newer-cid',
+	text: 'Guest knitting project update',
+	createdAt: '2026-11-07T10:00:00Z'
+};
 const reply = {
 	...post,
 	uri: 'at://did:plc:bob/social.craftsky.feed.post/reply',
@@ -257,16 +265,19 @@ createServer((req, res) => {
 		});
 	if (path === 'posts/did:plc:bob/reply') return send(200, reply);
 	if (path === 'posts/did:plc:alice/first/project-history')
-		return send(200, { items: [{ kind: 'projectUpdate', post }] });
+		return send(200, {
+			items: [{ kind: 'projectUpdate', post: newerUpdate }]
+		});
+	if (path === 'posts/did:plc:alice/newer') return send(200, newerUpdate);
 	if (path === 'posts/did:plc:alice/first')
 		return send(200, {
 			...post,
 			projectNavigation: {
 				hasHistory: true,
 				latestPost: {
-					uri: 'at://did:plc:alice/social.craftsky.feed.post/newer',
+					uri: newerUpdate.uri,
 					did: author.did,
-					rkey: 'newer'
+					rkey: newerUpdate.rkey
 				}
 			}
 		});

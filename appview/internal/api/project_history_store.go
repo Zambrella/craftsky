@@ -82,6 +82,7 @@ func (s *PostStore) ReadProjectHistory(ctx context.Context, anchor syntax.ATURI,
 	}
 
 	policy := projectHistoryPolicy(ctx)
+	// The anchor remains an eligible link target while only the other posts are paginated.
 	query := projectHistoryAnchor(policy) + `, updates AS MATERIALIZED (
 		SELECT p.uri, COALESCE(p.publication_order, (EXTRACT(EPOCH FROM p.profile_sort_at)*1000000)::bigint) AS history_order,
 		       (` + postModerationWarningKind + `) IS NULL AS link_eligible
@@ -103,7 +104,8 @@ func (s *PostStore) ReadProjectHistory(ctx context.Context, anchor syntax.ATURI,
 	JOIN craftsky_posts p ON p.uri=history.uri
 	LEFT JOIN craftsky_project_posts pp ON pp.uri=p.uri
 	LEFT JOIN bluesky_profiles bp ON bp.did=p.did
-	WHERE ($3::bigint IS NULL OR (history.history_order, p.uri COLLATE "C") < ($3, $4::text COLLATE "C"))
+	WHERE p.uri<>$1
+	  AND ($3::bigint IS NULL OR (history.history_order, p.uri COLLATE "C") < ($3, $4::text COLLATE "C"))
 	ORDER BY history.history_order DESC, p.uri COLLATE "C" DESC
 	LIMIT $5`
 	rows, err := s.pool.Query(ctx, query, anchor, viewer, cursorOrder, cursorURI, limit+1)

@@ -1154,6 +1154,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not load posts about this project.';
 
   @override
+  String get projectHistoryEmpty =>
+      'There are no other posts about this project.';
+
+  @override
   String get projectLoadMorePosts => 'Load more posts';
 
   @override
@@ -1170,11 +1174,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This information is optional but will help others find your project';
 
   @override
-  String get projectComposerProjectTitleLabel => 'Project name (optional)';
-
-  @override
-  String get projectComposerProjectTitleHint =>
-      'Give your project a name so it’s easier to find and link later.';
+  String get projectComposerProjectTitleLabel => 'Project name';
 
   @override
   String get projectComposerDurationLabel => 'Duration';

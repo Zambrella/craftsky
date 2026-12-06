@@ -42,15 +42,46 @@ func TestProjectComposerTargetsUseCurrentDetailsAndExactDestinations(t *testing.
 		WHERE uri=$2`, root, update); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(ctx, `UPDATE craftsky_posts SET images='[{"cid":"bafkimage","mime":"image/jpeg","size":42,"alt":"River socks"}]' WHERE uri=$1`, update); err != nil {
+		t.Fatal(err)
+	}
 	store := api.NewPostStore(pool)
 	exact, err := store.ReadProjectLinkTarget(ctx, root, other)
-	if err != nil || exact.PostRef.URI != root || exact.DisplayName != "Knitting project · 4 Dec" {
+	if err != nil || exact.PostRef.URI != root || exact.DisplayName != "Knitting project · 4 Dec" || exact.Post != nil {
 		t.Fatalf("exact project link target = %+v, error = %v", exact, err)
 	}
-	matches, cursor, err := store.ListProjectSuggestions(ctx, owner, "river", 20, "")
+	matches, cursor, err := store.ListProjectSuggestions(ctx, owner, "river", 20, "", false)
 	if err != nil || len(matches) != 1 || matches[0].PostRef.URI != update || matches[0].DisplayName != "River Socks" || cursor != "" {
 		t.Fatalf("project suggestions = %+v, cursor = %q, error = %v", matches, cursor, err)
 	}
+	t.Run("optional post preview", func(t *testing.T) {
+		for _, query := range []string{"q=river", "q=river&includePost=false", "q=river&includePost=true"} {
+			response := readProjectSuggestions(store, owner, query)
+			var page struct {
+				Items  []api.ProjectTarget `json:"items"`
+				Cursor string              `json:"cursor"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &page); response.Code != http.StatusOK || err != nil || len(page.Items) != 1 || page.Cursor != "" {
+				t.Fatalf("project suggestion response for %q: status=%d body=%s error=%v", query, response.Code, response.Body, err)
+			}
+			item := page.Items[0]
+			if item.PostRef == nil || item.PostRef.URI != update || item.Thumbnail == nil || item.Thumbnail.Alt != "River socks" {
+				t.Fatalf("unexpected current project or thumbnail: %+v", item)
+			}
+			if !strings.HasSuffix(query, "=true") {
+				if item.Post != nil || strings.Contains(response.Body.String(), `"post":`) {
+					t.Fatalf("preview should omit the post key for %q: %s", query, response.Body)
+				}
+				continue
+			}
+			post := item.Post
+			if post == nil || post.URI != update.String() || post.CID != "bafycid" || post.Text != "recent note" ||
+				post.Author.DID != owner.String() || post.Author.Handle != "public.test" || post.Project == nil ||
+				len(post.Images) != 1 || post.Images[0].Thumb != item.Thumbnail.Thumb {
+				t.Fatalf("expected the current saved-card fields: %s", response.Body)
+			}
+		}
+	})
 	if err := api.ValidateProjectUpdateSource(ctx, pool, other, api.ProjectUpdateSource{MakeURI: root, PreviousURI: update}, false); !errors.Is(err, api.ErrProjectUpdateSourceUnavailable) {
 		t.Fatalf("foreign source validation = %v", err)
 	}
@@ -85,12 +116,31 @@ func TestProjectComposerTargetsUseCurrentDetailsAndExactDestinations(t *testing.
 	if body := accepted.Body.String(); strings.Contains(body, "old attachment") || strings.Contains(body, "old text") || !strings.Contains(string(seed.Project), `"extension":true`) || strings.Contains(string(seed.Project), `"update"`) {
 		t.Fatalf("unexpected structured seed: %s", body)
 	}
+	if strings.Contains(accepted.Body.String(), `"post":`) {
+		t.Fatalf("update source should omit the post preview: %s", accepted.Body)
+	}
 	if _, err := pool.Exec(ctx, `UPDATE image_subject_states SET visibility_state='blocked' WHERE subject_uri=$1`, update); err != nil {
 		t.Fatal(err)
 	}
 	profile, err := api.NewProfileStore(pool).Read(ctx, owner.String(), other.String())
 	if err != nil || profile.ProjectCount == nil || *profile.ProjectCount != 0 {
 		t.Fatalf("make with a blocked current update should contribute zero to profile count: %+v: %v", profile, err)
+	}
+}
+
+func readProjectSuggestions(store *api.PostStore, owner syntax.DID, query string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodGet, "/v1/profiles/me/project-suggestions?"+query, nil)
+	response := httptest.NewRecorder()
+	api.ProjectSuggestionsHandler(store).ServeHTTP(response, request.WithContext(middleware.WithDID(request.Context(), owner)))
+	return response
+}
+
+func TestProjectSuggestionsRejectInvalidPostProjection(t *testing.T) {
+	for _, query := range []string{"includePost=", "includePost=yes", "includePost=true&includePost=false"} {
+		response := readProjectSuggestions(nil, "did:plc:public", query)
+		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), `"error":"invalid_request"`) {
+			t.Fatalf("invalid project suggestion option %q: status=%d body=%s", query, response.Code, response.Body)
+		}
 	}
 }
 
@@ -138,15 +188,26 @@ func TestProjectComposerOmitsWarnedTargetsAndHistoryLinks(t *testing.T) {
 		}
 	})
 	t.Run("picker", func(t *testing.T) {
-		matches, cursor, err := store.ListProjectSuggestions(ctx, owner, "", 1, "")
+		matches, cursor, err := store.ListProjectSuggestions(ctx, owner, "", 1, "", false)
 		if err != nil || len(matches) != 1 || matches[0].PostRef.URI.String() != clear || cursor != "" {
 			t.Fatalf("picker should omit the warned current snapshot before paging and preserve the separate make: matches=%+v cursor=%q err=%v", matches, cursor, err)
+		}
+		response := readProjectSuggestions(store, owner, "includePost=true&limit=1")
+		var page struct {
+			Items  []api.ProjectTarget `json:"items"`
+			Cursor string              `json:"cursor"`
+		}
+		body := response.Body.String()
+		if err := json.Unmarshal(response.Body.Bytes(), &page); response.Code != http.StatusOK || err != nil ||
+			len(page.Items) != 1 || page.Items[0].Post == nil || page.Items[0].Post.URI != clear || page.Cursor != "" ||
+			strings.Contains(body, protectedTitle) || strings.Contains(body, protectedImageAlt) {
+			t.Fatalf("picker preview should omit the warned current snapshot before paging: status=%d body=%s error=%v", response.Code, body, err)
 		}
 	})
 	t.Run("history and authored link", func(t *testing.T) {
 		items, _, err := store.ReadProjectHistory(ctx, syntax.ATURI(root), author, 5, "")
-		if err != nil || len(items) != 2 || items[0].Kind != "projectUpdate" || items[0].Post.URI != warned ||
-			items[0].Post.ModerationWarningKind == nil || items[1].Post.URI != root {
+		if err != nil || len(items) != 1 || items[0].Kind != "projectUpdate" || items[0].Post.URI != warned ||
+			items[0].Post.ModerationWarningKind == nil {
 			t.Fatalf("member history should retain the warned update with its warning and omit the link association: items=%+v err=%v", items, err)
 		}
 		post, err := public.PublicPost(ctx, author, "ordinary-link")
@@ -155,7 +216,7 @@ func TestProjectComposerOmitsWarnedTargetsAndHistoryLinks(t *testing.T) {
 		}
 	})
 	seedModerationOutput(t, pool, "account", owner, "", "warn", now)
-	if matches, _, err := store.ListProjectSuggestions(ctx, owner, "", 1, ""); err != nil || len(matches) != 0 {
+	if matches, _, err := store.ListProjectSuggestions(ctx, owner, "", 1, "", false); err != nil || len(matches) != 0 {
 		t.Fatalf("account warning should also suppress project suggestions: matches=%+v err=%v", matches, err)
 	}
 }
@@ -186,6 +247,21 @@ func TestProjectDiscoveryPaginationGroupsBeforeApplyingTheLimit(t *testing.T) {
 		SELECT uri,'post',cid,'clear' FROM craftsky_posts`); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("picker projection preserves pagination", func(t *testing.T) {
+		store := api.NewPostStore(pool)
+		first, cursor, err := store.ListProjectSuggestions(ctx, owner, "socks", 1, "", false)
+		if err != nil || len(first) != 1 || cursor == "" || first[0].Post != nil {
+			t.Fatalf("default project suggestions: items=%+v cursor=%q error=%v", first, cursor, err)
+		}
+		preview, previewCursor, err := store.ListProjectSuggestions(ctx, owner, "socks", 1, "", true)
+		if err != nil || len(preview) != 1 || preview[0].Post == nil || preview[0].Post.URI != first[0].PostRef.URI.String() || previewCursor != cursor {
+			t.Fatalf("same page with post previews: items=%+v cursor=%q error=%v", preview, previewCursor, err)
+		}
+		next, nextCursor, err := store.ListProjectSuggestions(ctx, owner, "socks", 1, cursor, true)
+		if err != nil || len(next) != 1 || next[0].Post == nil || next[0].Post.URI == preview[0].Post.URI || nextCursor == "" {
+			t.Fatalf("next page with a cursor from the default projection: items=%+v cursor=%q error=%v", next, nextCursor, err)
+		}
+	})
 	search := api.NewSearchStore(pool, nil)
 	for _, mode := range []string{"chronological", "popular", "submitted", "public"} {
 		t.Run(mode, func(t *testing.T) {

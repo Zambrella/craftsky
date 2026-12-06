@@ -906,7 +906,7 @@
 								>
 								{#if post.project}<a
 										href={`/compose/project?updateDid=${encodeURIComponent(post.author.did)}&updateRkey=${encodeURIComponent(post.rkey)}`}
-										><Icon name="projectPost" />Project update</a
+										><Icon name="projectUpdate" />Project update</a
 									>{/if}
 								{#if pinSlot(post)}<button
 										disabled={busy || !!retry || pins.isPending(post)}

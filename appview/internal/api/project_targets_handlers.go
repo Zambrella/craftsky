@@ -15,13 +15,14 @@ func ProjectSuggestionsHandler(store *PostStore) http.Handler {
 		ctx := r.Context()
 		viewer, _ := middleware.GetDID(ctx)
 		query := r.URL.Query()
-		limit, err := validatePublicQuery(query, "q", "limit", "cursor")
+		limit, err := validatePublicQuery(query, "q", "limit", "cursor", "includePost")
 		search := strings.TrimSpace(query.Get("q"))
-		if err != nil || len(search) > 200 {
+		includePost := query.Get("includePost")
+		if err != nil || len(search) > 200 || (query.Has("includePost") && includePost != "true" && includePost != "false") {
 			envelope.WriteError(w, http.StatusBadRequest, "invalid_request", "invalid project search", middleware.GetRunID(ctx), nil)
 			return
 		}
-		items, cursor, err := store.ListProjectSuggestions(ctx, viewer, search, limit, query.Get("cursor"))
+		items, cursor, err := store.ListProjectSuggestions(ctx, viewer, search, limit, query.Get("cursor"), includePost == "true")
 		if err != nil {
 			writeProjectTargetError(w, r, err)
 			return

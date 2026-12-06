@@ -67,6 +67,7 @@ export interface TextPart {
 	text: string;
 	href?: string;
 	external?: boolean;
+	namedProject?: true;
 }
 export function facetParts(
 	text: string,
@@ -98,8 +99,10 @@ export function facetParts(
 			stop <= start
 		)
 			continue;
+		const label = text.slice(start, stop);
 		let href: string | undefined,
-			external = false;
+			external = false,
+			namedProject = false;
 		for (const feature of facet.features) {
 			if (!feature || typeof feature !== 'object') continue;
 			const type = String(feature.$type || '');
@@ -107,6 +110,7 @@ export function facetParts(
 				const project = canonicalProjectPost(feature.uri);
 				href = project ? projectPostPath(project) : safeLink(feature.uri);
 				external = !!href && !project;
+				namedProject = !!project && label !== feature.uri;
 			}
 			if (
 				type.endsWith('#mention') &&
@@ -120,7 +124,12 @@ export function facetParts(
 		}
 		if (!href) continue;
 		if (start > end) out.push({ text: text.slice(end, start) });
-		out.push({ text: text.slice(start, stop), href, external });
+		out.push({
+			text: label,
+			href,
+			external,
+			...(namedProject ? { namedProject: true } : {})
+		});
 		end = stop;
 	}
 	if (end < text.length || !out.length) out.push({ text: text.slice(end) });

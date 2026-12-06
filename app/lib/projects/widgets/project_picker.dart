@@ -7,9 +7,15 @@ import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/projects/data/project_relationships_api.dart';
 import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
-import 'package:craftsky_app/projects/widgets/project_suggestion_tile.dart';
+import 'package:craftsky_app/router/responsive_modal_navigation.dart';
 import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
+import 'package:craftsky_app/shared/widgets/post_summary.dart';
+import 'package:craftsky_app/theme/brand_text_field.dart';
 import 'package:craftsky_app/theme/craftsky_dialog.dart';
+import 'package:craftsky_app/theme/craftsky_icons.dart';
+import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
+import 'package:craftsky_app/theme/theme_extensions.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,12 +23,21 @@ Future<Post?> showProjectUpdatePicker(BuildContext context) async {
   final container = ProviderScope.containerOf(context, listen: false);
   final owner = container.read(sessionRegistryProvider).value?.activeLease;
   if (owner == null) return null;
-  final target = await showCraftskyModal<ProjectTarget>(
-    context,
-    builder: (_) => _ProjectPicker(owner: owner),
+  final seed = await responsiveModalNavigator(context).push<ProjectUpdateSeed>(
+    FullscreenModalRoute<ProjectUpdateSeed>(
+      builder: (_) => _ProjectPicker(owner: owner),
+    ),
   );
-  if (!context.mounted || target == null) return null;
-  return await showProjectUpdateFromPost(context, target.post, owner: owner);
+  if (!context.mounted ||
+      seed == null ||
+      container.read(sessionRegistryProvider).value?.activeLease != owner) {
+    return null;
+  }
+  return await showProjectComposerSheet(
+    context,
+    updateSeed: seed,
+    updateOwner: owner,
+  );
 }
 
 Future<Post?> showProjectUpdateFromPost(
@@ -76,6 +91,9 @@ class _ProjectPickerState extends ConsumerState<_ProjectPicker> {
   List<ProjectTarget> _items = const [];
   bool _loading = true;
   bool _failed = false;
+  ProjectTarget? _selecting;
+  ProjectTarget? _failedSelection;
+  CancelToken? _selectionCancellation;
 
   @override
   void initState() {
@@ -86,6 +104,7 @@ class _ProjectPickerState extends ConsumerState<_ProjectPicker> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _selectionCancellation?.cancel();
     super.dispose();
   }
 
@@ -94,6 +113,7 @@ class _ProjectPickerState extends ConsumerState<_ProjectPicker> {
       ref.read(sessionRegistryProvider).value?.activeLease == widget.owner;
 
   void _search(String query) {
+    if (_selecting != null) return;
     _debounce?.cancel();
     setState(() {
       _query = query.trim();
@@ -102,8 +122,46 @@ class _ProjectPickerState extends ConsumerState<_ProjectPicker> {
       _items = const [];
       _loading = true;
       _failed = false;
+      _failedSelection = null;
     });
     _debounce = Timer(const Duration(milliseconds: 250), _load);
+  }
+
+  Future<void> _select(ProjectTarget target) async {
+    if (_selecting != null ||
+        !_isCurrent ||
+        target.post.did != widget.owner.session.account.did) {
+      return;
+    }
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isCurrent) return;
+    final cancellation = CancelToken();
+    _selectionCancellation = cancellation;
+    setState(() {
+      _selecting = target;
+      _failedSelection = null;
+    });
+    FocusScope.of(context).unfocus();
+    ProjectUpdateSeed? seed;
+    try {
+      seed = await ref
+          .read(projectRelationshipsApiProvider)
+          .updateSource(target.post, cancelToken: cancellation);
+    } on Object {
+      seed = null;
+    } finally {
+      _selectionCancellation = null;
+    }
+    if (!_isCurrent || !route.isActive) return;
+    if (route.isCurrent &&
+        seed?.source.post.did == widget.owner.session.account.did) {
+      route.navigator?.pop(seed);
+      return;
+    }
+    setState(() {
+      _selecting = null;
+      _failedSelection = target;
+    });
   }
 
   Future<void> _load({bool append = false}) async {
@@ -119,6 +177,7 @@ class _ProjectPickerState extends ConsumerState<_ProjectPicker> {
           .suggestions(
             _query,
             cursor: append ? _cursor : null,
+            includePost: true,
           );
       if (!_isCurrent || generation != _generation) return;
       final seen = <String>{
@@ -145,60 +204,103 @@ class _ProjectPickerState extends ConsumerState<_ProjectPicker> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final active = ref.watch(sessionRegistryProvider).value?.activeLease;
-    return CraftskyDialog(
-      title: l10n.projectUpdateLabel,
-      body: SizedBox(
-        height: 320,
-        width: 420,
+    final theme = Theme.of(context);
+    final spacing = theme.extension<SpacingTheme>()!;
+    final swatches = theme.extension<BrandSwatchTheme>()!;
+    final selecting = _selecting != null;
+    final footer = switch ((_loading, _failed, _items.isEmpty, _cursor)) {
+      (true, _, _, _) => const LinearProgressIndicator(),
+      (_, true, _, _) => ListTile(
+        title: Text(l10n.projectSearchFailed),
+        trailing: TextButton(
+          onPressed: selecting ? null : () => _load(append: _items.isNotEmpty),
+          child: Text(l10n.retryButton),
+        ),
+      ),
+      (_, _, true, _) => ListTile(title: Text(l10n.projectSearchEmpty)),
+      (_, _, _, _?) => TextButton(
+        onPressed: selecting ? null : () => _load(append: true),
+        child: Text(l10n.projectLoadMore),
+      ),
+      _ => null,
+    };
+    return Scaffold(
+      backgroundColor: swatches.paper,
+      appBar: AppBar(
+        title: Text(l10n.projectUpdateLabel, style: theme.textTheme.titleLarge),
+      ),
+      body: SafeArea(
+        top: false,
         child: active != widget.owner
-            ? Text(l10n.projectUpdateUnavailable)
+            ? ListTile(title: Text(l10n.projectUpdateUnavailable))
             : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextField(
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      labelText: l10n.projectSearchHint,
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: spacing.sp4,
+                      vertical: spacing.sp2,
                     ),
-                    onChanged: _search,
+                    child: BrandTextField(
+                      label: l10n.projectSearchHint,
+                      showLabel: false,
+                      hintText: l10n.projectSearchHint,
+                      prefixIcon: const Icon(CraftskyIcons.search),
+                      textInputAction: TextInputAction.search,
+                      enabled: !selecting,
+                      onChanged: _search,
+                    ),
                   ),
+                  if (_failedSelection case final target?)
+                    ListTile(
+                      title: Semantics(
+                        liveRegion: true,
+                        child: Text(l10n.projectUpdateUnavailable),
+                      ),
+                      trailing: TextButton(
+                        onPressed: () => _select(target),
+                        child: Text(l10n.retryButton),
+                      ),
+                    ),
                   Expanded(
-                    child: ListView(
-                      children: [
-                        for (final item in _items)
-                          ProjectSuggestionTile(
-                            project: item,
-                            onTap: () {
-                              if (_isCurrent) Navigator.of(context).pop(item);
-                            },
+                    child: ListView.separated(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: EdgeInsets.symmetric(horizontal: spacing.sp2),
+                      itemCount: _items.length + (footer == null ? 0 : 1),
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (_, index) {
+                        if (index == _items.length) return footer!;
+                        final item = _items[index];
+                        final summaryPost = item.summaryPost;
+                        return Semantics(
+                          button: true,
+                          enabled: !selecting,
+                          child: PostSummary(
+                            data: summaryPost == null
+                                ? PostSummaryData(
+                                    state: PostSummaryState.visible,
+                                    projectTitle: item.displayName,
+                                  )
+                                : PostSummaryData.savedPost(
+                                    summaryPost,
+                                  ).copyWith(
+                                    author: null,
+                                    projectTitle: item.displayName,
+                                  ),
+                            projectTitleTrailing:
+                                _selecting?.makeUri == item.makeUri
+                                ? const StitchProgressIndicator(size: 18)
+                                : null,
+                            onTap: selecting ? null : () => _select(item),
                           ),
-                        if (_loading) const LinearProgressIndicator(),
-                        if (_failed)
-                          ListTile(
-                            title: Text(l10n.projectSearchFailed),
-                            trailing: TextButton(
-                              onPressed: () => _load(append: _items.isNotEmpty),
-                              child: Text(l10n.retryButton),
-                            ),
-                          )
-                        else if (!_loading && _items.isEmpty)
-                          ListTile(title: Text(l10n.projectSearchEmpty))
-                        else if (!_loading && _cursor != null)
-                          TextButton(
-                            onPressed: () => _load(append: true),
-                            child: Text(l10n.projectLoadMore),
-                          ),
-                      ],
+                        );
+                      },
                     ),
                   ),
                 ],
               ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.dialogCancelDefault),
-        ),
-      ],
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:craftsky_app/shared/rich_text/faceted_text_model.dart';
 import 'package:craftsky_app/shared/rich_text/faceted_text_span_builder.dart';
 import 'package:craftsky_app/shared/rich_text/providers/facet_action_providers.dart';
+import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,7 @@ class FacetedText extends ConsumerStatefulWidget {
     this.facets,
     this.style,
     this.linkStyle,
+    this.showProjectLinkIcon = false,
     this.textAlign,
     this.maxLines,
     this.overflow,
@@ -33,6 +35,9 @@ class FacetedText extends ConsumerStatefulWidget {
 
   /// Additional style applied only to link facets.
   final TextStyle? linkStyle;
+
+  /// Prefixes named project links with a decorative icon inside the tap target.
+  final bool showProjectLinkIcon;
 
   /// Text alignment.
   final TextAlign? textAlign;
@@ -95,17 +100,47 @@ class _FacetedTextState extends ConsumerState<FacetedText> {
       baseStyle: baseStyle,
       facetColor: theme.colorScheme.primary,
       linkStyle: widget.linkStyle,
-      projectLinkForRange: (range, label, style) => Semantics(
-        link: true,
-        child: InkWell(
-          onTap: () => handler.handle(
-            context,
-            feature: range.feature,
-            visibleText: label,
+      projectLinkForRange: (range, label, style) {
+        final feature = range.feature;
+        final showIcon =
+            widget.showProjectLinkIcon &&
+            feature is LinkFacetFeature &&
+            widget.text.substring(range.charStart, range.charEnd) !=
+                feature.uri;
+        return Semantics(
+          link: true,
+          child: InkWell(
+            onTap: () => handler.handle(
+              context,
+              feature: feature,
+              visibleText: label,
+            ),
+            child: showIcon
+                ? Text.rich(
+                    TextSpan(
+                      children: [
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 4),
+                            child: Icon(
+                              CraftskyIcons.projectPost,
+                              size:
+                                  style.fontSize ?? effectiveBaseStyle.fontSize,
+                              color: style.color,
+                            ),
+                          ),
+                        ),
+                        TextSpan(text: label),
+                      ],
+                    ),
+                    style: style,
+                    semanticsLabel: label,
+                  )
+                : Text(label, style: style),
           ),
-          child: Text(label, style: style),
-        ),
-      ),
+        );
+      },
       recognizerForRange: (range) {
         final visibleText = widget.text.substring(
           range.charStart,

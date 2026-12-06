@@ -2050,6 +2050,12 @@ abstract class AppLocalizations {
   /// **'Could not load posts about this project.'**
   String get projectHistoryUnavailable;
 
+  /// No description provided for @projectHistoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no other posts about this project.'**
+  String get projectHistoryEmpty;
+
   /// No description provided for @projectLoadMorePosts.
   ///
   /// In en, this message translates to:
@@ -2083,14 +2089,8 @@ abstract class AppLocalizations {
   /// Label for the optional project-title field in the project composer.
   ///
   /// In en, this message translates to:
-  /// **'Project name (optional)'**
+  /// **'Project name'**
   String get projectComposerProjectTitleLabel;
-
-  /// Placeholder text for the optional project-title field in the project composer.
-  ///
-  /// In en, this message translates to:
-  /// **'Give your project a name so it’s easier to find and link later.'**
-  String get projectComposerProjectTitleHint;
 
   /// No description provided for @projectComposerDurationLabel.
   ///

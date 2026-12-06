@@ -135,6 +135,7 @@ Scenario Outline: Apply a project name to its existing post URL
   Then the composer offers Link to project
   When she accepts Link to project
   Then the pasted text becomes a readable project name with the same href
+  And the published post shows a Notebook icon and the project name as one link
   And the link opens the exact update
   And the regular post stays a regular post
   Examples:
@@ -180,9 +181,13 @@ Scenario: Choose a make from New post
   When she opens New post
   Then Project update appears as the third option
   When she chooses Project update
-  Then a searchable picker shows her eligible makes once each, newest first by latest update publication
+  Then the picker opens in the full-screen composer sheet with a search field directly under the app bar
+  And a scrollable list shows the compact saved-post summary for the latest update of each eligible make, newest first
+  And each result shows the project details without repeating Alice's profile identity
   When she filters the list and selects M
-  Then the project update composer opens for M
+  Then the picker stays open and M shows a spinner while its update details load
+  And Alice can close the picker while the request is pending
+  And the project update composer opens for M once the details arrive if the picker is still open
 ```
 
 Verify the context action appears only on owned project cards. Cover a generic supported craft with no specialized details and each supported specialized details variant through parameterized model/API tests.
@@ -222,7 +227,7 @@ Priority: Must. Level: Acceptance. Automation Target: M-UI, W-UI; IT-005 corrobo
 ```gherkin
 Scenario: Similar details do not implicitly group different makes
   Given Alice owns a project named Blue Sweater
-  When she uses its details for a new make and publishes another Blue Sweater
+  When she starts a Project post and publishes another Blue Sweater using the same pattern
   Then the new project is a distinct make
   When she explicitly chooses the original make for another update
   Then that update belongs to the original make
@@ -266,8 +271,9 @@ Scenario: Find updates and regular posts that link to them
   Given M has project updates A, B, and C
   And regular post R links to A and B and to an eligible update of another make N
   And regular post S links to A using its URL as the link text
-  When a reader opens All posts about this project from M
-  Then eligible updates, R, and S appear once each, newest first
+  When a reader opens All posts about this project from update A
+  Then B, C, R, and S appear once each, newest first, when eligible
+  And A appears only as the main post in details
   And each entry identifies its post type and opens its own post
   When the reader opens N's history
   Then R also appears there as a regular post
@@ -588,7 +594,7 @@ Scenario: Name a previously unnamed make
   And the published inline link keeps its original destination
 ```
 
-Verify the optional field and its hint when creating or updating a project. Exercise a pattern-name search in both pickers. Use thumbnails and status in fixtures with identical labels.
+Verify the **Project name** label and blank-name publishing when creating or updating a project. Exercise a pattern-name search in both pickers. Use thumbnails and status in fixtures with identical labels.
 
 ## 4. Unit Test Cases
 
@@ -599,7 +605,7 @@ Verify the optional field and its hint when creating or updating a project. Exer
 | UT-003 | FR-003 | AC-003 | URL recognition and explicit label selection | Canonical current/historical/other-owner project-post URLs, accepted or declined action, and malformed/non-project/lookalike URLs | Acceptance replaces pasted text with a readable linked name. Decline keeps the URL as text. Both retain the exact update href. Other URLs retain existing handling | M-UNIT, W-UNIT |
 | UT-004 | FR-004 | AC-012 | Inline navigation and fallbacks | Missing name, renamed make, unavailable target, unsafe URL, omitted preview fields if used | Accessible linked label stays associated with the correct target. In-client route respects visibility. Optional preview fields can be absent | M-UNIT, W-UNIT |
 | UT-005 | FR-006, FR-007 | AC-004, AC-005 | Prefill payload without prior text/media | Latest common/details objects for each craft; previous attachments; active draft text/media | Copy structured details; fresh entry starts empty text/media; selection preserves active work; preview media absent from attachment payload | M-UNIT, W-UNIT |
-| UT-006 | FR-008 | AC-006 | Same make versus copy as new | Explicit existing selection versus new-make choice; identical names/tags/patterns | Only explicit existing selection carries the original make identity/predecessor | M-UNIT, W-UNIT |
+| UT-006 | FR-008 | AC-006 | Project update and new Project post identity | Explicit existing selection and new Project post with identical names, tags or patterns | Only explicit existing selection carries the original make identity and predecessor | M-UNIT, W-UNIT |
 | UT-007 | FR-014 | AC-013 | Draft/schedule serialization | Multi-link regular post; project update; saved prefills and unknown extensions | Round trips preserve values and identity/source context without constructing public updates | M-UNIT, W-UNIT, G-SCHEDULE payload tests |
 | UT-008 | FR-015 | AC-025 | Explicit stale-draft choices | Saved source A; latest B; keep/load/cancel; active text/media | Keep/cancel do not overwrite; load replaces structured details deliberately and retains other work | M-UNIT, W-UNIT |
 | UT-009 | NFR-002 | AC-015 | Public relationship and unknown-field round trips | Approved known fields, extra optional fields, unknown craft union variants | JSON/CBOR/model transitions preserve allowed public extensions and relationships | G-SCHEMA, M-UNIT, W-UNIT |
@@ -618,7 +624,7 @@ Verify the optional field and its hint when creating or updating a project. Exer
 | IT-002 | FR-002 | AC-002 | AppView write limit | 0, 1, 2, 10, or 11 resolvable makes, named and ordinary links, distinct update URLs of one make, an ordinary non-project URL, and unresolved targets | Bypass the client and exercise AppView create, edit, schedule save, and scheduled publication using targets resolvable at each check | 10 distinct makes pass and 11 receive explicit validation. Both exact update URLs for one make consume one slot in total. Non-project and unavailable destinations consume no slot and remain in the authored content. If availability changes before publication, enforce the limit then and preserve the scheduled content when reporting a failure | G-API, G-SCHEDULE |
 | IT-003 | FR-003, FR-004 | AC-003, AC-012 | Resolve exact post permalinks | A/B of Alice's M, Bob's visible update, and an unavailable target | Resolve an eligible permalink for Link to project, open the named or unconverted link, and publish a newer update | Both link forms still open the selected update. Bob's link grants no write permission. Optional preview uses eligible fields of the exact target | G-API |
 | IT-004 | FR-006, FR-007 | AC-004, AC-005 | Publish a prefilled snapshot with fresh media | Existing A/B; controlled PDS upload/write adapters; all craft variants | Publish edited prefill and a newly uploaded attachment | New owner record has intended details and uploaded attachment; prior text/media not copied; A/B unchanged | G-API, PDS adapter inspection |
-| IT-005 | FR-008, FR-009, NFR-004, RULE-001 | AC-006, AC-007, AC-017, AC-020 | Stable grouping and first-party identity | Legacy standalone A, later updates, same-name separate make, regular link | Publish/index and read all representations | Explicit updates group once; initial/legacy identity works; copying as new stays separate; regular link cannot advance latest | G-API, G-INDEX + real PostgreSQL |
+| IT-005 | FR-008, FR-009, NFR-004, RULE-001 | AC-006, AC-007, AC-017, AC-020 | Stable grouping and first-party identity | Legacy standalone A, later updates, same-name separate make, regular link | Publish/index and read all representations | Explicit updates group once, initial and legacy identity work, matching details on a new Project post create a separate make, and a regular link cannot advance latest | G-API, G-INDEX + real PostgreSQL |
 | IT-006 | FR-010, RULE-002 | AC-008, AC-021 | Current metadata, status and counts | TD-002 with historical/current sentinel values, shared/unrelated crafts and makes | Read project grids, profile counts, filter/search; edit current fields | Latest details alone determine project-field matching; one make per result/count; WIP/finished changes do not create another make | Existing G-API search/profile suites |
 | IT-007 | FR-010, NFR-003 | AC-008, AC-016 | Deduplicate before pagination | At least 12 makes, multiple updates per make, matching/filtered entries; page size 2 | Traverse opaque project cursors in each existing applicable query mode over a stable dataset | Every eligible make exactly once, no historical-only matches; valid continuation even with sparse filtered pages; invalid cursor handled by existing envelope | G-API search/cursor suites |
 | IT-008 | FR-011, FR-012, NFR-003 | AC-009, AC-010, AC-016 | Associated-post queries and navigation | Mixed updates and ordinary posts, with multiple exact project-post URLs for one make and links to other makes | Fetch multiple history pages and open exact historical posts | Distinct typed entries appear newest first. Named and URL-text link facets contribute once per source post and make through eligible targets. Each permalink opens the exact post. Previous follows the recorded source | G-API + real PostgreSQL |

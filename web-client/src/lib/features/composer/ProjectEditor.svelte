@@ -49,8 +49,6 @@
 		precedingHashtags?: string[];
 		onchange: (project: JsonObject) => void;
 	} = $props();
-	const uid = $props.id();
-	const nameHint = `${uid}-name-hint`;
 	const currentProfile = getContext<(() => Profile | undefined) | undefined>(
 		'craftsky-profile'
 	);
@@ -465,16 +463,13 @@
 	/>
 	<div>
 		<label
-			>Project name <small aria-hidden="true">Optional</small><input
-				aria-describedby={nameHint}
+			>Project name<input
 				use:recordTextLimit={{ graphemes: 200, bytes: 500 }}
 				value={str(common.title)}
 				oninput={(e) =>
 					updateCommon('title', e.currentTarget.value || undefined)}
 				placeholder="Add a project name"
 			/></label
-		><small id={nameHint}
-			>Give your project a name so it’s easier to find and link later.</small
 		><FieldCounter value={str(common.title)} maximum={200} />
 	</div>
 </section>

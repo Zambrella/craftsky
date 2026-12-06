@@ -228,8 +228,7 @@
 	}>();
 	let pasteRequest = 0;
 	let staleProject = $state<ProjectUpdateSeed>();
-	let startAsNew = $state(false);
-	let choosingProject = $state(false);
+	let choosingMake = $state<string>();
 	let previews = $state<ComposerLinkPreviews>();
 	let externalFrozen = $state(false);
 	let previewState = $state<PreviewState>({
@@ -293,8 +292,7 @@
 	const needsProjectChoice = $derived(
 		draft.kind === 'project' &&
 			page.url.searchParams.has('update') &&
-			!draft.projectUpdateSource &&
-			!startAsNew
+			!draft.projectUpdateSource
 	);
 	const title = $derived(
 		draft.edit
@@ -483,8 +481,7 @@
 		busy = false;
 		pastedProject = undefined;
 		staleProject = undefined;
-		startAsNew = false;
-		choosingProject = false;
+		choosingMake = undefined;
 
 		scheduleFull = false;
 		try {
@@ -1027,9 +1024,11 @@
 		textEditor?.focusAt(end);
 	}
 	async function chooseProjectUpdate(target: ProjectTarget) {
-		if (choosingProject || target.postRef.did !== session.did) return;
+		if (choosingMake !== undefined || target.postRef.did !== session.did)
+			return;
 		const signal = controller.signal;
-		choosingProject = true;
+		choosingMake = target.makeUri;
+		error = '';
 		try {
 			const seed = await api.posts.projectUpdateSource(
 				target.postRef.did,
@@ -1039,13 +1038,12 @@
 			if (signal.aborted) return;
 			draft.project = seed.project;
 			draft.projectUpdateSource = seed.update;
-			error = '';
 			await tick();
 			textEditor?.focusAt(0);
 		} catch (cause) {
 			if (!signal.aborted) error = message(cause, 'composer.initialize');
 		} finally {
-			if (!signal.aborted) choosingProject = false;
+			if (!signal.aborted) choosingMake = undefined;
 		}
 	}
 	async function reviewProjectSource(): Promise<boolean> {
@@ -1093,13 +1091,6 @@
 			draft.projectUpdateSource = staleProject.update;
 		} else draft.projectReviewedThrough = staleProject.update.previousUri;
 		staleProject = undefined;
-	}
-	function copyAsNewProject() {
-		startAsNew = true;
-		draft.projectUpdateSource = undefined;
-		draft.projectReviewedThrough = undefined;
-		staleProject = undefined;
-		notice = 'These details will be published as a new project.';
 	}
 	function changeSchedule(later: boolean, date: string) {
 		showSchedule = later;
@@ -1716,7 +1707,7 @@
 		<a
 			class="close-composer"
 			href={closeDestination}
-			aria-label="Close editor"
+			aria-label={needsProjectChoice ? 'Close project picker' : 'Close editor'}
 			aria-disabled={closing}
 			onclick={(event) => {
 				event.preventDefault();
@@ -1754,13 +1745,7 @@
 					new URLSearchParams(page.url.search)
 				)}>Try loading the editor again</button
 		>{:else if needsProjectChoice}
-		<div class="composer-scroll project-chooser">
-			<ProjectPicker
-				{api}
-				disabled={choosingProject}
-				onchoose={chooseProjectUpdate}
-			/>
-		</div>
+		<ProjectPicker {api} {choosingMake} onchoose={chooseProjectUpdate} />
 	{:else}
 		<form
 			class:project-composer={draft.kind === 'project'}
@@ -1808,11 +1793,6 @@
 						? scrollToResponseEditor
 						: undefined}
 				>
-					{#if draft.projectUpdateSource && !draft.scheduleId}<button
-							type="button"
-							onclick={copyAsNewProject}
-							>Use these details for a new project</button
-						>{/if}
 					{#snippet attachments()}
 						<section
 							class="composer-section attachment-section"
@@ -2016,6 +1996,16 @@
 								disabled={locked}
 								onchange={(value) => (draft.sponsored = value)}
 							/>{/if}
+						{#if linkingProjects}<button
+								type="button"
+								class="project-link-control"
+								aria-label="Link project"
+								title="Link project"
+								onclick={() => textEditor?.insertProjectTrigger()}
+								disabled={locked}
+							>
+								<Icon name="projectPost" />
+							</button>{/if}
 						{#if canChooseSchedule && !draft.pending}<SchedulePicker
 								owner={session.id + ':' + session.did}
 								later={showSchedule}
@@ -2026,15 +2016,6 @@
 								full={scheduleFull}
 								onchange={changeSchedule}
 							/>{/if}
-						{#if linkingProjects}<button
-								type="button"
-								aria-label="Link project"
-								title="Link project"
-								onclick={() => textEditor?.insertProjectTrigger()}
-								disabled={locked}
-							>
-								<Icon name="projectPost" />
-							</button>{/if}
 					</div>
 					{#if canChooseSchedule && scheduleFull}<p class="schedule-warning">
 							You can't schedule another post because you already have 3
@@ -2117,6 +2098,16 @@
 </dialog>
 
 <style>
+	.project-link-control {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		padding: 8px;
+		border: 0;
+		background: transparent;
+		box-shadow: none;
+	}
 	.project-link-actions,
 	.project-links {
 		display: flex;

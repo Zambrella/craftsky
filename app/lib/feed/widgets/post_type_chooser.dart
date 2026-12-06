@@ -83,7 +83,7 @@ Future<Post?> showTopLevelPostComposerChooser(
           CraftskyContextMenuItem(
             text: l10n.projectUpdateLabel,
             description: l10n.projectUpdateDescription,
-            icon: CraftskyIconsBold.projectPost,
+            icon: CraftskyIconsBold.projectUpdate,
             onPressed: () async {
               selectedPost = await showProjectUpdate(context);
             },
@@ -130,7 +130,7 @@ class _PostTypeExplainer extends StatelessWidget {
           _PostTypeOption(
             title: l10n.projectUpdateLabel,
             description: l10n.projectUpdateDescription,
-            icon: CraftskyIconsBold.projectPost,
+            icon: CraftskyIconsBold.projectUpdate,
             onPressed: () => onSelected(_PostType.projectUpdate),
           ),
         ],

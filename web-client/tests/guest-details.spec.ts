@@ -14,8 +14,11 @@ test('a guest can browse public project history without authoring controls', asy
 		name: 'All posts about this project'
 	});
 	await expect(
-		history.getByText('Guest knitting project', { exact: true })
+		history.getByText('Guest knitting project update', { exact: true })
 	).toBeVisible();
+	await expect(
+		history.getByText('Guest knitting project', { exact: true })
+	).toHaveCount(0);
 	await expect(
 		history.getByRole('link', { name: 'Project update', exact: true })
 	).toHaveCount(0);

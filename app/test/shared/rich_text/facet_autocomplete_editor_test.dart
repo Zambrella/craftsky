@@ -61,6 +61,14 @@ void main() {
       );
       controller.openProjectSuggestions();
       await tester.pumpAndSettle();
+      expect(
+        find.ancestor(
+          of: find.text('replacement'),
+          matching: find.byType(Card),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byIcon(CraftskyIcons.projectPost), findsOneWidget);
       await tester.tap(find.text('replacement'));
       await tester.pumpAndSettle();
       expect(controller.projectLinks.map((link) => link.url), [

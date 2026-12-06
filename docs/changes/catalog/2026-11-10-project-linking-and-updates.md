@@ -17,7 +17,8 @@
     "docs/changes/2026-11-10-project-linking-and-updates/03-document-review.md",
     "docs/changes/2026-11-10-project-linking-and-updates/04-coding-plan.md",
     "docs/changes/2026-11-10-project-linking-and-updates/05-implementation-plan.md",
-    "docs/changes/2026-11-10-project-linking-and-updates/06-implementation-review.md"
+    "docs/changes/2026-11-10-project-linking-and-updates/06-implementation-review.md",
+    "docs/changes/2026-11-10-project-linking-and-updates/07-ui-polish-notes.md"
   ],
   "supersededBy": [],
   "followUps": [
@@ -43,4 +44,5 @@ local fixtures, including Flutter on iOS and Android and member and guest
 browser journeys. The implementation plan records the validation and its limits.
 The follow-up implementation review approved the fixes for history visibility,
 link editing and quota, draft refresh, and project pins. The review records the
-regressions and remaining verification notes.
+regressions and remaining verification notes. The New post update picker uses
+the full-screen composer sheet and compact saved-post summaries on both clients.

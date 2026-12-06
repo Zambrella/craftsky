@@ -996,7 +996,7 @@ class _ImportsCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _CardHeading(
-            icon: CraftskyIcons.projectCount,
+            icon: CraftskyIcons.importCollection,
             title: l10n.instagramImportsTitle,
           ),
           SizedBox(height: spacing.sp2),

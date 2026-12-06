@@ -307,10 +307,13 @@ export class CraftskyAPI {
 			)
 	};
 	readonly profiles = {
-		projectSuggestions: (q: string, options: T.PageQuery = {}) =>
+		projectSuggestions: (
+			q: string,
+			options: T.PageQuery & { includePost?: boolean } = {}
+		) =>
 			this.transport.page<T.ProjectTarget>(
 				'/v1/profiles/me/project-suggestions',
-				{ ...pageQuery(options), q },
+				{ ...pageQuery(options), q, includePost: options.includePost },
 				options.signal
 			),
 		pins: () => this.transport.get<T.ProfilePins>('/v1/profiles/me/pins'),

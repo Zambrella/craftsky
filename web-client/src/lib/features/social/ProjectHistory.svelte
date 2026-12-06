@@ -14,12 +14,14 @@
 		viewer,
 		did,
 		rkey,
+		currentPostUri,
 		navigation
 	}: {
 		api: CraftskyAPI;
 		viewer?: string;
 		did: string;
 		rkey: string;
+		currentPostUri: string;
 		navigation: ProjectNavigation;
 	} = $props();
 	const controls = $props.id();
@@ -48,7 +50,9 @@
 			const unique = new Map(
 				(after ? items : []).map((item) => [item.post.uri, item])
 			);
-			for (const item of page.items) unique.set(item.post.uri, item);
+			for (const item of page.items) {
+				if (item.post.uri !== currentPostUri) unique.set(item.post.uri, item);
+			}
 			items = [...unique.values()];
 			cursor = page.cursor ?? undefined;
 		} catch (cause) {
@@ -110,8 +114,8 @@
 		{#if loading}<p role="status">Loading project history…</p>{/if}
 		{#if error}<p role="status">Project history could not load.</p>
 			<button type="button" onclick={() => load()}>Try again</button>{/if}
-		{#if !loading && !error && !items.length}<p role="status">
-				There are no project posts to show.
+		{#if !loading && !error && !items.length && !cursor}<p role="status">
+				There are no other posts about this project.
 			</p>{/if}
 		{#each items as item (item.post.uri)}
 			<div class="history-entry">
