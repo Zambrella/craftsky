@@ -16,6 +16,7 @@ import (
 type OnboardingStatusStore struct {
 	pool                  *pgxpool.Pool
 	requiredPolicyVersion string
+	firstCompletion       func(context.Context, pgx.Tx, syntax.DID) error
 }
 
 func NewOnboardingStatusStore(pool *pgxpool.Pool, requiredPolicyVersion ...string) *OnboardingStatusStore {
@@ -24,6 +25,12 @@ func NewOnboardingStatusStore(pool *pgxpool.Pool, requiredPolicyVersion ...strin
 		version = requiredPolicyVersion[0]
 	}
 	return &OnboardingStatusStore{pool: pool, requiredPolicyVersion: version}
+}
+
+// SetFirstCompletionParticipant configures local work that must commit with
+// the first onboarding completion. Set it before serving requests.
+func (s *OnboardingStatusStore) SetFirstCompletionParticipant(participant func(context.Context, pgx.Tx, syntax.DID) error) {
+	s.firstCompletion = participant
 }
 
 func (s *OnboardingStatusStore) Status(ctx context.Context, did syntax.DID) (OnboardingStatus, error) {
@@ -80,12 +87,18 @@ func (s *OnboardingStatusStore) Complete(ctx context.Context, did syntax.DID, ac
 	`, did, acceptance.PolicyVersion); err != nil {
 		return OnboardingStatus{}, fmt.Errorf("record policy acceptance: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `
+	completion, err := tx.Exec(ctx, `
 		INSERT INTO account_onboarding_completions (account_did)
 		VALUES ($1)
 		ON CONFLICT (account_did) DO NOTHING
-	`, did); err != nil {
+	`, did)
+	if err != nil {
 		return OnboardingStatus{}, fmt.Errorf("complete onboarding: %w", err)
+	}
+	if completion.RowsAffected() == 1 && s.firstCompletion != nil {
+		if err := s.firstCompletion(ctx, tx, did); err != nil {
+			return OnboardingStatus{}, fmt.Errorf("record first onboarding completion: %w", err)
+		}
 	}
 	var completedAt, acceptedAt time.Time
 	var acceptedPolicyVersion string

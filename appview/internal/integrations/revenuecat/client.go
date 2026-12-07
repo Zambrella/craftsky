@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -336,13 +337,46 @@ func millisTime(value *int64) *time.Time {
 func (c *Client) createCustomer(ctx context.Context, customerID uuid.UUID) error {
 	endpoint := *c.base
 	endpoint.Path = strings.TrimRight(endpoint.Path, "/") + "/projects/" + url.PathEscape(c.config.ProjectID) + "/customers"
-	body, err := json.Marshal(struct {
+	payload := struct {
 		ID string `json:"id"`
-	}{ID: customerID.String()})
+	}{ID: customerID.String()}
+	return c.postJSON(ctx, endpoint.String(), payload, http.StatusCreated, http.StatusConflict)
+}
+
+func (c *Client) ValidateLaunchPlusEntitlement(ctx context.Context, entitlementID string) error {
+	endpoint := c.base.JoinPath("projects", url.PathEscape(c.config.ProjectID), "entitlements", url.PathEscape(entitlementID))
+	var entitlement struct {
+		State     string `json:"state"`
+		Object    string `json:"object"`
+		ProjectID string `json:"project_id"`
+		ID        string `json:"id"`
+		LookupKey string `json:"lookup_key"`
+	}
+	if err := c.fetchJSON(ctx, endpoint.String(), &entitlement); err != nil {
+		return err
+	}
+	if entitlement.State != "active" || entitlement.Object != "entitlement" || entitlement.ProjectID != c.config.ProjectID ||
+		entitlement.ID != entitlementID || entitlement.LookupKey != string(subscriptions.TierPlus) {
+		return errors.New("configured RevenueCat entitlement does not identify active Plus")
+	}
+	return nil
+}
+
+func (c *Client) GrantPromotionalEntitlement(ctx context.Context, customerID uuid.UUID, entitlementID string, expiresAt time.Time) error {
+	endpoint := c.base.JoinPath("projects", url.PathEscape(c.config.ProjectID), "customers", customerID.String(), "actions", "grant_entitlement")
+	payload := struct {
+		EntitlementID string `json:"entitlement_id"`
+		ExpiresAt     int64  `json:"expires_at"`
+	}{EntitlementID: entitlementID, ExpiresAt: expiresAt.UnixMilli()}
+	return c.postJSON(ctx, endpoint.String(), payload, http.StatusCreated)
+}
+
+func (c *Client) postJSON(ctx context.Context, endpoint string, payload any, acceptedStatuses ...int) error {
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return &ProviderError{stage: "encode", cause: err}
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), strings.NewReader(string(body)))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(string(body)))
 	if err != nil {
 		return &ProviderError{stage: "create", cause: err}
 	}
@@ -354,7 +388,7 @@ func (c *Client) createCustomer(ctx context.Context, customerID uuid.UUID) error
 		return &ProviderError{stage: "request", cause: err}
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusCreated && response.StatusCode != http.StatusConflict {
+	if !slices.Contains(acceptedStatuses, response.StatusCode) {
 		return &ProviderError{stage: "response", statusCode: response.StatusCode}
 	}
 	return nil

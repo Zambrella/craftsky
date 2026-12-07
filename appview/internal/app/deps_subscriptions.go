@@ -10,6 +10,7 @@ import (
 	"social.craftsky/appview/internal/integrations/revenuecat"
 	"social.craftsky/appview/internal/integrations/stripe"
 	"social.craftsky/appview/internal/observability"
+	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/subscriptions"
 )
 
@@ -17,9 +18,10 @@ type subscriptionDependencies struct {
 	store      *subscriptions.Store
 	webhook    http.Handler
 	reconciler *subscriptions.Reconciler
+	launchPlus *subscriptions.LaunchPlus
 }
 
-func newSubscriptionDependencies(pool *pgxpool.Pool, config RevenueCatConfig, httpClient *http.Client, observer *observability.Observer) (*subscriptionDependencies, error) {
+func newSubscriptionDependencies(pool *pgxpool.Pool, owners *ownerlifecycle.Store, config RevenueCatConfig, httpClient *http.Client, observer *observability.Observer) (*subscriptionDependencies, error) {
 	environment := config.environment
 	if environment == "" {
 		environment = "production"
@@ -63,6 +65,9 @@ func newSubscriptionDependencies(pool *pgxpool.Pool, config RevenueCatConfig, ht
 	}
 	dependencies.store.SetManagementProvider(client)
 	dependencies.reconciler = subscriptions.NewReconciler(dependencies.store, client, catalog, config.leaseDuration, time.Now, observer)
+	if config.launchPlusEntitlementID != "" {
+		dependencies.launchPlus = subscriptions.NewLaunchPlus(dependencies.store, owners, client, catalog, config.launchPlusStartsAt, config.launchPlusEntitlementID, time.Now)
+	}
 	dependencies.webhook, err = revenuecat.NewWebhookHandler(revenuecat.WebhookConfig{
 		Authorization: config.webhookAuthorization.Reveal(), SigningSecret: config.webhookSigningSecret.Reveal(),
 		SkipSignatureVerification: !config.webhookRequireSignature,
