@@ -105,7 +105,7 @@
 .why-contract-grid ul { font-size: 16px; padding-left: 20px; }
 .why-contract-grid li { margin-block: 10px; }
 .why-final { background: var(--cobalt); color: white; padding-block: 80px; }
-.why-final .why-secondary { color: white; display: block; width: fit-content; font-size: 15px; }
+.why-final .why-secondary { color: white; display: block; width: fit-content; margin-top: var(--sp-4); font-size: 15px; }
 .why-final :focus-visible { outline-color: white; }
 .why-sources { padding-block: 65px; }
 .why-sources h2 { font-size: 28px; margin-bottom: 20px; }

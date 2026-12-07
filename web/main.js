@@ -2,12 +2,9 @@
  * CraftSky landing page - main.js
  *
  * Responsibilities:
- *   - Update the launch countdown
- *   - Open/close the AT Protocol diagram lightbox <dialog>
+ *   - Handle profile card navigation
  *   - Dispatch PostHog events after consent (behind DNT + key checks)
  *   - Keep current year in footer up to date
- *
- * ESC-to-close and focus trap are native to <dialog> — no JS needed.
  */
 
 (function () {
@@ -21,39 +18,6 @@
   const POSTHOG_HOST = 'https://t.craftsky.social';
   const ANALYTICS_CHOICE_KEY = 'craftsky.analytics-consent';
   let postHogLoaded = false;
-
-  // -----------------------------------------------------------------------
-  // Launch countdown
-  // -----------------------------------------------------------------------
-
-  const launchDate = document.getElementById('launch-date');
-  const countdown = document.getElementById('launch-countdown');
-
-  if (launchDate && countdown) {
-    const launchTime = Date.parse(launchDate.dateTime);
-    const values = countdown.querySelectorAll('[data-countdown-value]');
-
-    function updateCountdown() {
-      const remainingMs = launchTime - Date.now();
-      const remaining = Math.max(0, Math.ceil(remainingMs / 1000));
-      const units = [
-        Math.floor(remaining / 86400),
-        Math.floor(remaining / 3600) % 24,
-        Math.floor(remaining / 60) % 60,
-        remaining % 60,
-      ];
-
-      values.forEach(function (value, index) {
-        value.textContent = String(units[index]).padStart(2, '0');
-      });
-      if (remaining > 0) {
-        window.setTimeout(updateCountdown, remainingMs % 1000 || 1000);
-      }
-    }
-
-    updateCountdown();
-    countdown.hidden = false;
-  }
 
   // -----------------------------------------------------------------------
   // PostHog init and consent
@@ -111,12 +75,6 @@
     postHogLoaded = true;
   }
 
-  function track(event, properties, options) {
-    if (!shouldLoadPostHog()) return;
-    if (!window.posthog || typeof window.posthog.capture !== 'function') return;
-    window.posthog.capture(event, properties || {}, options);
-  }
-
   function setAnalyticsChoice(choice) {
     localStorage.setItem(ANALYTICS_CHOICE_KEY, choice);
     if (choice === 'granted') {
@@ -126,9 +84,10 @@
     }
   }
 
-  function showAnalyticsChoices() {
+  function showAnalyticsChoices(container = document.body) {
     const existing = document.getElementById('analytics-choices');
     if (existing) {
+      container.appendChild(existing);
       existing.hidden = false;
       return;
     }
@@ -144,7 +103,7 @@
       '<button type="button" class="btn btn--ghost" data-analytics-choice="denied">No thanks</button>' +
       '<button type="button" class="btn btn--primary" data-analytics-choice="granted">Allow analytics</button>' +
       '</div>';
-    document.body.appendChild(panel);
+    container.appendChild(panel);
 
     panel.querySelectorAll('[data-analytics-choice]').forEach(function (button) {
       button.addEventListener('click', function () {
@@ -155,37 +114,17 @@
   }
 
   if (navigator.doNotTrack !== '1' && localStorage.getItem(ANALYTICS_CHOICE_KEY) === null) {
-    showAnalyticsChoices();
+    showAnalyticsChoices(document.getElementById('homepage-analytics') ?? document.body);
   }
 
   const analyticsSettings = document.createElement('button');
   analyticsSettings.type = 'button';
   analyticsSettings.className = 'analytics-settings';
   analyticsSettings.textContent = 'Analytics choices';
-  analyticsSettings.addEventListener('click', showAnalyticsChoices);
+  analyticsSettings.addEventListener('click', function () {
+    showAnalyticsChoices();
+  });
   document.body.appendChild(analyticsSettings);
-
-  // -----------------------------------------------------------------------
-  // AT Protocol diagram lightbox — open + close-on-overlay
-  // -----------------------------------------------------------------------
-
-  const diagramModal = document.getElementById('protocol-diagram-modal');
-  const diagramOpenButtons = document.querySelectorAll('.js-open-protocol-diagram');
-
-  if (diagramModal) {
-    diagramOpenButtons.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        track('landing_protocol_diagram_opened', { source: 'how-it-works' });
-        diagramModal.showModal();
-      });
-    });
-
-    // Backdrop click closes. The image is the dialog's child, so a click on
-    // the dialog itself (not the image or close button) means a backdrop hit.
-    diagramModal.addEventListener('click', function (event) {
-      if (event.target === diagramModal) diagramModal.close();
-    });
-  }
 
   // -----------------------------------------------------------------------
   // Profile card stack
