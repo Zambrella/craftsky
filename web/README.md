@@ -132,6 +132,9 @@ it and stops without promoting the uploaded version to live traffic.
 
 ### Production
 
+For the 8 December 2026 launch, keep the countdown page live until 08:00 GMT.
+Deploy the launch page at or after that time.
+
 After merging the reviewed PR, check out the updated `main` and run:
 
 ```bash
