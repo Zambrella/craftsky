@@ -10,9 +10,13 @@ import (
 
 func TestRouteDependenciesIncludeSubscriptionStore(t *testing.T) {
 	store := &subscriptions.Store{}
-	routeDeps := RouteDependencies(&Deps{Subscriptions: store})
+	launchPlus := &subscriptions.LaunchPlus{}
+	routeDeps := RouteDependencies(&Deps{Subscriptions: store, LaunchPlus: launchPlus})
 	if routeDeps.Subscriptions != store {
 		t.Fatal("subscription store was dropped at the route composition boundary")
+	}
+	if routeDeps.LaunchPlus != launchPlus {
+		t.Fatal("launch Plus onboarding participant was dropped at the route composition boundary")
 	}
 }
 
@@ -30,7 +34,7 @@ func testRevenueCatConfig() RevenueCatConfig {
 }
 
 func TestRevenueCatCompositionRequiresCompleteConfiguration(t *testing.T) {
-	incomplete, err := newSubscriptionDependencies(nil, RevenueCatConfig{}, http.DefaultClient, nil)
+	incomplete, err := newSubscriptionDependencies(nil, nil, RevenueCatConfig{}, http.DefaultClient, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +46,7 @@ func TestRevenueCatCompositionRequiresCompleteConfiguration(t *testing.T) {
 	}
 
 	configured := testRevenueCatConfig()
-	complete, err := newSubscriptionDependencies(nil, configured, http.DefaultClient, nil)
+	complete, err := newSubscriptionDependencies(nil, nil, configured, http.DefaultClient, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +56,7 @@ func TestRevenueCatCompositionRequiresCompleteConfiguration(t *testing.T) {
 
 	configured.webhookRequireSignature = false
 	configured.webhookSigningSecret = ""
-	localProxy, err := newSubscriptionDependencies(nil, configured, http.DefaultClient, nil)
+	localProxy, err := newSubscriptionDependencies(nil, nil, configured, http.DefaultClient, nil)
 	if err != nil {
 		t.Fatalf("compose local webhook proxy: %v", err)
 	}

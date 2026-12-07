@@ -36,7 +36,7 @@ const (
 )
 
 func TestRevenueCatConfigIsDisabledByDefaultAndRequiresCompleteConfiguration(t *testing.T) {
-	for _, key := range []string{"REVENUECAT_ENABLED", "REVENUECAT_API_BASE_URL", "REVENUECAT_API_KEY", "REVENUECAT_PROJECT_ID", "REVENUECAT_ENVIRONMENT", "REVENUECAT_WEBHOOK_AUTHORIZATION", "REVENUECAT_WEBHOOK_SIGNING_SECRET", "REVENUECAT_WEBHOOK_REQUIRE_SIGNATURE", "REVENUECAT_APP_IDS", "REVENUECAT_PRODUCT_MAPPINGS", "REVENUECAT_WEB_PUBLIC_API_KEY"} {
+	for _, key := range []string{"REVENUECAT_ENABLED", "REVENUECAT_API_BASE_URL", "REVENUECAT_API_KEY", "REVENUECAT_PROJECT_ID", "REVENUECAT_ENVIRONMENT", "REVENUECAT_WEBHOOK_AUTHORIZATION", "REVENUECAT_WEBHOOK_SIGNING_SECRET", "REVENUECAT_WEBHOOK_REQUIRE_SIGNATURE", "REVENUECAT_APP_IDS", "REVENUECAT_PRODUCT_MAPPINGS", "REVENUECAT_WEB_PUBLIC_API_KEY", "REVENUECAT_LAUNCH_PLUS_START_AT", "REVENUECAT_LAUNCH_PLUS_ENTITLEMENT_ID"} {
 		t.Setenv(key, "")
 	}
 	disabled, err := loadRevenueCatConfig(EnvDev)
@@ -100,6 +100,35 @@ func TestRevenueCatConfigIsDisabledByDefaultAndRequiresCompleteConfiguration(t *
 		if strings.Contains(diagnostic, canary) {
 			t.Fatalf("formatted RevenueCat config leaked %q: %s", canary, diagnostic)
 		}
+	}
+}
+
+func TestLaunchPlusConfigurationRequiresStartInternalEntitlementAndProductionBilling(t *testing.T) {
+	t.Setenv("REVENUECAT_ENABLED", "true")
+	t.Setenv("REVENUECAT_API_KEY", revenueCatTestAPIKey)
+	t.Setenv("REVENUECAT_PROJECT_ID", "project_test")
+	t.Setenv("REVENUECAT_WEBHOOK_AUTHORIZATION", revenueCatTestAuthorization)
+	t.Setenv("REVENUECAT_WEBHOOK_SIGNING_SECRET", revenueCatTestSigningSecret)
+	t.Setenv("REVENUECAT_APP_IDS", "app_ios")
+	t.Setenv("REVENUECAT_PRODUCT_MAPPINGS", `{"plus_monthly":{"appId":"app_ios","tier":"plus"}}`)
+	t.Setenv("REVENUECAT_ENVIRONMENT", "production")
+	t.Setenv("REVENUECAT_LAUNCH_PLUS_START_AT", "2026-12-08T12:00:00Z")
+	t.Setenv("REVENUECAT_LAUNCH_PLUS_ENTITLEMENT_ID", "plus")
+	if _, err := loadRevenueCatConfig(EnvProd); err == nil || !strings.Contains(err.Error(), "REVENUECAT_LAUNCH_PLUS_ENTITLEMENT_ID") {
+		t.Fatalf("lookup key accepted as internal entitlement ID: %v", err)
+	}
+	t.Setenv("REVENUECAT_LAUNCH_PLUS_ENTITLEMENT_ID", "entl-plus-test")
+	config, err := loadRevenueCatConfig(EnvProd)
+	if err != nil || config.launchPlusEntitlementID != "entl-plus-test" || config.launchPlusStartsAt.Format(time.RFC3339) != "2026-12-08T12:00:00Z" {
+		t.Fatalf("load configured launch offer: %v, %v", config, err)
+	}
+	t.Setenv("REVENUECAT_ENVIRONMENT", "sandbox")
+	if _, err := loadRevenueCatConfig(EnvProd); err == nil || !strings.Contains(err.Error(), "REVENUECAT_ENVIRONMENT") {
+		t.Fatalf("enabled launch offer with sandbox billing: %v", err)
+	}
+	t.Setenv("REVENUECAT_ENABLED", "false")
+	if _, err := loadRevenueCatConfig(EnvProd); err == nil || !strings.Contains(err.Error(), "REVENUECAT_ENABLED") {
+		t.Fatalf("enabled launch offer with disabled RevenueCat: %v", err)
 	}
 }
 

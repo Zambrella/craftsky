@@ -176,6 +176,7 @@ type Deps struct {
 	// BusinessStore owns account-type, declaration, and event read models.
 	BusinessStore        *business.Store
 	Subscriptions        *subscriptions.Store
+	LaunchPlus           *subscriptions.LaunchPlus
 	RevenueCatWebhook    http.Handler
 	RevenueCatReconciler *subscriptions.Reconciler
 	EventCursorCodec     *api.EventCursorCodec
@@ -390,7 +391,7 @@ func newDeps(ctx context.Context, cfg Config, level slog.Level) (
 	if err != nil {
 		return nil, nil, err
 	}
-	subscriptionCapability, err := newSubscriptionDependencies(pool, cfg.RevenueCat, nil, observer)
+	subscriptionCapability, err := newSubscriptionDependencies(pool, ownerLifecycles, cfg.RevenueCat, nil, observer)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -454,6 +455,7 @@ func newDeps(ctx context.Context, cfg Config, level slog.Level) (
 		LanguagePreferences:         languagePreferences,
 		BusinessStore:               content.business,
 		Subscriptions:               subscriptionCapability.store,
+		LaunchPlus:                  subscriptionCapability.launchPlus,
 		RevenueCatWebhook:           subscriptionCapability.webhook,
 		RevenueCatReconciler:        subscriptionCapability.reconciler,
 		EventCursorCodec:            eventCursorCodec,

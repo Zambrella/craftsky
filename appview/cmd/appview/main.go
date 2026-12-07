@@ -456,6 +456,12 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		deps.Config.RevenueCat.ReconciliationPollInterval(),
 		deps.Config.RevenueCat.ReconciliationScheduleInterval(),
 	)
+	var launchPlus scheduledBatchProcessor
+	if deps.LaunchPlus != nil {
+		launchPlus = deps.LaunchPlus
+	}
+	launchPlusDone := startBatchWorker(consumerCtx, launchPlus, deps.Logger,
+		deps.Config.RevenueCat.ReconciliationPollInterval(), "revenuecat_launch_plus", "grant")
 	moderationExpiryDone := startBatchWorker(
 		consumerCtx,
 		deps.ModerationExpiry,
@@ -510,6 +516,7 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		terminalPurgeDone,
 		identityCacheRefreshDone,
 		revenueCatDone,
+		launchPlusDone,
 		moderationExpiryDone,
 		pdsCommandCompactionDone,
 	}

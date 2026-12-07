@@ -66,6 +66,60 @@ account handle only when ownership has been securely verified. Generic receipt
 errors do not identify another DID. Do not collect receipts, tokens or private
 customer IDs in support messages.
 
+## Launch Plus offer
+
+Set `REVENUECAT_LAUNCH_PLUS_START_AT` to the launch instant in RFC 3339 format
+and `REVENUECAT_LAUNCH_PLUS_ENTITLEMENT_ID` to the internal RevenueCat ID of the
+active `plus` entitlement in the `craftsky-appview-prod-config` environment
+group. Configure both before the launch instant. The offer uses
+`REVENUECAT_ENABLED=true` and `REVENUECAT_ENVIRONMENT=production`. The v2
+server key needs `customer_information:customers:read_write` to create customers
+and grant access, and `project_configuration:entitlements:read` to verify the
+entitlement maps to Plus before the first grant. Use a separate RevenueCat
+project to test real promotional grants before launch because RevenueCat records
+these grants in its production environment. [Customer API](https://www.revenuecat.com/docs/api-v2/customer#grant-an-entitlement-to-a-customer) [Entitlement API](https://www.revenuecat.com/docs/api-v2/entitlement#get-an-entitlement)
+
+AppView reserves the first 1,000 places in committed onboarding order for
+accounts first created in CraftSky at or after the launch instant. People who
+join with an existing AT Protocol account qualify when their CraftSky account is
+new. The six calendar months run from reservation. The worker uses the stable
+AppView customer UUID, reuses the recorded expiry across retries, and queues
+ordinary billing reconciliation after it confirms the RevenueCat grant. Plus
+access then appears through the existing complimentary access flow on both
+clients. The offer carries no charge and expires automatically.
+
+To inspect delivery without exposing customer details, count rows and rows with
+`granted_at` set in `billing_launch_plus_grants`. Rows with `slot` set belong to
+the capped new-account offer. A reserved slot is retained
+after account deletion and cannot be issued again. Remove both launch settings
+to pause reservations and grant processing. Previously delivered grants expire
+on their original dates. Preserve the allocation table when rolling back the
+application and when resuming the offer.
+
+### Give Plus to existing members
+
+After deploying the migration and configuring the launch offer, run this from
+the AppView service shell to preview the number of eligible accounts:
+
+```sh
+/app/backfill-launch-plus.sh
+```
+
+To queue the grants, run:
+
+```sh
+/app/backfill-launch-plus.sh --apply
+```
+
+The script includes active CraftSky profiles whose account was created before
+`REVENUECAT_LAUNCH_PLUS_START_AT`, including members who have never opened
+billing. These grants use the same RevenueCat worker and have their own
+six-month expiry from the time they are queued. They use none of the 1,000
+new-account slots. Paid subscriptions continue billing under their existing
+terms alongside the grant. If the command is interrupted, rerun it to queue members
+who are still missing a grant. Previously queued members retain their original
+expiry. The script reports queued counts. AppView confirms delivery separately.
+
 ## Web checkout
 
 Use RevenueCat's **Stripe Billing** integration and shared published paywalls.
