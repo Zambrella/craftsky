@@ -12,7 +12,7 @@ test('the homepage counts down to launch and Learn More scrolls to the next sect
   await page.goto('/');
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('A new home for makers.');
-  await expect(page.locator('[data-countdown-value]')).toHaveText(['15', '11', '25', '05']);
+  await expect(page.locator('[data-countdown-value]')).toHaveText(['15', '19', '25', '05']);
   await expect(page.getByText(/join the waiting list/i)).toHaveCount(0);
   await expect(page.getByText('Ready for a new home for your makes?')).toHaveCount(0);
 
@@ -28,8 +28,8 @@ test('the homepage counts down to launch and Learn More scrolls to the next sect
 test('the countdown fits a narrow viewport and stops at zero', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.clock.install({ time: new Date('2026-12-07T23:59:00Z') });
-  await page.clock.pauseAt(new Date('2026-12-07T23:59:58.500Z'));
+  await page.clock.install({ time: new Date('2026-12-08T07:59:00Z') });
+  await page.clock.pauseAt(new Date('2026-12-08T07:59:58.500Z'));
   await page.goto('/');
 
   const units = page.locator('[data-countdown-value]');
