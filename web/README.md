@@ -4,14 +4,14 @@ Static public site served at https://craftsky.social.
 
 ## Contents
 
-- `index.html` — marketing landing page with launch countdown
+- `index.html` — marketing landing page with app links and FAQ
 - `why-instagram-sucks-for-crafters.html` + `why-instagram.css` — sourced comparison campaign at `/why-instagram-sucks-for-crafters`
 - `privacy.html`, `terms.html`, `community-guidelines.html`, `reporting.html`,
   `copyright.html` — generated policies; publication approval and remaining full-launch evidence are recorded in the readiness manifest
 - `safety.html` — generated safety and support guide
 - `/project-schema.html` — interactive project schema generated from the repository Lexicons on every build
 - `styles.css` — all styles, design tokens copied from `../docs/design/colors_and_type.css`
-- `main.js` — launch countdown, page interactions, and PostHog event tracking
+- `main.js` — page interactions and PostHog event tracking
 - `assets/` — favicon, logo, atproto mark, paper-grain texture
 - `robots.txt` — allow all crawlers
 
