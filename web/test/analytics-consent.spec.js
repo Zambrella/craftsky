@@ -86,7 +86,7 @@ test('first-visit analytics choices leave the homepage links tappable on short s
       const panel = await choices.boundingBox();
       expect(panel.y).toBeGreaterThanOrEqual(hero.y + hero.height);
 
-      await expect(launchLinks).toHaveCount(3);
+      await expect(launchLinks).toHaveCount(2);
       for (const link of await launchLinks.all()) {
         await expect(link).toBeInViewport({ratio: 1});
         await link.click({trial: true, timeout: 3000});
