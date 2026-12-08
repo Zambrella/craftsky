@@ -137,3 +137,5 @@ final class ProjectUpdateSeed {
 
 typedef ProjectHistoryItem = ({Post post, bool isProjectUpdate});
 typedef ProjectHistoryPage = ({List<ProjectHistoryItem> items, String? cursor});
+
+enum ProjectHistoryDirection { newer, older }

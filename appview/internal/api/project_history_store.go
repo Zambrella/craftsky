@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -16,6 +17,16 @@ type ProjectHistoryRow struct {
 	Post *PostRow
 	Kind string
 }
+
+type projectHistoryDirection string
+
+const (
+	projectHistoryAll   projectHistoryDirection = ""
+	projectHistoryNewer projectHistoryDirection = "newer"
+	projectHistoryOlder projectHistoryDirection = "older"
+)
+
+const projectHistoryOrder = `COALESCE(p.publication_order, (EXTRACT(EPOCH FROM p.profile_sort_at)*1000000)::bigint)`
 
 type projectNavigationReader interface {
 	ReadProjectNavigation(context.Context, syntax.ATURI, string) (*ProjectNavigation, error)
@@ -65,11 +76,22 @@ func (s *PostStore) ReadProjectNavigation(ctx context.Context, anchor syntax.ATU
 }
 
 func (s *PostStore) ReadProjectHistory(ctx context.Context, anchor syntax.ATURI, viewer string, limit int, cursor string) ([]ProjectHistoryRow, string, error) {
+	return s.readProjectHistory(ctx, anchor, viewer, limit, cursor, projectHistoryAll)
+}
+
+func (s *PostStore) readProjectHistory(ctx context.Context, anchor syntax.ATURI, viewer string, limit int, cursor string, direction projectHistoryDirection) ([]ProjectHistoryRow, string, error) {
 	var cursorOrder *int64
 	var cursorURI string
 	if cursor != "" {
 		data, err := envelope.DecodeCursor(cursor)
-		if err != nil || len(data) != 3 || data["anchor"] != anchor.String() {
+		if err != nil || data["anchor"] != anchor.String() {
+			return nil, "", envelope.ErrInvalidCursor
+		}
+		if direction == projectHistoryAll {
+			if len(data) != 3 || data["direction"] != nil {
+				return nil, "", envelope.ErrInvalidCursor
+			}
+		} else if len(data) != 4 || data["direction"] != string(direction) {
 			return nil, "", envelope.ErrInvalidCursor
 		}
 		value, orderOK := data["order"].(string)
@@ -81,10 +103,19 @@ func (s *PostStore) ReadProjectHistory(ctx context.Context, anchor syntax.ATURI,
 		cursorOrder, cursorURI = &order, uri
 	}
 
+	comparison, sortOrder := "<", "DESC"
+	if direction == projectHistoryNewer {
+		comparison, sortOrder = ">", "ASC"
+	}
+	const historyKey = `(history.history_order, p.uri COLLATE "C")`
+	anchorBoundary := ""
+	if direction != projectHistoryAll {
+		anchorBoundary = ` AND ` + historyKey + ` ` + comparison + ` ((SELECT history_order FROM anchor), $1::text COLLATE "C")`
+	}
 	policy := projectHistoryPolicy(ctx)
 	// The anchor remains an eligible link target while only the other posts are paginated.
 	query := projectHistoryAnchor(policy) + `, updates AS MATERIALIZED (
-		SELECT p.uri, COALESCE(p.publication_order, (EXTRACT(EPOCH FROM p.profile_sort_at)*1000000)::bigint) AS history_order,
+		SELECT p.uri, ` + projectHistoryOrder + ` AS history_order,
 		       (` + postModerationWarningKind + `) IS NULL AS link_eligible
 		FROM anchor
 		JOIN craftsky_project_memberships membership ON membership.did=anchor.did AND membership.make_uri=anchor.make_uri
@@ -93,7 +124,7 @@ func (s *PostStore) ReadProjectHistory(ctx context.Context, anchor syntax.ATURI,
 	), history AS (
 		SELECT uri, history_order, 'projectUpdate' AS kind FROM updates
 		UNION ALL
-		SELECT DISTINCT p.uri, COALESCE(p.publication_order, (EXTRACT(EPOCH FROM p.profile_sort_at)*1000000)::bigint), 'linkedPost'
+		SELECT DISTINCT p.uri, ` + projectHistoryOrder + `, 'linkedPost'
 		FROM updates
 		JOIN craftsky_project_link_edges edge ON edge.target_uri=updates.uri AND updates.link_eligible
 		JOIN craftsky_posts p ON p.uri=edge.source_uri
@@ -104,9 +135,9 @@ func (s *PostStore) ReadProjectHistory(ctx context.Context, anchor syntax.ATURI,
 	JOIN craftsky_posts p ON p.uri=history.uri
 	LEFT JOIN craftsky_project_posts pp ON pp.uri=p.uri
 	LEFT JOIN bluesky_profiles bp ON bp.did=p.did
-	WHERE p.uri<>$1
-	  AND ($3::bigint IS NULL OR (history.history_order, p.uri COLLATE "C") < ($3, $4::text COLLATE "C"))
-	ORDER BY history.history_order DESC, p.uri COLLATE "C" DESC
+	WHERE p.uri<>$1` + anchorBoundary + `
+	  AND ($3::bigint IS NULL OR ` + historyKey + ` ` + comparison + ` ($3, $4::text COLLATE "C"))
+	ORDER BY history.history_order ` + sortOrder + `, p.uri COLLATE "C" ` + sortOrder + `
 	LIMIT $5`
 	rows, err := s.pool.Query(ctx, query, anchor, viewer, cursorOrder, cursorURI, limit+1)
 	if err != nil {
@@ -115,6 +146,7 @@ func (s *PostStore) ReadProjectHistory(ctx context.Context, anchor syntax.ATURI,
 	defer rows.Close()
 	out := make([]ProjectHistoryRow, 0, limit)
 	var lastOrder int64
+	var next string
 	for rows.Next() {
 		var entry ProjectHistoryRow
 		var order int64
@@ -123,20 +155,32 @@ func (s *PostStore) ReadProjectHistory(ctx context.Context, anchor syntax.ATURI,
 			return nil, "", fmt.Errorf("scan project history: %w", err)
 		}
 		if len(out) == limit {
-			next, err := envelope.EncodeCursor(map[string]any{
+			cursorPayload := map[string]any{
 				"anchor": anchor.String(), "order": strconv.FormatInt(lastOrder, 10), "uri": out[len(out)-1].Post.URI,
-			})
-			return out, next, err
+			}
+			if direction != projectHistoryAll {
+				cursorPayload["direction"] = direction
+			}
+			next, err = envelope.EncodeCursor(cursorPayload)
+			if err != nil {
+				return nil, "", err
+			}
+			break
 		}
 		lastOrder = order
 		out = append(out, entry)
 	}
-	return out, "", rows.Err()
+	// Page from the anchor outward, but present both windows newest first.
+	if direction == projectHistoryNewer {
+		slices.Reverse(out)
+	}
+	return out, next, rows.Err()
 }
 
 func projectHistoryAnchor(policy string) string {
 	return `WITH anchor AS MATERIALIZED (
-		SELECT membership.make_uri, membership.did, membership.declared_previous_uri
+		SELECT membership.make_uri, membership.did, membership.declared_previous_uri,
+		       ` + projectHistoryOrder + ` AS history_order
 		FROM craftsky_project_memberships membership
 		JOIN craftsky_posts p ON p.uri=membership.uri
 		WHERE membership.uri=$1 AND membership.top_level ` + policy + `

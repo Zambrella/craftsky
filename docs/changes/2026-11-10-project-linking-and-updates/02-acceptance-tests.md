@@ -267,16 +267,31 @@ Acceptance Criteria: AC-009
 Priority: Must. Level: Acceptance. Automation Target: M-UI, W-UI.
 
 ```gherkin
-Scenario: Find updates and regular posts that link to them
-  Given M has project updates A, B, and C
-  And regular post R links to A and B and to an eligible update of another make N
-  And regular post S links to A using its URL as the link text
-  When a reader opens All posts about this project from update A
-  Then B, C, R, and S appear once each, newest first, when eligible
-  And A appears only as the main post in details
-  And each entry identifies its post type and opens its own post
-  When the reader opens N's history
-  Then R also appears there as a regular post
+Scenario: Browse around the viewed update
+  Given update A has more than three eligible related posts on either side
+  And R links to A and another update of its make as well as a different make N
+  When a reader opens A
+  Then A appears once as the full post between the compact history groups
+  And each group shows its three closest eligible posts in newest-first order
+  And each entry identifies its type and publication date and opens its exact post
+  And a project update starts with the Project update label followed by the Finished or WIP badge when available, with up to one line of caption below
+  And a linked post starts with the Linked post label, with up to two lines of post text below
+  And the detail card has no separate Previous update or Latest update buttons
+  When the reader loads newer posts
+  Then up to three more appear above the newer group without moving A in the viewport
+  And the older group remains at its current cursor
+  When the reader loads older posts
+  Then up to three more appear below the older group
+  And each control disappears when its side runs out of posts
+  And when all pages are read R contributes only one entry in each make's history
+
+Scenario: History is unavailable on one side or has no other posts
+  Given a project with no other eligible posts
+  When a reader opens the update
+  Then the full post is visible without empty timeline groups
+  Given an update with eligible posts on both sides
+  When loading one side fails
+  Then the reader can retry that side and continue using the other side
 ```
 
 ### AT-009: Follow an exact update link after a newer update is published
@@ -293,7 +308,7 @@ Scenario: Picker selection keeps its exact target through publication
   When Alice selects M in a regular-post composer
   And C is published for M before Alice publishes the regular post
   Then the composer and the published link both retain B's canonical post URL
-  And opening that URL shows B with a Latest update action to C
+  And opening that URL shows B with C available in the newer timeline entries
 
 Scenario Outline: A published link opens the update selected when composing
   Given B is currently the latest eligible update of make M
@@ -301,9 +316,8 @@ Scenario Outline: A published link opens the update selected when composing
   When C is published for M
   And a reader opens the link from that regular post
   Then B opens inside the active client
-  And Previous update follows B's recorded predecessor where available
-  And Latest update opens C
-  And All posts opens M's history
+  And the reader can open C from the newer timeline entries
+  And the reader can open any visible earlier updates from the older timeline entries
   Examples:
     | link form                               |
     | a name selected from the project picker |
@@ -627,7 +641,7 @@ Verify the **Project name** label and blank-name publishing when creating or upd
 | IT-005 | FR-008, FR-009, NFR-004, RULE-001 | AC-006, AC-007, AC-017, AC-020 | Stable grouping and first-party identity | Legacy standalone A, later updates, same-name separate make, regular link | Publish/index and read all representations | Explicit updates group once, initial and legacy identity work, matching details on a new Project post create a separate make, and a regular link cannot advance latest | G-API, G-INDEX + real PostgreSQL |
 | IT-006 | FR-010, RULE-002 | AC-008, AC-021 | Current metadata, status and counts | TD-002 with historical/current sentinel values, shared/unrelated crafts and makes | Read project grids, profile counts, filter/search; edit current fields | Latest details alone determine project-field matching; one make per result/count; WIP/finished changes do not create another make | Existing G-API search/profile suites |
 | IT-007 | FR-010, NFR-003 | AC-008, AC-016 | Deduplicate before pagination | At least 12 makes, multiple updates per make, matching/filtered entries; page size 2 | Traverse opaque project cursors in each existing applicable query mode over a stable dataset | Every eligible make exactly once, no historical-only matches; valid continuation even with sparse filtered pages; invalid cursor handled by existing envelope | G-API search/cursor suites |
-| IT-008 | FR-011, FR-012, NFR-003 | AC-009, AC-010, AC-016 | Associated-post queries and navigation | Mixed updates and ordinary posts, with multiple exact project-post URLs for one make and links to other makes | Fetch multiple history pages and open exact historical posts | Distinct typed entries appear newest first. Named and URL-text link facets contribute once per source post and make through eligible targets. Each permalink opens the exact post. Previous follows the recorded source | G-API + real PostgreSQL |
+| IT-008 | FR-011, FR-012, NFR-003 | AC-009, AC-010, AC-016 | Associated-post queries and navigation | Mixed updates and ordinary posts, tied publication times, multiple exact project-post URLs for one make and links to other makes | Fetch nearest pages on both sides of an update, follow both cursors, and open exact historical posts | Each page is newest first and excludes the anchor. Paging walks outwards without gaps or duplicates. A cursor is valid only for its update and direction. Named and URL-text facets contribute once per source post and make through eligible targets. Previous follows the recorded source | G-API + real PostgreSQL |
 | IT-009 | FR-013 | AC-011 | Social chronology and interactions | Likes, reposts, replies on A/B before C publication | Publish C; read timelines and interactions | Earlier entries/timestamps and interaction subjects unchanged; C is its own post | G-API, existing index/notification fixtures |
 | IT-010 | FR-014, NFR-003 | AC-013, AC-016 | Save/reopen and uncertain publication recovery | Supported draft payloads with named hyperlinks, or project identity and source, plus a PDS write that succeeds before response failure | Reload persistence, retry the same operation, and deliver a duplicate event | Reviewed details and link labels/targets survive. One public record and one history contribution result. The unpublished draft has no public effect | G-API, auth/PDS operation fixtures |
 | IT-011 | FR-014, FR-015 | AC-013, AC-025 | Scheduled snapshot and worker retries | Saved S from A, newer B, a scheduled regular post with exact project-post links, and private media and worker-clock fixtures | Publish due records and interrupt/retry worker boundary | S retains saved details and source. The regular post retains each linked label and destination. Each valid logical post publishes once, with no pre-due projection. IT-002 verifies limit revalidation at publication | G-SCHEDULE + PostgreSQL/MinIO where applicable |
@@ -677,7 +691,7 @@ Use synthetic disposable fixtures, not feedback authors' accounts or production 
 
 | ID | Requirement IDs | Acceptance Criteria | Check | Steps | Expected Result |
 |---|---|---|---|---|---|
-| MAN-001 | NFR-001 | AC-019 | Actual native assistive technology | On iOS with VoiceOver and Android with TalkBack, operate the project icon, search, result selection, inline links, Link to project conversion, New post options, limit feedback, stale-draft choices, and history/latest navigation | Controls and post types are named, state is understandable, focus returns usefully, and journeys can complete without relying on visual layout |
+| MAN-001 | NFR-001 | AC-019 | Actual native assistive technology | On iOS with VoiceOver and Android with TalkBack, operate the project icon, search, result selection, inline links, Link to project conversion, New post options, limit feedback, stale-draft choices, and timeline navigation | Controls and post types are named, state is understandable, focus returns usefully, and journeys can complete without relying on visual layout |
 | MAN-002 | NFR-001 | AC-019 | Browser screen reader | On a supported browser/assistive-technology combination, complete the same picker/history journey with keyboard and screen reader, including loading/error/limit feedback | No focus trap, unnamed removal actions, or inaccessible state changes; automated keyboard/axe results corroborated by actual announcements |
 
 Manual checks supplement automation rather than replacing media, persistence, policy, or limit tests. Record platform/browser/version and result independently. Device work in later stages must use the available device tools, not unapproved direct UI-control commands.

@@ -1138,27 +1138,40 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectAlreadyLinked => 'This project is already linked.';
 
   @override
-  String get projectHistoryLabel => 'All posts about this project';
-
-  @override
-  String get projectLatestUpdate => 'Latest update';
-
-  @override
-  String get projectPreviousUpdate => 'Previous update';
-
-  @override
   String get projectLinkedPost => 'Linked post';
 
   @override
-  String get projectHistoryUnavailable =>
-      'Could not load posts about this project.';
+  String get projectHistoryNewer => 'Newer posts';
 
   @override
-  String get projectHistoryEmpty =>
-      'There are no other posts about this project.';
+  String get projectHistoryOlder => 'Older posts';
 
   @override
-  String get projectLoadMorePosts => 'Load more posts';
+  String get projectHistoryLoadNewer => 'Load newer posts';
+
+  @override
+  String get projectHistoryLoadOlder => 'Load older posts';
+
+  @override
+  String get projectHistoryLoadingNewer => 'Loading newer posts…';
+
+  @override
+  String get projectHistoryLoadingOlder => 'Loading older posts…';
+
+  @override
+  String get projectHistoryFailedNewer => 'Could not load newer posts.';
+
+  @override
+  String get projectHistoryFailedOlder => 'Could not load older posts.';
+
+  @override
+  String get projectHistoryContentWarning => 'Content warning';
+
+  @override
+  String get projectHistoryFinishedBadge => 'Finished';
+
+  @override
+  String get projectHistoryWipBadge => 'WIP';
 
   @override
   String get projectComposerTitle => 'Project post';

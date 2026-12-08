@@ -1918,6 +1918,9 @@
 							>
 						</div>
 					{/if}
+					<p class:over-limit={draftSize > 2000} class="character-count">
+						{draftSize}/2000
+					</p>
 					{#if draft.projectLinks?.length}
 						<ul class="project-links" aria-label="Linked projects">
 							{#each draft.projectLinks as link, index (`${link.start}:${link.url}`)}
@@ -1938,9 +1941,6 @@
 							{/each}
 						</ul>
 					{/if}
-					<p class:over-limit={draftSize > 2000} class="character-count">
-						{draftSize}/2000
-					</p>
 
 					{#if draft.kind !== 'project'}{@render attachments()}{/if}
 					{#if draft.external && !draft.images.length && !draft.quote && !draft.video && !retainedVideo}<div
@@ -2108,13 +2108,15 @@
 		background: transparent;
 		box-shadow: none;
 	}
-	.project-link-actions,
-	.project-links {
+	.project-link-actions {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
 	}
 	.project-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
 		padding: 0;
 		margin: 0;
 		list-style: none;
@@ -2122,13 +2124,33 @@
 	.project-links li {
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		padding-inline: 10px 4px;
-		border: 1px solid var(--hairline);
+		gap: 4px;
+		max-inline-size: 100%;
+		padding-inline: 12px 8px;
+		border: 1.5px solid var(--ink);
 		border-radius: 999px;
+		background: var(--surface);
+		color: var(--ink);
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 1.3;
+	}
+	.project-links :is(a, span) {
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
+		color: inherit;
+		text-decoration: none;
+	}
+	.project-links a:hover {
+		text-decoration: underline;
 	}
 	.project-links button {
-		min-width: 36px;
-		min-height: 36px;
+		flex: none;
+		inline-size: 32px;
+		min-block-size: 32px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		box-shadow: none;
 	}
 </style>

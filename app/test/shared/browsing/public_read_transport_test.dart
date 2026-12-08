@@ -122,10 +122,12 @@ void main() {
     final history = PublicReadRequest.resolve(
       '/v1/posts/did:plc:alice/key/project-history',
       'GET',
-      {'cursor': 'next-history-page'},
+      {'cursor': 'next-history-page', 'direction': 'newer', 'limit': 3},
     );
     expect(history.path, '/v1/public/posts/did:plc:alice/key/project-history');
     expect(history.query['cursor'], 'next-history-page');
+    expect(history.query['direction'], 'newer');
+    expect(history.query['limit'], '3');
     final historyPage =
         history.adapt({
               'items': [

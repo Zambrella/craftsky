@@ -36,7 +36,6 @@ import 'package:craftsky_app/profile/widgets/compact_profile_identity.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar_hero.dart';
 import 'package:craftsky_app/projects/widgets/project_card.dart';
-import 'package:craftsky_app/projects/widgets/project_history.dart';
 import 'package:craftsky_app/projects/widgets/project_picker.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/saved_posts/widgets/saved_post_bookmark_button.dart';
@@ -618,9 +617,6 @@ class PostCard extends ConsumerWidget {
                       SizedBox(height: spacing.sp3),
                     ],
                     if (post.project != null) postBody(),
-                    if (projectVariant == ProjectCardVariant.detail &&
-                        post.project != null)
-                      ProjectHistoryActions(post: post),
                     if (post.external case final external?
                         when post.images?.isNotEmpty != true &&
                             post.video == null) ...[

@@ -31,6 +31,7 @@ import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar_hero.dart';
 import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
+import 'package:craftsky_app/projects/widgets/project_card.dart';
 import 'package:craftsky_app/saved_posts/data/saved_post_repository.dart';
 import 'package:craftsky_app/saved_posts/models/saved_post.dart';
 import 'package:craftsky_app/saved_posts/models/saved_post_folder.dart';
@@ -2134,6 +2135,46 @@ void main() {
           tester.getTopLeft(find.text('Process shots, swipe through.')).dy,
         ),
       );
+    });
+
+    testWidgets('project details omit the standalone update shortcuts', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        PostCard(
+          post:
+              _post(
+                project: const Project(
+                  common: ProjectCommon(
+                    craftType: 'knitting',
+                    title: 'A sweater',
+                  ),
+                ),
+              ).copyWith(
+                projectNavigation: const {
+                  'hasHistory': true,
+                  'previousPost': {
+                    'uri':
+                        'at://did:plc:alice/social.craftsky.feed.post/previous',
+                    'did': 'did:plc:alice',
+                    'rkey': 'previous',
+                  },
+                  'latestPost': {
+                    'uri':
+                        'at://did:plc:alice/social.craftsky.feed.post/latest',
+                    'did': 'did:plc:alice',
+                    'rkey': 'latest',
+                  },
+                },
+              ),
+          projectVariant: ProjectCardVariant.detail,
+        ),
+      );
+
+      expect(find.text('A sweater'), findsOneWidget);
+      expect(find.text('Previous update'), findsNothing);
+      expect(find.text('Latest update'), findsNothing);
     });
 
     testWidgets('renders clickable facets in project pattern metadata', (

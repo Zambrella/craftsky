@@ -74,11 +74,18 @@ final class ProjectRelationshipsApi {
 
   Future<ProjectHistoryPage> history(
     ProjectPostAddress post, {
+    required ProjectHistoryDirection direction,
     String? cursor,
+    CancelToken? cancelToken,
   }) => unwrapApi(() async {
     final response = await _dio.get<Map<String, dynamic>>(
       '${_path(post)}/project-history',
-      queryParameters: {'limit': 20, 'cursor': ?cursor},
+      queryParameters: {
+        'direction': direction.name,
+        'limit': 3,
+        'cursor': ?cursor,
+      },
+      cancelToken: cancelToken,
     );
     final data = response.data!;
     return (

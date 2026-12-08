@@ -2020,47 +2020,77 @@ abstract class AppLocalizations {
   /// **'This project is already linked.'**
   String get projectAlreadyLinked;
 
-  /// No description provided for @projectHistoryLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'All posts about this project'**
-  String get projectHistoryLabel;
-
-  /// No description provided for @projectLatestUpdate.
-  ///
-  /// In en, this message translates to:
-  /// **'Latest update'**
-  String get projectLatestUpdate;
-
-  /// No description provided for @projectPreviousUpdate.
-  ///
-  /// In en, this message translates to:
-  /// **'Previous update'**
-  String get projectPreviousUpdate;
-
   /// No description provided for @projectLinkedPost.
   ///
   /// In en, this message translates to:
   /// **'Linked post'**
   String get projectLinkedPost;
 
-  /// No description provided for @projectHistoryUnavailable.
+  /// No description provided for @projectHistoryNewer.
   ///
   /// In en, this message translates to:
-  /// **'Could not load posts about this project.'**
-  String get projectHistoryUnavailable;
+  /// **'Newer posts'**
+  String get projectHistoryNewer;
 
-  /// No description provided for @projectHistoryEmpty.
+  /// No description provided for @projectHistoryOlder.
   ///
   /// In en, this message translates to:
-  /// **'There are no other posts about this project.'**
-  String get projectHistoryEmpty;
+  /// **'Older posts'**
+  String get projectHistoryOlder;
 
-  /// No description provided for @projectLoadMorePosts.
+  /// No description provided for @projectHistoryLoadNewer.
   ///
   /// In en, this message translates to:
-  /// **'Load more posts'**
-  String get projectLoadMorePosts;
+  /// **'Load newer posts'**
+  String get projectHistoryLoadNewer;
+
+  /// No description provided for @projectHistoryLoadOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Load older posts'**
+  String get projectHistoryLoadOlder;
+
+  /// No description provided for @projectHistoryLoadingNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading newer posts…'**
+  String get projectHistoryLoadingNewer;
+
+  /// No description provided for @projectHistoryLoadingOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading older posts…'**
+  String get projectHistoryLoadingOlder;
+
+  /// No description provided for @projectHistoryFailedNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load newer posts.'**
+  String get projectHistoryFailedNewer;
+
+  /// No description provided for @projectHistoryFailedOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load older posts.'**
+  String get projectHistoryFailedOlder;
+
+  /// No description provided for @projectHistoryContentWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Content warning'**
+  String get projectHistoryContentWarning;
+
+  /// Status badge for a finished project in the project timeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get projectHistoryFinishedBadge;
+
+  /// Short status badge for a work in progress in the project timeline.
+  ///
+  /// In en, this message translates to:
+  /// **'WIP'**
+  String get projectHistoryWipBadge;
 
   /// Title of the project composer sheet.
   ///

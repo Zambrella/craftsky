@@ -6,25 +6,32 @@ test('a guest can browse public project history without authoring controls', asy
 	await page.goto('/posts/did%3Aplc%3Aalice/first');
 	await expect(
 		page.getByRole('link', { name: 'Latest update', exact: true })
-	).toHaveAttribute('href', '/posts/did%3Aplc%3Aalice/newer');
-	await page
-		.getByRole('button', { name: 'All posts about this project' })
-		.click();
+	).toHaveCount(0);
 	const history = page.getByRole('region', {
-		name: 'All posts about this project'
+		name: 'Newer posts'
 	});
-	await expect(
-		history.getByText('Guest knitting project update', { exact: true })
-	).toBeVisible();
+	const newerUpdate = history.getByRole('link', {
+		name: /Guest knitting project update/
+	});
+	await expect(newerUpdate).toHaveAttribute(
+		'href',
+		'/posts/did%3Aplc%3Aalice/newer'
+	);
+	await expect(newerUpdate.getByRole('heading')).toHaveText('Project update');
 	await expect(
 		history.getByText('Guest knitting project', { exact: true })
 	).toHaveCount(0);
 	await expect(
 		history.getByRole('link', { name: 'Project update', exact: true })
 	).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'Older posts' })).toHaveCount(
+		0
+	);
 	await expect(
 		page.getByRole('button', { name: 'Link project', exact: true })
 	).toHaveCount(0);
+	await newerUpdate.click();
+	await expect(page).toHaveURL('/posts/did%3Aplc%3Aalice/newer');
 });
 
 test('profile bio links open mentions, tags and external confirmation', async ({

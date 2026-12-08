@@ -130,6 +130,19 @@ test('links named makes from the toolbar and from a pasted exact post URL', asyn
 	).toBeVisible();
 	await editor.press('Enter');
 	await expect(editor).toHaveValue('🧶 Made Café socks ');
+	const linkedProjects = page.getByRole('list', { name: 'Linked projects' });
+	const chip = linkedProjects.getByRole('listitem');
+	const label = chip.getByRole('link', { name: 'Café socks' });
+	const remove = chip.getByRole('button', {
+		name: 'Remove link to Café socks'
+	});
+	await expect(label).toHaveCSS('font-weight', '600');
+	await expect(label).toHaveCSS('text-decoration-line', 'none');
+	await expect(chip).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await expect(remove).toHaveCSS('border-top-width', '0px');
+	const count = await page.locator('.character-count').boundingBox();
+	const chipBounds = await chip.boundingBox();
+	expect(chipBounds!.y).toBeGreaterThanOrEqual(count!.y + count!.height);
 	await editor.evaluate((node, url) => {
 		const field = node as HTMLTextAreaElement;
 		const clipboardData = new DataTransfer();
@@ -743,81 +756,283 @@ test('the picker shows progress on the chosen project and allows retry after a f
 	}
 });
 
-test('project history shows other updates and linked posts without repeating the displayed post', async ({
-	page
-}) => {
-	const original = {
-		...first,
-		cid: 'first-cid',
-		text: 'The first socks update',
-		author: { did: owner.did, handle: owner.handle },
-		createdAt: target.publishedAt,
-		project: {
-			common: { craftType: target.craftType, title: target.displayName }
-		},
-		projectNavigation: { latestPost: second, hasHistory: true },
-		langs: [],
-		tags: [],
-		facets: [],
-		sponsored: false,
-		images: [],
-		likeCount: 0,
-		repostCount: 0,
-		quoteCount: 0,
-		replyCount: 0
-	};
-	await page.route('**/api/appview/v1/posts/*/first', (route) =>
-		route.fulfill({ json: original })
-	);
-	await page.route(
-		'**/api/appview/v1/posts/*/first/project-history?*',
-		(route) =>
-			route.fulfill({
-				json: {
-					items: [
-						{
-							kind: 'linkedPost',
-							post: {
-								...original,
-								uri: `at://${owner.did}/social.craftsky.feed.post/linked`,
-								rkey: 'linked',
-								cid: 'linked-cid',
-								text: 'Wore these socks today',
-								project: undefined,
-								projectNavigation: undefined
-							}
-						},
-						{
-							kind: 'projectUpdate',
-							post: {
-								...original,
-								...second,
-								cid: 'second-cid',
-								text: 'The latest socks update',
-								projectNavigation: undefined
-							}
-						},
-						{ kind: 'projectUpdate', post: original }
-					]
+for (const width of [390, 1100]) {
+	test(`project timeline pages around the viewed update at ${width}px`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 640 });
+		const original = {
+			...first,
+			cid: 'first-cid',
+			text: 'The viewed socks update',
+			author: { did: owner.did, handle: owner.handle },
+			createdAt: '2026-12-01T12:00:00Z',
+			project: {
+				common: { craftType: target.craftType, title: target.displayName }
+			},
+			projectNavigation: {
+				previousPost: {
+					did: owner.did,
+					rkey: 'older-1',
+					uri: `at://${owner.did}/social.craftsky.feed.post/older-1`
+				},
+				latestPost: second,
+				hasHistory: true
+			},
+			langs: [],
+			tags: [],
+			facets: [],
+			sponsored: false,
+			images: [],
+			likeCount: 0,
+			repostCount: 0,
+			quoteCount: 0,
+			replyCount: 0
+		};
+		function item(
+			rkey: string,
+			text: string,
+			date: string,
+			project?: { title: string; status?: string },
+			warned = false
+		) {
+			return {
+				kind: project ? 'projectUpdate' : 'linkedPost',
+				post: {
+					...original,
+					uri: `at://${owner.did}/social.craftsky.feed.post/${rkey}`,
+					rkey,
+					cid: rkey + '-cid',
+					createdAt: date + 'T12:00:00Z',
+					text,
+					project: project
+						? { common: { craftType: target.craftType, ...project } }
+						: undefined,
+					projectNavigation: undefined,
+					moderation: warned ? { warningKind: 'post' } : undefined
 				}
+			};
+		}
+		const linkedText = 'First outing with warm toes. '.repeat(20).trim();
+		const nearestNewer = [
+			item('newer-3', linkedText, '2026-12-04'),
+			item('second', 'The latest socks update', '2026-12-03', {
+				title: 'Socks worn in',
+				status: 'social.craftsky.feed.defs#finished'
+			}),
+			item(
+				'newer-1',
+				'Warned caption hidden in history',
+				'2026-12-02',
+				{ title: 'Warned title hidden in history', status: 'wip' },
+				true
+			)
+		];
+		const nearestOlder = [
+			item('older-1', 'Almost ready to cast off', '2026-11-30', {
+				title: 'Closing the toes',
+				status: 'wip'
+			}),
+			item('older-2', 'Found the leftover wool', '2026-11-29'),
+			item('older-3', 'First fitting worked', '2026-11-28', {
+				title: 'First fitting',
+				status: 'unknown'
 			})
-	);
-	await page.goto(`/posts/${encodeURIComponent(owner.did)}/first`);
-	await expect(
-		page.getByRole('link', { name: 'Latest update', exact: true })
-	).toHaveAttribute('href', `/posts/${encodeURIComponent(owner.did)}/second`);
-	await page
-		.getByRole('button', { name: 'All posts about this project' })
-		.click();
-	const history = page.getByRole('region', {
-		name: 'All posts about this project'
+		];
+		const requested: Array<[string | null, string | null, string | null]> = [];
+		await page.route('**/api/appview/v1/posts/*/first', (route) =>
+			route.fulfill({ json: original })
+		);
+		await page.route('**/api/appview/v1/posts/*/second', (route) =>
+			route.fulfill({ json: nearestNewer[1].post })
+		);
+		await page.route('**/api/appview/v1/posts/**/comments*', (route) =>
+			route.fulfill({ json: { comments: { items: [] } } })
+		);
+		await page.route(
+			'**/api/appview/v1/posts/*/first/project-history?*',
+			(route) => {
+				const query = new URL(route.request().url()).searchParams;
+				const direction = query.get('direction');
+				const cursor = query.get('cursor');
+				requested.push([direction, cursor, query.get('limit')]);
+				const newer = direction === 'newer';
+				return route.fulfill({
+					json: {
+						items: cursor
+							? newer
+								? [item('far-newer', 'The latest mention', '2026-12-05')]
+								: [item('far-older', 'Picked the wool', '2026-11-27')]
+							: newer
+								? nearestNewer
+								: nearestOlder,
+						cursor: cursor ? undefined : newer ? 'newer-tail' : 'older-tail'
+					}
+				});
+			}
+		);
+
+		await page.goto(`/posts/${encodeURIComponent(owner.did)}/first`);
+		const newer = page.getByRole('region', {
+			name: 'Newer posts',
+			exact: true
+		});
+		const older = page.getByRole('region', {
+			name: 'Older posts',
+			exact: true
+		});
+		const viewed = page.locator('.viewed-post');
+		const newerCaptions = newer.locator('.entry-caption');
+		const olderCaptions = older.locator('.entry-caption');
+		await expect(newerCaptions).toHaveText([
+			linkedText,
+			'The latest socks update',
+			'Content warning'
+		]);
+		await expect(olderCaptions).toHaveText([
+			'Almost ready to cast off',
+			'Found the leftover wool',
+			'First fitting worked'
+		]);
+		await expect(newer.getByRole('heading', { level: 3 })).toHaveText([
+			'Linked post',
+			/^Project update\s*Finished$/,
+			'Project update'
+		]);
+		await expect(older.getByRole('heading', { level: 3 })).toHaveText([
+			/^Project update\s*WIP$/,
+			'Linked post',
+			'Project update'
+		]);
+		await expect(newer.getByText('Socks worn in')).toHaveCount(0);
+		await expect(newerCaptions.nth(1)).toHaveCSS('-webkit-line-clamp', '1');
+		await expect(newerCaptions.first()).toHaveCSS('-webkit-line-clamp', '2');
+		const visibleLines = await newerCaptions.first().evaluate((caption) => {
+			const lineHeight = parseFloat(getComputedStyle(caption).lineHeight);
+			return caption.getBoundingClientRect().height / lineHeight;
+		});
+		expect(visibleLines).toBeCloseTo(2);
+		await expect(
+			viewed.getByText('The viewed socks update', { exact: true })
+		).toBeVisible();
+		await expect(
+			page.getByText('The viewed socks update', { exact: true })
+		).toHaveCount(1);
+		await expect(viewed).toHaveAttribute('aria-current', 'true');
+		await expect(page.getByText('Viewing this update')).toHaveCount(0);
+		for (const group of [newer, older]) {
+			await expect(group.getByRole('heading', { level: 2 })).toHaveClass(
+				'visually-hidden'
+			);
+		}
+		const featuredCard = viewed.locator('.member-post');
+		const featuredStyle = await featuredCard.evaluate((element) => {
+			const style = getComputedStyle(element);
+			return { border: style.borderTop, shadow: style.boxShadow };
+		});
+		const insets = await featuredCard.evaluate((card) => {
+			const current = card.closest('.viewed-post')!;
+			const timeline = current.parentElement!;
+			const rail = getComputedStyle(timeline, '::before');
+			const detailBounds = timeline.parentElement!.getBoundingClientRect();
+			const cardBounds = card.getBoundingClientRect();
+			const railLeft =
+				timeline.getBoundingClientRect().left + parseFloat(rail.left);
+			const railCenter = railLeft + parseFloat(rail.width) / 2;
+			const markers = [current, ...timeline.querySelectorAll('.entry')].map(
+				(element) => {
+					const style = getComputedStyle(element, '::before');
+					const boxWidth = parseFloat(style.width);
+					const outerWidth =
+						style.boxSizing === 'border-box'
+							? boxWidth
+							: boxWidth +
+								parseFloat(style.borderLeftWidth) +
+								parseFloat(style.borderRightWidth);
+					const left =
+						element.getBoundingClientRect().left + parseFloat(style.left);
+					const outline =
+						style.outlineStyle === 'none'
+							? 0
+							: parseFloat(style.outlineWidth) +
+								parseFloat(style.outlineOffset);
+					return {
+						center: left + outerWidth / 2 - railCenter,
+						right: left + outerWidth + outline
+					};
+				}
+			);
+			return {
+				left: cardBounds.left - detailBounds.left,
+				right: detailBounds.right - cardBounds.right,
+				rail: railLeft - detailBounds.left,
+				markerOffsets: markers.map((marker) => marker.center),
+				cardClearance: cardBounds.left - markers[0].right
+			};
+		});
+		expect(insets).toMatchObject({ left: 32, right: 16, rail: 16 });
+		for (const offset of insets.markerOffsets) expect(offset).toBeCloseTo(0);
+		expect(insets.cardClearance).toBeGreaterThanOrEqual(9);
+		await expect(page.getByText(/hidden in history/)).toHaveCount(0);
+		await expect(
+			viewed.getByRole('link', { name: /^(Previous|Latest) update$/ })
+		).toHaveCount(0);
+		await expect(
+			newer.getByRole('link', { name: /The latest socks update/ })
+		).toHaveAttribute('href', `/posts/${encodeURIComponent(owner.did)}/second`);
+		await expect(
+			older.getByRole('link', { name: /Almost ready to cast off/ })
+		).toHaveAttribute(
+			'href',
+			`/posts/${encodeURIComponent(owner.did)}/older-1`
+		);
+		const [newerBounds, viewedBounds, olderBounds] = await Promise.all([
+			newer.boundingBox(),
+			viewed.boundingBox(),
+			older.boundingBox()
+		]);
+		expect(newerBounds!.y).toBeLessThan(viewedBounds!.y);
+		expect(viewedBounds!.y).toBeLessThan(olderBounds!.y);
+
+		const loadNewer = newer.getByRole('button', { name: 'Load newer posts' });
+		await loadNewer.focus();
+		const before = (await viewed.boundingBox())!.y;
+		await loadNewer.press('Enter');
+		await expect(newerCaptions).toHaveText([
+			'The latest mention',
+			linkedText,
+			'The latest socks update',
+			'Content warning'
+		]);
+		await expect
+			.poll(async () => Math.abs((await viewed.boundingBox())!.y - before))
+			.toBeLessThan(2);
+		await expect(
+			newer.getByRole('heading', { name: 'Newer posts' })
+		).toBeFocused();
+		await expect(olderCaptions).toHaveCount(3);
+		await older.getByRole('button', { name: 'Load older posts' }).click();
+		await expect(olderCaptions.last()).toHaveText('Picked the wool');
+		await expect(newerCaptions).toHaveCount(4);
+		expect(requested.filter(([direction]) => direction === 'newer')).toEqual([
+			['newer', null, '3'],
+			['newer', 'newer-tail', '3']
+		]);
+		expect(requested.filter(([direction]) => direction === 'older')).toEqual([
+			['older', null, '3'],
+			['older', 'older-tail', '3']
+		]);
+		await newer.getByRole('link', { name: /The latest socks update/ }).click();
+		await expect(page).toHaveURL(
+			`/posts/${encodeURIComponent(owner.did)}/second`
+		);
+		const standardCard = page.locator('.member-post').filter({
+			hasText: 'The latest socks update'
+		});
+		await expect(standardCard).toHaveCSS('border-top', featuredStyle.border);
+		await expect(standardCard).toHaveCSS('box-shadow', featuredStyle.shadow);
+		await page.goBack();
+		await expect(newerCaptions.first()).toHaveText('The latest mention');
+		await expect(olderCaptions.last()).toHaveText('Picked the wool');
 	});
-	await expect(history.getByText('Linked post', { exact: true })).toBeVisible();
-	await expect(history.getByText('Wore these socks today')).toBeVisible();
-	await expect(history.getByText('The latest socks update')).toBeVisible();
-	await expect(history.getByText('The first socks update')).toHaveCount(0);
-	await expect(page.getByText('The first socks update')).toHaveCount(1);
-	await expect(
-		history.getByRole('paragraph').filter({ hasText: /^Project update$/ })
-	).toBeVisible();
-});
+}

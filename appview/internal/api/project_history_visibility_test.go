@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -163,6 +164,131 @@ func TestProjectHistoryOmitsRepliesBeforePagination(t *testing.T) {
 			if response.Code != http.StatusOK || strings.Contains(body, protectedText) || strings.Contains(body, reply) ||
 				!strings.Contains(body, regular) || !strings.Contains(body, authoredLink) {
 				t.Fatalf("first history page should show the standalone post and its authored link: status=%d, body=%s", response.Code, body)
+			}
+		})
+	}
+}
+
+func TestProjectHistoryDirectionalPagesAroundViewedUpdate(t *testing.T) {
+	pool, public := publicReadFixture(t)
+	const maker = "did:plc:public"
+	const author = "did:plc:unknown"
+	const viewed = "middle"
+	now := time.Now().UTC().Add(-time.Hour)
+	exec := func(statement string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), statement, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setOrder := func(uri string, order int64) {
+		exec("UPDATE craftsky_posts SET publication_order=$2 WHERE uri=$1", uri, order)
+	}
+	root := seedSearchProject(t, pool, maker, "root", "Initial project", api.ProjectCraftTypeKnitting, "A make", now)
+	setOrder(root, 70)
+	for _, item := range []struct {
+		key   string
+		order int64
+	}{
+		{"older-2", 80}, {"older-1", 90}, {"a-tie", 100}, {viewed, 100},
+		{"z-tie", 100}, {"newer-update", 120}, {"latest", 130},
+	} {
+		uri := seedSearchProject(t, pool, maker, item.key, item.key, api.ProjectCraftTypeKnitting, "A make", now)
+		setOrder(uri, item.order)
+		exec("UPDATE craftsky_project_posts SET declared_make_uri=$2, declared_previous_uri=$2 WHERE uri=$1", uri, root)
+	}
+	linked := seedPost(t, pool, author, "linked", "A note about the viewed update", now)
+	setOrder(linked, 110)
+	exec("INSERT INTO craftsky_project_link_edges(source_uri,target_uri) VALUES ($1,$2)", linked,
+		"at://"+maker+"/social.craftsky.feed.post/"+viewed)
+	exec("INSERT INTO image_subject_states(subject_uri,subject_kind,source_cid,visibility_state) SELECT uri,'post',cid,'clear' FROM craftsky_posts")
+
+	resolver := fakeResolver{handlesByDID: map[string]syntax.Handle{maker: "public.test", author: "unknown.test"}}
+	store := api.NewPostStore(pool)
+	for _, audience := range []struct {
+		name    string
+		path    string
+		viewer  syntax.DID
+		handler http.Handler
+	}{
+		{"member", "/v1/posts/", "did:plc:hidden", api.ProjectHistoryHandler(store, resolver)},
+		{"guest", "/v1/public/posts/", "", api.PublicProjectHistoryHandler(public)},
+	} {
+		t.Run(audience.name, func(t *testing.T) {
+			requestPage := func(anchor, direction, cursor string) *httptest.ResponseRecorder {
+				query := url.Values{"limit": {"3"}}
+				if direction != "" {
+					query.Set("direction", direction)
+				}
+				if cursor != "" {
+					query.Set("cursor", cursor)
+				}
+				request := httptest.NewRequest(http.MethodGet, audience.path+maker+"/"+anchor+"/project-history?"+query.Encode(), nil)
+				request.SetPathValue("did", maker)
+				request.SetPathValue("rkey", anchor)
+				if audience.viewer != "" {
+					request = request.WithContext(middleware.WithDID(request.Context(), audience.viewer))
+				}
+				response := httptest.NewRecorder()
+				audience.handler.ServeHTTP(response, request)
+				return response
+			}
+			checkPage := func(direction, cursor string, want ...string) string {
+				t.Helper()
+				response := requestPage(viewed, direction, cursor)
+				if response.Code != http.StatusOK {
+					t.Fatalf("%s history: status=%d body=%s", direction, response.Code, response.Body)
+				}
+				var page struct {
+					Items []struct {
+						Kind string `json:"kind"`
+						Post struct {
+							Rkey string `json:"rkey"`
+						} `json:"post"`
+					} `json:"items"`
+					Cursor string `json:"cursor"`
+				}
+				if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+					t.Fatal(err)
+				}
+				keys := make([]string, 0, len(page.Items))
+				for _, item := range page.Items {
+					keys = append(keys, item.Post.Rkey)
+					if item.Post.Rkey == "linked" && item.Kind != "linkedPost" {
+						t.Fatalf("regular post linking to the viewed update lost its kind: %+v", item)
+					}
+				}
+				if !slices.Equal(keys, want) {
+					t.Fatalf("%s history keys=%v, want %v", direction, keys, want)
+				}
+				return page.Cursor
+			}
+			newer := checkPage("newer", "", "newer-update", "linked", "z-tie")
+			older := checkPage("older", "", "a-tie", "older-1", "older-2")
+			legacy := checkPage("", "", "latest", "newer-update", "linked")
+			if newer == "" || older == "" || legacy == "" {
+				t.Fatal("each first page should have a continuation")
+			}
+			if checkPage("newer", newer, "latest") != "" || checkPage("older", older, "root") != "" {
+				t.Fatal("both directional histories should end after their second page")
+			}
+			for _, request := range []struct {
+				anchor    string
+				direction string
+				cursor    string
+				code      string
+			}{
+				{viewed, "older", newer, "invalid_cursor"},
+				{viewed, "newer", older, "invalid_cursor"},
+				{viewed, "", newer, "invalid_cursor"},
+				{viewed, "newer", legacy, "invalid_cursor"},
+				{"root", "newer", newer, "invalid_cursor"},
+				{viewed, "invalid", "", "invalid_request"},
+			} {
+				response := requestPage(request.anchor, request.direction, request.cursor)
+				if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), `"error":"`+request.code+`"`) {
+					t.Fatalf("expected %s for anchor=%s direction=%s: status=%d body=%s", request.code, request.anchor, request.direction, response.Code, response.Body)
+				}
 			}
 		})
 	}

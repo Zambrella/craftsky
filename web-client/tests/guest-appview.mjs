@@ -266,7 +266,10 @@ createServer((req, res) => {
 	if (path === 'posts/did:plc:bob/reply') return send(200, reply);
 	if (path === 'posts/did:plc:alice/first/project-history')
 		return send(200, {
-			items: [{ kind: 'projectUpdate', post: newerUpdate }]
+			items:
+				url.searchParams.get('direction') === 'older'
+					? []
+					: [{ kind: 'projectUpdate', post: newerUpdate }]
 		});
 	if (path === 'posts/did:plc:alice/newer') return send(200, newerUpdate);
 	if (path === 'posts/did:plc:alice/first')

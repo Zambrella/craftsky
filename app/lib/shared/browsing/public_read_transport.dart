@@ -94,6 +94,7 @@ final class PublicReadRequest {
     }
     final allowed = <String>{
       if (paged) ...['limit', 'cursor'],
+      if (post && parts.last == 'project-history') 'direction',
       if (search) 'q',
       if (feed) ...[
         'sort',

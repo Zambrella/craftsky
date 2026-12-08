@@ -186,10 +186,14 @@ export class CraftskyAPI {
 				undefined,
 				signal
 			),
-		projectHistory: (did: string, rkey: string, options: T.PageQuery = {}) =>
+		projectHistory: (
+			did: string,
+			rkey: string,
+			options: T.PageQuery & { direction?: T.ProjectHistoryDirection } = {}
+		) =>
 			this.transport.page<T.ProjectHistoryItem>(
 				`${postPath(did, rkey)}/project-history`,
-				pageQuery(options),
+				{ ...pageQuery(options), direction: options.direction },
 				options.signal
 			),
 		create: (

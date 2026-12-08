@@ -46,3 +46,5 @@ The follow-up implementation review approved the fixes for history visibility,
 link editing and quota, draft refresh, and project pins. The review records the
 regressions and remaining verification notes. The New post update picker uses
 the full-screen composer sheet and compact saved-post summaries on both clients.
+Project details place compact history rows above and below the viewed update
+with independent directional pagination.

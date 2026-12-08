@@ -181,6 +181,7 @@ export interface ProjectNavigation {
 	latestPost?: PostAddress;
 	hasHistory: boolean;
 }
+export type ProjectHistoryDirection = 'newer' | 'older';
 export interface ProjectHistoryItem {
 	kind: 'projectUpdate' | 'linkedPost';
 	post: PostPresentation;

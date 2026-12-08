@@ -24,7 +24,7 @@ type projectHistoryPage struct {
 }
 
 func ProjectHistoryHandler(store *PostStore, resolver HandleResolver, languages ...LanguagePreferenceReader) http.Handler {
-	return serveProjectHistory(func(ctx context.Context, anchor syntax.ATURI, limit int, cursor string) (*projectHistoryPage, error) {
+	return serveProjectHistory(func(ctx context.Context, anchor syntax.ATURI, limit int, cursor string, direction projectHistoryDirection) (*projectHistoryPage, error) {
 		viewer, _ := middleware.GetDID(ctx)
 		contentLanguages, err := authoritativeContentLanguages(ctx, viewer, languages)
 		if err != nil {
@@ -33,7 +33,7 @@ func ProjectHistoryHandler(store *PostStore, resolver HandleResolver, languages 
 		if _, err := store.ReadProjectNavigation(ctx, anchor, viewer.String()); err != nil {
 			return nil, err
 		}
-		entries, next, err := store.ReadProjectHistory(ctx, anchor, viewer.String(), limit, cursor)
+		entries, next, err := store.readProjectHistory(ctx, anchor, viewer.String(), limit, cursor, direction)
 		if err != nil {
 			return nil, err
 		}
@@ -66,17 +66,21 @@ func ProjectHistoryHandler(store *PostStore, resolver HandleResolver, languages 
 }
 
 func PublicProjectHistoryHandler(store *PublicPageStore) http.Handler {
-	return serveProjectHistory(func(ctx context.Context, anchor syntax.ATURI, limit int, cursor string) (*projectHistoryPage, error) {
+	return serveProjectHistory(func(ctx context.Context, anchor syntax.ATURI, limit int, cursor string, direction projectHistoryDirection) (*projectHistoryPage, error) {
 		ctx = withReadAudience(ctx, GuestAudience)
 		if _, err := store.posts.ReadProjectNavigation(ctx, anchor, ""); err != nil {
 			return nil, err
 		}
-		scope := publicCursorScope("project-history", anchor)
+		resource := "project-history"
+		if direction != projectHistoryAll {
+			resource += "/" + string(direction)
+		}
+		scope := publicCursorScope(resource, anchor)
 		inner, err := decodePublicCursor(cursor, scope)
 		if err != nil {
 			return nil, err
 		}
-		entries, next, err := store.posts.ReadProjectHistory(ctx, anchor, "", limit, inner)
+		entries, next, err := store.posts.readProjectHistory(ctx, anchor, "", limit, inner, direction)
 		if err != nil {
 			return nil, err
 		}
@@ -97,7 +101,7 @@ func PublicProjectHistoryHandler(store *PublicPageStore) http.Handler {
 	})
 }
 
-func serveProjectHistory(load func(context.Context, syntax.ATURI, int, string) (*projectHistoryPage, error)) http.Handler {
+func serveProjectHistory(load func(context.Context, syntax.ATURI, int, string, projectHistoryDirection) (*projectHistoryPage, error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 		defer cancel()
@@ -108,12 +112,17 @@ func serveProjectHistory(load func(context.Context, syntax.ATURI, int, string) (
 			return
 		}
 		query := r.URL.Query()
-		limit, err := validatePublicQuery(query, "limit", "cursor")
+		limit, err := validatePublicQuery(query, "limit", "cursor", "direction")
 		if err != nil {
 			envelope.WriteError(w, http.StatusBadRequest, "invalid_request", "invalid pagination parameters", runID, nil)
 			return
 		}
-		page, err := load(ctx, anchor, limit, query.Get("cursor"))
+		direction := projectHistoryDirection(query.Get("direction"))
+		if query.Has("direction") && direction != projectHistoryNewer && direction != projectHistoryOlder {
+			envelope.WriteError(w, http.StatusBadRequest, "invalid_request", "invalid history direction", runID, nil)
+			return
+		}
+		page, err := load(ctx, anchor, limit, query.Get("cursor"), direction)
 		switch {
 		case errors.Is(err, envelope.ErrInvalidCursor):
 			envelope.WriteError(w, http.StatusBadRequest, "invalid_cursor", "cursor could not be decoded", runID, nil)
