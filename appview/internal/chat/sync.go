@@ -87,23 +87,31 @@ type syncObservation struct {
 // Only fixed operation stages and the existing durable failure count are
 // selected. Cursors, session IDs, conversations and message data stay private.
 type syncFailure struct {
-	cause   error
-	stage   string
-	attempt int
+	cause           error
+	stage           string
+	attempt         int
+	outcome         string
+	finalizationErr error
 }
 
 func (failure *syncFailure) Error() string { return failure.cause.Error() }
 func (failure *syncFailure) Unwrap() error { return failure.cause }
 
 func (worker *Synchronizer) Poll(ctx context.Context, owner syntax.DID) (pollErr error) {
-	stage, attempt := "claim", 1
+	stage, attempt, outcome := "claim", 1, "error"
 	defer func() {
-		if pollErr != nil {
-			var selected *syncFailure
-			if !errors.As(pollErr, &selected) {
-				pollErr = &syncFailure{cause: pollErr, stage: stage, attempt: attempt}
-			}
+		if pollErr == nil {
+			return
 		}
+		if failure, ok := pollErr.(*syncFailure); ok {
+			failure.outcome = outcome
+			return
+		}
+		var failure *syncFailure
+		if errors.As(pollErr, &failure) {
+			stage = failure.stage
+		}
+		pollErr = &syncFailure{cause: pollErr, stage: stage, attempt: attempt, outcome: outcome}
 	}()
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -156,17 +164,35 @@ func (worker *Synchronizer) Poll(ctx context.Context, owner syntax.DID) (pollErr
 			safeState = "restricted"
 			delay = 5 * time.Minute
 		}
-		if errors.Is(pollErr, auth.ErrNoUsableBackgroundSession) || errors.Is(pollErr, auth.ErrPDSPermissionsRequired) || errors.Is(pollErr, auth.ErrPDSSessionExpired) || errors.Is(pollErr, auth.ErrOAuthSessionNotFound) {
+		if syncNeedsAuthorization(pollErr) {
 			safeState = "authorizationNeeded"
 			delay = 5 * time.Minute
 		}
+		var episode syncFailureEpisode
+		var changed int64
 		finishErr := worker.service.store.withAccount(finalCtx, owner, func(ctx context.Context, q *chatdb.Queries) error {
 			// Claim-token CAS cannot clear a replacement/disconnect claim.
-			return q.FailChatSync(ctx, chatdb.FailChatSyncParams{OwnerDid: owner.String(), ClaimToken: token, NextDueAt: dbTime(worker.now().Add(delay)), SafeState: safeState})
+			failedAt := worker.now()
+			episode = upstreamSyncFailureEpisode(state, pollErr, failedAt)
+			var err error
+			changed, err = q.FailChatSync(ctx, chatdb.FailChatSyncParams{
+				OwnerDid: owner.String(), ClaimToken: token, NextDueAt: dbTime(failedAt.Add(delay)), SafeState: safeState,
+				UpstreamFailureSince: episode.since, UpstreamFailureReported: episode.reported,
+			})
+			return err
 		})
 		if finishErr != nil {
-			pollErr = errors.Join(pollErr, &syncFailure{cause: finishErr, stage: "finalize_failure", attempt: attempt})
+			outcome = "terminal"
+			pollErr = &syncFailure{
+				cause: errors.Join(finishErr, pollErr), stage: "finalize_failure", attempt: attempt, finalizationErr: finishErr,
+			}
+			return
 		}
+		if changed == 0 {
+			pollErr = errors.Join(ErrConnectionChanged, pollErr)
+			return
+		}
+		outcome = episode.outcome
 	}()
 	required := rpcScopes("chat.bsky.actor.getStatus", "chat.bsky.convo.getLog", "chat.bsky.convo.getConvo", "chat.bsky.convo.listConvos", "chat.bsky.convo.listConvoRequests")
 	stage = "select_session"

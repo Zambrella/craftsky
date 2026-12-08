@@ -23,6 +23,12 @@ type oauthRequestDiagnostic struct {
 func (e *oauthRequestDiagnostic) Error() string { return e.cause.Error() }
 func (e *oauthRequestDiagnostic) Unwrap() error { return e.cause }
 
+// UpstreamStatusCode returns the status selected at the OAuth request boundary.
+func (e *oauthRequestDiagnostic) UpstreamStatusCode() int {
+	status, _ := strconv.Atoi(e.status)
+	return status
+}
+
 // OAuthRequestFailure selects safe facts from the pinned Indigo OAuth API's
 // returned error while retaining the original error for classification/stacks.
 func OAuthRequestFailure(err error) error {
@@ -71,7 +77,7 @@ func oauthDiagnosticCode(reason string) string {
 
 func (e *oauthRequestDiagnostic) diagnosticCause() DiagnosticCause {
 	cause := DiagnosticCause{Type: "*observability.oauthRequestDiagnostic", Message: e.message, Code: e.status, ProviderCode: e.providerCode}
-	if status, err := strconv.Atoi(e.status); err == nil && status >= 100 && status <= 599 {
+	if status := e.UpstreamStatusCode(); status >= 100 && status <= 599 {
 		cause.Message += " (HTTP " + e.status + ")"
 	}
 	return cause
