@@ -448,7 +448,6 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     final isResponse =
         widget.replyTarget != null ||
         widget.publishedEdit?.seed.post.reply != null;
-    final hasMediaInputs = !isResponse || widget.publishedEdit != null;
     final isComment = widget.replyTarget?.reply == null && isResponse;
     final isQuote =
         widget.quoteTarget != null ||
@@ -737,7 +736,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         child: Padding(
           padding: EdgeInsets.only(bottom: spacing.sp4),
           child: ComposerBottomAction(
-            keyboardVisible: keyboardVisible && hasMediaInputs,
+            keyboardVisible: keyboardVisible && responseTarget == null,
             doneKey: const Key('post-composer-done'),
             actionKey: keys.feed.submit,
             label: submitLabel,
@@ -1061,100 +1060,96 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
                         ),
                       ),
                     ],
-                    if (hasMediaInputs) ...[
-                      if (_isLoadingScheduledMedia)
-                        const Center(child: CircularProgressIndicator())
-                      else if (_scheduledMediaLoadFailed)
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(l10n.scheduledPostsLoadError),
-                            TextButton(
-                              onPressed: _hydrateScheduledMedia,
-                              child: Text(l10n.scheduledPostsRetryAction),
-                            ),
-                          ],
-                        )
-                      else if (_publishedEmbed?.hasRetainedVideo == true &&
-                          selectedVideo == null)
-                        ComposerVideoAttachmentCard.published(
-                          altText: _publishedEmbed!.videoAlt,
-                          enabled:
-                              !controlsBusy &&
-                              !_isSavingDraft &&
-                              !_isScheduling,
-                          onAltTextChanged: (value) => setState(
-                            () => _publishedEmbed.videoAlt = value,
+                    if (_isLoadingScheduledMedia)
+                      const Center(child: CircularProgressIndicator())
+                    else if (_scheduledMediaLoadFailed)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l10n.scheduledPostsLoadError),
+                          TextButton(
+                            onPressed: _hydrateScheduledMedia,
+                            child: Text(l10n.scheduledPostsRetryAction),
                           ),
-                          onRemove: () =>
-                              setState(() => _publishedEmbed.remove()),
-                        )
-                      else if (selectedVideo != null)
-                        ComposerVideoAttachmentCard(
-                          selection: selectedVideo,
-                          onThumbnailChanged: _setVideoThumbnail,
-                          onThumbnailFrameChanged: _setVideoThumbnailFrame,
-                          checkLimits: _videoController.recheckEligibility,
-                          enabled:
-                              !createState.isLoading &&
-                              !controlsBusy &&
-                              !_isSavingDraft &&
-                              !_isScheduling,
-                          onAltTextChanged: (value) {
-                            setState(
-                              () => _videoController.setAltText(value),
-                            );
-                          },
-                          onRemove: () {
-                            setState(() {
-                              _usesStoredDraftVideo = false;
-                              _videoController.remove();
-                            });
-                          },
-                        )
-                      else if (_publishedEmbed?.hasExternal != true)
-                        ComposerImageAttachmentSection(
-                          onEditImage: _editImage,
-                          key: keys.composerImages.section('composer'),
-                          useDetailsRoute: true,
-                          imagesProvider: imagesProvider,
-                          imagesState: imagesState,
-                          enabled:
-                              !createState.isLoading &&
-                              !_isSavingDraft &&
-                              !_isScheduling &&
-                              !controlsBusy,
-                          onAddImages: () =>
-                              ref.read(imagesProvider.notifier).addImages(),
-                          onTakePhoto: () =>
-                              ref.read(imagesProvider.notifier).takePhoto(),
-                          onAltTextChanged: (imageId, value) => ref
-                              .read(imagesProvider.notifier)
-                              .setAltText(imageId, value),
-                          onRemove: (imageId) =>
-                              ref.read(imagesProvider.notifier).remove(imageId),
-                          onReplaceUnavailable: (imageId, source) => ref
-                              .read(imagesProvider.notifier)
-                              .replaceUnavailable(imageId, source: source),
-                          onReorder: (fromIndex, toIndex) => ref
-                              .read(imagesProvider.notifier)
-                              .reorder(
-                                fromIndex: fromIndex,
-                                toIndex: toIndex,
-                              ),
-                          supportsVideo:
-                              !isResponse &&
-                              !isQuote &&
-                              widget
-                                      .publishedEdit
-                                      ?.seed
-                                      .editable['unsupportedEmbed'] !=
-                                  true &&
-                              _scheduleChoice == ScheduleChoice.now &&
-                              widget.scheduledPost == null,
-                          onAddVideo: _selectVideo,
+                        ],
+                      )
+                    else if (_publishedEmbed?.hasRetainedVideo == true &&
+                        selectedVideo == null)
+                      ComposerVideoAttachmentCard.published(
+                        altText: _publishedEmbed!.videoAlt,
+                        enabled:
+                            !controlsBusy && !_isSavingDraft && !_isScheduling,
+                        onAltTextChanged: (value) => setState(
+                          () => _publishedEmbed.videoAlt = value,
                         ),
-                    ],
+                        onRemove: () =>
+                            setState(() => _publishedEmbed.remove()),
+                      )
+                    else if (selectedVideo != null)
+                      ComposerVideoAttachmentCard(
+                        selection: selectedVideo,
+                        onThumbnailChanged: _setVideoThumbnail,
+                        onThumbnailFrameChanged: _setVideoThumbnailFrame,
+                        checkLimits: _videoController.recheckEligibility,
+                        enabled:
+                            !createState.isLoading &&
+                            !controlsBusy &&
+                            !_isSavingDraft &&
+                            !_isScheduling,
+                        onAltTextChanged: (value) {
+                          setState(
+                            () => _videoController.setAltText(value),
+                          );
+                        },
+                        onRemove: () {
+                          setState(() {
+                            _usesStoredDraftVideo = false;
+                            _videoController.remove();
+                          });
+                        },
+                      )
+                    else if (_publishedEmbed?.hasExternal != true)
+                      ComposerImageAttachmentSection(
+                        onEditImage: _editImage,
+                        key: keys.composerImages.section('composer'),
+                        useDetailsRoute: true,
+                        imagesProvider: imagesProvider,
+                        imagesState: imagesState,
+                        enabled:
+                            !createState.isLoading &&
+                            !_isSavingDraft &&
+                            !_isScheduling &&
+                            !controlsBusy,
+                        onAddImages: () =>
+                            ref.read(imagesProvider.notifier).addImages(),
+                        onTakePhoto: () =>
+                            ref.read(imagesProvider.notifier).takePhoto(),
+                        onAltTextChanged: (imageId, value) => ref
+                            .read(imagesProvider.notifier)
+                            .setAltText(imageId, value),
+                        onRemove: (imageId) =>
+                            ref.read(imagesProvider.notifier).remove(imageId),
+                        onReplaceUnavailable: (imageId, source) => ref
+                            .read(imagesProvider.notifier)
+                            .replaceUnavailable(imageId, source: source),
+                        onReorder: (fromIndex, toIndex) => ref
+                            .read(imagesProvider.notifier)
+                            .reorder(
+                              fromIndex: fromIndex,
+                              toIndex: toIndex,
+                            ),
+                        supportsVideo:
+                            !isResponse &&
+                            !isQuote &&
+                            widget
+                                    .publishedEdit
+                                    ?.seed
+                                    .editable['unsupportedEmbed'] !=
+                                true &&
+                            _scheduleChoice == ScheduleChoice.now &&
+                            widget.scheduledPost == null,
+                        onAddVideo: _selectVideo,
+                      ),
                     if (responseTarget == null)
                       SizedBox(
                         key: const Key('post-composer-bottom-safe-space'),
@@ -1777,7 +1772,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
             : _ScheduledExternalDisposition.attach;
       }
     }
-    if (widget.replyTarget == null && imagesState.hasImagesMissingAltText) {
+    if (imagesState.hasImagesMissingAltText) {
       final l10n = AppLocalizations.of(context);
       final shouldPost = await showCraftskyConfirmDialog(
         context,
@@ -1836,21 +1831,18 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
           imagesState.images.any((image) => image.phase is ImageReady) ||
           previewSelection?.preview.thumbnail != null;
       final uploadClient = needsUpload ? ref.read(postApiClientProvider) : null;
-      final images = widget.replyTarget == null
-          ? await _mediaUploader.materializeImmediate(
-              composerId: _composerId,
-              images: imagesState.images,
-              ownershipIsCurrent: () =>
-                  _submissionOwnershipIsCurrent(submissionOwner),
-              upload:
-                  ({required bytes, required mimeType, required cancelToken}) =>
-                      uploadClient!.uploadImage(
-                        bytes: bytes,
-                        mimeType: mimeType,
-                        cancelToken: cancelToken,
-                      ),
-            )
-          : null;
+      final images = await _mediaUploader.materializeImmediate(
+        composerId: _composerId,
+        images: imagesState.images,
+        ownershipIsCurrent: () =>
+            _submissionOwnershipIsCurrent(submissionOwner),
+        upload: ({required bytes, required mimeType, required cancelToken}) =>
+            uploadClient!.uploadImage(
+              bytes: bytes,
+              mimeType: mimeType,
+              cancelToken: cancelToken,
+            ),
+      );
       final external = previewSelection == null
           ? null
           : await _mediaUploader.materializeImmediateExternal(

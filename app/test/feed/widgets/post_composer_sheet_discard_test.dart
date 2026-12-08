@@ -39,6 +39,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 
 import '../../fakes/recording_messenger.dart';
@@ -294,6 +295,107 @@ void main() {
       expect(submittedImages!.single.alt, isEmpty);
     });
   });
+
+  for (final label in ['Comment', 'Reply']) {
+    testWidgets('$label publishes a selected photo in the correct branch', (
+      tester,
+    ) async {
+      const composerId = 'response-photo';
+      final root = _post('Original post');
+      final rootRef = PostRef(uri: root.uri, cid: root.cid);
+      final isNested = label == 'Reply';
+      final target = isNested
+          ? _post('First comment').copyWith(
+              uri: 'at://did:plc:alice/social.craftsky.feed.post/comment',
+              cid: 'bafycomment',
+              rkey: 'comment',
+              reply: PostReply(root: rootRef, parent: rootRef),
+            )
+          : root;
+      final upload = _GatedPostApiClient()..complete();
+      String? submittedText;
+      PostReply? submittedReply;
+      List<CreatePostImage>? submittedImages;
+      final repo = FakePostRepository(
+        onCreate: ({required text, reply, images}) async {
+          submittedText = text;
+          submittedReply = reply;
+          submittedImages = images;
+          return _post(text);
+        },
+      );
+
+      await _openComposer(
+        tester,
+        composerId: composerId,
+        replyTarget: target,
+        registry: SessionRegistry.empty().upsertAndActivate(
+          token: 'alice-token',
+          did: 'did:plc:alice',
+          handle: 'alice.test',
+        ),
+        overrides: [
+          composerImagesProvider(composerId)
+              .overrideWith(_ResponsePhotoPicker.new),
+          postApiClientProvider.overrideWithValue(upload),
+          postRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+
+      final addPhoto = find.byKey(const Key('composer-add-image'));
+      await tester.ensureVisible(addPhoto);
+      await tester.tap(addPhoto);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('composer-choose-video')), findsNothing);
+      await tester.tap(find.byKey(const Key('composer-choose-photos')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('composer-photo-details')), findsOneWidget);
+
+      const description = 'A picture of the cable stitch';
+      if (!isNested) {
+        await tester.enterText(
+          find.byKey(const Key('composer-alt-response-photo')),
+          description,
+        );
+      }
+      await tester.tap(find.byKey(const Key('composer-details-done')));
+      await tester.pumpAndSettle();
+
+      final submit = find.widgetWithText(ChunkyButton, label);
+      final body = find.byType(TextField).first;
+      await tester.enterText(body, ' ');
+      await tester.pumpAndSettle();
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('Add something to your post.'), findsOneWidget);
+      expect(upload.uploadCalls, 0);
+
+      const text = 'Here is how I made it.';
+      await tester.enterText(body, text);
+      await tester.pumpAndSettle();
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      if (isNested) {
+        expect(find.text('Some images do not have alt text'), findsOneWidget);
+        expect(upload.uploadCalls, 0);
+        expect(submittedText, isNull);
+        await tester.tap(find.text('Post anyway'));
+        await tester.pumpAndSettle();
+      }
+
+      expect(upload.uploadCalls, 1);
+      expect(submittedText, text);
+      expect(submittedReply?.root, rootRef);
+      expect(submittedReply?.parent, PostRef(uri: target.uri, cid: target.cid));
+      expect(submittedImages, hasLength(1));
+      final photo = submittedImages!.single;
+      expect(photo.blob.ref.link, 'bafkimage');
+      expect(photo.alt, isNested ? '' : description);
+      expect(photo.aspectRatio?.width, 2);
+      expect(photo.aspectRatio?.height, 3);
+      expect(find.byType(PostComposerSheet), findsNothing);
+    });
+  }
 
   testWidgets(
     'IT-015 account switch during standard upload prevents create',
@@ -608,16 +710,41 @@ final class _GatedPostApiClient extends PostApiClient {
   }) async {
     uploadCalls += 1;
     await _gate.future;
-    return const UploadedImageBlob(
+    return UploadedImageBlob(
       blob: UploadedBlob(
         type: 'blob',
-        ref: UploadedBlobRef(link: 'bafkimage'),
-        mimeType: 'image/jpeg',
-        size: 3,
+        ref: const UploadedBlobRef(link: 'bafkimage'),
+        mimeType: mimeType,
+        size: bytes.length,
       ),
       cid: 'bafkimage',
-      mime: 'image/jpeg',
-      size: 3,
+      mime: mimeType,
+      size: bytes.length,
+    );
+  }
+}
+
+final class _ResponsePhotoPicker extends ComposerImages {
+  @override
+  Future<void> addImages() async {
+    final bytes = img.encodeJpg(img.Image(width: 2, height: 3));
+    state = ComposerImagesState(
+      images: [
+        ComposerImageDraft(
+          id: 'response-photo',
+          fileName: 'stitch.jpg',
+          mimeType: 'image/jpeg',
+          altText: '',
+          previewBytes: bytes,
+          phase: ImageReady(
+            bytes: bytes,
+            mimeType: 'image/jpeg',
+            width: 2,
+            height: 3,
+            sha256: sha256.convert(bytes).toString(),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -626,6 +753,7 @@ Future<void> _openComposer(
   WidgetTester tester, {
   List<dynamic> overrides = const [],
   String? composerId,
+  Post? replyTarget,
   SessionRegistry? registry,
   RecordingMessenger? messenger,
   LocalPostDraftSeed? draftSeed,
@@ -686,6 +814,7 @@ Future<void> _openComposer(
                               fullscreenDialog: true,
                               builder: (_) => PostComposerSheet(
                                 composerId: composerId,
+                                replyTarget: replyTarget,
                                 draftSeed: draftSeed,
                                 draftOwner: draftOwner,
                               ),

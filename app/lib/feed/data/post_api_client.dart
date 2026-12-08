@@ -171,7 +171,7 @@ class PostApiClient {
     cancelToken: cancelToken,
   );
 
-  /// POST /v1/posts — text-only create, optionally as a reply.
+  /// POST /v1/posts — create a post or reply, with optional attachments.
   ///
   /// AppView returns a synthetic [Post] populated from the PDS write
   /// response; the firehose-driven indexer hasn't necessarily caught
