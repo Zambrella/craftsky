@@ -153,8 +153,17 @@ CREATE TABLE pds_set_aggregates (
 
 func hashtagIndexerTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := testdb.WithSchema(t, craftskyPostsDDL)
-	if err := testdb.ApplyMigrations(context.Background(), pool, "000090_hashtag_spellings.up.sql"); err != nil {
+	return postIndexerTestPool(t, craftskyPostsDDL, "000090_hashtag_spellings.up.sql")
+}
+
+func postIndexerTestPool(t *testing.T, ddl string, migrations ...string) *pgxpool.Pool {
+	t.Helper()
+	pool := testdb.WithSchema(t, ddl)
+	migrations = append(migrations,
+		"000138_project_update_projection.up.sql",
+		"000139_project_link_projection.up.sql",
+	)
+	if err := testdb.ApplyMigrations(t.Context(), pool, migrations...); err != nil {
 		t.Fatal(err)
 	}
 	return pool
@@ -1810,7 +1819,7 @@ CREATE TABLE saved_posts (
     PRIMARY KEY (owner_did, post_uri)
 );
 `, "", 1)
-	pool := testdb.WithSchema(t, ddlWithoutSavedPosts)
+	pool := postIndexerTestPool(t, ddlWithoutSavedPosts)
 	idx := index.NewCraftskyPost(pool, testLogger())
 
 	err := idx.Handle(context.Background(), tap.Event{

@@ -100,6 +100,8 @@ type ProjectDefs_Project struct {
 	Common *ProjectDefs_ProjectCommon `json:"common" cborgen:"common"`
 	// details: Optional craft-specific fields. Open union — new crafts add new variants here without breaking existing records.
 	Details *ProjectDefs_Project_Details `json:"details,omitempty" cborgen:"details,omitempty"`
+	// update: Relationship to an existing make. Omit for the first post about a make.
+	Update *ProjectDefs_ProjectUpdate `json:"update,omitempty" cborgen:"update,omitempty"`
 }
 
 // ProjectDefs_ProjectCommon is a "projectCommon" in the social.craftsky.project.defs schema.
@@ -128,6 +130,16 @@ type ProjectDefs_ProjectCommon struct {
 	Tags []string `json:"tags,omitempty" cborgen:"tags,omitempty"`
 	// title: Optional project name, e.g. 'Hitchhiker Shawl' or 'Linen Summer Dress'. Clients showing grid/card views should fall back to truncated text when title is absent.
 	Title *string `json:"title,omitempty" cborgen:"title,omitempty"`
+}
+
+// ProjectDefs_ProjectUpdate is a "projectUpdate" in the social.craftsky.project.defs schema.
+//
+// Identifies the make and the earlier project post that this update continues. Both references are DID-based AT URIs in the author's social.craftsky.feed.post collection.
+type ProjectDefs_ProjectUpdate struct {
+	// makeUri: The initial project post's AT URI. Identifies the make even if that post is unavailable.
+	MakeUri string `json:"makeUri" cborgen:"makeUri"`
+	// previousUri: The AT URI of the exact project post the author continued from.
+	PreviousUri string `json:"previousUri" cborgen:"previousUri"`
 }
 
 // Optional craft-specific fields. Open union — new crafts add new variants here without breaking existing records.

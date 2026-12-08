@@ -337,7 +337,8 @@ func TestCreatePost_VerifiedVideoWritesStandardEmbed(t *testing.T) {
 		nilLogger(),
 		api.CreatePostHandlerOptions{VideoCompletionVerifier: verifier},
 	)
-	body := `{"text":"video post","sponsored":false,"embed":{"video":{"jobId":"private-job-id","blob":{"$type":"blob","ref":{"$link":"` + submittedCID + `"},"mimeType":"video/mp4","size":123},"alt":"Hands knitting","aspectRatio":{"width":16,"height":9}}}}`
+	const projectLinks = `[{"index":{"byteStart":0,"byteEnd":5},"features":[{"$type":"app.bsky.richtext.facet#link","uri":"https://app.craftsky.social/posts/did:plc:alice/3aaaaaaaaaaa2"}]},{"index":{"byteStart":6,"byteEnd":10},"features":[{"$type":"app.bsky.richtext.facet#link","uri":"https://app.craftsky.social/posts/did:plc:alice/3aaaaaaaaaab2"}]}]`
+	body := `{"text":"video post","sponsored":false,"facets":` + projectLinks + `,"embed":{"video":{"jobId":"private-job-id","blob":{"$type":"blob","ref":{"$link":"` + submittedCID + `"},"mimeType":"video/mp4","size":123},"alt":"Hands knitting","aspectRatio":{"width":16,"height":9}}}}`
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, authedReq(http.MethodPost, "/v1/posts", body, "did:plc:alice"))
 
@@ -347,6 +348,9 @@ func TestCreatePost_VerifiedVideoWritesStandardEmbed(t *testing.T) {
 	record, ok := pds.lastCreateRec.(map[string]any)
 	if !ok {
 		t.Fatalf("PDS record type = %T", pds.lastCreateRec)
+	}
+	if facets := mustJSON(t, record["facets"]); facets != projectLinks {
+		t.Fatalf("video publication changed its project link facets: %s", facets)
 	}
 	embed, ok := record["embed"].(map[string]any)
 	if !ok || embed["$type"] != "app.bsky.embed.video" || embed["alt"] != "Hands knitting" {

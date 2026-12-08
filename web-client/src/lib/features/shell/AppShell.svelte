@@ -1043,6 +1043,13 @@
 				></span
 			></a
 		>
+		<a href="/compose/project?update=1" onclick={chosePostType}
+			><Icon name="projectUpdate" bold /><span
+				><strong>Project update</strong><small
+					>Continue a project you’ve shared.</small
+				></span
+			></a
+		>
 	</div>
 </details>
 <dialog
@@ -1063,6 +1070,13 @@
 			><strong>Project post</strong><small
 				>Document something you’re making, with details like the craft, pattern,
 				materials, and progress.</small
+			></span
+		></a
+	>
+	<a href="/compose/project?update=1" onclick={chosePostType}
+		><Icon name="projectUpdate" bold /><span
+			><strong>Project update</strong><small
+				>Continue a project you’ve shared.</small
 			></span
 		></a
 	>

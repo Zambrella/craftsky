@@ -513,10 +513,11 @@
 		const p = post;
 		const store = pins;
 		const captured = revision;
-		if (!p || p.author.did !== did || !(await premium.require('Pin'))) return;
+		if (!p || p.author.did !== did) return;
+		const desired = !store.isPinned(p);
+		if (!(await premium.require('Pin'))) return;
 		const isCurrent = () => !dead && captured === revision && store === pins;
 		if (!isCurrent()) return;
-		const desired = !store.isPinned(p);
 		await action(
 			'post.togglePin',
 			async () => {
@@ -903,6 +904,10 @@
 									href={`/compose/edit?did=${encodeURIComponent(post.author.did)}&rkey=${encodeURIComponent(post.rkey)}`}
 									><Icon name="edit" />Edit</a
 								>
+								{#if post.project}<a
+										href={`/compose/project?updateDid=${encodeURIComponent(post.author.did)}&updateRkey=${encodeURIComponent(post.rkey)}`}
+										><Icon name="projectUpdate" />Project update</a
+									>{/if}
 								{#if pinSlot(post)}<button
 										disabled={busy || !!retry || pins.isPending(post)}
 										onclick={togglePin}

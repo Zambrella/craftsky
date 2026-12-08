@@ -17,12 +17,80 @@ import (
 	"social.craftsky/appview/internal/testdb"
 )
 
+func TestProjectPinRepresentativeExposesExactUnpinTargetOnlyToOwner(t *testing.T) {
+	migration, err := testdb.ReadMigration("000035_profile_pins.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := projectPostStoreTestPool(t, postStoreDDL+string(migration))
+	ctx := ownerlifecycle.WithExpectedGeneration(t.Context(), 1)
+	const owner = syntax.DID("did:plc:alice")
+	const viewer = "did:plc:viewer"
+	for _, did := range []string{owner.String(), viewer} {
+		seedMember(t, pool, did)
+		seedBskyProfile(t, pool, did, did, "")
+	}
+	base := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	original := seedPost(t, pool, owner.String(), "original", "Original", base)
+	update := seedPost(t, pool, owner.String(), "update", "Update", base.Add(time.Hour))
+	other := seedPost(t, pool, owner.String(), "other", "Other", base.Add(2*time.Hour))
+	for _, uri := range []string{original, update, other} {
+		seedProjectMaterialization(t, pool, uri, "social.craftsky.feed.defs#knitting", uri)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE craftsky_project_posts SET declared_make_uri=$2, declared_previous_uri=$2 WHERE uri=$1`, update, original); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE craftsky_posts SET publication_order=2 WHERE uri=$1`, update); err != nil {
+		t.Fatal(err)
+	}
+	pins := api.NewProfilePinStore(pool)
+	if _, err := pins.Pin(ctx, owner, owner, "original"); err != nil {
+		t.Fatal(err)
+	}
+	posts := api.NewPostStore(pool)
+	resolver := fakeResolver{handlesByDID: map[string]syntax.Handle{owner.String(): "alice.example"}}
+	handler := api.ListProjectsByAuthorHandler(posts, resolver, nilLogger(), pins)
+	for _, reader := range []string{owner.String(), viewer} {
+		req := authedReq(http.MethodGet, "/v1/profiles/@did:plc:alice/projects", "", reader)
+		req.SetPathValue("handleOrDid", owner.String())
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		var page struct {
+			Items []struct {
+				URI    string `json:"uri"`
+				Source string `json:"profilePinSourceUri"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil || res.Code != http.StatusOK || len(page.Items) != 2 {
+			t.Fatalf("%s project page: %d %s (err=%v)", reader, res.Code, res.Body, err)
+		}
+		wantSource := ""
+		if reader == owner.String() {
+			wantSource = original
+		}
+		if page.Items[0].URI != update || page.Items[0].Source != wantSource || page.Items[1].Source != "" {
+			t.Fatalf("%s project pin: %+v, want representative %s with source %q", reader, page.Items, update, wantSource)
+		}
+	}
+	removed, err := pins.Unpin(ctx, owner, syntax.ATURI(original))
+	if err != nil || removed.Operation != api.ProfilePinOperationUnpin || removed.State.ProjectPostURI != nil {
+		t.Fatalf("clear saved project pin: %+v, %v", removed, err)
+	}
+	if _, err := pins.Pin(ctx, owner, owner, "other"); err != nil {
+		t.Fatal(err)
+	}
+	stale, err := pins.Unpin(ctx, owner, syntax.ATURI(original))
+	if err != nil || stale.Operation != api.ProfilePinOperationNoop || stale.State.ProjectPostURI == nil || stale.State.ProjectPostURI.String() != other {
+		t.Fatalf("stale exact unpin changed replacement: %+v, %v", stale, err)
+	}
+}
+
 func TestProfilePinFirstPagePromotionAndMetadataOmission(t *testing.T) {
 	migration, err := testdb.ReadMigration("000035_profile_pins.up.sql")
 	if err != nil {
 		t.Fatalf("read profile pin migration: %v", err)
 	}
-	pool := testdb.WithSchema(t, postStoreDDL+string(migration))
+	pool := projectPostStoreTestPool(t, postStoreDDL+string(migration))
 	ctx := ownerlifecycle.WithExpectedGeneration(context.Background(), 1)
 	base := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	for _, did := range []string{"did:plc:alice", "did:plc:bob", "did:plc:carol", "did:plc:viewer"} {
@@ -133,7 +201,7 @@ func TestProfilePinTraversalIsUniqueAndPinChangesInvalidateCursor(t *testing.T) 
 	if err != nil {
 		t.Fatalf("read profile pin migration: %v", err)
 	}
-	pool := testdb.WithSchema(t, postStoreDDL+string(migration))
+	pool := projectPostStoreTestPool(t, postStoreDDL+string(migration))
 	ctx := ownerlifecycle.WithExpectedGeneration(context.Background(), 1)
 	base := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 	for _, did := range []string{"did:plc:alice", "did:plc:viewer"} {
@@ -234,7 +302,7 @@ func TestProfilePinPromotionRespectsAndRetainsViewerPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read profile pin migration: %v", err)
 	}
-	pool := testdb.WithSchema(t, postStoreDDL+string(migration))
+	pool := projectPostStoreTestPool(t, postStoreDDL+string(migration))
 	ctx := ownerlifecycle.WithExpectedGeneration(context.Background(), 1)
 	base := time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC)
 	for _, did := range []string{"did:plc:alice", "did:plc:viewer"} {

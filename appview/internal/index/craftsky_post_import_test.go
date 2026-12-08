@@ -13,7 +13,6 @@ import (
 	"social.craftsky/appview/internal/index"
 	"social.craftsky/appview/internal/notifications"
 	"social.craftsky/appview/internal/tap"
-	"social.craftsky/appview/internal/testdb"
 )
 
 // IT-010, REG-001, and REG-006: provenance follows the authoritative record
@@ -21,7 +20,7 @@ import (
 func TestCraftskyPostImportProvenanceFollowsAuthoritativeReplacement(t *testing.T) {
 	t.Parallel()
 
-	pool := testdb.WithSchema(t, craftskyPostsDDL)
+	pool := postIndexerTestPool(t, craftskyPostsDDL)
 	seedCraftskyMember(t, pool, "did:plc:author")
 	idx := index.NewCraftskyPost(pool, testLogger())
 
@@ -103,7 +102,7 @@ func TestCraftskyPostImportProvenanceFollowsAuthoritativeReplacement(t *testing.
 // AT-008, IT-013, and REG-004: the import source is silent while later
 // like/repost/quote/reply activity retains the ordinary notification path.
 func TestCraftskyPostImportSuppressesOnlySourceNotifications(t *testing.T) {
-	pool := testdb.WithSchema(t, craftskyPostsDDL)
+	pool := postIndexerTestPool(t, craftskyPostsDDL)
 	applyNotificationMigration(t, pool)
 
 	for _, did := range []string{"did:plc:author", "did:plc:recipient", "did:plc:actor"} {
@@ -309,7 +308,7 @@ func assertStoredPostRecord(
 }
 
 func TestImportedPostFutureDateCannotPinAuthorProfile(t *testing.T) {
-	pool := testdb.WithSchema(t, craftskyPostsDDL)
+	pool := postIndexerTestPool(t, craftskyPostsDDL)
 	seedCraftskyMember(t, pool, "did:plc:author")
 	event := tap.Event{URI: "at://did:plc:author/social.craftsky.feed.post/3aaaaaaaaaaa2", CID: "bafy-future-import", DID: "did:plc:author", Rkey: "3aaaaaaaaaaa2", Collection: "social.craftsky.feed.post", Action: "create", Record: json.RawMessage(`{"$type":"social.craftsky.feed.post","text":"future import","sponsored":false,"createdAt":"2050-01-01T00:00:00Z","externalImport":{"source":"instagram"}}`)}
 	if err := index.NewCraftskyPost(pool, testLogger()).Handle(context.Background(), event); err != nil {

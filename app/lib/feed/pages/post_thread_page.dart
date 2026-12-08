@@ -20,6 +20,7 @@ import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/moderation/widgets/report_flow.dart';
 import 'package:craftsky_app/profile/models/profile_handle.dart';
 import 'package:craftsky_app/projects/widgets/project_card.dart';
+import 'package:craftsky_app/projects/widgets/project_history.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/shared/browsing/browsing_context.dart';
@@ -607,64 +608,67 @@ class _CommentSectionBodyState extends ConsumerState<_CommentSectionBody> {
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: spacing.sp2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PostCard(
-                  post: widget.section.post,
-                  initialImageCid: widget.initialImageCid,
-                  allowProfilePinAction: true,
-                  projectVariant: ProjectCardVariant.detail,
-                  replyTooltip: l10n.postCommentAction,
-                  replyRequiresAccount: true,
-                  onReply: () => showPostComposerSheet(
-                    context,
-                    replyTarget: widget.section.post,
-                  ),
-                  onLike: () => ref
-                      .read(toggleLikePostProvider.notifier)
-                      .toggle(post: widget.section.post),
-                  onRepost: () => ref
-                      .read(toggleRepostPostProvider.notifier)
-                      .toggle(post: widget.section.post),
-                  onQuote: (imageIndex) => unawaited(
-                    showPostComposerSheet(
+            child: ProjectHistoryTimeline(
+              post: widget.section.post,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PostCard(
+                    post: widget.section.post,
+                    initialImageCid: widget.initialImageCid,
+                    allowProfilePinAction: true,
+                    projectVariant: ProjectCardVariant.detail,
+                    replyTooltip: l10n.postCommentAction,
+                    replyRequiresAccount: true,
+                    onReply: () => showPostComposerSheet(
                       context,
-                      quoteTarget: widget.section.post,
-                      quoteImageIndex: imageIndex,
+                      replyTarget: widget.section.post,
                     ),
-                  ),
-                  onDelete: _deleteIfViewerOwned(widget.section.post),
-                  onReport: _reportIfViewerNotOwner(widget.section.post),
-                ),
-                if (root.likeCount > 0 ||
-                    root.repostCount > 0 ||
-                    root.quoteCount > 0)
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: spacing.sp4),
-                    child: PostInteractionSummary(
-                      post: root,
-                      onLikes: ref.watch(isGuestBrowsingProvider)
-                          ? () => unawaited(showGuestSignIn(context, ref))
-                          : () => PostLikesRoute(
-                              did: widget.section.post.author.did.toString(),
-                              rkey: widget.section.post.rkey.toString(),
-                            ).push<void>(context),
-                      onReposts: ref.watch(isGuestBrowsingProvider)
-                          ? () => unawaited(showGuestSignIn(context, ref))
-                          : () => PostRepostsRoute(
-                              did: widget.section.post.author.did.toString(),
-                              rkey: widget.section.post.rkey.toString(),
-                            ).push<void>(context),
-                      onQuotes: ref.watch(isGuestBrowsingProvider)
-                          ? () => unawaited(showGuestSignIn(context, ref))
-                          : () => PostQuotesRoute(
-                              did: widget.section.post.author.did.toString(),
-                              rkey: widget.section.post.rkey.toString(),
-                            ).push<void>(context),
+                    onLike: () => ref
+                        .read(toggleLikePostProvider.notifier)
+                        .toggle(post: widget.section.post),
+                    onRepost: () => ref
+                        .read(toggleRepostPostProvider.notifier)
+                        .toggle(post: widget.section.post),
+                    onQuote: (imageIndex) => unawaited(
+                      showPostComposerSheet(
+                        context,
+                        quoteTarget: widget.section.post,
+                        quoteImageIndex: imageIndex,
+                      ),
                     ),
+                    onDelete: _deleteIfViewerOwned(widget.section.post),
+                    onReport: _reportIfViewerNotOwner(widget.section.post),
                   ),
-              ],
+                  if (root.likeCount > 0 ||
+                      root.repostCount > 0 ||
+                      root.quoteCount > 0)
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: spacing.sp4),
+                      child: PostInteractionSummary(
+                        post: root,
+                        onLikes: ref.watch(isGuestBrowsingProvider)
+                            ? () => unawaited(showGuestSignIn(context, ref))
+                            : () => PostLikesRoute(
+                                did: widget.section.post.author.did.toString(),
+                                rkey: widget.section.post.rkey.toString(),
+                              ).push<void>(context),
+                        onReposts: ref.watch(isGuestBrowsingProvider)
+                            ? () => unawaited(showGuestSignIn(context, ref))
+                            : () => PostRepostsRoute(
+                                did: widget.section.post.author.did.toString(),
+                                rkey: widget.section.post.rkey.toString(),
+                              ).push<void>(context),
+                        onQuotes: ref.watch(isGuestBrowsingProvider)
+                            ? () => unawaited(showGuestSignIn(context, ref))
+                            : () => PostQuotesRoute(
+                                did: widget.section.post.author.did.toString(),
+                                rkey: widget.section.post.rkey.toString(),
+                              ).push<void>(context),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

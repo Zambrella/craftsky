@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	craftskylex "social.craftsky/appview/internal/lexicon/craftsky"
 	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/pdscommands"
@@ -73,6 +74,7 @@ type PublicationProcessorOptions struct {
 	Objects         PrivateObjectStore
 	Now             func() time.Time
 	Validate        func(context.Context, syntax.DID, Payload) error
+	ProjectPolicies ProjectPolicies
 	MaxMediaBytes   int64
 	Observer        OperationalObserver
 }
@@ -86,6 +88,7 @@ type PublicationProcessor struct {
 	objects         PrivateObjectStore
 	now             func() time.Time
 	validate        func(context.Context, syntax.DID, Payload) error
+	projectPolicies ProjectPolicies
 	maxMediaBytes   int64
 	observer        OperationalObserver
 }
@@ -108,7 +111,7 @@ func NewPublicationProcessor(options PublicationProcessorOptions) (*PublicationP
 	}
 	return &PublicationProcessor{store: options.Store, sessions: options.Sessions,
 		newCommands: options.NewCommands, objects: options.Objects, now: options.Now,
-		validate: options.Validate, maxMediaBytes: options.MaxMediaBytes,
+		validate: options.Validate, projectPolicies: options.ProjectPolicies, maxMediaBytes: options.MaxMediaBytes,
 		withPlusAccess:  options.WithPlusAccess,
 		checkPlusAccess: options.CheckPlusAccess,
 		observer:        options.Observer}, nil
@@ -180,6 +183,7 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 		return nil
 	}
 	recordBytes := snapshot.FrozenRecord
+	var payload Payload
 	if !snapshot.Dispatched {
 		if p.checkPlusAccess != nil {
 			paid, err := p.checkPlusAccess(ctx, claim.OwnerDID)
@@ -193,7 +197,7 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 		if !item.Manual && !AutomaticPublicationEligible(snapshot.ScheduledAt, p.now().UTC()) {
 			return p.recordFailure(ctx, claim, ErrAutomaticCutoffExceeded, false)
 		}
-		payload, err := DecodePayload(snapshot.Payload)
+		payload, err = DecodePayload(snapshot.Payload)
 		if err != nil {
 			return p.recordFailure(ctx, claim, ErrPolicyInvalid, item.Manual)
 		}
@@ -305,6 +309,20 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 					effectCtx = context.WithValue(effectCtx, publicationStageKey{}, stage)
 					if err := p.uploadPrivateMedia(effectCtx, effects, claim, expectedOwners, snapshot.Media); err != nil {
 						return p.handleEffectFailure(effectCtx, claim, scheduledBlobEffect, err, item.Manual)
+					}
+					if p.projectPolicies.appliesTo(payload) {
+						authorizeDispatch = func(ctx context.Context, tx pgx.Tx) error {
+							if source := payload.ProjectUpdateSource; source != nil && claim.Rkey <= source.PreviousURI.RecordKey() {
+								return ErrProjectUpdateSourceUnavailable
+							}
+							// The stored snapshot passed source admission when saved. An
+							// exact predecessor may have been removed in the meantime.
+							err := p.projectPolicies.validate(ctx, tx, claim.OwnerDID, payload, true)
+							if err == nil || errors.Is(err, ErrProjectLinkLimit) || errors.Is(err, ErrProjectUpdateSourceUnavailable) {
+								return err
+							}
+							return errors.Join(errProjectAdmissionUnavailable, err)
+						}
 					}
 				}
 				stage = "record_write"
@@ -470,6 +488,9 @@ func (p *PublicationProcessor) handleScheduledCommandFailure(
 	err error,
 	manual bool,
 ) error {
+	if errors.Is(err, ErrProjectLinkLimit) || errors.Is(err, ErrProjectUpdateSourceUnavailable) || errors.Is(err, errProjectAdmissionUnavailable) {
+		return p.recordFailure(ctx, claim, err, manual)
+	}
 	if errors.Is(err, ownerlifecycle.ErrGenerationChanged) ||
 		errors.Is(err, ownerlifecycle.ErrOwnerNotActive) ||
 		errors.Is(err, ownerlifecycle.ErrTerminalOwner) ||
@@ -685,8 +706,29 @@ func publicationRecord(payload Payload, blobs []map[string]any, createdAt time.T
 	if len(payload.Langs) > 0 {
 		record["langs"] = payload.Langs
 	}
+	if payload.ProjectUpdateSource != nil && (payload.Kind != PostKindProject || len(payload.Project) == 0) {
+		return nil, ErrPolicyInvalid
+	}
 	if len(payload.Project) > 0 {
-		record["project"] = payload.Project
+		var project map[string]json.RawMessage
+		if err := json.Unmarshal(payload.Project, &project); err != nil || project == nil {
+			return nil, ErrPolicyInvalid
+		}
+		if _, supplied := project["update"]; supplied {
+			return nil, ErrPolicyInvalid
+		}
+		if payload.ProjectUpdateSource == nil {
+			record["project"] = payload.Project
+		} else {
+			relation, err := json.Marshal(craftskylex.ProjectDefs_ProjectUpdate{
+				MakeUri: payload.ProjectUpdateSource.MakeURI.String(), PreviousUri: payload.ProjectUpdateSource.PreviousURI.String(),
+			})
+			if err != nil {
+				return nil, err
+			}
+			project["update"] = relation
+			record["project"] = project
+		}
 	}
 	if len(blobs) > 0 {
 		images := make([]map[string]any, 0, len(payload.Media))

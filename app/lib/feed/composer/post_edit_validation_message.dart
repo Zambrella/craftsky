@@ -3,7 +3,9 @@ import 'package:craftsky_app/shared/api/api_exception.dart';
 
 /// Use localized control names, never server prose or raw schema paths.
 String? postEditValidationMessage(AppLocalizations l10n, Object? error) {
-  if (error is! ApiBadRequest || error.details.fields.isEmpty) return null;
+  if (error is! ApiBadRequest) return null;
+  if (error.code == 'project_link_limit') return l10n.projectLinkLimit;
+  if (error.details.fields.isEmpty) return null;
   final labels = <String>{
     for (final field in error.details.fields.keys)
       switch (field) {

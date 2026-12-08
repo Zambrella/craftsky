@@ -1,3 +1,4 @@
+import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/shared/link/external_link.dart';
@@ -40,6 +41,13 @@ class FacetActionHandler {
             await UserProfileRoute(did: Did.parse(did)).push<void>(context);
           }
         case LinkFacetFeature(uri: final uriText):
+          if (projectPostAddressFromPermalink(uriText) case final post?) {
+            await PostThreadRoute(
+              did: post.did.value,
+              rkey: post.rkey.value,
+            ).push<void>(context);
+            return;
+          }
           final uri = normalizeExternalLinkUri(uriText);
           if (uri == null) return;
           await confirmAndLaunchExternalLink(

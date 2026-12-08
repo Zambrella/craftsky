@@ -57,6 +57,11 @@ void main() {
 
     expect(find.text('Regular post'), findsOneWidget);
     expect(find.text('Project post'), findsOneWidget);
+    expect(find.text('Project update'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Project update')).dy,
+      greaterThan(tester.getTopLeft(find.text('Project post')).dy),
+    );
 
     await tester.tap(find.text('Project post'));
     await tester.pumpAndSettle();

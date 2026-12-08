@@ -58,6 +58,7 @@ final class PublicReadRequest {
                   'likes',
                   'reposts',
                   'quotes',
+                  'project-history',
                 ].contains(parts[3])));
     final caption =
         area == 'posts' &&
@@ -93,6 +94,7 @@ final class PublicReadRequest {
     }
     final allowed = <String>{
       if (paged) ...['limit', 'cursor'],
+      if (post && parts.last == 'project-history') 'direction',
       if (search) 'q',
       if (feed) ...[
         'sort',
@@ -124,6 +126,18 @@ final class PublicReadRequest {
   final String? section;
   Object? adapt(Object? value) {
     if (path.contains('/video-captions/')) return value;
+    if (path.endsWith('/project-history') &&
+        value is Map &&
+        value['items'] is List) {
+      return {
+        'cursor': value['cursor'],
+        'items': [
+          for (final item
+              in (value['items'] as List).whereType<Map<Object?, Object?>>())
+            {'kind': item['kind'], 'post': adaptPublicDisplay(item['post'])},
+        ],
+      };
+    }
     if (section != null && value is Map && value['replies'] is Map) {
       final replies = value['replies'] as Map;
       final items = (replies['items'] as List? ?? [])

@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"social.craftsky/appview/internal/api"
-	"social.craftsky/appview/internal/testdb"
 )
 
 const profileStoreDDL = `
@@ -139,9 +139,16 @@ CREATE TABLE moderation_outputs (
 );
 ` + profileRelationshipDDL
 
+func profileStoreTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	return projectPostStoreTestPool(t, profileStoreDDL+`
+CREATE TABLE craftsky_project_posts (uri TEXT PRIMARY KEY REFERENCES craftsky_posts(uri));
+`)
+}
+
 func TestProfileStore_ReadByDID_ProfileSummaryCountsRootPosts(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Second)
 
@@ -195,7 +202,7 @@ func TestProfileStore_ReadByDID_ProfileSummaryCountsRootPosts(t *testing.T) {
 
 func TestProfileStore_ReadByDID_HiddenAccountReturnsNotFound(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `INSERT INTO craftsky_profiles (did, crafts, record_cid) VALUES ('did:plc:bob', '{}', 'cid')`); err != nil {
 		t.Fatalf("seed profile: %v", err)
@@ -211,7 +218,7 @@ func TestProfileStore_ReadByDID_HiddenAccountReturnsNotFound(t *testing.T) {
 
 func TestProfileStore_ReadByDID_HiddenCraftskyAccountWithBlueskyCacheReturnsNotFound(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `INSERT INTO craftsky_profiles (did, crafts, record_cid) VALUES ('did:plc:bob', '{}', 'cid')`); err != nil {
 		t.Fatalf("seed craftsky profile: %v", err)
@@ -230,7 +237,7 @@ func TestProfileStore_ReadByDID_HiddenCraftskyAccountWithBlueskyCacheReturnsNotF
 
 func TestProfileStore_ReadByDID_HiddenNonCraftskyAccountReturnsNotFound(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `INSERT INTO bluesky_profiles (did, display_name, record_cid) VALUES ('did:plc:carol', 'Carol', 'cid-bsky')`); err != nil {
 		t.Fatalf("seed bluesky profile: %v", err)
@@ -246,7 +253,7 @@ func TestProfileStore_ReadByDID_HiddenNonCraftskyAccountReturnsNotFound(t *testi
 
 func TestProfileStore_ReadByDID_WarnedNonCraftskyAccountRemainsNotFound(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `INSERT INTO bluesky_profiles (did, display_name, record_cid) VALUES ('did:plc:carol', 'Carol', 'cid-bsky')`); err != nil {
 		t.Fatalf("seed bluesky profile: %v", err)
@@ -267,7 +274,7 @@ func TestProfileStore_ReadByDID_WarnedNonCraftskyAccountRemainsNotFound(t *testi
 
 func TestProfileStore_Read_AttachesWarningMetadataWithoutRawReason(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	now := time.Date(2026, 5, 30, 12, 0, 0, 0, time.UTC)
 
@@ -310,7 +317,7 @@ func TestProfileStore_Read_AttachesWarningMetadataWithoutRawReason(t *testing.T)
 
 func TestProfileStore_ReadByDID_MutualFollowerCountUsesViewerGraph(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 
 	for _, did := range []string{
@@ -360,7 +367,7 @@ func TestProfileStore_ReadByDID_MutualFollowerCountUsesViewerGraph(t *testing.T)
 
 func TestProfileStore_ListMutualFollowers_PaginatesDisplayRows(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	base := time.Date(2026, 5, 27, 12, 0, 0, 0, time.UTC)
 
@@ -446,7 +453,7 @@ func TestProfileStore_ListMutualFollowers_PaginatesDisplayRows(t *testing.T) {
 
 func TestProfileStore_ListFollowersAndFollowing_OrderNewestFirst(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	base := time.Date(2026, 5, 27, 12, 0, 0, 0, time.UTC)
 
@@ -503,7 +510,7 @@ func TestProfileStore_ListFollowersAndFollowing_OrderNewestFirst(t *testing.T) {
 
 func TestProfileStore_ListFollowingUsesAggregateActivationCursor(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	base := time.Date(2026, 9, 24, 12, 0, 0, 0, time.UTC)
 
@@ -569,7 +576,7 @@ func TestProfileStore_SocialSummaryIndexesCoverOrderedQueries(t *testing.T) {
 
 func TestProfileStore_ReadByDID_MemberWithBothRows(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 
 	_, err := pool.Exec(ctx,
@@ -613,7 +620,7 @@ func TestProfileStore_ReadByDID_MemberWithBothRows(t *testing.T) {
 
 func TestProfileStore_ReadByDID_NonMember(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	store := api.NewProfileStore(pool)
 	_, err := store.Read(context.Background(), "did:plc:nobody", "did:plc:viewer")
 	if err == nil {
@@ -626,7 +633,7 @@ func TestProfileStore_ReadByDID_NonMember(t *testing.T) {
 
 func TestProfileStore_ReadByDID_MemberWithoutBlueskyRow(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	_, _ = pool.Exec(ctx,
 		`INSERT INTO craftsky_profiles (did, crafts, record_cid) VALUES ($1, $2, $3)`,
@@ -647,7 +654,7 @@ func TestProfileStore_ReadByDID_MemberWithoutBlueskyRow(t *testing.T) {
 
 func TestProfileStore_ReadByDID_CraftskyOnlyCounts(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 
 	// Craftsky members.
@@ -702,7 +709,7 @@ func TestProfileStore_ReadByDID_CraftskyOnlyCounts(t *testing.T) {
 
 func TestProfileStore_ReadByDID_NonCraftskyBlueskyCacheIsNotMembership(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 
 	if _, err := pool.Exec(ctx, `
@@ -721,7 +728,7 @@ func TestProfileStore_ReadByDID_NonCraftskyBlueskyCacheIsNotMembership(t *testin
 
 func TestProfileStore_ReadByDID_NonCraftskyFollowDoesNotMakeMember(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 
 	if _, err := pool.Exec(ctx, `
@@ -744,7 +751,7 @@ func TestProfileStore_ReadByDID_NonCraftskyFollowDoesNotMakeMember(t *testing.T)
 
 func TestProfileStore_ReadByDID_DoesNotHydrateNonCraftskyWhenCacheMisses(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 
 	store := api.NewProfileStore(pool)
@@ -755,7 +762,7 @@ func TestProfileStore_ReadByDID_DoesNotHydrateNonCraftskyWhenCacheMisses(t *test
 }
 
 func TestProfileFollowListsKeepViewerStatePrivateAndFilterBlocks(t *testing.T) {
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
   INSERT INTO craftsky_profiles(did,record_cid) VALUES

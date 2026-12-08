@@ -6734,9 +6734,13 @@ func (t *ProjectDefs_Project) MarshalCBOR(w io.Writer) error {
 	}
 
 	cw := cbg.NewCborWriter(w)
-	fieldCount := 2
+	fieldCount := 3
 
 	if t.Details == nil {
+		fieldCount--
+	}
+
+	if t.Update == nil {
 		fieldCount--
 	}
 
@@ -6758,6 +6762,25 @@ func (t *ProjectDefs_Project) MarshalCBOR(w io.Writer) error {
 
 	if err := t.Common.MarshalCBOR(cw); err != nil {
 		return err
+	}
+
+	// t.Update (craftsky.ProjectDefs_ProjectUpdate) (struct)
+	if t.Update != nil {
+
+		if len("update") > 1000000 {
+			return xerrors.Errorf("Value in field \"update\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("update"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("update")); err != nil {
+			return err
+		}
+
+		if err := t.Update.MarshalCBOR(cw); err != nil {
+			return err
+		}
 	}
 
 	// t.Details (craftsky.ProjectDefs_Project_Details) (struct)
@@ -6838,6 +6861,26 @@ func (t *ProjectDefs_Project) UnmarshalCBOR(r io.Reader) (err error) {
 					t.Common = new(ProjectDefs_ProjectCommon)
 					if err := t.Common.UnmarshalCBOR(cr); err != nil {
 						return xerrors.Errorf("unmarshaling t.Common pointer: %w", err)
+					}
+				}
+
+			}
+			// t.Update (craftsky.ProjectDefs_ProjectUpdate) (struct)
+		case "update":
+
+			{
+
+				b, err := cr.ReadByte()
+				if err != nil {
+					return err
+				}
+				if b != cbg.CborNull[0] {
+					if err := cr.UnreadByte(); err != nil {
+						return err
+					}
+					t.Update = new(ProjectDefs_ProjectUpdate)
+					if err := t.Update.UnmarshalCBOR(cr); err != nil {
+						return xerrors.Errorf("unmarshaling t.Update pointer: %w", err)
 					}
 				}
 
@@ -7662,6 +7705,140 @@ func (t *ProjectDefs_ProjectCommon) UnmarshalCBOR(r io.Reader) (err error) {
 					}
 
 				}
+			}
+
+		default:
+			// Field doesn't exist on this type, so ignore it
+			if err := cbg.ScanForLinks(r, func(cid.Cid) {}); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+func (t *ProjectDefs_ProjectUpdate) MarshalCBOR(w io.Writer) error {
+	if t == nil {
+		_, err := w.Write(cbg.CborNull)
+		return err
+	}
+
+	cw := cbg.NewCborWriter(w)
+
+	if _, err := cw.Write([]byte{162}); err != nil {
+		return err
+	}
+
+	// t.MakeUri (string) (string)
+	if len("makeUri") > 1000000 {
+		return xerrors.Errorf("Value in field \"makeUri\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("makeUri"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("makeUri")); err != nil {
+		return err
+	}
+
+	if len(t.MakeUri) > 1000000 {
+		return xerrors.Errorf("Value in field t.MakeUri was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.MakeUri))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.MakeUri)); err != nil {
+		return err
+	}
+
+	// t.PreviousUri (string) (string)
+	if len("previousUri") > 1000000 {
+		return xerrors.Errorf("Value in field \"previousUri\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("previousUri"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("previousUri")); err != nil {
+		return err
+	}
+
+	if len(t.PreviousUri) > 1000000 {
+		return xerrors.Errorf("Value in field t.PreviousUri was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.PreviousUri))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.PreviousUri)); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (t *ProjectDefs_ProjectUpdate) UnmarshalCBOR(r io.Reader) (err error) {
+	*t = ProjectDefs_ProjectUpdate{}
+
+	cr := cbg.NewCborReader(r)
+
+	maj, extra, err := cr.ReadHeader()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
+	}()
+
+	if maj != cbg.MajMap {
+		return fmt.Errorf("cbor input should be of type map")
+	}
+
+	if extra > cbg.MaxLength {
+		return fmt.Errorf("ProjectDefs_ProjectUpdate: map struct too large (%d)", extra)
+	}
+
+	n := extra
+
+	nameBuf := make([]byte, 11)
+	for i := uint64(0); i < n; i++ {
+		nameLen, ok, err := cbg.ReadFullStringIntoBuf(cr, nameBuf, 1000000)
+		if err != nil {
+			return err
+		}
+
+		if !ok {
+			// Field doesn't exist on this type, so ignore it
+			if err := cbg.ScanForLinks(cr, func(cid.Cid) {}); err != nil {
+				return err
+			}
+			continue
+		}
+
+		switch string(nameBuf[:nameLen]) {
+		// t.MakeUri (string) (string)
+		case "makeUri":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.MakeUri = string(sval)
+			}
+			// t.PreviousUri (string) (string)
+		case "previousUri":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.PreviousUri = string(sval)
 			}
 
 		default:

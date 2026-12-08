@@ -18,6 +18,35 @@ function dependencies() {
 }
 
 describe('scheduled editor payload', () => {
+	it('keeps the reviewed source and structured snapshot in a scheduled project update', async () => {
+		const draft = newDraft('did:plc:maker', 'project');
+		draft.text = 'Ready to wear';
+		draft.project = {
+			common: {
+				craftType: 'social.craftsky.feed.defs#knitting',
+				title: 'My socks'
+			}
+		};
+		draft.projectUpdateSource = {
+			makeUri: 'at://did:plc:maker/social.craftsky.feed.post/first',
+			previousUri: 'at://did:plc:maker/social.craftsky.feed.post/previous'
+		};
+		const api = dependencies();
+		const payload = await buildSchedulePayload(
+			draft,
+			api,
+			new AbortController().signal,
+			vi.fn()
+		);
+		expect(payload).toMatchObject({
+			text: draft.text,
+			project: draft.project,
+			projectUpdateSource: draft.projectUpdateSource
+		});
+		expect(payload.project).not.toHaveProperty('update');
+		expect(payload).not.toHaveProperty('media');
+		expect(api.schedules.stageMedia).not.toHaveBeenCalled();
+	});
 	it('retains original annotations and craft tags, then replaces changed content', async () => {
 		const draft = newDraft('did:plc:maker');
 		draft.text = '@original.example ';

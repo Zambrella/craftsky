@@ -211,6 +211,20 @@ func TestValidatePostCreate_AcceptsMinimalProject(t *testing.T) {
 	}
 }
 
+func TestPostCreateRejectsCallerSuppliedProjectUpdateRelationship(t *testing.T) {
+	const request = `{
+		"text":"an update", "sponsored":false,
+		"project":{
+			"common":{"craftType":"social.craftsky.feed.defs#knitting"},
+			"update":{"makeUri":"at://did:plc:another/social.craftsky.feed.post/3aaaaaaaaaaa2","previousUri":"at://did:plc:another/social.craftsky.feed.post/3aaaaaaaaaaa2"}
+		}
+	}`
+	_, err := api.DecodePostCreate(strings.NewReader(request))
+	if field, ok := err.(*api.FieldError); !ok || field.Fields["project.update"] == "" {
+		t.Fatalf("expected project.update rejection, got %v", err)
+	}
+}
+
 func TestValidatePostCreate_RejectsProjectWithReplyQuoteOrUnsupportedCraft(t *testing.T) {
 	t.Parallel()
 

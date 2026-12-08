@@ -71,6 +71,9 @@ func (s *Store) PrepareManualPublication(
 	if err := lockEditableScheduledPost(ctx, tx, params.OwnerDID, params.ID, ownerGeneration); err != nil {
 		return WorkItem{}, err
 	}
+	if err := s.validateProjectAdmission(ctx, tx, params.OwnerDID, params.PayloadBytes); err != nil {
+		return WorkItem{}, err
+	}
 
 	if err := replaceScheduledMedia(ctx, tx, params, ownerGeneration, mediaReferences); err != nil {
 		return WorkItem{}, err

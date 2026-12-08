@@ -107,6 +107,14 @@ func GetPostHandler(
 			return
 		}
 		resp := buildPostResponse(row, handle, store)
+		if nav, ok := store.(projectNavigationReader); ok && row.IsProject {
+			resp.ProjectNavigation, err = nav.ReadProjectNavigation(r.Context(), syntax.ATURI(row.URI), viewerDID.String())
+			if err != nil && !errors.Is(err, ErrPostNotFound) {
+				observability.ReportRequestFailure(r.Context(), err, "api.GetPostHandler", "project_navigation")
+				envelope.WriteError(w, http.StatusInternalServerError, "internal_error", "project navigation lookup failed", runID, nil)
+				return
+			}
+		}
 		ApplyPostAuthorViewerState(resp, relationshipState)
 		applyEngagementSummary(resp, summaries[row.URI])
 		if err := attachQuoteView(r.Context(), store, resolver, resp); err != nil {

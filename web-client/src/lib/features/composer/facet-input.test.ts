@@ -3,6 +3,21 @@ import { activeFacetToken, replaceFacetToken } from './facet-input.ts';
 import { projectFacets } from './model.ts';
 
 describe('inline facet editing', () => {
+	it('opens project suggestions after a literal space or at the start only', () => {
+		expect(activeFacetToken('!', 1, 1, true)).toEqual({
+			kind: 'project',
+			start: 0,
+			end: 1,
+			query: ''
+		});
+		expect(activeFacetToken('🧶 !söck after', 8, 8, true)?.query).toBe('söck');
+		for (const text of ['word!', 'word\t!', 'word\n!', '(!', 'word!tag']) {
+			expect(
+				activeFacetToken(text, text.length, text.length, true)
+			).toBeUndefined();
+		}
+		expect(activeFacetToken('!', 1)).toBeUndefined();
+	});
 	it('detects a partial mention at the caret and replaces the whole token without losing suffix text', () => {
 		const text = '🧶 Hi @alicesuffix after';
 		const caret = text.indexOf('@') + 3;

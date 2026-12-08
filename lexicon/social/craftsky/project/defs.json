@@ -31,6 +31,31 @@
             "social.craftsky.project.felting#details"
           ],
           "description": "Optional craft-specific fields. Open union \u2014 new crafts add new variants here without breaking existing records."
+        },
+        "update": {
+          "type": "ref",
+          "ref": "#projectUpdate",
+          "description": "Relationship to an existing make. Omit for the first post about a make."
+        }
+      }
+    },
+    "projectUpdate": {
+      "type": "object",
+      "description": "Identifies the make and the earlier project post that this update continues. Both references are DID-based AT URIs in the author's social.craftsky.feed.post collection.",
+      "required": [
+        "makeUri",
+        "previousUri"
+      ],
+      "properties": {
+        "makeUri": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "The initial project post's AT URI. Identifies the make even if that post is unavailable."
+        },
+        "previousUri": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "The AT URI of the exact project post the author continued from."
         }
       }
     },

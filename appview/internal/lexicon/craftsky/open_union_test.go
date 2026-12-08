@@ -118,3 +118,44 @@ func TestUnknownProjectUnionJSONAndCBORRoundTrip(t *testing.T) {
 		t.Fatal("stale unknown variant retained after decoding a known one")
 	}
 }
+
+func TestProjectUpdatesJSONAndCBORRoundTrip(t *testing.T) {
+	for _, update := range []string{
+		``,
+		`,"update":{"makeUri":"at://did:plc:alice/social.craftsky.feed.post/3aaaaaaaaaaa2","previousUri":"at://did:plc:alice/social.craftsky.feed.post/3aaaaaaaaaab2"}`,
+	} {
+		raw := []byte(`{
+			"common":{"craftType":"social.craftsky.feed.defs#knitting"},
+			"details":{"$type":"social.craftsky.project.future#details","nested":{"number":9007199254740993}}` + update + `}`)
+		var project craftsky.ProjectDefs_Project
+		if err := json.Unmarshal(raw, &project); err != nil {
+			t.Fatal(err)
+		}
+		var cbor bytes.Buffer
+		if err := project.MarshalCBOR(&cbor); err != nil {
+			t.Fatal(err)
+		}
+		var decoded craftsky.ProjectDefs_Project
+		if err := decoded.UnmarshalCBOR(&cbor); err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(&decoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want, got map[string]any
+		for _, value := range []struct {
+			data   []byte
+			target *map[string]any
+		}{{raw, &want}, {encoded, &got}} {
+			decoder := json.NewDecoder(bytes.NewReader(value.data))
+			decoder.UseNumber()
+			if err := decoder.Decode(value.target); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("round trip got %s, want %s", encoded, raw)
+		}
+	}
+}

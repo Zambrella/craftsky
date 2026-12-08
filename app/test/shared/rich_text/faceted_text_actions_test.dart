@@ -1,7 +1,11 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/shared/rich_text/providers/facet_action_providers.dart';
 import 'package:craftsky_app/shared/rich_text/widgets/faceted_text.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
+import 'package:craftsky_app/theme/craftsky_icons.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -98,6 +102,54 @@ void main() {
       expect(find.text('search:SockKAL'), findsOneWidget);
     });
 
+    testWidgets('only the named project link has a clickable Notebook icon', (
+      tester,
+    ) async {
+      const rawUrl = 'https://app.craftsky.social/posts/did:plc:alice/regular';
+      final router = _router(
+        FacetedText(
+          text: 'Birch socks $rawUrl',
+          showProjectLinkIcon: true,
+          facets: [
+            _facet(0, 11, {
+              r'$type': 'app.bsky.richtext.facet#link',
+              'uri': 'https://app.craftsky.social/posts/did:plc:alice/earlier',
+            }),
+            _facet(12, 12 + rawUrl.length, {
+              r'$type': 'app.bsky.richtext.facet#link',
+              'uri': rawUrl,
+            }),
+          ],
+        ),
+      );
+
+      await _pump(tester, router: router);
+      final icon = find.byIcon(CraftskyIcons.projectPost);
+      expect(icon, findsOneWidget);
+      final link = find.bySemanticsLabel('Birch socks');
+      expect(link, findsOneWidget);
+      expect(
+        tester
+            .getSemantics(link)
+            .getSemanticsData()
+            .hasAction(
+              SemanticsAction.tap,
+            ),
+        isTrue,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(find.text('post:did:plc:alice/earlier'), findsOneWidget);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      await tester.tap(icon);
+      await tester.pumpAndSettle();
+      expect(find.text('post:did:plc:alice/earlier'), findsOneWidget);
+    });
+
     testWidgets('AT-006 destination failures do not crash', (tester) async {
       final router = _router(
         FacetedText(
@@ -165,6 +217,14 @@ GoRouter _router(Widget home) {
         path: '/search/tags',
         builder: (context, state) => Scaffold(
           body: Text('search:${state.uri.queryParameters['tag']}'),
+        ),
+      ),
+      GoRoute(
+        path: '/posts/:did/:rkey',
+        builder: (context, state) => Scaffold(
+          body: Text(
+            'post:${state.pathParameters['did']}/${state.pathParameters['rkey']}',
+          ),
         ),
       ),
     ],

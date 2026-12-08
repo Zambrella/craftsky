@@ -29,8 +29,11 @@
 		MutationOutcomeUnknownError,
 		isDefinitiveWriteFailure,
 		type CraftskyAPI,
+		type Facet,
 		type JsonObject,
 		type Post,
+		type ProjectTarget,
+		type ProjectUpdateSeed,
 		type StrongRef
 	} from '#lib/api/client.ts';
 	import {
@@ -41,7 +44,7 @@
 		type PendingWrite
 	} from '../drafts/store.ts';
 	import {
-		buildFacets,
+		buildDraftFacets,
 		facetHashtags,
 		patternRows,
 		projectPatternLabels,
@@ -54,6 +57,7 @@
 		record,
 		str,
 		textLength,
+		validateText,
 		validateDraft,
 		selectedQuoteImage,
 		responseLabel,
@@ -73,6 +77,17 @@
 	import VideoAttachment from './VideoAttachment.svelte';
 	import { hashtagsInText } from './facet-input';
 	import FacetTextInput from './FacetTextInput.svelte';
+	import ProjectPicker from './ProjectPicker.svelte';
+	import {
+		canonicalProjectPost,
+		projectFacetTargets,
+		projectPostPath,
+		restoreProjectLinks,
+		shiftProjectLinks,
+		type NamedProjectLink,
+		type TextEditRange
+	} from '#lib/project-links.ts';
+	import { postAddress } from '../social/model';
 	import LanguagePicker from './LanguagePicker.svelte';
 	import ComposerTarget from './ComposerTarget.svelte';
 	import SchedulePicker from './SchedulePicker.svelte';
@@ -90,6 +105,8 @@
 	import { reportFailure } from '../diagnostics/client.ts';
 	import './composer.css';
 	const instagramImportDestination = '/settings/instagram/posts';
+	const maxLinkedProjects = 10;
+	const linkedProjectLimitMessage = 'Link up to 10 projects in one post.';
 	const postPrompt = "Share what you're making, learning, or thinking...";
 	const postFormattingHelp =
 		'You can @mention people, use #hashtags or add https://links.com.';
@@ -203,6 +220,15 @@
 	let scheduleAt = $state('');
 	let showSchedule = $state(false);
 	let scheduleFull = $state(false);
+	let textEditor = $state<ReturnType<typeof FacetTextInput>>();
+	let pastedProject = $state<{
+		url: string;
+		start: number;
+		target: ProjectTarget;
+	}>();
+	let pasteRequest = 0;
+	let staleProject = $state<ProjectUpdateSeed>();
+	let choosingMake = $state<string>();
 	let previews = $state<ComposerLinkPreviews>();
 	let externalFrozen = $state(false);
 	let previewState = $state<PreviewState>({
@@ -260,6 +286,14 @@
 		canChooseSchedule && (!!draft.scheduleId || premium.allowed())
 	);
 	const composingResponse = $derived(!!draft.reply && !draft.edit);
+	const linkingProjects = $derived(
+		draft.kind === 'standard' && !draft.reply && !draft.pending
+	);
+	const needsProjectChoice = $derived(
+		draft.kind === 'project' &&
+			page.url.searchParams.has('update') &&
+			!draft.projectUpdateSource
+	);
 	const title = $derived(
 		draft.edit
 			? 'Edit post'
@@ -270,7 +304,9 @@
 					: draft.scheduleId
 						? 'Edit scheduled post'
 						: draft.kind === 'project'
-							? 'Project post'
+							? draft.projectUpdateSource || needsProjectChoice
+								? 'Project update'
+								: 'Project post'
 							: 'New post'
 	);
 	const canSaveDraft = $derived(
@@ -443,6 +479,9 @@
 		context = undefined;
 		stored = '';
 		busy = false;
+		pastedProject = undefined;
+		staleProject = undefined;
+		choosingMake = undefined;
 
 		scheduleFull = false;
 		try {
@@ -518,6 +557,17 @@
 									common: { ...common, pattern: undefined, patterns }
 								}
 							: project,
+					projectUpdateSource:
+						project &&
+						typeof record(payload.projectUpdateSource).makeUri === 'string' &&
+						typeof record(payload.projectUpdateSource).previousUri === 'string'
+							? {
+									makeUri: str(record(payload.projectUpdateSource).makeUri),
+									previousUri: str(
+										record(payload.projectUpdateSource).previousUri
+									)
+								}
+							: undefined,
 					scheduleBaseline: {
 						text: str(payload.text),
 						facets: Array.isArray(payload.facets)
@@ -698,6 +748,38 @@
 			}
 			if (next.kind === 'project' && !next.project)
 				next.project = defaultProject();
+			const updateDID = query.get('updateDid');
+			const updateRkey = query.get('updateRkey');
+			if (
+				!saved &&
+				!scheduled &&
+				!mode &&
+				next.kind === 'project' &&
+				updateDID &&
+				updateRkey
+			) {
+				if (updateDID !== owner)
+					throw new InputError('Choose one of your own projects to update.');
+				const seed = await ownedApi.posts.projectUpdateSource(
+					updateDID,
+					updateRkey,
+					signal
+				);
+				next.project = seed.project;
+				next.projectUpdateSource = seed.update;
+			}
+			const baseline = next.edit?.editable ?? next.scheduleBaseline;
+			if (
+				next.kind === 'standard' &&
+				baseline &&
+				next.text === baseline.text &&
+				next.projectLinks === undefined
+			)
+				next.projectLinks = restoreProjectLinks(
+					next.text,
+					baseline.facets as unknown as Facet[]
+				);
+			if (seq !== generation || destroyed) return;
 			context = nextContext;
 			if (nextContext && query.get('imageCid') && !next.quoteImageCid)
 				notice =
@@ -710,6 +792,8 @@
 			importedInitialText = next.instagramImport ? next.text : undefined;
 			recovery = new ComposerRecovery(owner, next.id, next, !!saved);
 			draft = next;
+			if ((saved || scheduled) && next.projectUpdateSource && !next.pending)
+				void reviewProjectSource();
 			externalFrozen =
 				!!next.edit &&
 				!!next.external &&
@@ -769,6 +853,244 @@
 	}
 	function localDate(value: string) {
 		return scheduledLocalDate(value);
+	}
+	function changePostText(value: string, edit?: TextEditRange) {
+		if (draft.projectLinks)
+			draft.projectLinks = shiftProjectLinks(
+				draft.text,
+				value,
+				draft.projectLinks,
+				edit
+			);
+		draft.text = value;
+		if (
+			pastedProject &&
+			value.slice(
+				pastedProject.start,
+				pastedProject.start + pastedProject.url.length
+			) !== pastedProject.url
+		)
+			pastedProject = undefined;
+	}
+	function exactProjectAddresses(text: string, links: NamedProjectLink[] = []) {
+		const addresses = new Map<string, { did: string; rkey: string }>();
+		const urls = [
+			...links.map((link) => link.url),
+			...Array.from(text.matchAll(/https:\/\/[^\s<>]+/g), ([url]) => url)
+		];
+		for (const url of urls) {
+			const address = canonicalProjectPost(url);
+			if (address) addresses.set(projectPostPath(address), address);
+		}
+		return addresses;
+	}
+	async function resolveProjectMakes(
+		addresses: ReturnType<typeof exactProjectAddresses>,
+		signal: AbortSignal,
+		confirmed = new Map<string, string>()
+	) {
+		const ownedApi = api;
+		const makes = await Promise.all(
+			Array.from(addresses, async ([path, { did, rkey }]) => {
+				if (signal.aborted) return;
+				const make = confirmed.get(path);
+				if (make) return make;
+				try {
+					return (await ownedApi.posts.projectLinkTarget(did, rkey, signal))
+						.makeUri;
+				} catch {
+					return undefined;
+				}
+			})
+		);
+		return new Set(makes.filter((make): make is string => !!make));
+	}
+	async function unlinkedProjectSuggestions(
+		projects: ProjectTarget[],
+		signal: AbortSignal
+	) {
+		if (signal.aborted || !projects.length) return projects;
+		const { text, projectLinks } = draft;
+		const makes = await resolveProjectMakes(
+			exactProjectAddresses(text, projectLinks),
+			signal,
+			new Map(
+				projects.map(({ postRef, makeUri }) => [
+					projectPostPath(postRef),
+					makeUri
+				])
+			)
+		);
+		return projects.filter(({ makeUri }) => !makes.has(makeUri));
+	}
+	async function applyProjectLink(
+		link: NamedProjectLink,
+		text: string,
+		edit: TextEditRange
+	) {
+		if (!validateText(text, 2000)) {
+			error = 'This project name would exceed the post character limit.';
+			return false;
+		}
+		const previous = draft.text;
+		const previousLinks = draft.projectLinks;
+		const links = [
+			...shiftProjectLinks(previous, text, previousLinks, edit),
+			link
+		];
+		const addresses = exactProjectAddresses(text, links);
+		if (addresses.size > maxLinkedProjects) {
+			const signal = controller.signal;
+			const candidate = canonicalProjectPost(link.url);
+			const confirmed =
+				candidate && link.makeUri
+					? new Map([[projectPostPath(candidate), link.makeUri]])
+					: undefined;
+			const makes = await resolveProjectMakes(addresses, signal, confirmed);
+			if (
+				signal.aborted ||
+				draft.text !== previous ||
+				draft.projectLinks !== previousLinks
+			)
+				return false;
+			if (makes.size > maxLinkedProjects) {
+				error = linkedProjectLimitMessage;
+				return false;
+			}
+		}
+		changePostText(text, edit);
+		draft.projectLinks = links.sort((a, b) => a.start - b.start);
+		error = '';
+		return true;
+	}
+	async function handleProjectPaste(value: string, offset: number) {
+		const url = value.trim();
+		const address = canonicalProjectPost(url);
+		if (!address) return;
+		const start = offset + value.length - value.trimStart().length;
+		const revision = ++pasteRequest;
+		const signal = controller.signal;
+		pastedProject = undefined;
+		try {
+			const target = await api.posts.projectLinkTarget(
+				address.did,
+				address.rkey,
+				signal
+			);
+			if (
+				!signal.aborted &&
+				revision === pasteRequest &&
+				draft.text.slice(start, start + url.length) === url
+			) {
+				pastedProject = { url, start, target };
+			}
+		} catch (error) {
+			if (
+				!signal.aborted &&
+				!(error instanceof APIError && error.status === 404)
+			)
+				void reportFailure(error, 'composer.suggestions');
+		}
+	}
+	async function convertPastedProject() {
+		const offer = pastedProject;
+		if (
+			!offer ||
+			draft.text.slice(offer.start, offer.start + offer.url.length) !==
+				offer.url
+		)
+			return;
+		const label = offer.target.displayName;
+		const end = offer.start + label.length;
+		const replacedEnd = offer.start + offer.url.length;
+		if (
+			!(await applyProjectLink(
+				{
+					start: offer.start,
+					end,
+					label,
+					url: offer.url,
+					makeUri: offer.target.makeUri
+				},
+				draft.text.slice(0, offer.start) +
+					label +
+					draft.text.slice(replacedEnd),
+				{ start: offer.start, end: replacedEnd }
+			))
+		)
+			return;
+		pastedProject = undefined;
+		await tick();
+		textEditor?.focusAt(end);
+	}
+	async function chooseProjectUpdate(target: ProjectTarget) {
+		if (choosingMake !== undefined || target.postRef.did !== session.did)
+			return;
+		const signal = controller.signal;
+		choosingMake = target.makeUri;
+		error = '';
+		try {
+			const seed = await api.posts.projectUpdateSource(
+				target.postRef.did,
+				target.postRef.rkey,
+				signal
+			);
+			if (signal.aborted) return;
+			draft.project = seed.project;
+			draft.projectUpdateSource = seed.update;
+			await tick();
+			textEditor?.focusAt(0);
+		} catch (cause) {
+			if (!signal.aborted) error = message(cause, 'composer.initialize');
+		} finally {
+			if (!signal.aborted) choosingMake = undefined;
+		}
+	}
+	async function reviewProjectSource(): Promise<boolean> {
+		const source = draft.projectUpdateSource;
+		if (!source) return true;
+		const address = postAddress(source.previousUri);
+		if (!address) return false;
+		const signal = controller.signal;
+		try {
+			const latest = await api.posts
+				.projectUpdateSource(address.did, address.rkey, signal)
+				.catch((error) => {
+					const root = postAddress(source.makeUri);
+					if (
+						!signal.aborted &&
+						error instanceof APIError &&
+						error.status === 404 &&
+						root &&
+						source.makeUri !== source.previousUri
+					)
+						return api.posts.projectUpdateSource(root.did, root.rkey, signal);
+					throw error;
+				});
+			if (
+				signal.aborted ||
+				draft.projectUpdateSource?.previousUri !== source.previousUri
+			)
+				return false;
+			if (
+				latest.update.previousUri === source.previousUri ||
+				latest.update.previousUri === draft.projectReviewedThrough
+			)
+				return true;
+			staleProject = latest;
+			return false;
+		} catch (cause) {
+			if (!signal.aborted) error = message(cause, 'composer.initialize');
+			return false;
+		}
+	}
+	function chooseStaleProject(refresh: boolean) {
+		if (!staleProject) return;
+		if (refresh) {
+			draft.project = staleProject.project;
+			draft.projectUpdateSource = staleProject.update;
+		} else draft.projectReviewedThrough = staleProject.update.previousUri;
+		staleProject = undefined;
 	}
 	function changeSchedule(later: boolean, date: string) {
 		showSchedule = later;
@@ -960,6 +1282,13 @@
 		}
 		const owner = session.did,
 			seq = generation;
+		if (draft.projectUpdateSource) {
+			busy = true;
+			const ready = await reviewProjectSource();
+			if (seq !== generation) return;
+			busy = false;
+			if (!ready) return;
+		}
 		publicationController = new AbortController();
 		const signal = AbortSignal.any([
 			controller.signal,
@@ -967,7 +1296,16 @@
 		]);
 		const working = $state.snapshot(draft as unknown) as Draft;
 		const savedCaption = working.edit?.editable ?? working.scheduleBaseline;
-		if (working.text !== savedCaption?.text) working.text = working.text.trim();
+		if (working.text !== savedCaption?.text) {
+			const leading = working.text.length - working.text.trimStart().length;
+			working.text = working.text.trim();
+			if (working.projectLinks)
+				working.projectLinks = working.projectLinks.map((link) => ({
+					...link,
+					start: link.start - leading,
+					end: link.end - leading
+				}));
+		}
 		previews?.pause();
 		busy = true;
 		error = '';
@@ -997,7 +1335,7 @@
 				const labels: [RegExp, string][] = [
 					[/^Choose a primary craft/, 'Primary craft'],
 					[/^Choose a project status/, 'Status'],
-					[/^Project title/, 'Project title'],
+					[/^Project name/, 'Project name'],
 					[
 						/^(Pattern |Designer|Publisher|Use up to five patterns)/,
 						projectPatternLabels(craft).title
@@ -1034,6 +1372,20 @@
 				}
 				throw new InputError(remaining.join(' '));
 			}
+			const facets = await buildDraftFacets(
+				working,
+				async (handle) => (await api.search.resolveMention(handle, signal)).did
+			);
+			if (working.kind === 'standard' && !working.reply) {
+				const addresses = projectFacetTargets(working.text, facets);
+				if (
+					addresses.size > maxLinkedProjects &&
+					(await resolveProjectMakes(addresses, signal)).size >
+						maxLinkedProjects
+				)
+					throw new InputError(linkedProjectLimitMessage);
+			}
+			signal.throwIfAborted();
 			publishing = true;
 			scheduling = action === 'schedule';
 			let pending: PendingWrite;
@@ -1050,7 +1402,8 @@
 					(current, total) => {
 						if (seq === generation && !destroyed)
 							progress = `Saving private media ${current} of ${total}…`;
-					}
+					},
+					facets
 				);
 				if (action === 'publish-now') {
 					if (!working.scheduleId)
@@ -1079,11 +1432,6 @@
 					if (working.external)
 						working.external.thumb = working.externalImage.uploaded;
 				}
-				const facets = await buildFacets(
-					working.text,
-					async (handle) =>
-						(await api.search.resolveMention(handle, signal)).did
-				);
 				if (working.kind === 'project' && working.project) {
 					const before = working.edit?.editable;
 					working.project = await projectFacets(
@@ -1232,7 +1580,7 @@
 			// Historical imports converge through indexed profile/search reads. The
 			// ordinary publication overlay prepends to home feeds and profile lists.
 			if (result.post && !draft.instagramImport)
-				publications?.accept(result.post, context);
+				publications?.accept(result.post, context, draft.projectUpdateSource);
 			if (result.edit)
 				publications?.watchEdit(pending.rkey!, result.edit, () =>
 					api.posts.get(pending.did!, pending.rkey!)
@@ -1314,6 +1662,8 @@
 				)
 					error =
 						'Publication has already started. Return to Scheduled posts to check its status.';
+				else if (e instanceof APIError && e.code === 'project_link_limit')
+					error = linkedProjectLimitMessage;
 				else if (!presentFieldErrors(e)) error = message(e, 'composer.perform');
 			}
 		}
@@ -1357,7 +1707,7 @@
 		<a
 			class="close-composer"
 			href={closeDestination}
-			aria-label="Close editor"
+			aria-label={needsProjectChoice ? 'Close project picker' : 'Close editor'}
 			aria-disabled={closing}
 			onclick={(event) => {
 				event.preventDefault();
@@ -1365,7 +1715,7 @@
 			}}><Icon name="close" /></a
 		>
 		<h1>{title}</h1>
-		{#if canSaveDraft}<button
+		{#if canSaveDraft && !needsProjectChoice}<button
 				class="save-draft"
 				type="button"
 				onclick={() => saveDraft()}
@@ -1394,7 +1744,9 @@
 					path.join('/'),
 					new URLSearchParams(page.url.search)
 				)}>Try loading the editor again</button
-		>{:else}
+		>{:else if needsProjectChoice}
+		<ProjectPicker {api} {choosingMake} onchoose={chooseProjectUpdate} />
+	{:else}
 		<form
 			class:project-composer={draft.kind === 'project'}
 			onsubmit={(e) => {
@@ -1423,6 +1775,17 @@
 				{#if context}<div class="target-context">
 						<ComposerTarget post={context} fullText={!!draft.reply} />
 					</div>{/if}
+				{#if staleProject}
+					<section class="notice" aria-label="Newer project details">
+						<p role="status">This project has a newer update.</p>
+						<button type="button" onclick={() => chooseStaleProject(false)}
+							>Keep draft details</button
+						>
+						<button type="button" onclick={() => chooseStaleProject(true)}
+							>Load latest details</button
+						>
+					</section>
+				{/if}
 				<fieldset
 					disabled={locked}
 					class="editor-fields"
@@ -1506,6 +1869,7 @@
 						/>{/if}
 					<div class="post-text-label">
 						<FacetTextInput
+							bind:this={textEditor}
 							{api}
 							label={draft.reply
 								? `Write your ${responseLabel(draft).toLowerCase()}`
@@ -1514,7 +1878,16 @@
 									: 'What would you like to share?'}
 							hint="required"
 							value={draft.text}
-							onchange={(value) => (draft.text = value)}
+							onchange={changePostText}
+							allowed={linkingProjects
+								? ['mention', 'hashtag', 'project']
+								: ['mention', 'hashtag']}
+							projectLinks={draft.projectLinks}
+							filterProjectSuggestions={linkingProjects
+								? unlinkedProjectSuggestions
+								: undefined}
+							onprojectlink={linkingProjects ? applyProjectLink : undefined}
+							onprojectpaste={linkingProjects ? handleProjectPaste : undefined}
 							rows={draft.reply
 								? 5
 								: draft.kind === 'project'
@@ -1533,9 +1906,41 @@
 										: `${postPrompt}\n\n${postFormattingHelp}`}
 						/>
 					</div>
+					{#if linkingProjects && pastedProject}
+						<div class="project-link-actions" aria-label="Pasted project link">
+							<button type="button" onclick={convertPastedProject}
+								>Link to project</button
+							>
+							<button
+								type="button"
+								aria-label="Keep the original project URL"
+								onclick={() => (pastedProject = undefined)}>Keep URL</button
+							>
+						</div>
+					{/if}
 					<p class:over-limit={draftSize > 2000} class="character-count">
 						{draftSize}/2000
 					</p>
+					{#if draft.projectLinks?.length}
+						<ul class="project-links" aria-label="Linked projects">
+							{#each draft.projectLinks as link, index (`${link.start}:${link.url}`)}
+								{@const address = canonicalProjectPost(link.url)}
+								<li>
+									{#if address}<a href={projectPostPath(address)}
+											>{link.label}</a
+										>{:else}<span>{link.label}</span>{/if}<button
+										type="button"
+										aria-label={`Remove link to ${link.label}`}
+										onclick={() => {
+											draft.projectLinks = draft.projectLinks?.filter(
+												(_, entry) => entry !== index
+											);
+										}}><Icon name="close" size={18} /></button
+									>
+								</li>
+							{/each}
+						</ul>
+					{/if}
 
 					{#if draft.kind !== 'project'}{@render attachments()}{/if}
 					{#if draft.external && !draft.images.length && !draft.quote && !draft.video && !retainedVideo}<div
@@ -1591,6 +1996,16 @@
 								disabled={locked}
 								onchange={(value) => (draft.sponsored = value)}
 							/>{/if}
+						{#if linkingProjects}<button
+								type="button"
+								class="project-link-control"
+								aria-label="Link project"
+								title="Link project"
+								onclick={() => textEditor?.insertProjectTrigger()}
+								disabled={locked}
+							>
+								<Icon name="projectPost" />
+							</button>{/if}
 						{#if canChooseSchedule && !draft.pending}<SchedulePicker
 								owner={session.id + ':' + session.did}
 								later={showSchedule}
@@ -1681,3 +2096,61 @@
 			>{/if}
 	</div>
 </dialog>
+
+<style>
+	.project-link-control {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		padding: 8px;
+		border: 0;
+		background: transparent;
+		box-shadow: none;
+	}
+	.project-link-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.project-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		padding: 0;
+		margin: 0;
+		list-style: none;
+	}
+	.project-links li {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		max-inline-size: 100%;
+		padding-inline: 12px 8px;
+		border: 1.5px solid var(--ink);
+		border-radius: 999px;
+		background: var(--surface);
+		color: var(--ink);
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 1.3;
+	}
+	.project-links :is(a, span) {
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
+		color: inherit;
+		text-decoration: none;
+	}
+	.project-links a:hover {
+		text-decoration: underline;
+	}
+	.project-links button {
+		flex: none;
+		inline-size: 32px;
+		min-block-size: 32px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		box-shadow: none;
+	}
+</style>

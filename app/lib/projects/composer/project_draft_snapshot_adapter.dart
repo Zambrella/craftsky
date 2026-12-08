@@ -5,6 +5,7 @@ import 'package:craftsky_app/drafts/models/local_post_draft.dart';
 import 'package:craftsky_app/feed/providers/composer_image_state.dart';
 import 'package:craftsky_app/projects/composer/project_composer_fields.dart';
 import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:craftsky_app/projects/options/project_detail_fields.dart';
 
 /// Converts the project composer's partial form state to and from draft-safe
@@ -21,6 +22,8 @@ class ProjectDraftSnapshotAdapter {
     required DraftScheduleIntent schedule,
     required Map<String, dynamic> formValues,
     required List<ComposerImageDraft> images,
+    ProjectUpdateSource? projectUpdateSource,
+    Project? updateProjectSnapshot,
     DraftVideoWrite? video,
     int? existingRevision,
     DateTime? existingCreatedAt,
@@ -35,6 +38,8 @@ class ProjectDraftSnapshotAdapter {
         body: body,
         languages: List.unmodifiable(languages),
         knownProjectFieldValues: encodeKnownFields(formValues),
+        projectUpdateSource: projectUpdateSource,
+        updateProjectSnapshot: updateProjectSnapshot,
         sponsored: sponsored,
       ),
       schedule: schedule,

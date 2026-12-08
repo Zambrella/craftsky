@@ -84,6 +84,11 @@ const routes: [string, RegExp][] = [
 	['GET', /^\/v1\/profiles\/me$/],
 	['GET', /^\/v1\/profiles\/me\/follower\-growth$/],
 	['GET', /^\/v1\/profiles\/me\/pins$/],
+	['GET', /^\/v1\/profiles\/me\/project-suggestions$/],
+	[
+		'GET',
+		/^\/v1\/posts\/[^/]+\/[^/]+\/(?:project-link-target|project-update-source|project-history)$/
+	],
 	['GET', /^\/v1\/profiles\/me\/followers$/],
 	['GET', /^\/v1\/profiles\/me\/following$/],
 	['PUT', /^\/v1\/profiles\/me$/],

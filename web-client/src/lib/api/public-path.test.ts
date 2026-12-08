@@ -71,4 +71,16 @@ describe('public read route and query allowlist', () => {
 		expect(path).toContain('status=wip');
 		expect(path).toContain('status=finished');
 	});
+	it('allows only valid directions on public project history', () => {
+		const query = new URLSearchParams('direction=newer&limit=3');
+		const history = 'posts/did:plc:alice/first/project-history';
+		expect(publicReadPath(history, query)).toBe(
+			'posts/did%3Aplc%3Aalice/first/project-history?direction=newer&limit=3'
+		);
+		expect(() =>
+			publicReadPath('posts/did:plc:alice/first/thread', query)
+		).toThrow();
+		query.set('direction', 'invalid');
+		expect(() => publicReadPath(history, query)).toThrow();
+	});
 });

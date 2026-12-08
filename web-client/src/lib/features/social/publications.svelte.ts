@@ -3,7 +3,8 @@ import type {
 	PostPresentation,
 	CommentItem,
 	PostEditResult,
-	Profile
+	Profile,
+	ProjectUpdateSource
 } from '#lib/api/types.ts';
 import { visible } from './model';
 import { craftKey } from './craft-feeds';
@@ -52,7 +53,7 @@ export class Publications {
 			projectCount: maximum(profile.projectCount, floor.value.projectCount)
 		};
 	}
-	private acceptProfileStats(post: Post) {
+	private acceptProfileStats(post: Post, updatesExistingProject: boolean) {
 		if (post.reply || !this.profileBaseline) return;
 		const current = this.profileStats(this.profileBaseline);
 		const increment = (value: number | undefined) =>
@@ -64,14 +65,16 @@ export class Publications {
 					? current.postCount
 					: increment(current.postCount),
 				postsLast7Days: increment(current.postsLast7Days),
-				projectCount: post.project
-					? increment(current.projectCount)
-					: current.projectCount
+				projectCount:
+					post.project && !updatesExistingProject
+						? increment(current.projectCount)
+						: current.projectCount
 			},
 			expiresAt: Date.now() + 30_000
 		};
 	}
 	private acceptedAt = new Map<string, number>();
+	private projectUpdates = $state<Record<string, ProjectUpdateSource>>({});
 	private edits = $state<Record<string, Post>>({});
 	private editChecks = new Map<string, () => void>();
 
@@ -166,18 +169,26 @@ export class Publications {
 					: post;
 			});
 	}
-	accept(post: Post, context?: Post) {
+	accept(
+		post: Post,
+		context?: Post,
+		projectUpdateSource?: ProjectUpdateSource
+	) {
 		if (
 			post.author.did !== this.did ||
 			this.posts.some((item) => item.uri === post.uri)
 		)
 			return;
-		this.acceptProfileStats(post);
+		this.acceptProfileStats(post, !!projectUpdateSource);
+		if (projectUpdateSource)
+			this.projectUpdates[post.uri] = projectUpdateSource;
 		this.acceptedAt.set(post.uri, Date.now());
 		this.posts = [post, ...this.posts].slice(0, 50);
 		for (const uri of this.acceptedAt.keys())
-			if (!this.posts.some((post) => post.uri === uri))
+			if (!this.posts.some((post) => post.uri === uri)) {
 				this.acceptedAt.delete(uri);
+				delete this.projectUpdates[uri];
+			}
 		if (
 			context &&
 			(post.reply?.parent.uri === context.uri ||
@@ -204,6 +215,7 @@ export class Publications {
 		this.editChecks.delete(uri);
 		delete this.edits[uri];
 		this.acceptedAt.delete(uri);
+		delete this.projectUpdates[uri];
 		this.posts = this.posts.filter((item) => item.uri !== uri);
 		this.removed = [...this.removed, uri].slice(-100);
 	}
@@ -239,11 +251,27 @@ export class Publications {
 	}
 	merge(
 		values: PostPresentation[],
-		include: (post: Post) => boolean
+		include: (post: Post) => boolean,
+		groupedProjects = false
 	): PostPresentation[] {
 		const uris = new Set(values.map((item) => item.uri));
+		const pendingReplacements = groupedProjects
+			? new Set(
+					Object.values(this.projectUpdates).flatMap((update) => [
+						update.makeUri,
+						update.previousUri
+					])
+				)
+			: undefined;
 		return [
-			...this.recent().filter((item) => include(item) && !uris.has(item.uri)),
+			...this.recent().filter(
+				(item) =>
+					include(item) &&
+					!uris.has(item.uri) &&
+					(!groupedProjects ||
+						(!this.projectUpdates[item.uri] &&
+							!pendingReplacements?.has(item.uri)))
+			),
 			...values
 		]
 			.filter((item) => !item.uri || !this.removed.includes(item.uri))

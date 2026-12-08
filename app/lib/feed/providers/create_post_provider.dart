@@ -21,7 +21,10 @@ import 'package:craftsky_app/feed/providers/user_comments_provider.dart';
 import 'package:craftsky_app/feed/providers/user_posts_provider.dart';
 import 'package:craftsky_app/profile/providers/profile_post_stats_overlay.dart';
 import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/projects/models/project_relationships.dart';
+import 'package:craftsky_app/projects/providers/project_feed_provider.dart';
 import 'package:craftsky_app/projects/providers/user_projects_provider.dart';
+import 'package:craftsky_app/search/providers/project_search_provider.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/api/pds_mutation_contract.dart';
 import 'package:craftsky_app/shared/browsing/browsing_provider.dart';
@@ -62,6 +65,7 @@ class CreatePost extends _$CreatePost {
     PostRef? quote,
     String? quoteImageCid,
     Project? project,
+    ProjectUpdateSource? projectUpdateSource,
     List<CreatePostImage>? images,
     CreatePostExternal? external,
     CreatePostVideo? video,
@@ -88,6 +92,7 @@ class CreatePost extends _$CreatePost {
       quote: quote,
       quoteImageCid: quoteImageCid,
       project: project,
+      projectUpdateSource: projectUpdateSource,
       images: frozenImages,
       external: external,
       video: video,
@@ -99,6 +104,7 @@ class CreatePost extends _$CreatePost {
       ownership: ownership,
       instagramImport: instagramImport,
       immutableBody: jsonEncode(request),
+      isProjectUpdate: projectUpdateSource != null,
       newOperationKey: newPdsMutationOperationKey,
       send: (repository, operationKey) {
         assert(
@@ -122,6 +128,7 @@ class CreatePost extends _$CreatePost {
           quote: quote,
           quoteImageCid: quoteImageCid,
           project: project,
+          projectUpdateSource: projectUpdateSource,
           images: frozenImages,
           external: external,
           video: video,
@@ -176,6 +183,7 @@ class CreatePost extends _$CreatePost {
     Project? project,
     List<String>? langs,
     bool allowVideoBlobRecovery = false,
+    bool isProjectUpdate = false,
   }) async {
     final reporter = GuardedErrorReporter(ref.read(errorReporterProvider));
     final operationOwnership = ownership ?? captureActiveAccountOperation(ref);
@@ -329,7 +337,9 @@ class CreatePost extends _$CreatePost {
           ? controller.markAccepted(
               token,
               overlayScope: postRecordMutationScope(ref, post),
-              optimisticValue: post,
+              optimisticValue: isProjectUpdate
+                  ? ProjectUpdateOverlay(post)
+                  : post,
               agrees: (value) =>
                   value is PdsRecordProjection &&
                   PdsAppendReconciliation(
@@ -337,14 +347,18 @@ class CreatePost extends _$CreatePost {
                     acceptedCid: post.cid.toString(),
                     controlledContent: postRecordProjection(post).content,
                   ).agrees(value),
-              refresh: () => _invalidatePostMutationReads(ref, post),
+              refresh: () => _invalidatePostMutationReads(
+                ref,
+                post,
+                isProjectUpdate: isProjectUpdate,
+              ),
             )
           : controller.markAcceptedWithoutOverlay(token);
       if (!accepted) {
         return null;
       }
       if (instagramImport == null) {
-        publishProfilePostStats(ref, post);
+        publishProfilePostStats(ref, post, isProjectUpdate: isProjectUpdate);
       } else {
         // AppView indexes historical imports in profile and search order. The
         // ordinary publication overlay would show them as new home feed posts.
@@ -376,16 +390,24 @@ class CreatePost extends _$CreatePost {
   void reset() => state = const AsyncData(null);
 }
 
-void _invalidatePostMutationReads(Ref ref, Post post) {
+void _invalidatePostMutationReads(
+  Ref ref,
+  Post post, {
+  bool isProjectUpdate = false,
+}) {
   if (!ref.mounted) return;
-  ref
-    ..invalidate(
+  if (isProjectUpdate) {
+    ref.invalidate(postProvider);
+  } else {
+    ref.invalidate(
       postProvider(
         post.author.did,
         post.rkey,
         audience: ref.read(browsingContextProvider),
       ),
-    )
+    );
+  }
+  ref
     ..invalidate(postCommentSectionProvider)
     ..invalidate(postQuotesProvider)
     ..invalidate(timelineProvider)
@@ -393,4 +415,9 @@ void _invalidatePostMutationReads(Ref ref, Post post) {
     ..invalidate(userPostsProvider)
     ..invalidate(userCommentsProvider)
     ..invalidate(userProjectsProvider);
+  if (post.project != null) {
+    ref
+      ..invalidate(projectFeedProvider)
+      ..invalidate(projectSearchProvider);
+  }
 }

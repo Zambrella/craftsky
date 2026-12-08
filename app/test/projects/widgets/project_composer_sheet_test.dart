@@ -333,7 +333,7 @@ void main() {
       'Primary craft',
     );
     expect(find.text('Additional crafts'), findsNothing);
-    expect(find.text('Project title'), findsOneWidget);
+    expect(find.text('Project name'), findsOneWidget);
     expect(find.text('Pattern name'), findsNothing);
     expect(find.text('Duration'), findsNothing);
     expect(find.text('Materials and style'), findsNothing);

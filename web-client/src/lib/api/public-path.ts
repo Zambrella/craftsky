@@ -79,7 +79,9 @@ export function publicReadPath(
 		key(record || '') &&
 		(parts.length === 3 ||
 			(parts.length === 4 &&
-				['thread', 'likes', 'reposts', 'quotes'].includes(section)));
+				['thread', 'likes', 'reposts', 'quotes', 'project-history'].includes(
+					section
+				)));
 	const event =
 		area === 'events' &&
 		parts.length === 3 &&
@@ -95,6 +97,7 @@ export function publicReadPath(
 		(profile && parts.length === 3) ||
 		(post && parts.length === 4);
 	const allowed = new Set(paged ? ['cursor', 'limit'] : []);
+	if (post && section === 'project-history') allowed.add('direction');
 	if (search) allowed.add('q');
 	if (feed) {
 		allowed.add('sort');
@@ -124,6 +127,11 @@ export function publicReadPath(
 	)
 		return invalid();
 	if ((query.get('cursor') || '').length > 2048) return invalid();
+	if (
+		query.has('direction') &&
+		!['newer', 'older'].includes(query.get('direction')!)
+	)
+		return invalid();
 	if (
 		search &&
 		(!query.get('q')?.trim() || Array.from(query.get('q')!.trim()).length > 256)

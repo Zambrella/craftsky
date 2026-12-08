@@ -134,7 +134,8 @@
 {#snippet header()}
 	<div class="photos-heading">
 		<h2>
-			{images.length ? 'Photos' : 'Media'}{#if required}<span>required</span
+			{images.length ? 'Photos' : 'Media'}{#if required}<small
+					class="required-note">required</small
 				>{/if}
 		</h2>
 		{#if images.length}
@@ -345,10 +346,8 @@
 		line-height: 1.3;
 		margin: 0 0 8px;
 	}
-	.photos-heading h2 span {
-		margin-left: 8px;
-		font-size: 12px;
-		letter-spacing: 1.5px;
+	.photos-heading .required-note {
+		margin-inline-start: 8px;
 	}
 	.photos-heading p {
 		font-size: 14px;

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"social.craftsky/appview/internal/api"
@@ -117,10 +118,11 @@ func newScheduledPublicationDependencies(
 				append:  pdsEffects.append,
 			}, nil
 		},
-		Objects:       storage.objects,
-		Now:           time.Now,
-		MaxMediaBytes: cfg.MaxImageUploadBytes,
-		Observer:      observer,
+		Objects:         storage.objects,
+		Now:             time.Now,
+		MaxMediaBytes:   cfg.MaxImageUploadBytes,
+		Observer:        observer,
+		ProjectPolicies: scheduledProjectPolicies,
 		Validate: func(ctx context.Context, owner syntax.DID, payload scheduledposts.Payload) error {
 			return api.ValidateScheduledPublication(
 				ctx,
@@ -192,7 +194,7 @@ func newScheduledStorageDependencies(
 	pool *pgxpool.Pool,
 	cfg Config,
 ) (*scheduledStorageDependencies, error) {
-	store := scheduledposts.NewStore(pool)
+	store := scheduledposts.NewStoreWithProjectPolicies(pool, scheduledProjectPolicies)
 	objects, err := scheduledposts.NewS3ObjectStore(ctx, cfg.ScheduledPostsS3)
 	if err != nil {
 		return nil, fmt.Errorf("scheduled private object store: %w", err)
@@ -201,4 +203,21 @@ func newScheduledStorageDependencies(
 		return nil, fmt.Errorf("scheduled private object store check: %w", err)
 	}
 	return &scheduledStorageDependencies{store: store, objects: objects}, nil
+}
+
+var scheduledProjectPolicies = scheduledposts.ProjectPolicies{
+	ValidateLinks: func(ctx context.Context, tx pgx.Tx, owner syntax.DID, payload scheduledposts.Payload) error {
+		err := api.ValidateProjectLinks(ctx, tx, owner, payload.Text, payload.Facets)
+		if errors.Is(err, api.ErrProjectLinkLimit) {
+			return errors.Join(scheduledposts.ErrProjectLinkLimit, err)
+		}
+		return err
+	},
+	ValidateUpdateSource: func(ctx context.Context, tx pgx.Tx, owner syntax.DID, source scheduledposts.ProjectUpdateSource, allowMissingPredecessor bool) error {
+		err := api.ValidateProjectUpdateSource(ctx, tx, owner, api.ProjectUpdateSource(source), allowMissingPredecessor)
+		if errors.Is(err, api.ErrProjectUpdateSourceUnavailable) {
+			return errors.Join(scheduledposts.ErrProjectUpdateSourceUnavailable, err)
+		}
+		return err
+	},
 }

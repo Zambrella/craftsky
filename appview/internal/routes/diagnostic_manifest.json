@@ -529,6 +529,30 @@
   },
   {
     "method": "GET",
+    "path": "/v1/posts/{did}/{rkey}/project-link-target",
+    "category": "appview.posts.project_link_target",
+    "public": true
+  },
+  {
+    "method": "GET",
+    "path": "/v1/posts/{did}/{rkey}/project-update-source",
+    "category": "appview.posts.project_update_source",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/v1/profiles/me/project-suggestions",
+    "category": "appview.profiles.project_suggestions",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/v1/posts/{did}/{rkey}/project-history",
+    "category": "appview.posts.project_history",
+    "public": true
+  },
+  {
+    "method": "GET",
     "path": "/v1/posts/{did}/{rkey}",
     "category": "appview.posts.detail",
     "public": true
@@ -1492,6 +1516,12 @@
     "path": "/v1/profile-links/{did}/{rkey}/reports",
     "category": "appview.profile_links.reports",
     "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/v1/public/posts/{did}/{rkey}/project-history",
+    "category": "appview.public.post.project_history",
+    "public": true
   },
   {
     "method": "GET",

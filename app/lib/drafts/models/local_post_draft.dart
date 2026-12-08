@@ -3,6 +3,8 @@ import 'package:craftsky_app/drafts/models/draft_media_descriptor.dart';
 import 'package:craftsky_app/drafts/models/video_draft_descriptor.dart';
 import 'package:craftsky_app/feed/models/instagram_import_publication.dart';
 import 'package:craftsky_app/feed/models/instagram_post_import_source.dart';
+import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/projects/models/project_relationships.dart';
 
 enum LocalPostDraftKind { standard, project }
 
@@ -18,11 +20,13 @@ final class StandardDraftContent extends LocalDraftContent {
   const new({
     required this.text,
     required this.languages,
+    this.projectLinkFacets = const [],
     this.sponsored = false,
   });
 
   final String text;
   final List<String> languages;
+  final List<Map<String, dynamic>> projectLinkFacets;
   final bool sponsored;
 
   @override
@@ -35,12 +39,16 @@ final class ProjectDraftContent extends LocalDraftContent {
     required this.body,
     required this.languages,
     required this.knownProjectFieldValues,
+    this.projectUpdateSource,
+    this.updateProjectSnapshot,
     this.sponsored = false,
   });
 
   final String body;
   final List<String> languages;
   final Map<String, Object?> knownProjectFieldValues;
+  final ProjectUpdateSource? projectUpdateSource;
+  final Project? updateProjectSnapshot;
   final bool sponsored;
 
   @override

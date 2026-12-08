@@ -54,7 +54,11 @@ func searchStoreDDL(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return searchStoreBaseDDL + string(contents)
+	projects, err := testdb.ReadMigration("000138_project_update_projection.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return searchStoreBaseDDL + string(contents) + string(projects)
 }
 
 func hashtagSearchTestPool(t *testing.T) *pgxpool.Pool {

@@ -1097,6 +1097,83 @@ class AppLocalizationsEn extends AppLocalizations {
       'Add photos and structured project details.';
 
   @override
+  String get projectUpdateLabel => 'Project update';
+
+  @override
+  String get projectUpdateDescription =>
+      'Share progress on a project you already posted.';
+
+  @override
+  String get projectSearchHint => 'Search your projects';
+
+  @override
+  String get projectSearchEmpty => 'No projects match your search.';
+
+  @override
+  String get projectSearchFailed => 'Could not load your projects.';
+
+  @override
+  String get projectLoadMore => 'Load more projects';
+
+  @override
+  String get projectUpdateUnavailable =>
+      'This project is unavailable. Open a recent update and try again.';
+
+  @override
+  String get projectUpdatesNewerDetails => 'This project has a newer update.';
+
+  @override
+  String get projectKeepDraftDetails => 'Keep draft details';
+
+  @override
+  String get projectLoadLatestDetails => 'Load latest details';
+
+  @override
+  String get projectLinkLabel => 'Link to project';
+
+  @override
+  String get projectLinkLimit => 'You can link up to 10 projects in one post.';
+
+  @override
+  String get projectAlreadyLinked => 'This project is already linked.';
+
+  @override
+  String get projectLinkedPost => 'Linked post';
+
+  @override
+  String get projectHistoryNewer => 'Newer posts';
+
+  @override
+  String get projectHistoryOlder => 'Older posts';
+
+  @override
+  String get projectHistoryLoadNewer => 'Load newer posts';
+
+  @override
+  String get projectHistoryLoadOlder => 'Load older posts';
+
+  @override
+  String get projectHistoryLoadingNewer => 'Loading newer posts…';
+
+  @override
+  String get projectHistoryLoadingOlder => 'Loading older posts…';
+
+  @override
+  String get projectHistoryFailedNewer => 'Could not load newer posts.';
+
+  @override
+  String get projectHistoryFailedOlder => 'Could not load older posts.';
+
+  @override
+  String get projectHistoryContentWarning => 'Content warning';
+
+  @override
+  String get projectHistoryFinishedBadge => 'Finished';
+
+  @override
+  String get projectHistoryWipBadge => 'WIP';
+
+  @override
   String get projectComposerTitle => 'Project post';
 
   @override
@@ -1110,10 +1187,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This information is optional but will help others find your project';
 
   @override
-  String get projectComposerProjectTitleLabel => 'Project title';
-
-  @override
-  String get projectComposerProjectTitleHint => 'Add a short project title';
+  String get projectComposerProjectTitleLabel => 'Project name';
 
   @override
   String get projectComposerDurationLabel => 'Duration';

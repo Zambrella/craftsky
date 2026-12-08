@@ -1398,7 +1398,7 @@ for (const { theme, width } of [
 			name: 'Primary craft required'
 		});
 		const title = page.getByRole('textbox', {
-			name: 'Project title',
+			name: 'Project name',
 			exact: true
 		});
 		const pattern = page.getByRole('textbox', {

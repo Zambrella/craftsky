@@ -29,7 +29,7 @@ aliases = {
     "sort": "sortDescending", "oldest": "sortAscending", "folder": "folder", "newFolder": "folderPlus", "moveToFolder": "folderOpen", "check": "check", "edit": "pencilSimple",
     "external": "arrowSquareOut", "link": "link", "unlink": "linkBreak", "pin": "pushPin", "shield": "shieldCheck",
     "eventAvailable": "calendarCheck", "upcoming": "calendar", "history": "clockCounterClockwise",
-    "openFile": "fileArrowUp", "projectCount": "stack",
+    "openFile": "fileArrowUp", "importCollection": "stack",
     "people": "users", "businessIdentity": "identificationBadge", "publish": "uploadSimple",
     "calendar": "calendarBlank", "image": "imageSquare", "mail": "envelope",
     "location": "mapPin", "logout": "signOut", "moon": "moon", "globe": "globe",
@@ -48,10 +48,10 @@ aliases = {
     "quote": "quotes", "document": "fileText", "cache": "broom",
     "currency": "currencyDollar", "pattern": "bookOpen", "book": "bookOpen",
     "palette": "palette", "adjustments": "slidersHorizontal",
-    "textPost": "textAlignLeft", "projectPost": "cards", "moveUp": "arrowUp",
+    "textPost": "textAlignLeft", "projectPost": "notebook", "projectUpdate": "listPlus", "moveUp": "arrowUp",
 }
 filled = {aliases[name] for name in ("home", "search", "messages", "activity", "profile", "saved", "scheduled", "drafts", "settings", "heart", "like", "subscription", "follow", "quote", "mention", "instagramMatch", "repost", "comment", "shield")}
-bold = {"userPlus", "textAlignLeft", "cards", "arrowUp", "trash", "broom", "x", "shareNetwork", "speakerSlash", "prohibit", "flag", "chatCircle", "pushPin", "sealCheck", "copy", "arrowSquareOut", "linkBreak", "fileArrowUp"}
+bold = {"userPlus", "textAlignLeft", "notebook", "listPlus", "arrowUp", "trash", "broom", "x", "shareNetwork", "speakerSlash", "prohibit", "flag", "chatCircle", "pushPin", "sealCheck", "copy", "arrowSquareOut", "linkBreak", "fileArrowUp"}
 paths = {}
 for weight, filename in [("regular", "Phosphor.ttf"), ("fill", "Phosphor-Fill.ttf"), ("bold", "Phosphor-Bold.ttf")]:
     font = TTFont(source / "lib/fonts" / filename)

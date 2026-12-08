@@ -16,6 +16,7 @@ import 'package:craftsky_app/moderation/models/report_result.dart';
 import 'package:craftsky_app/moderation/models/report_submission.dart';
 import 'package:craftsky_app/profile/models/profile_account_page.dart';
 import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 
 /// Production [PostRepository] backed by the AppView HTTP API.
@@ -53,6 +54,7 @@ class ApiPostRepository implements PostRepository {
     PostRef? quote,
     String? quoteImageCid,
     Project? project,
+    ProjectUpdateSource? projectUpdateSource,
     List<CreatePostImage>? images,
     CreatePostExternal? external,
     CreatePostVideo? video,
@@ -80,6 +82,7 @@ class ApiPostRepository implements PostRepository {
       quote: quote,
       quoteImageCid: quoteImageCid,
       project: project,
+      projectUpdateSource: projectUpdateSource,
       images: images,
       external: external,
       video: video,

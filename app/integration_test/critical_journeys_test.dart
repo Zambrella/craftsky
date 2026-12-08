@@ -2,10 +2,14 @@ import 'dart:async';
 
 import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
+import 'package:craftsky_app/feed/providers/composer_image_state.dart';
+import 'package:craftsky_app/feed/providers/composer_images_provider.dart';
+import 'package:craftsky_app/feed/widgets/composer_image_attachment_section.dart';
 import 'package:craftsky_app/feed/widgets/post_composer_sheet.dart';
 import 'package:craftsky_app/notifications/models/notification_open_event.dart';
 import 'package:craftsky_app/notifications/providers/notification_runtime_provider.dart';
 import 'package:craftsky_app/profile/pages/profile_page.dart';
+import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/service_status/data/announcement_dismissal_store.dart';
 import 'package:craftsky_app/service_status/providers/service_status_controller.dart';
@@ -385,6 +389,124 @@ void main() {
       );
     },
   );
+
+  _criticalJourney('named project link publishes an exact AppView link facet', (
+    tester,
+    harness,
+  ) async {
+    await harness.loadPlatformDependencies();
+    await _mountApp(tester, harness);
+    await _pumpUntilFound(tester, find.text('Alice timeline'));
+    await tester.tap(find.byIcon(CraftskyIconsBold.add).hitTestable().first);
+    await _pumpUntilFound(tester, find.text('Regular post'));
+    await tester.tap(find.text('Regular post'));
+    await _pumpUntilFound(tester, find.byType(PostComposerSheet));
+    await tester.enterText(find.byType(EditableText).first, '🧶 Made !sock');
+    await _pumpUntilFound(tester, find.text('Birch socks'));
+    await tester.tap(find.text('Birch socks').hitTestable().first);
+    await tester.pump();
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText).first)
+          .controller
+          .text,
+      '🧶 Made Birch socks ',
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('post-composer-primary-action')).hitTestable(),
+    );
+    await _pumpUntil(tester, () => harness.server.createBodies.isNotEmpty);
+    final post = harness.server.createBodies.single;
+    final facets = post['facets']! as List<dynamic>;
+    expect(facets, [
+      {
+        'index': {'byteStart': 10, 'byteEnd': 21},
+        'features': [
+          {
+            r'$type': 'app.bsky.richtext.facet#link',
+            'uri':
+                'https://app.craftsky.social/posts/did:plc:alice/socks-update',
+          },
+        ],
+      },
+    ]);
+    expect(
+      harness.server.requests
+          .where(
+            (request) => request.path == '/v1/profiles/me/project-suggestions',
+          )
+          .single
+          .authorization,
+      'Bearer alice-token',
+    );
+  });
+
+  _criticalJourney('project update prefills details and publishes its source', (
+    tester,
+    harness,
+  ) async {
+    await harness.loadPlatformDependencies();
+    await _mountApp(tester, harness);
+    await _pumpUntilFound(tester, find.text('Alice timeline'));
+    await tester.tap(find.byIcon(CraftskyIconsBold.add).hitTestable().first);
+    await _pumpUntilFound(tester, find.text('Project update'));
+    await tester.tap(find.text('Project update'));
+    await _pumpUntilFound(tester, find.text('Birch socks'));
+    await tester.tap(find.text('Birch socks').hitTestable().first);
+    await _pumpUntilFound(tester, find.byType(ProjectComposerSheet));
+    final title = find.byKey(const Key('project-title-input'));
+    expect(tester.widget<TextField>(title).controller!.text, 'Birch socks');
+    final images = tester.widget<ComposerImageAttachmentSection>(
+      find.byType(ComposerImageAttachmentSection),
+    );
+    expect(images.imagesState.images, isEmpty);
+    final body = find.descendant(
+      of: find.byKey(const Key('project-composer-body-editor')),
+      matching: find.byType(TextField),
+    );
+    expect(tester.widget<TextField>(body).controller!.text, isEmpty);
+    await tester.ensureVisible(body);
+    await tester.enterText(body, 'I finished the heel.');
+    FocusManager.instance.primaryFocus?.unfocus();
+    // The transport fixture does not implement PDS blob uploads. Seed the
+    // newly uploaded photo at that boundary and exercise the real post write.
+    final provider = images.imagesProvider! as ComposerImagesProvider;
+    harness.container.read(provider.notifier).seedScheduledImages(const [
+      ComposerImageDraft(
+        id: 'new-photo',
+        fileName: 'heel.jpg',
+        mimeType: 'image/jpeg',
+        altText: 'The sock heel',
+        phase: ImageUploaded(
+          UploadedDraftImage(
+            cid: 'bafy-new-photo',
+            mime: 'image/jpeg',
+            size: 100,
+          ),
+        ),
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    final publish = find.byKey(const Key('project-composer-primary-action'));
+    await tester.tap(publish.hitTestable());
+    await _pumpUntil(tester, () => harness.server.createBodies.isNotEmpty);
+    final post = harness.server.createBodies.single;
+    expect(post['text'], 'I finished the heel.');
+    expect(post['project'], {
+      'common': {
+        'title': 'Birch socks',
+        'craftType': 'social.craftsky.feed.defs#knitting',
+        'status': 'social.craftsky.feed.defs#finished',
+      },
+    });
+    expect(post['projectUpdateSource'], {
+      'makeUri': 'at://did:plc:alice/social.craftsky.feed.post/socks-root',
+      'previousUri':
+          'at://did:plc:alice/social.craftsky.feed.post/socks-update',
+    });
+  });
 }
 
 // Keep socket creation, provider disposal, and awaited server shutdown inside

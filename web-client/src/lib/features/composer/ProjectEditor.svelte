@@ -463,12 +463,12 @@
 	/>
 	<div>
 		<label
-			>Project title<input
+			>Project name<input
 				use:recordTextLimit={{ graphemes: 200, bytes: 500 }}
 				value={str(common.title)}
 				oninput={(e) =>
 					updateCommon('title', e.currentTarget.value || undefined)}
-				placeholder="Add a short project title"
+				placeholder="Add a project name"
 			/></label
 		><FieldCounter value={str(common.title)} maximum={200} />
 	</div>

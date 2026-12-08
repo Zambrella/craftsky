@@ -152,6 +152,40 @@ export interface Project {
 	};
 	details?: JsonObject;
 }
+export interface PostAddress {
+	uri: ATURI;
+	did: string;
+	rkey: RecordKey;
+}
+export interface ProjectTarget {
+	postRef: PostAddress;
+	makeUri: ATURI;
+	displayName: string;
+	craftType: string;
+	status?: string;
+	thumbnail?: { url?: string; thumb?: string; fullsize?: string };
+	publishedAt: string;
+	post?: Post;
+}
+export interface ProjectUpdateSource {
+	makeUri: ATURI;
+	previousUri: ATURI;
+}
+export interface ProjectUpdateSeed {
+	source: ProjectTarget;
+	update: ProjectUpdateSource;
+	project: JsonObject;
+}
+export interface ProjectNavigation {
+	previousPost?: PostAddress;
+	latestPost?: PostAddress;
+	hasHistory: boolean;
+}
+export type ProjectHistoryDirection = 'newer' | 'older';
+export interface ProjectHistoryItem {
+	kind: 'projectUpdate' | 'linkedPost';
+	post: PostPresentation;
+}
 export interface Post {
 	uri: ATURI;
 	cid: CID;
@@ -166,6 +200,8 @@ export interface Post {
 	images?: Image[];
 	video?: Video;
 	project?: Project;
+	projectNavigation?: ProjectNavigation;
+	profilePinSourceUri?: ATURI;
 	facets?: Facet[] | null;
 	reply?: { root: StrongRef; parent: StrongRef } | null;
 	quote?: StrongRef | null;
@@ -246,6 +282,7 @@ export interface PostPayload {
 	images?: CreatePostImage[];
 	facets?: Facet[];
 	project?: Project;
+	projectUpdateSource?: ProjectUpdateSource;
 	reply?: { root: StrongRef; parent: StrongRef };
 	embed?:
 		| { quote: StrongRef; imageCid?: CID }

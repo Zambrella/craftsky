@@ -8,6 +8,11 @@ import type {
 import type { Post as PublicPost } from '#lib/public.ts';
 import { craftBackgroundIds } from './craft-icons';
 import palettes from './palette.json';
+import {
+	canonicalProjectPost,
+	projectPostPath,
+	utf8Offsets
+} from '#lib/project-links.ts';
 export function visible(value: PostPresentation): value is Post {
 	return (
 		'author' in value && !!value.author && !!value.uri && !value.availability
@@ -45,7 +50,9 @@ export function publicPost(post: Post): PublicPost {
 		project: post.project,
 		video: post.video,
 		sponsored: post.sponsored,
-		externalImport: post.externalImport
+		externalImport: post.externalImport,
+		projectNavigation: post.projectNavigation,
+		facets: post.facets
 	};
 }
 export function safeLink(raw: string) {
@@ -60,21 +67,14 @@ export interface TextPart {
 	text: string;
 	href?: string;
 	external?: boolean;
+	namedProject?: true;
 }
-const encoder = new TextEncoder();
 export function facetParts(
 	text: string,
 	facets: Facet[] | null | undefined
 ): TextPart[] {
 	if (!Array.isArray(facets) || !facets.length) return [{ text }];
-	const offsets = new Map<number, number>([[0, 0]]);
-	let bytes = 0,
-		index = 0;
-	for (const point of text) {
-		bytes += encoder.encode(point).length;
-		index += point.length;
-		offsets.set(bytes, index);
-	}
+	const offsets = utf8Offsets(text);
 	const out: TextPart[] = [];
 	let end = 0;
 	const annotations = Array.isArray(facets)
@@ -99,14 +99,18 @@ export function facetParts(
 			stop <= start
 		)
 			continue;
+		const label = text.slice(start, stop);
 		let href: string | undefined,
-			external = false;
+			external = false,
+			namedProject = false;
 		for (const feature of facet.features) {
 			if (!feature || typeof feature !== 'object') continue;
 			const type = String(feature.$type || '');
 			if (type.endsWith('#link') && typeof feature.uri === 'string') {
-				href = safeLink(feature.uri);
-				external = !!href;
+				const project = canonicalProjectPost(feature.uri);
+				href = project ? projectPostPath(project) : safeLink(feature.uri);
+				external = !!href && !project;
+				namedProject = !!project && label !== feature.uri;
 			}
 			if (
 				type.endsWith('#mention') &&
@@ -120,7 +124,12 @@ export function facetParts(
 		}
 		if (!href) continue;
 		if (start > end) out.push({ text: text.slice(end, start) });
-		out.push({ text: text.slice(start, stop), href, external });
+		out.push({
+			text: label,
+			href,
+			external,
+			...(namedProject ? { namedProject: true } : {})
+		});
 		end = stop;
 	}
 	if (end < text.length || !out.length) out.push({ text: text.slice(end) });

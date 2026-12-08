@@ -22,7 +22,9 @@ import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
 import 'package:craftsky_app/projects/composer/project_composer_fields.dart';
+import 'package:craftsky_app/projects/data/project_relationships_api.dart';
 import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
 import 'package:craftsky_app/projects/widgets/project_pattern_editor.dart';
@@ -41,6 +43,140 @@ import '../../fakes/recording_messenger.dart';
 import '../../feed/fakes/fake_post_repository.dart';
 
 void main() {
+  testWidgets('AT-012 saves and reopens refreshed project details and source', (
+    tester,
+  ) async {
+    final registry = SessionRegistry.empty().upsertAndActivate(
+      token: 'alice-token',
+      did: 'did:plc:alice',
+      handle: 'alice.test',
+    );
+    final lease = registry.activeLease!;
+    const makeUri = 'at://did:plc:alice/social.craftsky.feed.post/earlier';
+    const latestUri = 'at://did:plc:alice/social.craftsky.feed.post/latest';
+    const craft = ProjectOptionCatalogs.embroideryCraftToken;
+    const latest = Project(
+      common: ProjectCommon(craftType: craft, title: 'Latest hoop'),
+    );
+    final now = DateTime.utc(2026, 8, 4);
+    final draft = LocalPostDraft(
+      id: 'refresh-draft',
+      owner: lease.session.account,
+      kind: LocalPostDraftKind.project,
+      createdAt: now,
+      updatedAt: now,
+      content: ProjectDraftContent(
+        body: 'Keep this caption',
+        languages: const ['en'],
+        knownProjectFieldValues: const {
+          ProjectComposerFields.craftType: craft,
+          ProjectComposerFields.title: 'Earlier hoop',
+        },
+        projectUpdateSource: ProjectUpdateSource.fromMap(
+          const {'makeUri': makeUri, 'previousUri': makeUri},
+        ),
+      ),
+      schedule: const DraftScheduleIntent.now(),
+      media: const [],
+    );
+    final drafts = _RevisionDraftRepository(draft);
+    final dio = Dio(BaseOptions(baseUrl: 'https://appview.example.com'));
+    addTearDown(dio.close);
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              data: {
+                'source': {
+                  'postRef': {
+                    'uri': latestUri,
+                    'did': 'did:plc:alice',
+                    'rkey': 'latest',
+                  },
+                  'makeUri': makeUri,
+                  'displayName': 'Latest hoop',
+                },
+                'update': {'makeUri': makeUri, 'previousUri': latestUri},
+                'project': latest.toMap(),
+              },
+            ),
+          );
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          secureSessionRegistryStorageProvider.overrideWithValue(
+            _RegistryStorage(registry),
+          ),
+          accountLocalPostDraftRepositoryProvider(lease.session.account)
+              .overrideWith((ref) async => drafts),
+          projectRelationshipsApiProvider.overrideWithValue(
+            ProjectRelationshipsApi(dio),
+          ),
+          activeLanguagePreferencesProvider.overrideWith(
+            (ref) => const LanguagePreferences(
+              primaryLanguage: 'en',
+              contentLanguages: ['en'],
+            ),
+          ),
+        ],
+        child: MessengerScope(
+          messenger: RecordingMessenger(),
+          child: MaterialApp(
+            theme: AppTheme.lightThemeData,
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Consumer(
+              builder: (context, ref, _) {
+                final session = ref.watch(sessionRegistryProvider);
+                return Scaffold(
+                  body: TextButton(
+                    onPressed: !session.hasValue
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ProjectComposerSheet(
+                                draftSeed: LocalPostDraftSeed(
+                                  draft: drafts.current,
+                                  media: const [],
+                                ),
+                                draftOwner: lease,
+                              ),
+                            ),
+                          ),
+                    child: const Text('Open saved update'),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open saved update'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Load latest details'));
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(TextButton, 'Save changes');
+    expect(tester.widget<TextButton>(save).onPressed, isNotNull);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(drafts.expectedRevisions, [draft.revision]);
+    final saved = drafts.current.content as ProjectDraftContent;
+    expect(saved.body, 'Keep this caption');
+    expect(saved.updateProjectSnapshot?.common.title, 'Latest hoop');
+    expect(saved.projectUpdateSource?.previousUri.value, latestUri);
+    await tester.tap(find.text('Open saved update'));
+    await tester.pumpAndSettle();
+    expect(find.text('Load latest details'), findsNothing);
+    expect(find.text('Keep this caption'), findsOneWidget);
+  });
+
   testWidgets('AT-004 submits a valid common-only embroidery project', (
     tester,
   ) async {

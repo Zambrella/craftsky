@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/auth/models/account_session_lease.dart';
@@ -57,6 +58,9 @@ import 'package:craftsky_app/languages/models/post_language_selection.dart';
 import 'package:craftsky_app/profile/models/profile_handle.dart';
 import 'package:craftsky_app/profile/widgets/compact_profile_identity.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
+import 'package:craftsky_app/projects/data/project_relationships_api.dart';
+import 'package:craftsky_app/projects/models/project_named_links.dart';
+import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:craftsky_app/router/responsive_modal_navigation.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/scheduled_posts/composer/schedule_capacity_state.dart';
@@ -78,6 +82,7 @@ import 'package:craftsky_app/shared/messaging/message_action.dart';
 import 'package:craftsky_app/shared/messaging/widgets/craftsky_snack_bar.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:craftsky_app/shared/observability/error_reporter_provider.dart';
+import 'package:craftsky_app/shared/rich_text/faceted_text_model.dart';
 import 'package:craftsky_app/shared/rich_text/hashtag_budget.dart';
 import 'package:craftsky_app/shared/rich_text/providers/facet_suggestion_providers.dart';
 import 'package:craftsky_app/shared/rich_text/widgets/facet_autocomplete_editor.dart';
@@ -199,6 +204,11 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
   List<int>? _replacementExternalBytes;
   String? _replacementExternalMimeType;
   String _initialText = '';
+  String _initialProjectLinkFacets = '[]';
+
+  bool get _projectLinkFacetsChanged =>
+      jsonEncode(_controller.projectFacetsFor(_controller.text)) !=
+      _initialProjectLinkFacets;
   String _text = '';
   String? get _quoteImageCid {
     final images = widget.quoteTarget?.images;
@@ -295,6 +305,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         _text = content.text;
         _initialText = content.text;
         _controller.text = content.text;
+        _controller.hydrateProjectLinks(content.projectLinkFacets);
         if (content.languages.isNotEmpty) {
           _languages = PostLanguageSelection.fromValues(content.languages);
           _initialLanguages = List.of(content.languages);
@@ -324,6 +335,9 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     if (widget.publishedEdit case final edit?) {
       _text = edit.seed.editable['text']! as String;
       _controller.text = _text;
+      _controller.hydrateProjectLinks(
+        _facetMaps(edit.seed.editable['facets']) ?? edit.seed.post.facets,
+      );
       _sponsored = edit.seed.editable['sponsored']! as bool;
       final languages = (edit.seed.editable['langs'] as List? ?? const [])
           .cast<String>();
@@ -342,6 +356,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       _text = scheduled.payload['text'] as String? ?? '';
       _initialText = _text;
       _controller.text = _text;
+      _controller.hydrateProjectLinks(_facetMaps(scheduled.payload['facets']));
       final langs = (scheduled.payload['langs'] as List<dynamic>? ?? const [])
           .cast<String>();
       if (langs.isNotEmpty) {
@@ -371,6 +386,9 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     }
     _initialText = _text;
     _initialSponsored = _sponsored;
+    _initialProjectLinkFacets = jsonEncode(
+      _controller.projectFacetsFor(_controller.text),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _focusNode.requestFocus();
@@ -613,7 +631,9 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
               break;
             }
             context.showError(
-              _instagramImport == null
+              error is ApiBadRequest && error.code == 'project_link_limit'
+                  ? l10n.projectLinkLimit
+                  : _instagramImport == null
                   ? l10n.postCreateError
                   : switch (error) {
                       ApiBadRequest(code: 'instagram_verification_required') =>
@@ -866,6 +886,8 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
                           : '${l10n.postComposeBodyHint}\n\n'
                                 '${l10n.composerBodyInputHelp}',
                       controller: _controller,
+                      enableProjectLinks:
+                          !isResponse && _instagramImport == null,
                       focusNode: _focusNode,
                       required: true,
                       requiredLabel: l10n.postComposeRequiredLabel,
@@ -909,6 +931,15 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
                       showSponsored: !isResponse,
                       scheduledAtLocal: _scheduledAtLocal,
                       showSchedule: isSchedulable,
+                      onLinkProject:
+                          !isResponse &&
+                              _instagramImport == null &&
+                              !controlsBusy &&
+                              !createState.isLoading &&
+                              !_isSavingDraft &&
+                              !_isScheduling
+                          ? _controller.openProjectSuggestions
+                          : null,
                       scheduleAccess: scheduleAccess,
                       onScheduleAccessRetry: activeLease == null
                           ? null
@@ -1221,6 +1252,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     if (widget.publishedEdit != null) {
       return (_publishedEmbed?.changes.isNotEmpty ?? false) ||
           _text != _initialText ||
+          _projectLinkFacetsChanged ||
           !listEquals(_languages?.values, _initialLanguages) ||
           _sponsored != _initialSponsored ||
           _publishedImagesChanged(imagesState) ||
@@ -1242,6 +1274,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
                 '${media.mediaId}:${media.altText}:${media.sha256}',
             ].join('|');
     return _text != _initialText ||
+        _projectLinkFacetsChanged ||
         !listEquals(_languages?.values, _initialLanguages) ||
         _scheduleChoice != _initialScheduleChoice ||
         _scheduledAtLocal != _initialScheduledAtLocal ||
@@ -1321,6 +1354,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       schedule: schedule,
       images: imagesState.images,
       video: _draftVideoWrite(),
+      projectLinkFacets: _controller.projectFacetsFor(_controller.text),
       existingRevision: existing?.revision,
       existingCreatedAt: existing?.createdAt,
     );
@@ -1595,9 +1629,14 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
             .snapshotForSubmit();
       }
 
-      if (_text != _initialText) {
-        changes['text'] = trimmedText;
-        final facets = await _facetsForSubmission(trimmedText);
+      final textChanged = _text != _initialText;
+      if (textChanged) changes['text'] = trimmedText;
+      if (textChanged || _projectLinkFacetsChanged) {
+        final text = textChanged ? trimmedText : _initialText;
+        final facets = await _facetsForSubmission(text);
+        if (!await _withinProjectLinkLimit(text, facets, edit.ownership)) {
+          return;
+        }
         operation.requireCurrent();
         changes['facets'] = facets.isEmpty ? null : facets;
       }
@@ -1753,26 +1792,23 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     final facets = await _facetsForSubmission(trimmedText);
     if (!mounted) return;
     final submissionOwner = activeLease;
-    if (_videoController.selection case final selectedVideo?) {
-      await _runSubmission(
+    await _runSubmission(submissionOwner, () async {
+      if (!await _withinProjectLinkLimit(
+        trimmedText,
+        facets,
         submissionOwner,
-        () => _publishVideo(
+      )) {
+        return;
+      }
+      if (_videoController.selection case final selectedVideo?) {
+        await _publishVideo(
           selectedVideo: selectedVideo,
           owner: submissionOwner,
           trimmedText: trimmedText,
           facets: facets,
-        ),
-      );
-      return;
-    }
-    final needsUpload =
-        imagesState.images.any(
-          (image) => image.phase is ImageReady,
-        ) ||
-        previewSelection?.preview.thumbnail != null;
-    final uploadClient = needsUpload ? ref.read(postApiClientProvider) : null;
-
-    await _runSubmission(submissionOwner, () async {
+        );
+        return;
+      }
       if (widget.scheduledPost != null &&
           _scheduleChoice == ScheduleChoice.now) {
         await _publishExistingNow(
@@ -1796,6 +1832,10 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         return;
       }
 
+      final needsUpload =
+          imagesState.images.any((image) => image.phase is ImageReady) ||
+          previewSelection?.preview.thumbnail != null;
+      final uploadClient = needsUpload ? ref.read(postApiClientProvider) : null;
       final images = widget.replyTarget == null
           ? await _mediaUploader.materializeImmediate(
               composerId: _composerId,
@@ -2004,25 +2044,66 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     }
   }
 
+  List<Map<String, dynamic>>? _facetMaps(Object? value) => value is List
+      ? [
+          for (final item in value.whereType<Map<Object?, Object?>>())
+            Map<String, dynamic>.from(item),
+        ]
+      : null;
+
   Future<List<Map<String, dynamic>>> _facetsForSubmission(String text) async {
-    final stored = widget.scheduledPost?.payload['facets'];
-    if (widget.scheduledPost != null &&
-        text == _initialText &&
-        stored is List<dynamic>) {
+    final stored =
+        _facetMaps(widget.scheduledPost?.payload['facets']) ??
+        _facetMaps(widget.publishedEdit?.seed.editable['facets']) ??
+        widget.publishedEdit?.seed.post.facets;
+    final named = _controller.projectFacetsFor(text);
+    if (text == _initialText && stored != null) {
+      final retained = !_projectLinkFacetsChanged
+          ? stored
+          : updateNamedProjectFacets(
+              text: text,
+              stored: stored,
+              links: _controller.projectLinks,
+            );
       return budgetedFacets(
         text,
-        stored
-            .whereType<Map<dynamic, dynamic>>()
-            .map(
-              (facet) => facet.map(
-                (key, value) => MapEntry(key.toString(), value),
-              ),
-            )
-            .toList(growable: false),
+        retained,
         acceptedHashtags(hashtagsInText(text)),
       );
     }
-    return await ref.read(facetGeneratorProvider).generate(text);
+    final generated = await ref.read(facetGeneratorProvider).generate(text);
+    return mergeNamedProjectFacets(generated, named);
+  }
+
+  Future<bool> _withinProjectLinkLimit(
+    String text,
+    List<Map<String, dynamic>> facets,
+    ActiveAccountLease? owner,
+  ) async {
+    if (!mounted || !_submissionOwnershipIsCurrent(owner)) return false;
+    if (widget.replyTarget != null ||
+        widget.publishedEdit?.seed.post.reply != null) {
+      return true;
+    }
+    final addresses = {
+      for (final range in FacetedTextModel.fromRaw(
+        text: text,
+        rawFacets: facets,
+      ))
+        if (range.feature case LinkFacetFeature(:final uri))
+          ?projectPostAddressFromPermalink(uri),
+    };
+    if (addresses.length <= maxLinkedProjects) return true;
+    final api = ref.read(projectRelationshipsApiProvider);
+    final makes = await api.resolveLinkedMakes(addresses);
+    if (!mounted ||
+        !_submissionOwnershipIsCurrent(owner) ||
+        !identical(api, ref.read(projectRelationshipsApiProvider))) {
+      return false;
+    }
+    if (makes.length <= maxLinkedProjects) return true;
+    context.showError(AppLocalizations.of(context).projectLinkLimit);
+    return false;
   }
 
   String _localTimeLabel(BuildContext context, DateTime value) {
@@ -2124,9 +2205,13 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       _submissionSucceeded = true;
       Navigator.of(context).pop();
       if (successMessage != null) context.showInfo(successMessage);
-    } on Object {
+    } on Object catch (error) {
       if (mounted && _scheduledOperationIsCurrent(owner)) {
-        context.showError(errorMessage);
+        context.showError(
+          error is ApiBadRequest && error.code == 'project_link_limit'
+              ? AppLocalizations.of(context).projectLinkLimit
+              : errorMessage,
+        );
       }
     } finally {
       if (mounted) {

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"social.craftsky/appview/internal/api"
-	"social.craftsky/appview/internal/testdb"
 )
 
 const profileRelationshipDDL = `
@@ -20,7 +19,7 @@ CREATE TABLE actor_mutes (
 `
 
 func TestProfileStoreReadShapesViewerRelationshipsWithoutLeakingPrivateMute(t *testing.T) {
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO craftsky_profiles (did, crafts, record_cid)
@@ -88,7 +87,7 @@ func TestProfileStoreReadShapesViewerRelationshipsWithoutLeakingPrivateMute(t *t
 }
 
 func TestProfileGraphHidesBlockedPairWithoutDeletingFollowsAndRestoresOnUnblock(t *testing.T) {
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO craftsky_profiles (did, record_cid)

@@ -63,6 +63,12 @@ describe('native automatic link preview candidates', () => {
 			previewCandidates('https://one.example/path', 'https://one.example/path')
 		).toHaveLength(1);
 	});
+	it('treats a canonical CraftSky URL left in the text as an ordinary preview candidate', () => {
+		const url = 'https://app.craftsky.social/posts/did:plc:maker/3abcd';
+		expect(previewCandidates(`${url} `)).toEqual([
+			{ identity: url, fragment: '' }
+		]);
+	});
 });
 describe('activation-owned preview requests', () => {
 	it('debounces typed changes and automatically chooses the earliest successful candidate', async () => {

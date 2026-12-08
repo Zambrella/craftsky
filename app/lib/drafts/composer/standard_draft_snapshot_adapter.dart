@@ -15,6 +15,7 @@ final class StandardDraftSnapshotAdapter {
     required bool sponsored,
     required DraftScheduleIntent schedule,
     required List<ComposerImageDraft> images,
+    List<Map<String, dynamic>> projectLinkFacets = const [],
     DraftVideoWrite? video,
     int? existingRevision,
     DateTime? existingCreatedAt,
@@ -28,6 +29,7 @@ final class StandardDraftSnapshotAdapter {
       content: StandardDraftContent(
         text: text,
         languages: List.unmodifiable(languages),
+        projectLinkFacets: projectLinkFacets,
         sponsored: sponsored,
       ),
       schedule: schedule,

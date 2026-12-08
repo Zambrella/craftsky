@@ -83,7 +83,7 @@ CREATE TABLE moderation_account_standings(owner_did TEXT PRIMARY KEY,effective_s
 
 func TestPublicPageStoreVisibilityAndPagination(t *testing.T) {
 	ctx := context.Background()
-	pool := testdb.WithSchema(t, publicPageDDL)
+	pool := projectPostStoreTestPool(t, publicPageDDL)
 	if err := testdb.ApplyMigrations(ctx, pool, "000118_profile_guest_visibility.up.sql"); err != nil {
 		t.Fatal(err)
 	}

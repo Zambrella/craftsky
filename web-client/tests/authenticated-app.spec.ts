@@ -927,7 +927,7 @@ test('saves and reopens a scheduled Knitting project with methods and patterns',
 		.click();
 	await page.getByRole('option', { name: 'Knitting', exact: true }).click();
 	await page
-		.getByRole('textbox', { name: 'Project title', exact: true })
+		.getByRole('textbox', { name: 'Project name', exact: true })
 		.fill('Scheduled colourwork');
 	await page
 		.getByRole('textbox', { name: 'Project description', exact: true })
@@ -1240,7 +1240,9 @@ test('supports mobile navigation and project fields without horizontal overflow'
 		.getByRole('combobox', { name: 'Primary craft required', exact: true })
 		.click();
 	await page.getByRole('option', { name: 'Sewing', exact: true }).click();
-	await page.getByLabel('Project title', { exact: true }).fill('Linen dress');
+	await page
+		.getByRole('textbox', { name: 'Project name', exact: true })
+		.fill('Linen dress');
 	await page
 		.getByLabel('Project description')
 		.fill('A summer dress made from linen');
@@ -1337,7 +1339,7 @@ test('project detail pages fill the compact viewport and keep changes on Back, E
 		.click();
 	await page.getByRole('option', { name: 'Sewing', exact: true }).click();
 	await page
-		.getByRole('textbox', { name: 'Project title', exact: true })
+		.getByRole('textbox', { name: 'Project name', exact: true })
 		.fill('Two detail pages');
 	await page
 		.getByRole('textbox', { name: 'Project description', exact: true })

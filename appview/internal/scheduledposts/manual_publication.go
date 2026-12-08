@@ -62,6 +62,12 @@ func (service *ManualPublicationService) PublishManual(
 		return "", err
 	}
 	if resource.Status == StatusNeedsAttention {
+		if resource.LastErrorCode == "project_link_limit" {
+			return "", ErrProjectLinkLimit
+		}
+		if resource.LastErrorCode == "project_update_source_unavailable" {
+			return "", ErrProjectUpdateSourceUnavailable
+		}
 		return "", ErrManualPublicationFailed
 	}
 	if resource.Status == StatusPublishing {
