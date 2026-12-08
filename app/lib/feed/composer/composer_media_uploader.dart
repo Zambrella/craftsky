@@ -20,7 +20,7 @@ typedef PreparedImageUpload = Future<UploadedImageBlob> Function({
 
 final class ComposerMediaUploader {
   new({
-    this.transferBudget = const Duration(minutes: 1),
+    this.transferBudget = const Duration(minutes: 2),
     this.mediaService = const ComposerImageMediaService(),
   });
 
