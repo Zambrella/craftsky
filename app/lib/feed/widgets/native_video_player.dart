@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/feed/providers/composer_video_controller.dart';
-import 'package:craftsky_app/feed/widgets/android_local_video_adapter.dart';
+import 'package:craftsky_app/feed/widgets/android_video_adapter.dart';
 import 'package:craftsky_app/feed/widgets/caption_uri_resource.dart';
 import 'package:craftsky_app/feed/widgets/native_video_controller.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
@@ -97,10 +97,9 @@ final class _NativeVideoPlayerState extends State<NativeVideoPlayer>
   }
 
   NativeVideoViewAdapter _createAdapter(Uri playlist) {
-    if (widget.localSelection != null &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        const {'file', 'content'}.contains(playlist.scheme)) {
-      return AndroidLocalVideoAdapter();
+    if (defaultTargetPlatform == TargetPlatform.android &&
+        const {'https', 'file', 'content'}.contains(playlist.scheme)) {
+      return AndroidVideoAdapter(reporter: widget.reporter);
     }
     return MediaKitNativeVideoAdapter(reporter: widget.reporter);
   }
@@ -209,7 +208,7 @@ final class _NativeVideoPlayerState extends State<NativeVideoPlayer>
       'failureStage': stage,
       'playbackSource': widget.localSelection == null ? 'published' : 'local',
       if (adapter is MediaKitNativeVideoAdapter) 'playbackBackend': 'media_kit',
-      if (adapter is AndroidLocalVideoAdapter)
+      if (adapter is AndroidVideoAdapter)
         'playbackBackend': 'android_video_player',
       if (adapter case NativeVideoFullscreenAdapter(:final isFullscreen))
         'playbackFullscreen': isFullscreen,
@@ -237,33 +236,8 @@ final class _NativeVideoPlayerState extends State<NativeVideoPlayer>
           ),
         );
       } on Object catch (error, stackTrace) {
-        final mapped = AppErrorMapper.map(
-          error,
-          source: 'video',
-          fallbackClassification: 'video.caption.failed',
-        );
-        final message = DiagnosticMessage(
-          'video caption unavailable',
-          context: ReportContext(
-            feature: 'NativeVideoPlayer',
-            operation: 'video.caption',
-            classification: mapped.sentryClassification,
-            safeDiagnostics: {...mapped.safeDiagnostics, 'failureStage': stage},
-          ),
-        );
-        if (mapped.reportable) {
-          Logger('NativeVideoPlayer').severe(message, error, stackTrace);
-          unawaited(
-            GuardedErrorReporter(widget.reporter).captureException(
-              error,
-              stackTrace: stackTrace,
-              context: message.context,
-            ),
-          );
-        } else {
-          Logger('NativeVideoPlayer').warning(message, error, stackTrace);
-        }
         // A bad optional caption must not make the video unavailable.
+        _reportCaptionFailure(error, stackTrace, stage: stage);
       }
     }
     if (_disposed) {
@@ -272,6 +246,48 @@ final class _NativeVideoPlayerState extends State<NativeVideoPlayer>
     }
     _captionResources.addAll(resources);
     if (mounted) setState(() => _captions = captions);
+  }
+
+  Future<void> _selectCaption(NativeVideoCaptionTrack? track) async {
+    try {
+      await _lifecycle?.selectCaption(track);
+    } on Object catch (error, stackTrace) {
+      if (_disposed) return;
+      _reportCaptionFailure(error, stackTrace, stage: 'caption_select');
+    }
+  }
+
+  void _reportCaptionFailure(
+    Object error,
+    StackTrace stackTrace, {
+    required String stage,
+  }) {
+    final mapped = AppErrorMapper.map(
+      error,
+      source: 'video',
+      fallbackClassification: 'video.caption.failed',
+    );
+    final message = DiagnosticMessage(
+      'video caption unavailable',
+      context: ReportContext(
+        feature: 'NativeVideoPlayer',
+        operation: 'video.caption',
+        classification: mapped.sentryClassification,
+        safeDiagnostics: {...mapped.safeDiagnostics, 'failureStage': stage},
+      ),
+    );
+    if (mapped.reportable) {
+      Logger('NativeVideoPlayer').severe(message, error, stackTrace);
+      unawaited(
+        GuardedErrorReporter(widget.reporter).captureException(
+          error,
+          stackTrace: stackTrace,
+          context: message.context,
+        ),
+      );
+    } else {
+      Logger('NativeVideoPlayer').warning(message, error, stackTrace);
+    }
   }
 
   @override
@@ -376,9 +392,7 @@ final class _NativeVideoPlayerState extends State<NativeVideoPlayer>
                 tooltip: AppLocalizations.of(context).postVideoCaptions,
                 icon: const Icon(Icons.closed_caption_outlined),
                 onSelected: (index) => unawaited(
-                  _lifecycle?.selectCaption(
-                    index < 0 ? null : _captions[index],
-                  ),
+                  _selectCaption(index < 0 ? null : _captions[index]),
                 ),
                 itemBuilder: (context) => [
                   PopupMenuItem<int>(
