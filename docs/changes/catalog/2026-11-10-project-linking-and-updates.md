@@ -7,7 +7,7 @@
   "archive": "active",
   "components": ["app", "appview", "web-client"],
   "topics": ["projects", "composer", "rich-text", "history"],
-  "keywords": ["Link to project", "Project update", "makeUri", "previousUri", "project history", "link facets", "project name"],
+  "keywords": ["Link to project", "Project update", "makeUri", "previousUri", "project history", "link facets", "project name", "projectPin"],
   "summary": "Links exact project posts from regular posts and groups project updates by make for discovery, counts and history.",
   "currentDocs": ["docs/architecture.md", "docs/adr/030-project-update-identity-and-post-links.md"],
   "code": ["app/lib/projects", "appview/internal/api/project_history_store.go", "appview/internal/index/project_update.go", "web-client/src/lib/features/composer"],
@@ -48,3 +48,6 @@ regressions and remaining verification notes. The New post update picker uses
 the full-screen composer sheet and compact saved-post summaries on both clients.
 Project details place compact history rows above and below the viewed update
 with independent directional pagination.
+During client rollout, owners using an older client see the original pinned
+post. Updated clients opt into showing and unpinning from the latest update.
+The pinned make appears once across profile pages for both clients.

@@ -158,8 +158,9 @@ func listAuthorPostsHandler(
 			}{Items: []*PostResponse{}})
 			return
 		}
-		limit := parseLimit(r.URL.Query().Get("limit"))
-		cursor := r.URL.Query().Get("cursor")
+		query := r.URL.Query()
+		limit := parseLimit(query.Get("limit"))
+		cursor := query.Get("cursor")
 		logger.Debug(logLabel+": listing author records",
 			append(apiLogAttrs(runID, operation),
 				slog.Int("limit", limit),
@@ -177,6 +178,7 @@ func listAuthorPostsHandler(
 				viewerDID,
 				pinSlot,
 				contentLanguages,
+				pinSlot == ProfilePinSlotProject && query.Get("projectPin") == "latest",
 			)
 			if err != nil {
 				logger.Error(logLabel+": profile pin lookup failed",
@@ -232,7 +234,7 @@ func listAuthorPostsHandler(
 		}
 		var pinnedPostURI *string
 		if cursor == "" && profilePin != nil {
-			rows, nextCursor, err = promoteProfilePinFirstPage(rows, profilePin.Row, limit, nextCursor)
+			rows, nextCursor, err = promoteProfilePinFirstPage(rows, profilePin, limit, nextCursor)
 			if err != nil {
 				logger.Error(logLabel+": profile pin cursor failed",
 					apiLogErrorAttrs(r.Context(), runID, operation, "profile_pin_cursor", err)...)
@@ -243,7 +245,7 @@ func listAuthorPostsHandler(
 			pinnedURI := profilePin.Row.URI
 			pinnedPostURI = &pinnedURI
 		} else if cursor != "" && profilePin != nil {
-			rows, nextCursor, err = excludeProfilePinFromLaterPage(rows, profilePin.Row, limit, storeLimit, nextCursor)
+			rows, nextCursor, err = excludeProfilePinFromLaterPage(rows, profilePin.ChronologicalURI, limit, storeLimit, nextCursor)
 			if err != nil {
 				logger.Error(logLabel+": profile pin cursor failed",
 					apiLogErrorAttrs(r.Context(), runID, operation, "profile_pin_cursor", err)...)
@@ -329,16 +331,16 @@ func listAuthorPostsHandler(
 
 func promoteProfilePinFirstPage(
 	chronological []*PostRow,
-	pinned *PostRow,
+	pin *ProfileListPin,
 	limit int,
 	nextCursor string,
 ) ([]*PostRow, string, error) {
 	for index, row := range chronological {
-		if row.URI != pinned.URI {
+		if row.URI != pin.ChronologicalURI {
 			continue
 		}
 		out := make([]*PostRow, 0, len(chronological))
-		out = append(out, pinned)
+		out = append(out, pin.Row)
 		out = append(out, chronological[:index]...)
 		out = append(out, chronological[index+1:]...)
 		return out, nextCursor, nil
@@ -352,7 +354,7 @@ func promoteProfilePinFirstPage(
 		keep = len(chronological)
 	}
 	out := make([]*PostRow, 0, 1+keep)
-	out = append(out, pinned)
+	out = append(out, pin.Row)
 	out = append(out, chronological[:keep]...)
 	if len(chronological) < limit {
 		return out, "", nil
@@ -374,14 +376,14 @@ func promoteProfilePinFirstPage(
 
 func excludeProfilePinFromLaterPage(
 	chronological []*PostRow,
-	pinned *PostRow,
+	chronologicalURI string,
 	limit int,
 	storeLimit int,
 	nextCursor string,
 ) ([]*PostRow, string, error) {
 	filtered := make([]*PostRow, 0, len(chronological))
 	for _, row := range chronological {
-		if row.URI != pinned.URI {
+		if row.URI != chronologicalURI {
 			filtered = append(filtered, row)
 		}
 	}

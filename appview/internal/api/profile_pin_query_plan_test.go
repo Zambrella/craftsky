@@ -116,6 +116,7 @@ func (reader *countingProfilePinReader) ReadProfileListPin(
 	syntax.DID,
 	api.ProfilePinSlot,
 	[]string,
+	bool,
 ) (*api.ProfileListPin, error) {
 	reader.calls++
 	return nil, nil

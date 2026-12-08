@@ -17,7 +17,7 @@ import (
 	"social.craftsky/appview/internal/testdb"
 )
 
-func TestProjectPinRepresentativeExposesExactUnpinTargetOnlyToOwner(t *testing.T) {
+func TestProjectPinViewsKeepExactUnpinAndPaginateByMake(t *testing.T) {
 	migration, err := testdb.ReadMigration("000035_profile_pins.up.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +34,9 @@ func TestProjectPinRepresentativeExposesExactUnpinTargetOnlyToOwner(t *testing.T
 	original := seedPost(t, pool, owner.String(), "original", "Original", base)
 	update := seedPost(t, pool, owner.String(), "update", "Update", base.Add(time.Hour))
 	other := seedPost(t, pool, owner.String(), "other", "Other", base.Add(2*time.Hour))
-	for _, uri := range []string{original, update, other} {
+	middle := seedPost(t, pool, owner.String(), "middle", "Middle", base.Add(90*time.Minute))
+	older := seedPost(t, pool, owner.String(), "older", "Older", base.Add(-time.Hour))
+	for _, uri := range []string{original, update, other, middle, older} {
 		seedProjectMaterialization(t, pool, uri, "social.craftsky.feed.defs#knitting", uri)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE craftsky_project_posts SET declared_make_uri=$2, declared_previous_uri=$2 WHERE uri=$1`, update, original); err != nil {
@@ -50,27 +52,72 @@ func TestProjectPinRepresentativeExposesExactUnpinTargetOnlyToOwner(t *testing.T
 	posts := api.NewPostStore(pool)
 	resolver := fakeResolver{handlesByDID: map[string]syntax.Handle{owner.String(): "alice.example"}}
 	handler := api.ListProjectsByAuthorHandler(posts, resolver, nilLogger(), pins)
-	for _, reader := range []string{owner.String(), viewer} {
-		req := authedReq(http.MethodGet, "/v1/profiles/@did:plc:alice/projects", "", reader)
+	requestPage := func(reader, pinView string, limit int, cursor string) *httptest.ResponseRecorder {
+		query := url.Values{"limit": {twoDigits(limit)}}
+		if pinView != "" {
+			query.Set("projectPin", pinView)
+		}
+		if cursor != "" {
+			query.Set("cursor", cursor)
+		}
+		req := authedReq(http.MethodGet, "/v1/profiles/@did:plc:alice/projects?"+query.Encode(), "", reader)
 		req.SetPathValue("handleOrDid", owner.String())
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, req)
-		var page struct {
-			Items []struct {
-				URI    string `json:"uri"`
-				Source string `json:"profilePinSourceUri"`
-			} `json:"items"`
-		}
-		if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil || res.Code != http.StatusOK || len(page.Items) != 2 {
-			t.Fatalf("%s project page: %d %s (err=%v)", reader, res.Code, res.Body, err)
-		}
-		wantSource := ""
-		if reader == owner.String() {
-			wantSource = original
-		}
-		if page.Items[0].URI != update || page.Items[0].Source != wantSource || page.Items[1].Source != "" {
-			t.Fatalf("%s project pin: %+v, want representative %s with source %q", reader, page.Items, update, wantSource)
-		}
+		return res
+	}
+	for _, tc := range []struct {
+		name, reader, view, pinURI, sourceURI string
+		limit                                 int
+	}{
+		{"legacy owner with later representative", owner.String(), "", original, "", 1},
+		{"legacy owner with first page representative", owner.String(), "", original, "", 3},
+		{"opted-in owner", owner.String(), "latest", update, original, 2},
+		{"visitor", viewer, "", update, "", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var seen []string
+			cursor := ""
+			for pageNum := 0; pageNum < 6; pageNum++ {
+				res := requestPage(tc.reader, tc.view, tc.limit, cursor)
+				var page struct {
+					Items         []api.PostResponse `json:"items"`
+					Cursor        string             `json:"cursor"`
+					PinnedPostURI string             `json:"pinnedPostUri"`
+				}
+				if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil || res.Code != http.StatusOK {
+					t.Fatalf("project page: %d %s (err=%v)", res.Code, res.Body.String(), err)
+				}
+				if pageNum == 0 {
+					if page.PinnedPostURI != tc.pinURI || len(page.Items) == 0 || page.Items[0].URI != tc.pinURI || page.Cursor == "" {
+						t.Fatalf("first page has wrong pinned post or missing cursor: %s", res.Body.String())
+					}
+					var source string
+					if page.Items[0].ProfilePinSourceURI != nil {
+						source = page.Items[0].ProfilePinSourceURI.String()
+					}
+					if source != tc.sourceURI {
+						t.Fatalf("pin source = %q, want %q", source, tc.sourceURI)
+					}
+					if tc.view == "latest" {
+						mismatch := requestPage(tc.reader, "", tc.limit, page.Cursor)
+						if mismatch.Code != http.StatusBadRequest {
+							t.Fatalf("legacy view accepted latest pin cursor: %s", mismatch.Body.String())
+						}
+					}
+				} else if page.PinnedPostURI != "" {
+					t.Fatalf("later page has pin metadata: %s", res.Body.String())
+				}
+				seen = append(seen, postResponseURIs(page.Items)...)
+				cursor = page.Cursor
+				if cursor == "" {
+					break
+				}
+			}
+			if want := []string{tc.pinURI, other, middle, older}; !slices.Equal(seen, want) || cursor != "" {
+				t.Fatalf("traversal returned %v, want %v with no remaining cursor", seen, want)
+			}
+		})
 	}
 	removed, err := pins.Unpin(ctx, owner, syntax.ATURI(original))
 	if err != nil || removed.Operation != api.ProfilePinOperationUnpin || removed.State.ProjectPostURI != nil {

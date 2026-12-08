@@ -441,16 +441,19 @@ test('a pinned project update unpins the original saved post', async ({
 	await page.route('**/api/appview/v1/profiles/me/pins', (route) =>
 		route.fulfill({ json: { projectPostUri: pinned ? original.uri : null } })
 	);
-	await page.route('**/api/appview/v1/profiles/*/projects*', (route) =>
-		route.fulfill({
+	await page.route('**/api/appview/v1/profiles/*/projects*', (route) => {
+		expect(new URL(route.request().url()).searchParams.get('projectPin')).toBe(
+			'latest'
+		);
+		return route.fulfill({
 			json: pinned
 				? {
 						items: [{ ...update, profilePinSourceUri: original.uri }],
 						pinnedPostUri: update.uri
 					}
 				: { items: [update] }
-		})
-	);
+		});
+	});
 	await page.route('**/api/appview/v1/posts/*/original/pin', (route) => {
 		expect(route.request().method()).toBe('DELETE');
 		unpinRequests++;

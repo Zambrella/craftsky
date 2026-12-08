@@ -27,9 +27,11 @@ type ProfilePinState struct {
 }
 
 type ProfileListPin struct {
-	Row            *PostRow
-	StateToken     string
-	OwnerSourceURI *syntax.ATURI
+	Row *PostRow
+	// ChronologicalURI identifies the row displaced from the unpinned list.
+	ChronologicalURI string
+	StateToken       string
+	OwnerSourceURI   *syntax.ATURI
 }
 
 type ProfilePinListReader interface {
@@ -39,6 +41,7 @@ type ProfilePinListReader interface {
 		syntax.DID,
 		ProfilePinSlot,
 		[]string,
+		bool,
 	) (*ProfileListPin, error)
 }
 
@@ -140,18 +143,22 @@ func (s *ProfilePinStore) ReadProfileListPin(
 	viewer syntax.DID,
 	slot ProfilePinSlot,
 	contentLanguages []string,
+	showLatestProject bool,
 ) (*ProfileListPin, error) {
 	if contentLanguages == nil {
 		contentLanguages = []string{}
 	}
 	query := `
 		SELECT ` + postSelectColumns + `,
-		       CASE WHEN pin.slot='project' THEN pin.state_token::text || ':' || p.uri ELSE pin.state_token::text END,
+		       pin.state_token::text, COALESCE(current_project.uri, p.uri),
 		       CASE WHEN pin.owner_did=$3 AND pin.slot='project' AND pin.post_uri<>p.uri THEN pin.post_uri END
 		FROM profile_pins pin
 		LEFT JOIN craftsky_project_memberships pinned_make ON pin.slot='project' AND pinned_make.uri=pin.post_uri
 		LEFT JOIN craftsky_current_projects current_project ON current_project.did=pin.owner_did AND current_project.make_uri=pinned_make.make_uri
-		JOIN craftsky_posts p ON p.uri = CASE WHEN pin.slot='project' THEN current_project.uri ELSE pin.post_uri END
+		JOIN craftsky_posts p ON p.uri = CASE
+		    WHEN pin.slot='project' AND (pin.owner_did<>$3 OR $5::boolean) THEN current_project.uri
+		    ELSE pin.post_uri
+		END
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
 		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
 		WHERE pin.owner_did = $1
@@ -165,16 +172,16 @@ func (s *ProfilePinStore) ReadProfileListPin(
 		  )
 		` + postVisibleModerationPredicate + `
 		` + languageVisibilityPredicate("p", "$3", "$4")
-	args := []any{owner, slot, viewer, contentLanguages}
+	args := []any{owner, slot, viewer, contentLanguages, showLatestProject}
 	if s.requirePlus {
-		query += ` AND EXISTS (SELECT 1 FROM appview_effective_subscription_access($5) WHERE owner_did=$1 AND gives_access)`
+		query += ` AND EXISTS (SELECT 1 FROM appview_effective_subscription_access($6) WHERE owner_did=$1 AND gives_access)`
 		args = append(args, s.accessEnvironment)
 	}
-	var token string
+	var token, chronologicalURI string
 	var source *syntax.ATURI
 	row, err := scanPostRowWithExtra(
 		s.pool.QueryRow(ctx, query, args...),
-		&token, &source,
+		&token, &chronologicalURI, &source,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -182,7 +189,15 @@ func (s *ProfilePinStore) ReadProfileListPin(
 	if err != nil {
 		return nil, fmt.Errorf("profile pin list read: %w", err)
 	}
-	return &ProfileListPin{Row: row, StateToken: token, OwnerSourceURI: source}, nil
+	if slot == ProfilePinSlotProject {
+		token += ":" + chronologicalURI
+		if row.URI != chronologicalURI {
+			token += ":" + row.URI
+		}
+	}
+	return &ProfileListPin{
+		Row: row, ChronologicalURI: chronologicalURI, StateToken: token, OwnerSourceURI: source,
+	}, nil
 }
 
 func (s *ProfilePinStore) Pin(

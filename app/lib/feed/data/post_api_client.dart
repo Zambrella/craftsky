@@ -603,6 +603,7 @@ class PostApiClient {
       queryParameters: {
         'cursor': ?cursor,
         'limit': ?limit?.toString(),
+        'projectPin': 'latest',
       },
     );
     return PostPageMapper.fromMap(res.data!);

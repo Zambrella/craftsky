@@ -150,6 +150,19 @@
 - PostgreSQL 16 `EXPLAIN ANALYZE` used a disposable fixture with 20,000 posts, 6,000 project updates across 2,000 makes, and 14,000 link edges. History took 1.29 ms, profile counts 1.11 ms, and chronological project search 99.39 ms in that run. A deliberately broad relevance search took 3.73 s with grouping and 4.48 s using the pre-grouping candidate query on the same data. The relevance workload remains a performance limitation. These are synthetic local timings.
 - Correction verification covered the AppView race suite for post utilities, API, indexing, routes, and schedules with local PostgreSQL and MinIO. Go vet passed. Flutter analysis and 4,552 host tests passed with 12 configured skips. Web passed 726 unit tests, 19 authenticated browser cases, and four guest history browser configurations on local Vite fixtures. The correction pass used the earlier native simulator and Wrangler results as implementation evidence.
 
+### Project pins during client rollout
+
+The owner sees the exact pinned post unless the client sends `projectPin=latest`.
+Flutter and web send it on every project-profile page so the owner can unpin
+from the latest update. Visitors see the latest update. AppView promotes one card
+per pinned make and skips its chronological entry on subsequent pages.
+
+The PostgreSQL regression covers legacy owners, opted-in owners and visitors.
+It checks pin metadata, pagination when the latest update falls on or after the
+first page, cursor rejection when switching pin views, and exact unpin with
+stale-replacement protection. Flutter checks the opt-in on initial and subsequent
+requests. The web pin journey checks the opt-in and the exact unpin request.
+
 ## Completion checklist
 
 - [x] Read the workflow documents and bound the first integration test.

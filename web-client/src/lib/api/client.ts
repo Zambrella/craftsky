@@ -342,7 +342,10 @@ export class CraftskyAPI {
 		): Promise<T.ProfilePostPage> =>
 			this.transport.page<T.PostPresentation>(
 				`${profilePath(id)}/${tab}`,
-				pageQuery(options),
+				{
+					...pageQuery(options),
+					projectPin: tab === 'projects' ? 'latest' : undefined
+				},
 				options.signal
 			),
 		follow: (id: string, operationKey: string) =>

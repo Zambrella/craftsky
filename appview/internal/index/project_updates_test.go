@@ -177,13 +177,13 @@ func TestProjectGridPinTracksCurrentRepresentative(t *testing.T) {
 	pipeline.exec(`INSERT INTO profile_pins(owner_did,slot,post_uri,state_token,created_at,updated_at)
 		VALUES($1,'project',$2,'f20a272a-54d0-4a70-9944-ad6ea0ac73aa',now(),now())`, owner, root.URI)
 	pins := api.NewProfilePinStore(pipeline.pool)
-	before, err := pins.ReadProfileListPin(t.Context(), owner, owner, api.ProfilePinSlotProject, nil)
+	before, err := pins.ReadProfileListPin(t.Context(), owner, owner, api.ProfilePinSlotProject, nil, true)
 	if err != nil || before == nil || before.Row.URI != root.URI.String() {
 		t.Fatalf("read pinned original project: %v, %v", before, err)
 	}
 	pipeline.ingest(update)
 	pipeline.drain()
-	after, err := pins.ReadProfileListPin(t.Context(), owner, owner, api.ProfilePinSlotProject, nil)
+	after, err := pins.ReadProfileListPin(t.Context(), owner, owner, api.ProfilePinSlotProject, nil, true)
 	if err != nil || after == nil || after.Row.URI != update.URI.String() {
 		t.Fatalf("grid pin should resolve to %s: %v, %v", update.URI, after, err)
 	}

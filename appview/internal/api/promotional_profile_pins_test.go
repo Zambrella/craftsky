@@ -62,7 +62,7 @@ func TestPromotionalProfilePinsHideAtExpiryAndDoNotReturnAfterRenewal(t *testing
 		if err != nil || (state.StandardPostURI != nil) != want {
 			t.Fatalf("self pins=%+v err=%v wantVisible=%t", state, err, want)
 		}
-		pin, err := pins.ReadProfileListPin(ctx, owner, "", api.ProfilePinSlotStandard, nil)
+		pin, err := pins.ReadProfileListPin(ctx, owner, "", api.ProfilePinSlotStandard, nil, false)
 		if err != nil || (pin != nil) != want {
 			t.Fatalf("public pin=%+v err=%v wantVisible=%t", pin, err, want)
 		}

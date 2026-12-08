@@ -1171,7 +1171,7 @@ void main() {
   });
 
   group('PostApiClient.listProjectsByAuthor', () {
-    test('IT-004 GETs /v1/profiles/@{handleOrDid}/projects', () async {
+    test('requests the latest pinned project update', () async {
       final dio = buildDio();
       DioAdapter(dio: dio).onGet(
         '/v1/profiles/@alice.craftsky.social/projects',
@@ -1179,6 +1179,7 @@ void main() {
           'items': [samplePost()..['project'] = commonOnlyProject().toMap()],
           'cursor': 'next-cursor',
         }),
+        queryParameters: {'projectPin': 'latest'},
       );
 
       final page = await PostApiClient(
@@ -1190,12 +1191,12 @@ void main() {
       expect(page.cursor, 'next-cursor');
     });
 
-    test('IT-005 passes cursor and limit as query params', () async {
+    test('keeps the project pin opt-in when requesting another page', () async {
       final dio = buildDio();
       DioAdapter(dio: dio).onGet(
         '/v1/profiles/@alice.craftsky.social/projects',
         (server) => server.reply(200, {'items': <Map<String, dynamic>>[]}),
-        queryParameters: {'cursor': 'c1', 'limit': '50'},
+        queryParameters: {'cursor': 'c1', 'limit': '50', 'projectPin': 'latest'},
       );
 
       final page = await PostApiClient(dio).listProjectsByAuthor(

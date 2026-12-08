@@ -192,6 +192,12 @@ owner-fencing contract. No general PDS deletion endpoint is introduced.
 
 - `GET /v1/profiles/@{handleOrDid}` — profile summary (display name, avatar, bio, preferred pronouns, Craftsky-specific fields, counts). Preferred pronouns come from standard `app.bsky.actor.profile.pronouns`, not the Craftsky profile record, and are omitted from blocked profile shells.
 - `GET /v1/profiles/@{handleOrDid}/posts` — a user's own posts, newest first.
+- `GET /v1/profiles/@{handleOrDid}/projects` lists one post per make. On the
+  owner's profile, the pinned card uses the saved post by default. Clients that
+  support unpinning from an update send `projectPin=latest` on every page to show
+  the current update with its owner-only `profilePinSourceUri` when it differs
+  from the saved post. Visitors see the current update. The unpin operation
+  uses the saved post's exact URI.
 - `PATCH /v1/profiles/me` — partial profile update. Body contains only the fields to change.
 - `PUT /v1/profiles/me` — full profile replace. Body must contain the complete profile; missing fields are cleared.
 - `POST /v1/profiles/@{handleOrDid}/follows` — follow this profile. Writes an `app.bsky.graph.follow` record to the caller's PDS.
