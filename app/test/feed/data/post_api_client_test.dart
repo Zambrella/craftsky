@@ -1196,7 +1196,11 @@ void main() {
       DioAdapter(dio: dio).onGet(
         '/v1/profiles/@alice.craftsky.social/projects',
         (server) => server.reply(200, {'items': <Map<String, dynamic>>[]}),
-        queryParameters: {'cursor': 'c1', 'limit': '50', 'projectPin': 'latest'},
+        queryParameters: {
+          'cursor': 'c1',
+          'limit': '50',
+          'projectPin': 'latest',
+        },
       );
 
       final page = await PostApiClient(dio).listProjectsByAuthor(
