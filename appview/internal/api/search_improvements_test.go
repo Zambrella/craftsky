@@ -3,14 +3,17 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"social.craftsky/appview/internal/api"
 	"social.craftsky/appview/internal/api/envelope"
@@ -333,6 +336,58 @@ func TestSearchImprovementsTyposAndProtectedCodes(t *testing.T) {
 				t.Fatalf("reliable before correction: %v", searchURIs(rows))
 			}
 		})
+	}
+}
+
+func TestSearchImprovementsPostJITIsTransactionLocal(t *testing.T) {
+	fixture, _, now := searchFixture(t)
+	searchFixturePost(t, fixture, false, "post", "hat", nil, now)
+	searchFixturePost(t, fixture, true, "project", "hat", nil, now)
+	// Return the active setting as the score so this exercises the actual
+	// search query on a pooled connection, including its error path.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if _, err := fixture.Exec(ctx, `
+CREATE OR REPLACE FUNCTION craftsky_search_score(fields text[], weights real[], english boolean, concepts jsonb)
+RETURNS double precision LANGUAGE plpgsql STABLE AS $$
+BEGIN
+    IF concepts = '[["err"]]'::jsonb THEN
+        RAISE SQLSTATE '57014' USING MESSAGE = 'fixture cancelled search';
+    END IF;
+    RETURN CASE current_setting('jit') WHEN 'off' THEN 1.0 ELSE 2.0 END;
+END;
+$$;
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	config := fixture.Config()
+	config.MaxConns = 1
+	config.ConnConfig.RuntimeParams["jit"] = "on"
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if n := pool.Stat().AcquiredConns(); n != 0 {
+			t.Errorf("search left %d connections acquired", n)
+			return
+		}
+		pool.Close()
+	})
+	store := api.NewSearchStore(pool, nil)
+	posts, _, err := store.SearchPostsWithLanguages(ctx, "did:plc:viewer", nil, api.PostSearchRequest{Query: "hat", Limit: 10}, now)
+	if err != nil || len(posts) != 1 || posts[0].Score != 1 {
+		t.Fatalf("expected Posts to search with JIT off, got %v, %v", posts, err)
+	}
+	_, _, err = store.SearchPostsWithLanguages(ctx, "did:plc:viewer", nil, api.PostSearchRequest{Query: "err", Limit: 10}, now)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "57014" {
+		t.Fatalf("expected query cancellation, got %v", err)
+	}
+	projects, _, err := store.SearchProjectsWithLanguages(ctx, "did:plc:viewer", nil, api.ProjectSearchRequest{Query: "hat", Limit: 10}, now)
+	if err != nil || len(projects) != 1 || projects[0].Score != 2 {
+		t.Fatalf("expected Projects to search with the default JIT setting, got %v, %v", projects, err)
 	}
 }
 

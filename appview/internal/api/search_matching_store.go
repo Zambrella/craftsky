@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"social.craftsky/appview/internal/projectcatalog"
 )
@@ -43,6 +46,7 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 	fields, weights := submittedSearchFieldSQL(project)
 	corrections, _ := json.Marshal(correctionWords)
 	dictionary, _ := json.Marshal(searchEquivalenceGroups)
+	// Materialize the correction plans once for the per-row scoring join.
 	q := `WITH eligible AS MATERIALIZED (
   SELECT p.*, ` + fields + ` AS search_fields, ` + weights + ` AS search_weights,
    EXISTS(SELECT 1 FROM unnest(p.langs) lang WHERE lower(split_part(lang,'-',1))='en') AS search_english
@@ -67,7 +71,7 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
  ), replacements AS (
   SELECT correction,concat_ws(' ',nullif(correction->>'before',''),word,nullif(correction->>'after','')) AS replacement
   FROM bounded WHERE candidate_number<=8
- ), correction_plans AS (
+ ), correction_plans AS MATERIALIZED (
   SELECT jsonb_set($1::jsonb,ARRAY[correction->>'concept'],
    coalesce((SELECT value FROM jsonb_array_elements($17::jsonb) groups WHERE value ? replacement LIMIT 1),jsonb_build_array(replacement))) AS plan
   FROM replacements
@@ -94,7 +98,26 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 	if project {
 		args = append(args, projectcatalog.SearchTermsJSON)
 	}
-	rows, err := s.pool.Query(ctx, q, args...)
+
+	query := s.pool.Query
+	if !project {
+		// JIT compilation dominates some Posts searches. Keep the setting
+		// local to this read so the pooled connection restores it on rollback.
+		tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+		if err != nil {
+			return nil, "", fmt.Errorf("begin post search: %w", err)
+		}
+		defer func() {
+			cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = tx.Rollback(cleanup)
+		}()
+		if _, err := tx.Exec(ctx, "SET LOCAL jit = off"); err != nil {
+			return nil, "", fmt.Errorf("disable JIT for post search: %w", err)
+		}
+		query = tx.Query
+	}
+	rows, err := query(ctx, q, args...)
 	if err != nil {
 		return nil, "", fmt.Errorf("submitted search: %w", err)
 	}
