@@ -364,8 +364,8 @@
 		</div>
 	{:else}
 		<p class="helper">
-			In your Instagram export, select Posts and Reels, JSON format, and All
-			time. Then choose the downloaded ZIP.
+			In your Instagram export, select Media, JSON format, and All time. Then
+			choose the downloaded ZIP.
 		</p>
 		<InstagramExportPicker
 			accept="application/zip,.zip"

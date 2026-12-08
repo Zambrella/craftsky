@@ -2935,8 +2935,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get instagramPostImportTitle => 'Import posts';
 
   @override
+  String get instagramPostImportHelp => 'How to export your Instagram posts';
+
+  @override
   String get instagramPostImportInstructions =>
-      'In your Instagram export, select Posts and Reels, JSON format, and All time. Then choose the downloaded ZIP.';
+      'In your Instagram export, select Media, JSON format, and All time. Then choose the downloaded ZIP.';
 
   @override
   String get instagramPostImportPrivacy =>
@@ -2968,7 +2971,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get instagramPostImportReadError =>
-      'Couldn\'t read this posts export. Choose an Instagram JSON export that includes Posts and Reels.';
+      'Couldn\'t read this posts export. Choose an Instagram JSON export that includes Media.';
 
   @override
   String get instagramPostImportEmpty =>

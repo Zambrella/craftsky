@@ -135,5 +135,8 @@ test.describe('without JavaScript', () => {
     await faq.getByRole('link', { name: 'Instagram import guide' }).click();
     await expect(page).toHaveURL(/\/instagram-import$/);
     await expect(page.getByRole('heading', { name: 'How to export your Instagram following' })).toBeVisible();
+    await page.getByRole('link', { name: 'See how to import your Instagram posts' }).click();
+    await expect(page).toHaveURL(/\/instagram-import-posts$/);
+    await expect(page.getByRole('heading', { name: 'How to export and import your Instagram posts' })).toBeVisible();
   });
 });

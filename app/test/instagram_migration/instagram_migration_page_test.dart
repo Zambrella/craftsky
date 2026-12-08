@@ -22,6 +22,7 @@ import 'package:craftsky_app/instagram_migration/pages/instagram_migration_page.
 import 'package:craftsky_app/instagram_migration/providers/instagram_migration_repository_provider.dart';
 import 'package:craftsky_app/instagram_migration/services/instagram_export_file_picker.dart';
 import 'package:craftsky_app/instagram_migration/services/instagram_import_parser.dart';
+import 'package:craftsky_app/instagram_migration/widgets/instagram_export_help_button.dart';
 import 'package:craftsky_app/instagram_migration/widgets/instagram_post_import_row.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
@@ -288,6 +289,7 @@ void main() {
       );
       final router = _instagramRouter(withPostThread: true);
       addTearDown(router.dispose);
+      final launched = <Uri>[];
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -303,6 +305,10 @@ void main() {
             instagramPostExportFilePickerProvider.overrideWithValue(
               () async => selected,
             ),
+            instagramHelpLauncherProvider.overrideWithValue((uri) async {
+              launched.add(uri);
+              return true;
+            }),
           ],
           child: MaterialApp.router(
             theme: AppTheme.lightThemeData,
@@ -321,6 +327,11 @@ void main() {
       await tester.tap(open);
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, 'Import posts'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('instagram-post-import-help')));
+      await tester.pumpAndSettle();
+      expect(launched, [
+        Uri.https('craftsky.social', '/instagram-import-posts'),
+      ]);
       final card = find.byKey(const Key('instagram-post-import-card'));
       final choose = find.byKey(const Key('instagram-post-import-select-zip'));
       expect(tester.widget(choose), isA<FilledButton>());

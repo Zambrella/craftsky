@@ -13,6 +13,7 @@ import 'package:craftsky_app/instagram_migration/providers/instagram_suggestions
 import 'package:craftsky_app/instagram_migration/providers/instagram_verification_provider.dart';
 import 'package:craftsky_app/instagram_migration/services/instagram_export_file_picker.dart';
 import 'package:craftsky_app/instagram_migration/services/instagram_import_parser.dart';
+import 'package:craftsky_app/instagram_migration/widgets/instagram_export_help_button.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/profile/widgets/compact_profile_identity.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
@@ -24,7 +25,6 @@ import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:craftsky_app/shared/widgets/action_progress.dart';
 import 'package:craftsky_app/shared/widgets/async_action_builder.dart';
 import 'package:craftsky_app/shared/widgets/craftsky_empty_state.dart';
-import 'package:craftsky_app/theme/chunky_button.dart';
 import 'package:craftsky_app/theme/craftsky_card.dart';
 import 'package:craftsky_app/theme/craftsky_dialog.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
@@ -37,10 +37,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 final instagramDmLauncherProvider = Provider<ExternalLinkLauncher>(
-  (_) => launchExternalLink,
-);
-
-final instagramHelpLauncherProvider = Provider<ExternalLinkLauncher>(
   (_) => launchExternalLink,
 );
 
@@ -203,34 +199,10 @@ class _InstagramMigrationBody extends ConsumerWidget {
           ],
           InstagramMigrationView.following => [
             if (account.allowsImport) ...[
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: ChunkyButton(
-                  key: const Key('instagram-import-help'),
-                  backgroundColor: theme.extension<BrandSwatchTheme>()!.lilac,
-                  foregroundColor: theme.colorScheme.onSurface,
-                  onPressed: () => unawaited(
-                    confirmAndLaunchExternalLink(
-                      context,
-                      uri: Uri.https('craftsky.social', '/instagram-import'),
-                      launchUrl: ref.read(instagramHelpLauncherProvider),
-                      confirmOpenLink: (_, _) async => true,
-                    ),
-                  ),
-                  child: Semantics(
-                    label: l10n.instagramImportHelp,
-                    excludeSemantics: true,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: spacing.sp2,
-                      children: [
-                        const Icon(CraftskyIcons.help, size: 20),
-                        Flexible(child: Text(l10n.instagramImportHelpShort)),
-                        const Icon(CraftskyIcons.externalLink, size: 16),
-                      ],
-                    ),
-                  ),
-                ),
+              InstagramExportHelpButton(
+                buttonKey: const Key('instagram-import-help'),
+                path: '/instagram-import',
+                label: l10n.instagramImportHelp,
               ),
               SizedBox(height: spacing.sp4),
               _ImportComposerCard(lease: lease),
