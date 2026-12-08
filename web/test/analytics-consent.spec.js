@@ -9,6 +9,7 @@ const publicRoutes = [
   '/copyright',
   '/safety',
   '/instagram-import',
+  '/instagram-import-posts',
   '/why-instagram-sucks-for-crafters',
 ];
 const postHogHost = 'https://t.craftsky.social';

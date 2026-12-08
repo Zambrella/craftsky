@@ -375,6 +375,20 @@
 	});
 </script>
 
+{#snippet exportHelp(path: string, label: string)}
+	<a
+		class="button import-help"
+		href={`https://craftsky.social${path}`}
+		target="_blank"
+		rel="noopener noreferrer"
+		aria-label={label}
+	>
+		<SettingsIcon name="help" size={20} />
+		<span>How to export</span>
+		<SettingsIcon name="external" size={16} />
+	</a>
+{/snippet}
+
 {#snippet accountWarnings()}
 	{#if account?.conflictPending || account?.state === 'disputed'}<p
 			class="notice"
@@ -601,6 +615,10 @@
 		<p>Choose a page in <a href={instagramPath}>Instagram settings</a>.</p>
 	{:else if view === 'posts' && account}
 		{#if canImport}
+			{@render exportHelp(
+				'/instagram-import-posts',
+				'How to export your Instagram posts'
+			)}
 			<InstagramPosts
 				{api}
 				owner={session.did}
@@ -615,17 +633,10 @@
 		{/if}
 	{:else if view === 'following' && account}
 		{#if canImport}
-			<a
-				class="button import-help"
-				href="https://craftsky.social/instagram-import"
-				target="_blank"
-				rel="noopener noreferrer"
-				aria-label="How to export your Instagram following"
-			>
-				<SettingsIcon name="help" size={20} />
-				<span>How to export</span>
-				<SettingsIcon name="external" size={16} />
-			</a>
+			{@render exportHelp(
+				'/instagram-import',
+				'How to export your Instagram following'
+			)}
 			<section
 				class="panel stack instagram-export following-export"
 				aria-label="Instagram following export"

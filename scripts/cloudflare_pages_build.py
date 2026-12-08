@@ -20,6 +20,7 @@ ROUTES = {
     "/reporting": "reporting.html", "/copyright": "copyright.html",
     "/safety": "safety.html",
     "/instagram-import": "instagram-import.html",
+    "/instagram-import-posts": "instagram-import-posts.html",
     "/why-instagram-sucks-for-crafters": "why-instagram-sucks-for-crafters.html",
     f"/{PROJECT_SCHEMA_PAGE}": PROJECT_SCHEMA_PAGE,
 }

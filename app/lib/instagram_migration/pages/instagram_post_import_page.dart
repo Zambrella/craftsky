@@ -16,6 +16,7 @@ import 'package:craftsky_app/instagram_migration/providers/instagram_account_pro
 import 'package:craftsky_app/instagram_migration/providers/instagram_migration_repository_provider.dart';
 import 'package:craftsky_app/instagram_migration/services/instagram_export_file_picker.dart';
 import 'package:craftsky_app/instagram_migration/services/instagram_post_archive.dart';
+import 'package:craftsky_app/instagram_migration/widgets/instagram_export_help_button.dart';
 import 'package:craftsky_app/instagram_migration/widgets/instagram_post_import_row.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/router/router.dart';
@@ -503,7 +504,20 @@ class _InstagramPostImportPageState
               sliver: SliverList.builder(
                 itemCount: shown.length + 2,
                 itemBuilder: (context, index) {
-                  if (index == 0) return _buildHeader();
+                  if (index == 0) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: spacing.sp4,
+                      children: [
+                        InstagramExportHelpButton(
+                          buttonKey: const Key('instagram-post-import-help'),
+                          path: '/instagram-import-posts',
+                          label: l10n.instagramPostImportHelp,
+                        ),
+                        _buildHeader(),
+                      ],
+                    );
+                  }
                   if (index == shown.length + 1) {
                     return archive != null &&
                             shown.length < archive.posts.length

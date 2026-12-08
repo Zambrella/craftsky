@@ -194,7 +194,15 @@ test('verified users review locally, see durable duplicate status and can reuse 
 		name: 'Select Instagram export'
 	});
 	await expect(picker).toHaveCSS('box-shadow', 'none');
-	const instructions = exportCard.getByText(/select Posts and Reels/);
+	const help = page.getByRole('link', {
+		name: 'How to export your Instagram posts'
+	});
+	await expect(help).toBeVisible();
+	await expect(help).toHaveAttribute(
+		'href',
+		'https://craftsky.social/instagram-import-posts'
+	);
+	const instructions = exportCard.getByText(/select Media/);
 	const privacy = exportCard.getByText(/Your archive stays on this device/);
 	const instructionsBounds = (await instructions.boundingBox())!;
 	const pickerBounds = (await picker.boundingBox())!;
