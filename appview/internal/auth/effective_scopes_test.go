@@ -7,6 +7,32 @@ import (
 	"testing"
 )
 
+func TestMediaScopeRequiresEquivalentMIMETypes(t *testing.T) {
+	const media = "blob?accept=image/jpeg&accept=image/png&accept=image/webp&accept=video/mp4&accept=text/vtt"
+	for _, test := range []struct {
+		name, required, granted string
+		want                    bool
+	}{
+		{"exact", media, media, true},
+		{"reordered", media, "blob?accept=text/vtt&accept=video/mp4&accept=image/webp&accept=image/png&accept=image/jpeg", true},
+		{"percent encoded", media, "blob?accept=image%2Fjpeg&accept=image%2Fpng&accept=image%2Fwebp&accept=video%2Fmp4&accept=text%2Fvtt", true},
+		{"repeated type", media, media + "&accept=image/png", true},
+		{"positional", "blob?accept=image/png", "blob:image%2Fpng", true},
+		{"missing type", media, "blob?accept=image/jpeg&accept=image/png&accept=image/webp&accept=video/mp4", false},
+		{"extra type", media, media + "&accept=image/gif", false},
+		{"wildcard", media, "blob:*/*", false},
+		{"unknown parameter", media, media + "&extra=ignored", false},
+		{"malformed encoding", media, media + "&accept=%XX", false},
+		{"positional plus parameter", "blob?accept=image/png", "blob:image/png?accept=image/png", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := HasEffectiveScopes([]string{"atproto", test.granted}, []string{"atproto", test.required}); got != test.want {
+				t.Fatalf("grant recognized = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
 // UT-001 / BR-002, RULE-004, NFR-001 / AC-002, AC-019.
 func TestChatOptionalScopesPreserveBaseSession(t *testing.T) {
 	callback, err := url.Parse("http://127.0.0.1:18350/oauth/callback")

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -22,6 +23,14 @@ func HasEffectiveScopes(granted, required []string) bool {
 func requiredScopeGranted(required string, granted []string, exact map[string]struct{}) bool {
 	if _, ok := exact[required]; ok {
 		return true
+	}
+	if requiredTypes := parseBlobScope(required); len(requiredTypes) != 0 {
+		for _, raw := range granted {
+			if slices.Equal(requiredTypes, parseBlobScope(raw)) {
+				return true
+			}
+		}
+		return false
 	}
 	if required == "include:social.craftsky.authFull" {
 		permissions, err := lexiconschema.CraftskyOAuthRepoPermissions()
@@ -72,6 +81,32 @@ func requiredScopeGranted(required string, granted []string, exact map[string]st
 		return true
 	}
 	return false
+}
+
+// Providers may reserialize a blob grant. Compare the set of decoded MIME types.
+func parseBlobScope(raw string) []string {
+	resource, query, _ := strings.Cut(raw, "?")
+	name, positional, hasPositional := strings.Cut(resource, ":")
+	if name != "blob" {
+		return nil
+	}
+	parameters, err := url.ParseQuery(query)
+	if err != nil {
+		return nil
+	}
+	if hasPositional {
+		value, err := url.PathUnescape(positional)
+		if err != nil || value == "" || len(parameters) != 0 {
+			return nil
+		}
+		return []string{value}
+	}
+	accepted := parameters["accept"]
+	if len(parameters) != 1 || len(accepted) == 0 || slices.Contains(accepted, "") {
+		return nil
+	}
+	slices.Sort(accepted)
+	return slices.Compact(accepted)
 }
 
 type rpcScopePermission struct {
