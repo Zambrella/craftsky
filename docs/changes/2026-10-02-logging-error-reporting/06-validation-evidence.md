@@ -764,3 +764,18 @@ exclusion of account identifiers and upstream text.
 
 No Flutter debug process was available for hot reload. The new changes are
 local, and hosted diagnostic delivery remains unverified.
+
+## DM sync retry reporting 8 December 2026
+
+Chat sync integration fixtures exercise the two-minute threshold against
+PostgreSQL with an injected clock. They cover persistence across worker
+restarts, recovery, shutdown cancellation, a superseded claim, and immediate
+escalation when PostgreSQL rejects the retry update. The cursor stays available
+for the next poll.
+
+The observability fixture checks that retry warnings omit Sentry issues and
+that escalation preserves the operation, stage, attempt, and typed upstream
+status in serialized output. It checks for private provider and conversation
+canaries in both sinks. The full `just appview-check` gate passed, including
+the race suite, migration rollback and reapply, and container smoke checks.
+Hosted Sentry delivery and live provider recovery remain unverified.

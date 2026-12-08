@@ -319,7 +319,7 @@ const claimChatSync = `-- name: ClaimChatSync :one
 UPDATE chat_sync_state SET claim_token=$2,claim_expires_at=$3
 WHERE chat_sync_state.owner_did=$1 AND chat_sync_state.next_due_at<=$4 AND (chat_sync_state.claim_expires_at IS NULL OR chat_sync_state.claim_expires_at<=$4)
  AND (SELECT count(*) FROM chat_sync_state capacity WHERE capacity.claim_expires_at>$4)<2
-RETURNING chat_sync_state.owner_did, chat_sync_state.phase, chat_sync_state.cursor, chat_sync_state.seed_cursor, chat_sync_state.page_cursor, chat_sync_state.version, chat_sync_state.recovery_id, chat_sync_state.claim_token, chat_sync_state.claim_expires_at, chat_sync_state.next_due_at, chat_sync_state.failure_count, chat_sync_state.safe_state, chat_sync_state.last_success_at, chat_sync_state.content_revision
+RETURNING chat_sync_state.owner_did, chat_sync_state.phase, chat_sync_state.cursor, chat_sync_state.seed_cursor, chat_sync_state.page_cursor, chat_sync_state.version, chat_sync_state.recovery_id, chat_sync_state.claim_token, chat_sync_state.claim_expires_at, chat_sync_state.next_due_at, chat_sync_state.failure_count, chat_sync_state.safe_state, chat_sync_state.last_success_at, chat_sync_state.content_revision, chat_sync_state.upstream_failure_since, chat_sync_state.upstream_failure_reported
 `
 
 type ClaimChatSyncParams struct {
@@ -352,6 +352,8 @@ func (q *Queries) ClaimChatSync(ctx context.Context, arg ClaimChatSyncParams) (C
 		&i.SafeState,
 		&i.LastSuccessAt,
 		&i.ContentRevision,
+		&i.UpstreamFailureSince,
+		&i.UpstreamFailureReported,
 	)
 	return i, err
 }
@@ -472,6 +474,7 @@ WITH removed_continuations AS (DELETE FROM chat_continuations WHERE chat_continu
  cancelled_deliveries AS (UPDATE chat_push_deliveries SET status='cancelled',provider_result_class='cancelled',lease_token=NULL,lease_expires_at=NULL,terminal_at=now() WHERE chat_push_deliveries.owner_did=$1 AND status IN('pending','retry','leased')),
  released_sync AS (
   UPDATE chat_sync_state SET claim_token=NULL,claim_expires_at=NULL,next_due_at=now(),
+  upstream_failure_since=NULL,upstream_failure_reported=false,
   recovery_id=CASE WHEN phase='ready' THEN coalesce(recovery_id,gen_random_uuid()) ELSE recovery_id END
   WHERE chat_sync_state.owner_did=$1
  )
@@ -595,28 +598,36 @@ func (q *Queries) ExpirePreparedChatOperation(ctx context.Context, arg ExpirePre
 	return result.RowsAffected(), nil
 }
 
-const failChatSync = `-- name: FailChatSync :exec
+const failChatSync = `-- name: FailChatSync :execrows
 UPDATE chat_sync_state SET claim_token=NULL,claim_expires_at=NULL,
  next_due_at=$3,safe_state=$4,failure_count=failure_count+1,
+ upstream_failure_since=$5,upstream_failure_reported=$6,
  recovery_id=CASE WHEN phase='ready' THEN coalesce(recovery_id,gen_random_uuid()) ELSE recovery_id END
 WHERE owner_did=$1 AND claim_token=$2
 `
 
 type FailChatSyncParams struct {
-	OwnerDid   string
-	ClaimToken pgtype.UUID
-	NextDueAt  pgtype.Timestamptz
-	SafeState  string
+	OwnerDid                string
+	ClaimToken              pgtype.UUID
+	NextDueAt               pgtype.Timestamptz
+	SafeState               string
+	UpstreamFailureSince    pgtype.Timestamptz
+	UpstreamFailureReported bool
 }
 
-func (q *Queries) FailChatSync(ctx context.Context, arg FailChatSyncParams) error {
-	_, err := q.db.Exec(ctx, failChatSync,
+func (q *Queries) FailChatSync(ctx context.Context, arg FailChatSyncParams) (int64, error) {
+	result, err := q.db.Exec(ctx, failChatSync,
 		arg.OwnerDid,
 		arg.ClaimToken,
 		arg.NextDueAt,
 		arg.SafeState,
+		arg.UpstreamFailureSince,
+		arg.UpstreamFailureReported,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const findChatMessagePage = `-- name: FindChatMessagePage :one
@@ -724,6 +735,7 @@ UPDATE chat_sync_state SET phase=$4,cursor=$5,seed_cursor=$6,page_cursor=$7,
  version=version+1,claim_token=NULL,claim_expires_at=NULL,next_due_at=$8,
  safe_state=CASE WHEN $4='ready' THEN 'ready' ELSE 'syncing' END,
  failure_count=0,last_success_at=$9,recovery_id=$10,
+ upstream_failure_since=NULL,upstream_failure_reported=false,
  content_revision=content_revision+CASE WHEN $11::boolean THEN 1 ELSE 0 END
 WHERE owner_did=$1 AND claim_token=$2 AND version=$3
 `
@@ -981,6 +993,7 @@ func (q *Queries) MarkChatRequestNotified(ctx context.Context, arg MarkChatReque
 
 const pauseChatSync = `-- name: PauseChatSync :exec
 UPDATE chat_sync_state SET next_due_at=$2,safe_state=$3,failure_count=failure_count+1,
+ upstream_failure_since=NULL,upstream_failure_reported=false,
  recovery_id=CASE WHEN phase='ready' THEN coalesce(recovery_id,gen_random_uuid()) ELSE recovery_id END
 WHERE owner_did=$1 AND claim_token IS NULL
 `
@@ -1204,6 +1217,7 @@ const resumeChatSync = `-- name: ResumeChatSync :exec
 UPDATE chat_sync_state SET next_due_at=now(),failure_count=0,
  safe_state=CASE WHEN phase='ready' THEN 'ready' ELSE 'syncing' END,
  claim_token=NULL,claim_expires_at=NULL,
+ upstream_failure_since=NULL,upstream_failure_reported=false,
  recovery_id=CASE WHEN phase='ready' THEN coalesce(recovery_id,gen_random_uuid()) ELSE recovery_id END
 WHERE owner_did=$1
 `

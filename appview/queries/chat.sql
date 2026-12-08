@@ -24,6 +24,7 @@ WITH removed_continuations AS (DELETE FROM chat_continuations WHERE chat_continu
  cancelled_deliveries AS (UPDATE chat_push_deliveries SET status='cancelled',provider_result_class='cancelled',lease_token=NULL,lease_expires_at=NULL,terminal_at=now() WHERE chat_push_deliveries.owner_did=$1 AND status IN('pending','retry','leased')),
  released_sync AS (
   UPDATE chat_sync_state SET claim_token=NULL,claim_expires_at=NULL,next_due_at=now(),
+  upstream_failure_since=NULL,upstream_failure_reported=false,
   recovery_id=CASE WHEN phase='ready' THEN coalesce(recovery_id,gen_random_uuid()) ELSE recovery_id END
   WHERE chat_sync_state.owner_did=$1
  )
@@ -150,12 +151,14 @@ UPDATE chat_sync_state SET phase=$4,cursor=$5,seed_cursor=$6,page_cursor=$7,
  version=version+1,claim_token=NULL,claim_expires_at=NULL,next_due_at=$8,
  safe_state=CASE WHEN $4='ready' THEN 'ready' ELSE 'syncing' END,
  failure_count=0,last_success_at=$9,recovery_id=$10,
+ upstream_failure_since=NULL,upstream_failure_reported=false,
  content_revision=content_revision+CASE WHEN sqlc.arg(content_changed)::boolean THEN 1 ELSE 0 END
 WHERE owner_did=$1 AND claim_token=$2 AND version=$3;
 
--- name: FailChatSync :exec
+-- name: FailChatSync :execrows
 UPDATE chat_sync_state SET claim_token=NULL,claim_expires_at=NULL,
  next_due_at=$3,safe_state=$4,failure_count=failure_count+1,
+ upstream_failure_since=$5,upstream_failure_reported=$6,
  recovery_id=CASE WHEN phase='ready' THEN coalesce(recovery_id,gen_random_uuid()) ELSE recovery_id END
 WHERE owner_did=$1 AND claim_token=$2;
 
@@ -278,6 +281,7 @@ ORDER BY state.next_due_at,state.owner_did LIMIT 100;
 
 -- name: PauseChatSync :exec
 UPDATE chat_sync_state SET next_due_at=$2,safe_state=$3,failure_count=failure_count+1,
+ upstream_failure_since=NULL,upstream_failure_reported=false,
  recovery_id=CASE WHEN phase='ready' THEN coalesce(recovery_id,gen_random_uuid()) ELSE recovery_id END
 WHERE owner_did=$1 AND claim_token IS NULL;
 
@@ -285,6 +289,7 @@ WHERE owner_did=$1 AND claim_token IS NULL;
 UPDATE chat_sync_state SET next_due_at=now(),failure_count=0,
  safe_state=CASE WHEN phase='ready' THEN 'ready' ELSE 'syncing' END,
  claim_token=NULL,claim_expires_at=NULL,
+ upstream_failure_since=NULL,upstream_failure_reported=false,
  recovery_id=CASE WHEN phase='ready' THEN coalesce(recovery_id,gen_random_uuid()) ELSE recovery_id END
 WHERE owner_did=$1;
 
