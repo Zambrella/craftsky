@@ -41,6 +41,8 @@ class AppTheme {
     error: BrandColors.red,
   );
 
+  // Matches the light placeholder color (--ink-3) in web-client/src/style.css.
+  static const _lightHint = Color(0xFF736A64);
   static const _darkPage = Color(0xFF171513);
   static const _darkSunken = Color(0xFF12100F);
   static const _darkSurface = Color(0xFF24201D);
@@ -136,6 +138,7 @@ class AppTheme {
       extensions: _extensions(base.colorScheme),
       actionIconTheme: _actionIconTheme,
       appBarTheme: _appBarTheme(base),
+      inputDecorationTheme: _inputDecorationTheme(base, _lightHint),
       navigationBarTheme: _navigationBarTheme(base),
       navigationRailTheme: _navigationRailTheme(base),
       tabBarTheme: _tabBarTheme(base),
@@ -204,6 +207,7 @@ class AppTheme {
       extensions: _extensions(base.colorScheme, dark: true),
       actionIconTheme: _actionIconTheme,
       appBarTheme: _appBarTheme(base),
+      inputDecorationTheme: _inputDecorationTheme(base, _darkInk3),
       navigationBarTheme: _navigationBarTheme(base),
       navigationRailTheme: _navigationRailTheme(base),
       tabBarTheme: _tabBarTheme(base),
@@ -222,6 +226,21 @@ class AppTheme {
     drawerButtonIconBuilder: (_) => const Icon(CraftskyIconsBold.menu),
     endDrawerButtonIconBuilder: (_) => const Icon(CraftskyIconsBold.menu),
   );
+
+  static InputDecorationThemeData _inputDecorationTheme(
+    ThemeData base,
+    Color hintColor,
+  ) {
+    return base.inputDecorationTheme.copyWith(
+      hintStyle: WidgetStateTextStyle.resolveWith(
+        (states) => TextStyle(
+          color: states.contains(WidgetState.disabled)
+              ? base.colorScheme.onSurface.withValues(alpha: 0.38)
+              : hintColor,
+        ),
+      ),
+    );
+  }
 
   static TimePickerThemeData _timePickerTheme(ThemeData base) {
     final selectorStyle = base.textTheme.headlineLarge?.copyWith(
