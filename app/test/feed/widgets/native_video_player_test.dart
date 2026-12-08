@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:craftsky_app/feed/models/post.dart';
@@ -10,6 +11,7 @@ import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/shared/image/image_cache_providers.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/shared/observability/sentry_error_reporter.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -17,6 +19,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:video_player/video_player.dart';
+// The public video_player library does not export the test platform seam.
+// ignore: depend_on_referenced_packages
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../fakes/image_cache_fakes.dart';
@@ -83,6 +89,140 @@ void main() {
       await tester.pump();
       expect(adapter.disposed, isTrue);
     },
+  );
+
+  testWidgets(
+    'published Android video starts at zero after its view replaces the poster'
+    ' and supports caption selection',
+    (tester) async {
+      final originalPlatform = VideoPlayerPlatform.instance;
+      final platform = _FakeVideoPlayerPlatform();
+      VideoPlayerPlatform.instance = platform;
+      addTearDown(() => VideoPlayerPlatform.instance = originalPlatform);
+      addTearDown(platform.events.close);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (_) async => null,
+      );
+      final visibility = VisibilityDetectorController.instance;
+      final previousInterval = visibility.updateInterval;
+      visibility.updateInterval = Duration.zero;
+      addTearDown(() => visibility.updateInterval = previousInterval);
+      final directory = Directory.systemTemp.createTempSync('video-captions-');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      var nextFile = 0;
+      const source = 'https://video.example/short/playlist.m3u8';
+      final poster = find.byKey(const Key('native-video-thumbnail'));
+      final videoOutput = find.byKey(const Key('fake-video-output'));
+      final captionMenu = find.byKey(const Key('native-video-caption-menu'));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: NativeVideoPlayer(
+              video: PostVideo(
+                cid: 'bafyvideo',
+                mime: 'video/mp4',
+                size: 10,
+                playlist: source,
+                captions: const [
+                  PostVideoCaption(lang: 'en', name: 'English', uri: 'en'),
+                  PostVideoCaption(lang: 'es', name: 'Español', uri: 'es'),
+                ],
+              ),
+              loadCaption: (route) async =>
+                  'WEBVTT\n\n00:00.000 --> 00:01.000\n'
+                  '${route == 'en' ? 'First caption' : 'Segundo subtítulo'}\n',
+              createCaptionResource: (data) async {
+                final file = File('${directory.path}/track-${nextFile++}.vtt')
+                  ..writeAsStringSync(data);
+                return _FakeCaptionResource(file.uri);
+              },
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('native-video-thumbnail-play')));
+      await tester.pump();
+      expect(platform.source?.uri, source);
+      expect(platform.source?.sourceType, DataSourceType.network);
+      expect(platform.playPositions, isEmpty);
+      expect(poster, findsOneWidget);
+      expect(videoOutput, findsNothing);
+
+      platform.onPlay = () {
+        expect(poster, findsNothing);
+        expect(videoOutput, findsOneWidget);
+      };
+      platform.events.add(
+        VideoEvent(
+          eventType: VideoEventType.initialized,
+          duration: const Duration(seconds: 5),
+          size: const Size(640, 360),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(platform.playPositions, [Duration.zero]);
+
+      final controller = tester
+          .widget<VideoPlayer>(find.byType(VideoPlayer))
+          .controller;
+      final select = tester
+          .widget<PopupMenuButton<int>>(captionMenu)
+          .onSelected!;
+
+      Future<void> selectCaption(int index, String expected) async {
+        await tester.runAsync(() async {
+          final updated = Completer<void>();
+          void onChange() {
+            if (controller.value.caption.text == expected &&
+                !updated.isCompleted) {
+              updated.complete();
+            }
+          }
+
+          controller.addListener(onChange);
+          try {
+            select(index);
+            await updated.future.timeout(const Duration(seconds: 2));
+          } finally {
+            controller.removeListener(onChange);
+          }
+        });
+        await tester.pump();
+      }
+
+      await selectCaption(0, 'First caption');
+      expect(find.text('First caption'), findsOneWidget);
+      await selectCaption(1, 'Segundo subtítulo');
+      expect(find.text('First caption'), findsNothing);
+      expect(find.text('Segundo subtítulo'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Enter full screen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Segundo subtítulo'), findsOneWidget);
+      expect(controller.value.isPlaying, isTrue);
+      await tester.tap(find.byTooltip('Exit full screen'));
+      await tester.pumpAndSettle();
+
+      await selectCaption(-1, '');
+      expect(find.text('Segundo subtítulo'), findsNothing);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(controller.value.isPlaying, isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(platform.playPositions, [Duration.zero]);
+
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
   );
 
   testWidgets(
@@ -440,6 +580,59 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+}
+
+final class _FakeVideoPlayerPlatform extends VideoPlayerPlatform {
+  final events = StreamController<VideoEvent>.broadcast();
+  final playPositions = <Duration>[];
+  DataSource? source;
+  Duration position = Duration.zero;
+  VoidCallback? onPlay;
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<int> createWithOptions(VideoCreationOptions options) async {
+    source = options.dataSource;
+    return 1;
+  }
+
+  @override
+  Stream<VideoEvent> videoEventsFor(int playerId) => events.stream;
+
+  @override
+  Widget buildViewWithOptions(VideoViewOptions options) =>
+      const SizedBox(key: Key('fake-video-output'));
+
+  @override
+  Future<void> play(int playerId) async {
+    playPositions.add(position);
+    onPlay?.call();
+  }
+
+  @override
+  Future<Duration> getPosition(int playerId) async => position;
+
+  @override
+  Future<void> seekTo(int playerId, Duration position) async {
+    this.position = position;
+  }
+
+  @override
+  Future<void> setLooping(int playerId, bool looping) async {}
+
+  @override
+  Future<void> setVolume(int playerId, double volume) async {}
+
+  @override
+  Future<void> setPlaybackSpeed(int playerId, double speed) async {}
+
+  @override
+  Future<void> pause(int playerId) async {}
+
+  @override
+  Future<void> dispose(int playerId) async {}
 }
 
 final class _FakeViewAdapter

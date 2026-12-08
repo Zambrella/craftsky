@@ -516,7 +516,12 @@ final class MediaKitNativeVideoAdapter
       ]);
     } on Object catch (error, stackTrace) {
       unawaited(
-        _reportFullscreenFailure(error, stackTrace, 'fullscreen_enter'),
+        reportNativeVideoFullscreenFailure(
+          error,
+          stackTrace,
+          reporter: _reporter,
+          stage: 'fullscreen_enter',
+        ),
       );
     }
   }
@@ -538,37 +543,17 @@ final class MediaKitNativeVideoAdapter
       await Future<void>.delayed(const Duration(milliseconds: 300));
       await SystemChrome.setPreferredOrientations(const []);
     } on Object catch (error, stackTrace) {
-      unawaited(_reportFullscreenFailure(error, stackTrace, 'fullscreen_exit'));
+      unawaited(
+        reportNativeVideoFullscreenFailure(
+          error,
+          stackTrace,
+          reporter: _reporter,
+          stage: 'fullscreen_exit',
+        ),
+      );
     } finally {
       _orientationBeforeFullscreen = null;
     }
-  }
-
-  Future<void> _reportFullscreenFailure(
-    Object error,
-    StackTrace stackTrace,
-    String stage,
-  ) async {
-    final context = ReportContext(
-      feature: 'Video',
-      operation: 'video.fullscreen',
-      classification: 'video.fullscreen.failed',
-      safeDiagnostics: {'failureStage': stage},
-    );
-    final message = DiagnosticMessage(
-      'Video fullscreen failed',
-      context: context,
-    );
-    if (isExpectedDiagnostic(error, context)) {
-      Logger('NativeVideoPlayer').warning(message, error, stackTrace);
-      return;
-    }
-    Logger('NativeVideoPlayer').severe(message, error, stackTrace);
-    await GuardedErrorReporter(_reporter).captureException(
-      error,
-      stackTrace: stackTrace,
-      context: context,
-    );
   }
 
   @override
@@ -599,4 +584,32 @@ final class MediaKitNativeVideoAdapter
 
   @override
   Future<void> dispose() => _player.dispose();
+}
+
+Future<void> reportNativeVideoFullscreenFailure(
+  Object error,
+  StackTrace stackTrace, {
+  required ErrorReporter reporter,
+  required String stage,
+}) async {
+  final context = ReportContext(
+    feature: 'Video',
+    operation: 'video.fullscreen',
+    classification: 'video.fullscreen.failed',
+    safeDiagnostics: {'failureStage': stage},
+  );
+  final message = DiagnosticMessage(
+    'Video fullscreen failed',
+    context: context,
+  );
+  if (isExpectedDiagnostic(error, context)) {
+    Logger('NativeVideoPlayer').warning(message, error, stackTrace);
+    return;
+  }
+  Logger('NativeVideoPlayer').severe(message, error, stackTrace);
+  await GuardedErrorReporter(reporter).captureException(
+    error,
+    stackTrace: stackTrace,
+    context: context,
+  );
 }
