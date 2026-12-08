@@ -176,11 +176,8 @@ class _FoilPainter extends CustomPainter {
         ..setFloat(3, tilt.dy);
       canvas.drawRect(bounds, Paint()..shader = effect);
     } else {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          bounds.deflate(1.5),
-          const Radius.circular(20.5),
-        ),
+      canvas.drawRect(
+        bounds.deflate(1.5),
         Paint()
           ..color = BrandColors.paper.withValues(alpha: 0.18)
           ..style = PaintingStyle.stroke

@@ -452,6 +452,12 @@ void main() {
         expect(header.getUint32(16), 1200);
         expect(header.getUint32(20), 1500);
         if (baseline == null) {
+          final image = raster.decodePng(png)!;
+          for (final x in [0, image.width - 1]) {
+            for (final y in [0, image.height - 1]) {
+              expect(image.getPixel(x, y).a, 255, reason: 'Corner ($x, $y)');
+            }
+          }
           baseline = png;
         } else {
           expect(png, baseline, reason: 'The artwork must be pixel-identical.');

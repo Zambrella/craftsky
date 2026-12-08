@@ -12,14 +12,14 @@ precision mediump float;
 varying vec2 uv;
 uniform sampler2D pattern;
 uniform vec2 tilt;
-float roundedRect(vec2 p, vec2 halfSize, float radius) {
-  vec2 q = abs(p) - halfSize + radius;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+float rectDistance(vec2 p, vec2 halfSize) {
+  vec2 q = abs(p) - halfSize;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
 }
 void main() {
   vec2 point = vec2(uv.x, 1.0 - uv.y) * vec2(480.0, 600.0);
   vec2 centred = point - vec2(240.0, 300.0);
-  float edge = roundedRect(centred / 600.0, vec2(238.5, 298.5) / 600.0, 20.5 / 600.0) * 600.0;
+  float edge = rectDistance(centred / 600.0, vec2(238.5, 298.5) / 600.0) * 600.0;
   float rim = 1.0 - smoothstep(0.6, 2.5, abs(edge));
   float bevel = 1.0 - smoothstep(2.5, 6.0, -edge);
   float angle = -0.8 + (tilt.x - tilt.y) * 6.0;

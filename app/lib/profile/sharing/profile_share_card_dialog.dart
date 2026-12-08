@@ -148,29 +148,22 @@ class _ProfileShareCardDialogState
                       ],
                     ),
                     const SizedBox(height: 20),
-                    LayoutBuilder(
-                      builder: (_, constraints) => ShareCardMotion(
-                        enabled: !_sharing,
-                        builder: (_, frames) => DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(
-                              22 *
-                                  constraints.maxWidth /
-                                  shareCardCanvasSize.width,
+                    ShareCardMotion(
+                      enabled: !_sharing,
+                      builder: (_, frames) => DecoratedBox(
+                        decoration: const BoxDecoration(
+                          boxShadow: [
+                            BoxShadow(
+                              color: BrandColors.ink,
+                              offset: Offset(6, 7),
                             ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: BrandColors.ink,
-                                offset: Offset(6, 7),
-                              ),
-                            ],
-                          ),
-                          child: ProfileShareCard(
-                            profile: widget.profile,
-                            artworkKey: _artworkKey,
-                            avatar: _avatar,
-                            frames: frames,
-                          ),
+                          ],
+                        ),
+                        child: ProfileShareCard(
+                          profile: widget.profile,
+                          artworkKey: _artworkKey,
+                          avatar: _avatar,
+                          frames: frames,
                         ),
                       ),
                     ),
