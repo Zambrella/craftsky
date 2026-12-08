@@ -76,7 +76,8 @@ func DescribeError(err error, eventCtx EventContext) []DiagnosticCause {
 				cause.Message = "federated HTTP: " + string(current.Kind)
 				switch current.Purpose {
 				case federatedhttp.PurposeOAuthMetadata, federatedhttp.PurposeOAuthRequest, federatedhttp.PurposePDSJSON,
-					federatedhttp.PurposePDSUpload, federatedhttp.PurposePDSVideo, federatedhttp.PurposePDSRepository:
+					federatedhttp.PurposePDSUpload, federatedhttp.PurposePDSVideo, federatedhttp.PurposePDSRepository,
+					federatedhttp.PurposePDSRepositoryRepair:
 					cause.Message = "federated HTTP " + string(current.Purpose) + ": " + string(current.Kind)
 				}
 			}

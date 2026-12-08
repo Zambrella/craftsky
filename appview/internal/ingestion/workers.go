@@ -106,18 +106,19 @@ func (worker *ProjectionWorker) RunOnce(ctx context.Context) (int, error) {
 }
 
 type RepositoryWorkerConfig struct {
-	Store         *Store
-	Handler       RepositoryJobHandler
-	WorkerID      string
-	PollInterval  time.Duration
-	LeaseDuration time.Duration
-	BatchSize     int
-	BackoffMin    time.Duration
-	BackoffMax    time.Duration
-	AlertAge      time.Duration
-	AlertAttempts int
-	Logger        *slog.Logger
-	Observer      RepositoryRepairObserver
+	Store                  *Store
+	Handler                RepositoryJobHandler
+	WorkerID               string
+	PollInterval           time.Duration
+	LeaseDuration          time.Duration
+	ReconcileLeaseDuration time.Duration
+	BatchSize              int
+	BackoffMin             time.Duration
+	BackoffMax             time.Duration
+	AlertAge               time.Duration
+	AlertAttempts          int
+	Logger                 *slog.Logger
+	Observer               RepositoryRepairObserver
 }
 
 type RepositoryRepairObserver interface {
@@ -219,6 +220,9 @@ func NewRepositoryWorker(config RepositoryWorkerConfig) (*RepositoryWorker, erro
 	if config.Handler == nil {
 		return nil, errors.New("repository worker requires a handler")
 	}
+	if config.ReconcileLeaseDuration != 0 && config.ReconcileLeaseDuration <= config.PollInterval {
+		return nil, errors.New("repository reconciliation lease duration must exceed the poll interval")
+	}
 	if config.AlertAge == 0 {
 		config.AlertAge = 15 * time.Minute
 	}
@@ -244,35 +248,57 @@ func (worker *RepositoryWorker) Run(ctx context.Context) error {
 
 func (worker *RepositoryWorker) RunOnce(ctx context.Context) (int, error) {
 	worker.observeRepositoryHealth(ctx)
-	claims, err := worker.config.Store.ClaimRepositoryJobs(ctx, RepositoryClaimRequest{
-		Worker: worker.config.WorkerID, LeaseToken: uuid.New(),
-		LeaseDuration: worker.config.LeaseDuration, Limit: worker.config.BatchSize,
-	})
-	if err != nil {
-		observability.LogDiagnostic(ctx, worker.logger, observability.DiagnosticInput{Error: err, Context: observability.EventContext{"component": "tap_repository", "operation": "tap.repository.claim", "failure_stage": "claim", "result": "retry"}})
-		return 0, err
-	}
 	var batchErr error
-	for _, claim := range claims {
+	attempted := make([]uuid.UUID, 0, worker.config.BatchSize)
+	for len(attempted) < worker.config.BatchSize {
+		// Execution is sequential. Claim only the next job so queueing behind a
+		// slow reconciliation cannot consume another job's lease.
+		claims, err := worker.config.Store.claimRepositoryJobs(ctx, RepositoryClaimRequest{
+			Worker: worker.config.WorkerID, LeaseToken: uuid.New(),
+			LeaseDuration: worker.config.LeaseDuration, ReconcileLeaseDuration: worker.config.ReconcileLeaseDuration,
+			Limit: 1,
+		}, attempted)
+		if err != nil {
+			observability.LogDiagnostic(ctx, worker.logger, observability.DiagnosticInput{Error: err, Context: observability.EventContext{"component": "tap_repository", "operation": "tap.repository.claim", "failure_stage": "claim", "result": "retry"}})
+			return len(attempted), errors.Join(batchErr, err)
+		}
+		if len(claims) == 0 {
+			break
+		}
+		claim := claims[0]
+		attempted = append(attempted, claim.ID)
 		started := time.Now()
 		delay := exponentialBackoff(claim.Attempts, worker.config.BackoffMin, worker.config.BackoffMax)
 		occurrenceCtx := observability.WithDiagnosticOccurrence(ctx)
-		runErr := worker.config.Store.runRepositoryJob(occurrenceCtx, claim, worker.config.Handler, delay)
+		rescheduledReason, runErr := worker.config.Store.runRepositoryJob(occurrenceCtx, claim, worker.config.Handler, delay)
+		reason := "none"
+		if runErr != nil {
+			reason = repositoryJobFailureReason(runErr)
+		}
 		if worker.config.Observer != nil {
-			result, reason := "success", "none"
+			result := "success"
 			if runErr != nil {
-				result, reason = "retry", repositoryJobFailureReason(runErr)
+				result = "retry"
 			}
 			worker.config.Observer.ObserveRepositoryRepair(string(claim.Kind), result, reason, time.Since(started), claim.Attempts)
 		}
 		if runErr != nil {
 			result := "retry"
-			if claim.Attempts >= worker.config.AlertAttempts {
+			escalate := claim.Attempts >= worker.config.AlertAttempts
+			budgetRetry := isRepositoryBudgetFailure(claim.Kind, rescheduledReason)
+			if budgetRetry {
+				escalate = claim.LastReasonCode != rescheduledReason
+			}
+			if escalate {
 				// Escalate diagnostics without stopping durable recovery.
 				result = "exhausted"
 			}
 			cause := runErr
-			if errors.Is(runErr, ErrReconciliationSourceChanged) {
+			if budgetRetry && rescheduledReason == repositoryDownloadOversizedReason {
+				cause = observability.WrapError("repository snapshot exceeds download limit", runErr)
+			} else if budgetRetry {
+				cause = observability.WrapError("repository snapshot exceeds verification budget", runErr)
+			} else if errors.Is(runErr, ErrReconciliationSourceChanged) {
 				cause = observability.WrapError("tap source changed during repository reconciliation", runErr)
 			} else if lease, ok := runErr.(*repositoryLeaseError); ok {
 				if lease.reason == "lease_superseded" {
@@ -281,16 +307,16 @@ func (worker *RepositoryWorker) RunOnce(ctx context.Context) (int, error) {
 					cause = observability.WrapError("repository job lease expired", runErr)
 				}
 			}
-			input := observability.DiagnosticInput{Error: cause, Context: observability.EventContext{"component": "tap_repository", "operation": "tap.repository." + string(claim.Kind), "failure_stage": "run", "result": result, "attempt": claim.Attempts, "reason": repositoryJobFailureReason(runErr)}, Workflow: observability.PublicRecordContext{ActorDID: claim.DID}}
+			input := observability.DiagnosticInput{Error: cause, Context: observability.EventContext{"component": "tap_repository", "operation": "tap.repository." + string(claim.Kind), "failure_stage": "run", "result": result, "attempt": claim.Attempts, "reason": reason}, Workflow: observability.PublicRecordContext{ActorDID: claim.DID}}
 			observability.LogDiagnostic(occurrenceCtx, worker.logger, input)
-			if result == "exhausted" && worker.config.Observer != nil {
+			if escalate && worker.config.Observer != nil {
 				worker.config.Observer.CaptureDiagnostic(occurrenceCtx, input)
 			}
 			batchErr = errors.Join(batchErr, runErr)
 		}
 	}
 	worker.observeRepositoryHealth(ctx)
-	return len(claims), batchErr
+	return len(attempted), batchErr
 }
 
 func (worker *RepositoryWorker) observeRepositoryHealth(ctx context.Context) {

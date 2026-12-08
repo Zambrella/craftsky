@@ -197,7 +197,7 @@ func TestSameDIDPDSMigrationConvergesAndPreservesAccount(t *testing.T) {
 					}},
 				}, nil
 			})
-			fetcher, err := ingestion.NewRepositorySnapshotFetcher(directory, newPDS.Client())
+			fetcher, err := ingestion.NewDiskRepositorySnapshotFetcher(directory, newPDS.Client())
 			if err != nil {
 				t.Fatalf("new snapshot fetcher: %v", err)
 			}

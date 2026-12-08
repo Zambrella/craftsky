@@ -30,6 +30,7 @@ func TestBoundaryClientUsesFinitePurposeProfileAndHardenedTransport(t *testing.T
 		{purpose: PurposePDSUpload, limit: MaxPDSUploadResponseBytes, maxTimeout: 5 * time.Minute},
 		{purpose: PurposePDSVideo, limit: 300_000_000, maxTimeout: 90 * time.Second},
 		{purpose: PurposePDSRepository, limit: MaxPDSRepositoryResponseBytes, maxTimeout: 2 * time.Minute},
+		{purpose: PurposePDSRepositoryRepair, limit: MaxPDSRepositoryRepairResponseBytes, maxTimeout: 2 * time.Minute},
 	}
 
 	for _, tt := range tests {

@@ -25,6 +25,7 @@ type federatedClients struct {
 	pdsJSON                *http.Client
 	pdsBlob                *http.Client
 	pdsRepository          *http.Client
+	pdsRepositoryRepair    *http.Client
 	directory              identity.Directory
 	authoritativeDirectory identity.Directory
 }
@@ -67,6 +68,14 @@ func newFederatedClientsWithBoundary(
 	if err != nil {
 		return nil, fmt.Errorf("build PDS repository client: %w", err)
 	}
+	repairProfile, err := federatedhttp.DefaultProfile(federatedhttp.PurposePDSRepositoryRepair)
+	if err != nil {
+		return nil, fmt.Errorf("build PDS repository repair profile: %w", err)
+	}
+	pdsRepositoryRepair, err := boundary.Client(repairProfile)
+	if err != nil {
+		return nil, fmt.Errorf("build PDS repository repair client: %w", err)
+	}
 
 	dnsDialer := &net.Dialer{Timeout: 3 * time.Second}
 	baseDirectory := &identity.BaseDirectory{
@@ -100,8 +109,8 @@ func newFederatedClientsWithBoundary(
 		oauth:         oauth,
 		pdsJSON:       pdsJSON,
 		pdsBlob:       pdsBlob,
-		pdsRepository: pdsRepository,
-		directory:     directory, authoritativeDirectory: authoritativeDirectory,
+		pdsRepository: pdsRepository, pdsRepositoryRepair: pdsRepositoryRepair,
+		directory: directory, authoritativeDirectory: authoritativeDirectory,
 	}, nil
 }
 

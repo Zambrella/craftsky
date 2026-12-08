@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
@@ -20,6 +19,8 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/ipfs/go-cid"
 	"github.com/ipld/go-car"
+
+	"social.craftsky/appview/internal/federatedhttp"
 
 	_ "social.craftsky/appview/internal/lexicon/craftsky"
 )
@@ -66,47 +67,71 @@ func (fetcher *RepositorySnapshotFetcher) Fetch(
 	ctx, cancel := context.WithTimeout(ctx, RepositorySnapshotTimeout)
 	defer cancel()
 
-	before, err := fetcher.resolveSource(ctx, did)
+	before, body, err := fetcher.open(ctx, did)
 	if err != nil {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("source_unavailable", err)
+		return VerifiedRepositorySnapshot{}, err
 	}
-	repositoryURL, err := repositorySnapshotURL(before.pds, did)
+	defer body.Close()
+	carBytes, err := io.ReadAll(io.LimitReader(body, MaxRepositorySnapshotBytes+1))
 	if err != nil {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("source_invalid", err)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, repositoryURL, nil)
-	if err != nil {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("request_invalid", err)
-	}
-	req.Header.Set("Accept", "application/vnd.ipld.car")
-	response, err := fetcher.client.Do(req)
-	if err != nil {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("download_failed", err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("download_failed", fmt.Errorf("getRepo status %d", response.StatusCode))
-	}
-	carBytes, err := io.ReadAll(io.LimitReader(response.Body, MaxRepositorySnapshotBytes+1))
-	if err != nil {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("download_incomplete", err)
+		return VerifiedRepositorySnapshot{}, repositoryDownloadFailure("download_incomplete", err)
 	}
 	if int64(len(carBytes)) > MaxRepositorySnapshotBytes {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("download_oversized", errors.New("repository snapshot exceeds size limit"))
+		return VerifiedRepositorySnapshot{}, snapshotFailure(repositoryDownloadOversizedReason, errors.New("repository snapshot exceeds size limit"))
 	}
 
 	verified, err := verifyRepositoryCAR(ctx, carBytes, did, before, registry.Collections())
 	if err != nil {
 		return VerifiedRepositorySnapshot{}, err
 	}
-	after, err := fetcher.resolveSource(ctx, did)
-	if err != nil {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("source_unavailable", err)
-	}
-	if before.pds != after.pds || before.key != after.key {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("source_changed", errors.New("repository authority changed during fetch"))
+
+	if err := fetcher.checkSource(ctx, did, before); err != nil {
+		return VerifiedRepositorySnapshot{}, err
 	}
 	return verified, nil
+}
+
+func (fetcher *RepositorySnapshotFetcher) open(ctx context.Context, did syntax.DID) (repositorySnapshotSource, io.ReadCloser, error) {
+	before, err := fetcher.resolveSource(ctx, did)
+	if err != nil {
+		return repositorySnapshotSource{}, nil, snapshotFailure("source_unavailable", err)
+	}
+	repositoryURL, err := repositorySnapshotURL(before.pds, did)
+	if err != nil {
+		return repositorySnapshotSource{}, nil, snapshotFailure("source_invalid", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, repositoryURL, nil)
+	if err != nil {
+		return repositorySnapshotSource{}, nil, snapshotFailure("request_invalid", err)
+	}
+	req.Header.Set("Accept", "application/vnd.ipld.car")
+	response, err := fetcher.client.Do(req)
+	if err != nil {
+		return repositorySnapshotSource{}, nil, repositoryDownloadFailure("download_failed", err)
+	}
+	if response.StatusCode != http.StatusOK {
+		_ = response.Body.Close()
+		return repositorySnapshotSource{}, nil, snapshotFailure("download_failed", fmt.Errorf("getRepo status %d", response.StatusCode))
+	}
+	return before, response.Body, nil
+}
+
+func repositoryDownloadFailure(code string, err error) error {
+	if errors.Is(err, federatedhttp.ErrResponseTooLarge) {
+		code = repositoryDownloadOversizedReason
+	}
+	return snapshotFailure(code, err)
+}
+
+func (fetcher *RepositorySnapshotFetcher) checkSource(ctx context.Context, did syntax.DID, before repositorySnapshotSource) error {
+	after, err := fetcher.resolveSource(ctx, did)
+	if err != nil {
+		return snapshotFailure("source_unavailable", err)
+	}
+	if before.pds != after.pds || before.key != after.key {
+		return snapshotFailure("source_changed", errors.New("repository authority changed during fetch"))
+	}
+	return nil
 }
 
 type repositorySnapshotSource struct {
@@ -186,19 +211,10 @@ func verifyRepositoryCAR(
 	if err != nil {
 		return VerifiedRepositorySnapshot{}, snapshotFailure("repository_invalid", err)
 	}
-	if commit.DID != did.String() || repository.DID != did {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("commit_wrong_did", errors.New("repository commit DID does not match request"))
-	}
-	revision, err := syntax.ParseTID(commit.Rev)
+
+	revision, err := verifyRepositoryCommit(commit, did, source)
 	if err != nil {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("commit_invalid", err)
-	}
-	publicKey, err := identityKey(source.key)
-	if err != nil {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("signing_key_invalid", err)
-	}
-	if err := commit.VerifySignature(publicKey); err != nil {
-		return VerifiedRepositorySnapshot{}, snapshotFailure("signature_invalid", err)
+		return VerifiedRepositorySnapshot{}, err
 	}
 	if err := repository.MST.Verify(); err != nil {
 		return VerifiedRepositorySnapshot{}, snapshotFailure("mst_invalid", err)
@@ -208,15 +224,11 @@ func verifyRepositoryCAR(
 		return VerifiedRepositorySnapshot{}, snapshotFailure("commit_wrong_root", errors.New("repository MST root does not match commit"))
 	}
 
-	slices.Sort(collections)
-	collections = slices.Compact(collections)
-	registered := make(map[syntax.NSID]struct{}, len(collections))
-	for _, collection := range collections {
-		if _, err := syntax.ParseNSID(collection.String()); err != nil {
-			return VerifiedRepositorySnapshot{}, snapshotFailure("registry_invalid", err)
-		}
-		registered[collection] = struct{}{}
+	registered, err := resolveRepositoryCollections(collections)
+	if err != nil {
+		return VerifiedRepositorySnapshot{}, err
 	}
+
 	records := make([]RepositorySnapshotRecord, 0)
 	err = repository.MST.Walk(func(key []byte, recordCID cid.Cid) error {
 		collection, rkey, err := syntax.ParseRepoPath(string(key))
@@ -247,8 +259,38 @@ func verifyRepositoryCAR(
 	if err != nil {
 		return VerifiedRepositorySnapshot{}, snapshotFailure("mst_invalid", err)
 	}
-	slices.SortFunc(records, func(a, b RepositorySnapshotRecord) int { return strings.Compare(a.URI.String(), b.URI.String()) })
-	return newVerifiedRepositorySnapshot(did, revision, syntax.CID(root.String()), records), nil
+	snapshot := newVerifiedRepositorySnapshot(did, revision, syntax.CID(root.String()), records)
+	snapshot.verified.collections = registered
+	return snapshot, nil
+}
+
+func verifyRepositoryCommit(commit *atrepo.Commit, did syntax.DID, source repositorySnapshotSource) (syntax.TID, error) {
+	if commit.DID != did.String() {
+		return "", snapshotFailure("commit_wrong_did", errors.New("repository commit DID does not match request"))
+	}
+	revision, err := syntax.ParseTID(commit.Rev)
+	if err != nil {
+		return "", snapshotFailure("commit_invalid", err)
+	}
+	publicKey, err := identityKey(source.key)
+	if err != nil {
+		return "", snapshotFailure("signing_key_invalid", err)
+	}
+	if err := commit.VerifySignature(publicKey); err != nil {
+		return "", snapshotFailure("signature_invalid", err)
+	}
+	return revision, nil
+}
+
+func resolveRepositoryCollections(collections []syntax.NSID) (map[syntax.NSID]struct{}, error) {
+	registered := make(map[syntax.NSID]struct{}, len(collections))
+	for _, collection := range collections {
+		if _, err := syntax.ParseNSID(collection.String()); err != nil {
+			return nil, snapshotFailure("registry_invalid", err)
+		}
+		registered[collection] = struct{}{}
+	}
+	return registered, nil
 }
 
 func identityKey(method identity.VerificationMethod) (atcrypto.PublicKey, error) {

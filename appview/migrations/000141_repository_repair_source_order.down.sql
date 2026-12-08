@@ -1,0 +1,1 @@
+DROP INDEX tap_source_records_repair_order_idx;

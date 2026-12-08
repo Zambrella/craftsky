@@ -981,6 +981,12 @@ func (store *Store) ProjectionJob(ctx context.Context, uri syntax.ATURI) (Projec
 }
 
 func enqueueRepositoryJob(ctx context.Context, tx pgx.Tx, did syntax.DID, kind string, now time.Time) error {
+	return upsertRepositoryJob(ctx, tx, did, kind, now, false)
+}
+
+func upsertRepositoryJob(ctx context.Context, tx pgx.Tx, did syntax.DID, kind string, now time.Time, immediate bool) error {
+	// Automatic enqueues leave a scheduled budget retry in place. An active
+	// claim can still be superseded on a source change or operator request.
 	_, err := tx.Exec(ctx, `
 		INSERT INTO tap_repository_jobs AS job(id,did,job_kind,state,next_attempt_at,created_at,updated_at)
 		VALUES($1,$2,$3,'pending',$4,$4,$4)
@@ -989,8 +995,13 @@ func enqueueRepositoryJob(ctx context.Context, tx pgx.Tx, did syntax.DID, kind s
 			attempts=CASE WHEN job.state='complete' THEN 0 ELSE job.attempts END,
 			created_at=CASE WHEN job.state='complete' THEN EXCLUDED.created_at ELSE job.created_at END,
 			lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
-			last_reason_code=NULL,last_successful_at=NULL,updated_at=EXCLUDED.updated_at
-	`, uuid.New(), did, kind, now)
+			last_reason_code=CASE
+				WHEN job.job_kind='pds_reconcile' AND job.last_reason_code=ANY($5::text[]) THEN job.last_reason_code
+				ELSE NULL END,
+			last_successful_at=NULL,updated_at=EXCLUDED.updated_at
+		WHERE $6 OR job.job_kind<>'pds_reconcile' OR job.state<>'pending'
+		      OR NOT COALESCE(job.last_reason_code=ANY($5::text[]),false)
+	`, uuid.New(), did, kind, now, repositoryBudgetFailureReasons, immediate)
 	if err != nil {
 		return fmt.Errorf("enqueue Tap repository job: %w", err)
 	}

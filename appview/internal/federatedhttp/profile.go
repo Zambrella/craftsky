@@ -10,20 +10,22 @@ import (
 type Purpose string
 
 const (
-	PurposeOAuthMetadata Purpose = "oauth_metadata"
-	PurposeOAuthRequest  Purpose = "oauth_request"
-	PurposePDSJSON       Purpose = "pds_json"
-	PurposePDSUpload     Purpose = "pds_upload"
-	PurposePDSVideo      Purpose = "pds_video"
-	PurposePDSRepository Purpose = "pds_repository"
+	PurposeOAuthMetadata       Purpose = "oauth_metadata"
+	PurposeOAuthRequest        Purpose = "oauth_request"
+	PurposePDSJSON             Purpose = "pds_json"
+	PurposePDSUpload           Purpose = "pds_upload"
+	PurposePDSVideo            Purpose = "pds_video"
+	PurposePDSRepository       Purpose = "pds_repository"
+	PurposePDSRepositoryRepair Purpose = "pds_repository_repair"
 )
 
 const (
-	MaxOAuthMetadataResponseBytes int64 = 64 << 10
-	MaxOAuthResponseBytes         int64 = 256 << 10
-	MaxPDSJSONResponseBytes       int64 = 4 << 20
-	MaxPDSUploadResponseBytes     int64 = 256 << 10
-	MaxPDSRepositoryResponseBytes int64 = 64 << 20
+	MaxOAuthMetadataResponseBytes       int64 = 64 << 10
+	MaxOAuthResponseBytes               int64 = 256 << 10
+	MaxPDSJSONResponseBytes             int64 = 4 << 20
+	MaxPDSUploadResponseBytes           int64 = 256 << 10
+	MaxPDSRepositoryResponseBytes       int64 = 64 << 20
+	MaxPDSRepositoryRepairResponseBytes int64 = 128 << 20
 
 	maxRedirects = 3
 )
@@ -64,6 +66,9 @@ func DefaultProfile(purpose Purpose) (Profile, error) {
 	case PurposePDSRepository:
 		profile.TotalTimeout = 2 * time.Minute
 		profile.ResponseLimit = MaxPDSRepositoryResponseBytes
+	case PurposePDSRepositoryRepair:
+		profile.TotalTimeout = 2 * time.Minute
+		profile.ResponseLimit = MaxPDSRepositoryRepairResponseBytes
 	default:
 		return Profile{}, fmt.Errorf("federated http: unknown purpose")
 	}

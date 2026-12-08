@@ -84,7 +84,7 @@ func TestRepositoryReconciliationSurvivesFailureRestartAndLeaseReclaim(t *testin
 	}
 }
 
-func TestRepositorySnapshotTrustFailureRemainsDurablyRetryable(t *testing.T) {
+func TestRepositorySnapshotFailuresRemainDurablyRetryable(t *testing.T) {
 	pool := testdb.WithSchema(t, ingestionProjectionFixtureDDL)
 	applyTapDurabilityMigration(t, pool)
 	now := time.Date(2026, 8, 14, 15, 0, 0, 0, time.UTC)
@@ -92,28 +92,40 @@ func TestRepositorySnapshotTrustFailureRemainsDurablyRetryable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new ingestion store: %v", err)
 	}
-	did := syntax.DID("did:plc:snapshot-retry-owner")
 	ctx := context.Background()
-	if err := store.EnqueueRepositoryJob(ctx, did, ingestion.RepositoryJobPDSReconcile); err != nil {
-		t.Fatalf("enqueue snapshot job: %v", err)
-	}
-	claims, err := store.ClaimRepositoryJobs(ctx, ingestion.RepositoryClaimRequest{
-		Worker: "snapshot-worker", LeaseToken: uuid.New(), LeaseDuration: time.Minute, Limit: 1,
-	})
-	if err != nil || len(claims) != 1 {
-		t.Fatalf("snapshot claims=%+v err=%v", claims, err)
-	}
-	cause := errors.New("invalid repository signature")
-	err = store.RunRepositoryJob(ctx, claims[0], func(context.Context, ingestion.RepositoryClaim) (string, error) {
-		return "", repositoryJobReasonError{cause: cause, reason: "signature_invalid"}
-	})
-	if !errors.Is(err, cause) {
-		t.Fatalf("snapshot job error=%v, want trust failure", err)
-	}
-	job, err := store.RepositoryJob(ctx, did, ingestion.RepositoryJobPDSReconcile)
-	if err != nil || job.State != "pending" || job.Attempts != 1 ||
-		job.LastReasonCode != "signature_invalid" || !job.NextAttemptAt.After(now) || job.LastSuccessfulAt != nil {
-		t.Fatalf("retryable snapshot job=%+v err=%v", job, err)
+	for _, tc := range []struct {
+		name   string
+		reason string
+		delay  time.Duration
+	}{
+		{"trust", "signature_invalid", time.Second},
+		{"budget", "verification_budget_exceeded", time.Hour},
+		{"scratch", "scratch_unavailable", time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			did := syntax.DID("did:plc:snapshot-retry-" + tc.name)
+			if err := store.EnqueueRepositoryJob(ctx, did, ingestion.RepositoryJobPDSReconcile); err != nil {
+				t.Fatalf("enqueue snapshot job: %v", err)
+			}
+			claims, err := store.ClaimRepositoryJobs(ctx, ingestion.RepositoryClaimRequest{
+				Worker: "snapshot-worker", LeaseToken: uuid.New(), LeaseDuration: time.Minute, Limit: 1,
+			})
+			if err != nil || len(claims) != 1 {
+				t.Fatalf("snapshot claims=%+v err=%v", claims, err)
+			}
+			cause := errors.New("snapshot failed")
+			err = store.RunRepositoryJob(ctx, claims[0], func(context.Context, ingestion.RepositoryClaim) (string, error) {
+				return "", repositoryJobReasonError{cause: cause, reason: tc.reason}
+			})
+			if !errors.Is(err, cause) {
+				t.Fatalf("snapshot job lost the original error: %v", err)
+			}
+			job, err := store.RepositoryJob(ctx, did, ingestion.RepositoryJobPDSReconcile)
+			if err != nil || job.State != "pending" || job.Attempts != 1 ||
+				job.LastReasonCode != tc.reason || !job.NextAttemptAt.Equal(now.Add(tc.delay)) || job.LastSuccessfulAt != nil {
+				t.Fatalf("retryable snapshot job=%+v err=%v", job, err)
+			}
+		})
 	}
 }
 
@@ -251,6 +263,65 @@ func TestRepositoryWorkerAlertsInCycleThatFifthAttemptFails(t *testing.T) {
 	}
 	if !alert {
 		t.Fatal("fifth consecutive failure did not emit an alert in the same worker cycle")
+	}
+}
+
+func TestRepositoryWorkerStartsLeasesAtExecutionAndDoesNotRepeatExpiredClaim(t *testing.T) {
+	pool := testdb.WithSchema(t, ingestionProjectionFixtureDDL)
+	applyTapDurabilityMigration(t, pool)
+	now := time.Date(2026, 8, 14, 19, 0, 0, 0, time.UTC)
+	store, err := ingestion.NewStore(pool, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	did := syntax.DID("did:plc:repository-leases")
+	if err := store.EnqueueRepositoryJob(ctx, did, ingestion.RepositoryJobPDSReconcile); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Second)
+	if err := store.EnqueueRepositoryJob(ctx, did, ingestion.RepositoryJobTapAddRepo); err != nil {
+		t.Fatal(err)
+	}
+
+	reconcileRuns := 0
+	addRuns := 0
+	worker, err := ingestion.NewRepositoryWorker(ingestion.RepositoryWorkerConfig{
+		Store: store, WorkerID: "repository-worker", PollInterval: time.Second, BatchSize: 3,
+		LeaseDuration: 30 * time.Second, ReconcileLeaseDuration: 3 * time.Minute,
+		BackoffMin: time.Second, BackoffMax: time.Minute,
+		Handler: func(ctx context.Context, claim ingestion.RepositoryClaim) (string, error) {
+			switch claim.Kind {
+			case ingestion.RepositoryJobPDSReconcile:
+				reconcileRuns++
+				if reconcileRuns != 1 || !claim.LeaseExpiresAt.Equal(now.Add(3*time.Minute)) {
+					t.Fatalf("unexpected reconciliation claim: %+v", claim)
+				}
+				queued, err := store.RepositoryJob(ctx, did, ingestion.RepositoryJobTapAddRepo)
+				if err != nil || queued.State != "pending" || !queued.LeaseExpiresAt.IsZero() {
+					t.Fatalf("waiting job already leased: %+v %v", queued, err)
+				}
+				now = now.Add(4 * time.Minute)
+			case ingestion.RepositoryJobTapAddRepo:
+				addRuns++
+				if addRuns != 1 || !claim.LeaseExpiresAt.Equal(now.Add(30*time.Second)) {
+					t.Fatalf("unexpected Tap add claim: %+v", claim)
+				}
+			}
+			return "", nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count, err := worker.RunOnce(ctx); count != 2 || !errors.Is(err, ingestion.ErrProjectionLeaseLost) {
+		t.Fatalf("run batch: count=%d err=%v", count, err)
+	}
+	if job, err := store.RepositoryJob(ctx, did, ingestion.RepositoryJobTapAddRepo); err != nil || job.State != "complete" {
+		t.Fatalf("later job did not complete: %+v %v", job, err)
+	}
+	if job, err := store.RepositoryJob(ctx, did, ingestion.RepositoryJobPDSReconcile); err != nil || job.State != "processing" || job.Attempts != 1 {
+		t.Fatalf("expired claim should remain available for next cycle: %+v %v", job, err)
 	}
 }
 

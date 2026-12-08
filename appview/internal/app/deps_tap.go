@@ -53,9 +53,9 @@ func newTapDependencies(
 	logger *slog.Logger,
 	store *ingestion.Store,
 ) (*tapDependencies, error) {
-	snapshotFetcher, err := newRepositorySnapshotFetcher(
+	snapshotFetcher, err := ingestion.NewDiskRepositorySnapshotFetcher(
 		federated.authoritativeDirectory,
-		federated.pdsRepository,
+		federated.pdsRepositoryRepair,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("repository snapshot fetcher: %w", err)
@@ -131,7 +131,8 @@ func newTapDependencies(
 		Handler:  newTapRepositoryJobHandler(repositoryTracker, snapshotFetcher, dispatcher, repair, observer),
 		WorkerID: "appview-tap-repository", PollInterval: cfg.TapRepositoryPollInterval,
 		LeaseDuration: cfg.TapRepositoryLeaseDuration, BatchSize: cfg.TapRepositoryBatchSize,
-		BackoffMin: cfg.TapRepositoryBackoffMin, BackoffMax: cfg.TapRepositoryBackoffMax,
+		ReconcileLeaseDuration: max(cfg.TapRepositoryLeaseDuration, ingestion.RepositorySnapshotTimeout+time.Minute),
+		BackoffMin:             cfg.TapRepositoryBackoffMin, BackoffMax: cfg.TapRepositoryBackoffMax,
 		AlertAge: cfg.TapRepositoryAlertAge, AlertAttempts: cfg.TapRepositoryAlertAttempts,
 		Logger: logger, Observer: observer,
 	})
