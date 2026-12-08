@@ -33,6 +33,13 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        final button = find.byKey(const Key('material-select-button'));
+        final colors = Theme.of(tester.element(button)).colorScheme;
+        const hintColor = Color(0xFF736A64);
+        expect(
+          tester.widget<Text>(find.text('Wool')).style?.color,
+          colors.onSurface,
+        );
         expect(find.byTooltip('Clear Material'), findsOneWidget);
         final clearIconCenter = tester.getCenter(
           find.byIcon(CraftskyIconsBold.clear),
@@ -41,6 +48,12 @@ void main() {
             .getSize(find.byKey(const Key('material-select-button')))
             .height;
         if (searchable) {
+          await tester.tap(find.byKey(const Key('material-search-input')));
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<Text>(find.text('Search')).style?.color,
+            hintColor,
+          );
           await tester.enterText(
             find.byKey(const Key('material-search-input')),
             'woo',
@@ -56,6 +69,10 @@ void main() {
         expect(formKey.currentState!.fields['material']!.value, isNull);
         formKey.currentState!.save();
         expect(formKey.currentState!.value['material'], isNull);
+        expect(
+          tester.widget<Text>(find.text('Select Material')).style?.color,
+          hintColor,
+        );
         expect(find.byKey(const Key('material-clear')), findsNothing);
         expect(
           tester.getCenter(
