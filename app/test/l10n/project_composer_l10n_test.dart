@@ -18,7 +18,6 @@ void main() {
       'projectComposerNextAction',
       'projectComposerOptionalDetailsPrompt',
       'projectComposerProjectTitleLabel',
-      'projectComposerProjectTitleHint',
       'projectComposerCraftTypeLabel',
       'projectComposerStatusLabel',
       'projectComposerMaterialsLabel',
