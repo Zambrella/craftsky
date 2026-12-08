@@ -185,7 +185,6 @@
 			inset -1px -1px 2px #07186199,
 			6px 7px #161210;
 		aspect-ratio: 4 / 5;
-		border-radius: 4.58% / 3.67%;
 		background: #1535d6;
 		overflow: hidden;
 	}

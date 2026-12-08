@@ -4,18 +4,17 @@ uniform vec2 uSize;
 uniform vec2 uTilt;
 out vec4 fragColor;
 
-float roundedRectDistance(vec2 point, vec2 halfSize, float radius) {
-  vec2 corner = abs(point) - halfSize + vec2(radius);
+float rectDistance(vec2 point, vec2 halfSize) {
+  vec2 corner = abs(point) - halfSize;
   return length(max(corner, vec2(0.0))) +
-      min(max(corner.x, corner.y), 0.0) - radius;
+      min(max(corner.x, corner.y), 0.0);
 }
 
 // Only the original fine embossed edge remains. The icon foil is painted
 // separately beneath it; the centre of this effect is transparent.
 void main() {
   vec2 centred = FlutterFragCoord().xy - uSize * 0.5;
-  float edge = roundedRectDistance(
-      centred, uSize * 0.5 - vec2(1.5), 20.5);
+  float edge = rectDistance(centred, uSize * 0.5 - vec2(1.5));
   float rim = 1.0 - smoothstep(0.6, 2.5, abs(edge));
   float bevel = 1.0 - smoothstep(2.5, 6.0, -edge);
   float angle = -0.8 + (uTilt.x - uTilt.y) * 6.0;

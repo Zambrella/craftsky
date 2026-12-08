@@ -153,6 +153,11 @@ test('own profile exports a fixed PNG, restores focus and preserves image across
 				pixels(plain),
 				pixels(exported)
 			]);
+			const cornerAlpha = [base, decorated].map((data) =>
+				[0, 1199, 1499 * 1200, 1500 * 1200 - 1].map(
+					(pixel) => data[pixel * 4 + 3]
+				)
+			);
 			let edgeChanges = 0,
 				foilChanges = 0,
 				qrChanges = 0;
@@ -169,10 +174,14 @@ test('own profile exports a fixed PNG, restores focus and preserves image across
 					else foilChanges++;
 					if (x >= 350 && x < 850 && y >= 800 && y < 1300) qrChanges++;
 				}
-			return { edgeChanges, foilChanges, qrChanges };
+			return { cornerAlpha, edgeChanges, foilChanges, qrChanges };
 		},
 		{ plain: baseline, exported: exportedData }
 	);
+	expect(effects.cornerAlpha).toEqual([
+		[255, 255, 255, 255],
+		[255, 255, 255, 255]
+	]);
 	expect(effects.edgeChanges).toBeGreaterThan(0);
 	expect(effects.foilChanges).toBeGreaterThan(0);
 	expect(effects.qrChanges).toBe(0);
