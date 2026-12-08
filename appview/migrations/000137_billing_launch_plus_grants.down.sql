@@ -1,0 +1,1 @@
+DROP TABLE billing_launch_plus_grants;

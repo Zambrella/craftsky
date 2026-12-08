@@ -59,6 +59,7 @@ COPY --from=production-build /out/appview /app/appview
 COPY --from=production-build /out/cli     /app/cli
 COPY migrations /app/migrations
 COPY pre-deploy.sh /app/pre-deploy.sh
+COPY backfill-launch-plus.sh /app/backfill-launch-plus.sh
 EXPOSE 8080
 ENTRYPOINT ["/app/appview"]
 CMD ["prod"]

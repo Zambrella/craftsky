@@ -160,8 +160,8 @@ func postIndexerTestPool(t *testing.T, ddl string, migrations ...string) *pgxpoo
 	t.Helper()
 	pool := testdb.WithSchema(t, ddl)
 	migrations = append(migrations,
-		"000137_project_update_projection.up.sql",
-		"000138_project_link_projection.up.sql",
+		"000138_project_update_projection.up.sql",
+		"000139_project_link_projection.up.sql",
 	)
 	if err := testdb.ApplyMigrations(t.Context(), pool, migrations...); err != nil {
 		t.Fatal(err)

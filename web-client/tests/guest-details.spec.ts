@@ -117,9 +117,25 @@ test('AT-004 eligible reply permalink survives an unavailable root', async ({
 	).toBeVisible();
 });
 
-test('AT-004 public business sections remain available in initial HTML', async ({
+test('AT-004 public business profiles default to Posts and render all populated sections', async ({
+	page,
 	request
 }) => {
+	await page.goto('/profiles/business.test');
+	const tabs = page.getByRole('navigation', { name: 'Profile content' });
+	await expect(tabs.getByRole('link')).toHaveText([
+		'Posts',
+		'About',
+		'Products',
+		'Upcoming events',
+		'Projects',
+		'Comments & replies',
+		'Reposts'
+	]);
+	await expect(
+		tabs.getByRole('link', { name: 'Posts', exact: true })
+	).toHaveAttribute('aria-current', 'page');
+
 	for (const [tab, text] of [
 		['about', 'Public shop details'],
 		['products', 'Public wool kit'],

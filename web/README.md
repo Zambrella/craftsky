@@ -4,14 +4,14 @@ Static public site served at https://craftsky.social.
 
 ## Contents
 
-- `index.html` — marketing landing page with launch countdown
+- `index.html` — marketing landing page with app links and FAQ
 - `why-instagram-sucks-for-crafters.html` + `why-instagram.css` — sourced comparison campaign at `/why-instagram-sucks-for-crafters`
 - `privacy.html`, `terms.html`, `community-guidelines.html`, `reporting.html`,
   `copyright.html` — generated policies; publication approval and remaining full-launch evidence are recorded in the readiness manifest
 - `safety.html` — generated safety and support guide
 - `/project-schema.html` — interactive project schema generated from the repository Lexicons on every build
 - `styles.css` — all styles, design tokens copied from `../docs/design/colors_and_type.css`
-- `main.js` — launch countdown, page interactions, and PostHog event tracking
+- `main.js` — page interactions and PostHog event tracking
 - `assets/` — favicon, logo, atproto mark, paper-grain texture
 - `robots.txt` — allow all crawlers
 
@@ -131,6 +131,9 @@ The script preserves the existing setting. If disabled, it reports how to enable
 it and stops without promoting the uploaded version to live traffic.
 
 ### Production
+
+For the 8 December 2026 launch, keep the countdown page live until 08:00 GMT.
+Deploy the launch page at or after that time.
 
 After merging the reviewed PR, check out the updated `main` and run:
 

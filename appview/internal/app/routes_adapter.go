@@ -147,6 +147,7 @@ func RouteDependencies(deps *Deps) *routes.Dependencies {
 		PDSCompoundCommands:         deps.PDSCompoundCommands,
 		BusinessStore:               deps.BusinessStore,
 		Subscriptions:               deps.Subscriptions,
+		LaunchPlus:                  deps.LaunchPlus,
 		EventCursorCodec:            deps.EventCursorCodec,
 		Now:                         deps.Now,
 		ScheduledPosts:              deps.ScheduledPosts,

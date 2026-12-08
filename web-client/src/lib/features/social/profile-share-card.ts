@@ -124,10 +124,6 @@ export async function renderProfileShareCard(
 	const ctx = canvas.getContext('2d');
 	if (!ctx) throw new Error('Share card canvas unavailable');
 	ctx.scale(2.5, 2.5);
-	ctx.save();
-	ctx.beginPath();
-	ctx.roundRect(0, 0, 480, 600, 22);
-	ctx.clip();
 	ctx.fillStyle = blue;
 	ctx.fillRect(0, 0, 480, 600);
 	// Neutral craft sequence remains consistent in the exported PNG.
@@ -138,9 +134,7 @@ export async function renderProfileShareCard(
 	ctx.filter = 'none';
 	ctx.strokeStyle = '#ffffff77';
 	ctx.lineWidth = 1.5;
-	ctx.beginPath();
-	ctx.roundRect(1, 1, 478, 598, 21);
-	ctx.stroke();
+	ctx.strokeRect(1, 1, 478, 598);
 	ctx.drawImage(logo, 176, 24, 26, 26);
 	ctx.fillStyle = paper;
 	ctx.textAlign = 'left';
@@ -255,7 +249,6 @@ export async function renderProfileShareCard(
 		34
 	);
 	text(ctx, 'Meet me on CraftSky', 556, 14);
-	ctx.restore();
 	const blob = await new Promise<Blob>((resolve, reject) =>
 		canvas.toBlob(
 			(value) =>
@@ -330,9 +323,6 @@ export async function captureProfileShareCardEffects(
 		canvas.height = shareCardSize.height;
 		const ctx = canvas.getContext('2d');
 		if (!ctx) throw new Error('Share card capture unavailable');
-		ctx.beginPath();
-		ctx.roundRect(0, 0, canvas.width, canvas.height, 55);
-		ctx.clip();
 		ctx.drawImage(artwork, 0, 0);
 		shader.draw(0, 0);
 		ctx.drawImage(effect, 0, 0);

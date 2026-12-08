@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:craftsky_app/auth/models/session_registry.dart';
+import 'package:craftsky_app/auth/providers/secure_token_storage.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/profile/models/profile.dart';
 import 'package:craftsky_app/profile/models/profile_customisation.dart';
@@ -12,8 +14,15 @@ import 'package:craftsky_app/settings/pages/profile_customisation_page.dart';
 import 'package:craftsky_app/shared/image/image_cache_providers.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/shared/widgets/craft_icon.dart';
+import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
+import 'package:craftsky_app/subscriptions/pages/subscription_page.dart';
+import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
+import 'package:craftsky_app/subscriptions/providers/subscription_page_model_provider.dart';
+import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
+import 'package:craftsky_app/subscriptions/subscription_build_config.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
+import 'package:craftsky_app/theme/plus_tier_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,19 +45,60 @@ FakeProfileRepository _repository({
   onUpdateCustomisation: onSave ?? (value) async => value,
 );
 
+final class _RegistryStorage implements SessionRegistryStorage {
+  SessionRegistry _registry = SessionRegistry.empty().upsertAndActivate(
+    token: 'test-token',
+    did: 'did:plc:alice',
+    handle: 'alice.example',
+  );
+
+  @override
+  Future<SessionRegistry> read() async => _registry;
+
+  @override
+  Future<void> write(SessionRegistry registry) async => _registry = registry;
+}
+
 Widget _app({
   required FakeProfileRepository repository,
   required Widget home,
   ThemeData? theme,
+  RecordingMessenger? messenger,
+  FakeBaseCacheManager? imageCache,
+  SubscriptionTier tier = SubscriptionTier.plus,
   TextScaler textScaler = TextScaler.noScaling,
 }) => ProviderScope(
   overrides: [
     // This override belongs to the test harness's root ProviderScope.
     // ignore: riverpod_lint/scoped_providers_should_specify_dependencies
     profileRepositoryProvider.overrideWithValue(repository),
+    // The root test scope supplies an in-memory registry for each test.
+    // ignore: riverpod_lint/scoped_providers_should_specify_dependencies
+    secureSessionRegistryStorageProvider.overrideWithValue(_RegistryStorage()),
+    // The root test scope supplies entitlements without a billing request.
+    // ignore: riverpod_lint/scoped_providers_should_specify_dependencies
+    subscriptionAccessProvider.overrideWith(
+      (ref, lease) async => SubscriptionAccess(
+        did: lease.account.did,
+        effectiveTier: tier,
+        givesAccess: tier != SubscriptionTier.free,
+      ),
+    ),
+    subscriptionPageModelProvider.overrideWith(
+      (ref) => SubscriptionPageModel(
+        access: SubscriptionAccess(
+          did: _defaultProfile.did,
+          effectiveTier: tier,
+          givesAccess: tier != SubscriptionTier.free,
+        ),
+        billingAvailability: BillingAvailability.unavailable,
+      ),
+    ),
+    if (imageCache != null)
+      profileImageCacheManagerProvider.overrideWith((ref) => imageCache),
   ],
   child: MessengerScope(
-    messenger: RecordingMessenger(),
+    messenger: messenger ?? RecordingMessenger(),
     child: MaterialApp(
       theme: theme ?? AppTheme.lightThemeData,
       localizationsDelegates: appLocalizationsDelegates,
@@ -116,20 +166,11 @@ void main() {
     );
 
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          profileRepositoryProvider.overrideWithValue(repository),
-          profileImageCacheManagerProvider.overrideWith((ref) => imageCache),
-        ],
-        child: MessengerScope(
-          messenger: messenger,
-          child: MaterialApp(
-            theme: AppTheme.lightThemeData,
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const ProfileCustomisationPage(),
-          ),
-        ),
+      _app(
+        repository: repository,
+        imageCache: imageCache,
+        messenger: messenger,
+        home: const ProfileCustomisationPage(),
       ),
     );
     await tester.pumpAndSettle();
@@ -206,6 +247,64 @@ void main() {
       ),
     );
     expect(messenger.calls.last.$2, 'Profile customisation saved');
+  }, skip: !subscriptionsEnabled);
+
+  testWidgets('free users can preview changes and Save opens the Plus gate', (
+    tester,
+  ) async {
+    var writes = 0;
+    await tester.pumpWidget(
+      _app(
+        repository: _repository(
+          onSave: (value) async {
+            writes++;
+            return value;
+          },
+        ),
+        tier: SubscriptionTier.free,
+        home: const ProfileCustomisationPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tapChoice(tester, 'Rose');
+
+    final save = find.widgetWithText(ChunkyButton, 'Save');
+    await tester.scrollUntilVisible(
+      save,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.descendant(of: save, matching: find.byType(PlusTierIcon)),
+      findsOneWidget,
+    );
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    if (subscriptionsEnabled) {
+      final paywall = tester.widget<SubscriptionPage>(
+        find.byType(SubscriptionPage),
+      );
+      expect(paywall.featureTier, SubscriptionTier.plus);
+      await tester.binding.handlePopRoute();
+    } else {
+      expect(find.text('Customisation is coming soon'), findsOneWidget);
+      await tester.tap(find.text('OK'));
+    }
+
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.widgetWithText(ChoiceChip, 'Rose'),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Rose'))
+          .selected,
+      isTrue,
+    );
+    expect(writes, 0);
   });
 
   testWidgets('retains the draft and shows exact feedback when save fails', (
@@ -222,19 +321,10 @@ void main() {
     );
 
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          profileRepositoryProvider.overrideWithValue(repository),
-        ],
-        child: MessengerScope(
-          messenger: messenger,
-          child: MaterialApp(
-            theme: AppTheme.lightThemeData,
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const ProfileCustomisationPage(),
-          ),
-        ),
+      _app(
+        repository: repository,
+        messenger: messenger,
+        home: const ProfileCustomisationPage(),
       ),
     );
     await tester.pumpAndSettle();
@@ -260,7 +350,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(tester.widget<ChoiceChip>(rose).selected, isTrue);
-  });
+  }, skip: !subscriptionsEnabled);
 
   testWidgets('IR-005 clean, reverted, and saved pages pop without a prompt', (
     tester,
@@ -294,7 +384,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Open customisation'), findsOneWidget);
     expect(find.text('Discard customisation changes?'), findsNothing);
-  });
+  }, skip: !subscriptionsEnabled);
 
   testWidgets('IR-005 dirty Back uses the branded discard confirmation', (
     tester,
@@ -352,7 +442,7 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     save.complete(const ProfileCustomisation(colour: 'seafoam'));
     await tester.pumpAndSettle();
-  });
+  }, skip: !subscriptionsEnabled);
 
   testWidgets('IR-005 initial load error retries into the editor', (
     tester,

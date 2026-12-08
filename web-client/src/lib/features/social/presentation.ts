@@ -123,18 +123,19 @@ export function notificationDestination(item: AppNotification) {
 
 /** Matches ProfileTabPolicy in the Flutter client. Explicit old deep links remain addressable. */
 export function profileTabs(profile: Profile, own: boolean): string[] {
-	const ordinary = ['posts', 'projects', 'comments', 'reposts'];
+	const remaining = ['projects', 'comments', 'reposts'];
 	if (
 		profile.accountType !== 'business' ||
 		profile.blocking ||
 		profile.blockedBy
 	)
-		return ordinary;
+		return ['posts', ...remaining];
 	return [
+		'posts',
+		'about',
 		...(own || profile.business?.products?.length ? ['products'] : []),
 		...(own || profile.hasUpcomingEvents ? ['events'] : []),
-		'about',
-		...ordinary
+		...remaining
 	];
 }
 

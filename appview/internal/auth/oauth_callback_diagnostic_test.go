@@ -30,13 +30,10 @@ func TestScopeDiagnosticRetainsOnlyFixedFacts(t *testing.T) {
 			t.Fatalf("unsafe/unhelpful diagnostic: %s", message)
 		}
 	}
-	err := scopeGrantDiagnostic("atproto blob?accept=text/vtt&accept=video/mp4&accept=image/webp&accept=image/png&accept=image/jpeg", []string{"atproto", media})
+	err := scopeGrantDiagnostic("atproto blob?accept=text/vtt&accept=video/mp4&accept=image/webp&accept=image/png&accept=image/jpeg", []string{"atproto", media, "repo:app.bsky.graph.follow"})
 	diagnostic := err.(*OAuthCallbackDiagnostic)
-	if !strings.Contains(diagnostic.DiagnosticMessage(), "alternate_forms=1") {
-		t.Fatal("equivalent scope formatting was not identified")
-	}
-	if validRegistrationTokenScopes("atproto blob?accept=text/vtt&accept=video/mp4&accept=image/webp&accept=image/png&accept=image/jpeg", []string{"atproto", media}) {
-		t.Fatal("diagnostics changed authorization decisions")
+	if !strings.Contains(diagnostic.DiagnosticMessage(), "missing=follow alternate_forms=0") {
+		t.Fatalf("diagnostic included a granted scope: %s", diagnostic.DiagnosticMessage())
 	}
 }
 

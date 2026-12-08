@@ -62,8 +62,7 @@ class ProfileShareCard extends StatelessWidget {
                 key: artworkKey,
                 child: SizedBox.fromSize(
                   size: shareCardCanvasSize,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
+                  child: ClipRect(
                     child: Stack(
                       children: [
                         Positioned.fill(

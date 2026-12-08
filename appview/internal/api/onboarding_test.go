@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/jackc/pgx/v5"
 
 	"social.craftsky/appview/internal/api"
 	"social.craftsky/appview/internal/ctxkeys"
@@ -49,6 +50,7 @@ func TestOnboardingStatusStoreCompletesPermanentlyAndIsolatesDIDs(t *testing.T) 
 			created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 		);
+		CREATE TABLE onboarding_participation (owner_did TEXT PRIMARY KEY);
 		INSERT INTO owner_lifecycles (owner_did, state, generation)
 		VALUES ('did:plc:alice', 'active', 1), ('did:plc:bob', 'active', 1);
 	`+string(migration)+mustReadMigration(t, "../../migrations/000086_age_eligibility.up.sql"))
@@ -62,6 +64,41 @@ func TestOnboardingStatusStoreCompletesPermanentlyAndIsolatesDIDs(t *testing.T) 
 		t.Fatalf("initial Alice status = %+v, %v", initial, err)
 	}
 	acceptance := api.OnboardingAcceptance{MeetsMinimumAge: true, PolicyVersion: "safety-v3"}
+	participationFailed := errors.New("first completion participation failed")
+	var participationCalls int
+	store.SetFirstCompletionParticipant(func(ctx context.Context, tx pgx.Tx, did syntax.DID) error {
+		participationCalls++
+		result, err := tx.Exec(ctx, `
+			INSERT INTO onboarding_participation (owner_did)
+			SELECT completion.account_did
+			FROM account_onboarding_completions completion
+			JOIN account_policy_acceptances acceptance USING (account_did)
+			WHERE completion.account_did=$1
+		`, did)
+		if err != nil {
+			return err
+		}
+		if result.RowsAffected() != 1 || did != alice {
+			return errors.New("participant did not receive the new onboarded account")
+		}
+		if participationCalls == 1 {
+			return participationFailed
+		}
+		return nil
+	})
+	if _, err := store.Complete(ctx, alice, acceptance); !errors.Is(err, participationFailed) {
+		t.Fatalf("failed participant completion error = %v, want %v", err, participationFailed)
+	}
+	var completionExists, acceptanceExists, participationExists bool
+	if err := pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT FROM account_onboarding_completions WHERE account_did=$1),
+		       EXISTS (SELECT FROM account_policy_acceptances WHERE account_did=$1),
+		       EXISTS (SELECT FROM onboarding_participation WHERE owner_did=$1)
+	`, alice).Scan(&completionExists, &acceptanceExists, &participationExists); err != nil ||
+		completionExists || acceptanceExists || participationExists {
+		t.Fatalf("failed completion persisted completion=%t acceptance=%t participation=%t, error=%v",
+			completionExists, acceptanceExists, participationExists, err)
+	}
 	first, err := store.Complete(ctx, alice, acceptance)
 	if err != nil || !first.Completed || first.CompletedAt == nil {
 		t.Fatalf("first completion = %+v, %v", first, err)
@@ -69,6 +106,13 @@ func TestOnboardingStatusStoreCompletesPermanentlyAndIsolatesDIDs(t *testing.T) 
 	second, err := store.Complete(ctx, alice, acceptance)
 	if err != nil || second.CompletedAt == nil || !second.CompletedAt.Equal(*first.CompletedAt) {
 		t.Fatalf("idempotent completion = %+v, %v; first = %+v", second, err, first)
+	}
+	if participationCalls != 2 {
+		t.Fatalf("first completion participant calls = %d, want failed attempt and successful retry", participationCalls)
+	}
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM onboarding_participation WHERE owner_did=$1)`, alice).
+		Scan(&participationExists); err != nil || !participationExists {
+		t.Fatalf("successful completion persisted participation=%t, error=%v", participationExists, err)
 	}
 	bobStatus, err := store.Status(ctx, bob)
 	if err != nil || bobStatus.Completed || bobStatus.CompletedAt != nil {

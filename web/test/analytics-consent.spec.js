@@ -9,6 +9,7 @@ const publicRoutes = [
   '/copyright',
   '/safety',
   '/instagram-import',
+  '/instagram-import-posts',
   '/why-instagram-sucks-for-crafters',
 ];
 const postHogHost = 'https://t.craftsky.social';
@@ -67,6 +68,40 @@ for (const route of publicRoutes) {
     expect(await postHogStorage(page, context)).toEqual({local: [], session: [], cookies: []});
   });
 }
+
+test('first-visit analytics choices leave the homepage links tappable on short screens', async ({ page, context }) => {
+  await context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'doNotTrack', {configurable: true, get: () => '0'});
+  });
+  const requests = await observePostHog(context);
+  const choices = page.getByRole('region', {name: 'Optional website analytics'});
+  const launchLinks = page.getByRole('navigation', {name: 'Get CraftSky'}).getByRole('link');
+
+  for (const viewport of [{width: 320, height: 568}, {width: 844, height: 390}]) {
+    await test.step(`${viewport.width} × ${viewport.height}`, async () => {
+      await page.setViewportSize(viewport);
+      await page.goto('/');
+
+      await expect(choices).toBeVisible();
+      const hero = await page.locator('#hero').boundingBox();
+      const panel = await choices.boundingBox();
+      expect(panel.y).toBeGreaterThanOrEqual(hero.y + hero.height);
+
+      await expect(launchLinks).toHaveCount(2);
+      for (const link of await launchLinks.all()) {
+        await expect(link).toBeInViewport({ratio: 1});
+        await link.click({trial: true, timeout: 3000});
+      }
+    });
+  }
+
+  await choices.getByRole('button', {name: 'No thanks'}).click();
+  await expect(choices).toBeHidden();
+  await page.getByRole('button', {name: 'Analytics choices', exact: true}).click();
+  await expect(choices).toBeInViewport({ratio: 1});
+  await expect(choices).toHaveCSS('position', 'fixed');
+  expect(requests).toEqual([]);
+});
 
 test('denial persists a consent choice but creates no PostHog request or identifier', async ({ page, context }) => {
   await context.addInitScript(() => {

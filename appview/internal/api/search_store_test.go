@@ -54,7 +54,7 @@ func searchStoreDDL(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	projects, err := testdb.ReadMigration("000137_project_update_projection.up.sql")
+	projects, err := testdb.ReadMigration("000138_project_update_projection.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

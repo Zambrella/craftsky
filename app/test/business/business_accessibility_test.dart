@@ -94,7 +94,7 @@ void main() {
         expect(find.text('Products'), findsOneWidget);
         expect(find.text('Upcoming Events'), findsOneWidget);
         expect(
-          tester.getSemantics(find.text('Products')).flagsCollection.isSelected,
+          tester.getSemantics(find.text('Posts')).flagsCollection.isSelected,
           Tristate.isTrue,
         );
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);

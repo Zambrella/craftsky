@@ -179,6 +179,7 @@ type Dependencies struct {
 	PDSCompoundCommands       api.CompoundPutCommandExecutor
 	BusinessStore             *business.Store
 	Subscriptions             *subscriptions.Store
+	LaunchPlus                *subscriptions.LaunchPlus
 	EventCursorCodec          *api.EventCursorCodec
 	Now                       func() time.Time
 

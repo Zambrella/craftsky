@@ -479,9 +479,11 @@ func AddRoutes(_ context.Context, mux Registrar, deps *Dependencies) {
 		suggestions: deps.InstagramSuggestions, profileStore: deps.ProfileStore,
 		handleResolver: deps.HandleResolver, logger: deps.Logger,
 	})
-	registerOnboardingRoutes(onboardingRouteBundle{
-		mux: mux, middleware: v1mw, store: api.NewOnboardingStatusStore(deps.DB, deps.Config.RequiredPolicyVersion), logger: deps.Logger,
-	})
+	onboarding := api.NewOnboardingStatusStore(deps.DB, deps.Config.RequiredPolicyVersion)
+	if deps.LaunchPlus != nil {
+		onboarding.SetFirstCompletionParticipant(deps.LaunchPlus.Reserve)
+	}
+	registerOnboardingRoutes(onboardingRouteBundle{mux: mux, middleware: v1mw, store: onboarding, logger: deps.Logger})
 	registerAgeEligibilityRoutes(ageEligibilityRouteBundle{
 		mux: mux, middleware: v1mw, store: ageEligibility, logger: deps.Logger,
 	})

@@ -5326,7 +5326,7 @@ abstract class AppLocalizations {
   /// **'How to export your Instagram following'**
   String get instagramImportHelp;
 
-  /// Visible label for the compact Instagram following export guide button.
+  /// Visible label for the compact Instagram export guide buttons.
   ///
   /// In en, this message translates to:
   /// **'How to export'**
@@ -5338,10 +5338,16 @@ abstract class AppLocalizations {
   /// **'Import posts'**
   String get instagramPostImportTitle;
 
+  /// Accessible label for the link to CraftSky's Instagram posts export guide.
+  ///
+  /// In en, this message translates to:
+  /// **'How to export your Instagram posts'**
+  String get instagramPostImportHelp;
+
   /// No description provided for @instagramPostImportInstructions.
   ///
   /// In en, this message translates to:
-  /// **'In your Instagram export, select Posts and Reels, JSON format, and All time. Then choose the downloaded ZIP.'**
+  /// **'In your Instagram export, select Media, JSON format, and All time. Then choose the downloaded ZIP.'**
   String get instagramPostImportInstructions;
 
   /// No description provided for @instagramPostImportPrivacy.
@@ -5395,7 +5401,7 @@ abstract class AppLocalizations {
   /// No description provided for @instagramPostImportReadError.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t read this posts export. Choose an Instagram JSON export that includes Posts and Reels.'**
+  /// **'Couldn\'t read this posts export. Choose an Instagram JSON export that includes Media.'**
   String get instagramPostImportReadError;
 
   /// No description provided for @instagramPostImportEmpty.

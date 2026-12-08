@@ -17,14 +17,9 @@ import 'package:craftsky_app/settings/widgets/settings_row_tile.dart';
 import 'package:craftsky_app/settings/widgets/sign_out_tile.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
-import 'package:craftsky_app/subscriptions/pages/subscription_page.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
-import 'package:craftsky_app/subscriptions/providers/subscription_page_model_provider.dart';
-import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:craftsky_app/subscriptions/subscription_build_config.dart';
-import 'package:craftsky_app/subscriptions/widgets/plus_feature_lock.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
-import 'package:craftsky_app/theme/plus_tier_icon.dart';
 import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -126,7 +121,7 @@ void main() {
     skip: !subscriptionsEnabled,
   );
 
-  testWidgets('AT-007 Free customisation row shows a labelled Plus lock', (
+  testWidgets('AT-007 Free customisation row is unlocked', (
     tester,
   ) async {
     final access = SubscriptionAccess(
@@ -148,12 +143,6 @@ void main() {
             ),
           ),
           subscriptionAccessProvider.overrideWith((ref, lease) async => access),
-          subscriptionPageModelProvider.overrideWith(
-            (ref) => SubscriptionPageModel(
-              access: access,
-              billingAvailability: BillingAvailability.unavailable,
-            ),
-          ),
         ],
         child: MaterialApp(
           theme: AppTheme.lightThemeData,
@@ -164,28 +153,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    const label = subscriptionsEnabled
-        ? 'Customisation requires Plus'
-        : 'Customisation is coming soon';
-    final lock = find.ancestor(
-      of: find.text('Customisation'),
-      matching: find.byType(PlusFeatureLock),
+    final row = tester.widget<SettingsRowTile>(
+      find.widgetWithText(SettingsRowTile, 'Customisation'),
     );
-    expect(find.bySemanticsLabel(label), findsOneWidget);
-    expect(
-      find.descendant(of: lock, matching: find.byType(PlusTierIcon)),
-      subscriptionsEnabled ? findsOneWidget : findsNothing,
-    );
-    await tester.tap(lock);
-    await tester.pumpAndSettle();
-    if (subscriptionsEnabled) {
-      final page = tester.widget<SubscriptionPage>(
-        find.byType(SubscriptionPage),
-      );
-      expect(page.featureTier, SubscriptionTier.plus);
-    } else {
-      expect(find.text(label), findsOneWidget);
-    }
+    expect(row.locked, isFalse);
+    expect(row.onTap, isNotNull);
   });
 
   for (final accountType in AccountType.values) {

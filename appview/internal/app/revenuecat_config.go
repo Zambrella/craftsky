@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -50,6 +51,8 @@ type RevenueCatConfig struct {
 	reconciliationPoll          time.Duration
 	reconciliationSchedule      time.Duration
 	leaseDuration               time.Duration
+	launchPlusStartsAt          time.Time
+	launchPlusEntitlementID     string
 }
 
 func (c RevenueCatConfig) Enabled() bool    { return c.enabled }
@@ -62,6 +65,12 @@ func (c RevenueCatConfig) ReconciliationScheduleInterval() time.Duration {
 }
 func (c RevenueCatConfig) LeaseDuration() time.Duration   { return c.leaseDuration }
 func (c RevenueCatConfig) IngressDeadline() time.Duration { return c.ingressDeadline }
+
+// LaunchPlusTarget returns the billing project and campaign cutoff for the
+// existing-account backfill. An unconfigured offer has a zero cutoff.
+func (c RevenueCatConfig) LaunchPlusTarget() (projectID string, startsAt time.Time) {
+	return c.projectID, c.launchPlusStartsAt
+}
 
 func (c RevenueCatConfig) String() string {
 	return fmt.Sprintf(
@@ -97,6 +106,10 @@ func loadRevenueCatConfig(env Env) (RevenueCatConfig, error) {
 	if err != nil {
 		return RevenueCatConfig{}, err
 	}
+	launchStartsAt, launchEntitlementID, err := loadLaunchPlusConfig(enabled)
+	if err != nil {
+		return RevenueCatConfig{}, err
+	}
 	if !enabled {
 		return RevenueCatConfig{webhookRequireSignature: webhookRequireSignature}, nil
 	}
@@ -114,6 +127,8 @@ func loadRevenueCatConfig(env Env) (RevenueCatConfig, error) {
 		webhookSigningSecret:        Secret(strings.TrimSpace(os.Getenv("REVENUECAT_WEBHOOK_SIGNING_SECRET"))),
 		webhookRequireSignature:     webhookRequireSignature,
 		appIDs:                      splitCommaEnv("REVENUECAT_APP_IDS"),
+		launchPlusStartsAt:          launchStartsAt,
+		launchPlusEntitlementID:     launchEntitlementID,
 	}
 	if key := config.stripeCheckout.RevenueCatWebKey; key != "" && !subscriptions.ValidWebPaywallKey(key, config.environment) {
 		return RevenueCatConfig{}, errors.New("REVENUECAT_WEB_PUBLIC_API_KEY must be a Stripe SDK key matching REVENUECAT_ENVIRONMENT")
@@ -149,6 +164,9 @@ func loadRevenueCatConfig(env Env) (RevenueCatConfig, error) {
 	}
 	if config.environment != "production" && config.environment != "sandbox" {
 		return RevenueCatConfig{}, errors.New("REVENUECAT_ENVIRONMENT must be production or sandbox")
+	}
+	if config.launchPlusEntitlementID != "" && config.environment != "production" {
+		return RevenueCatConfig{}, errors.New("the launch Plus offer requires REVENUECAT_ENVIRONMENT=production")
 	}
 	for key, value := range map[string]string{
 		"REVENUECAT_API_KEY":               config.apiKey.Reveal(),
@@ -222,4 +240,25 @@ func loadRevenueCatConfig(env Env) (RevenueCatConfig, error) {
 	}
 	config.configured = true
 	return config, nil
+}
+
+var revenueCatEntitlementIDPattern = regexp.MustCompile(`^entl[a-zA-Z0-9_-]{1,251}$`)
+
+func loadLaunchPlusConfig(revenueCatEnabled bool) (time.Time, string, error) {
+	start := strings.TrimSpace(os.Getenv("REVENUECAT_LAUNCH_PLUS_START_AT"))
+	entitlementID := strings.TrimSpace(os.Getenv("REVENUECAT_LAUNCH_PLUS_ENTITLEMENT_ID"))
+	if start == "" && entitlementID == "" {
+		return time.Time{}, "", nil
+	}
+	if !revenueCatEnabled {
+		return time.Time{}, "", errors.New("the launch Plus offer requires REVENUECAT_ENABLED=true")
+	}
+	startsAt, err := time.Parse(time.RFC3339, start)
+	if err != nil || startsAt.IsZero() {
+		return time.Time{}, "", errors.New("REVENUECAT_LAUNCH_PLUS_START_AT must be an RFC3339 timestamp when the offer is configured")
+	}
+	if !revenueCatEntitlementIDPattern.MatchString(entitlementID) {
+		return time.Time{}, "", errors.New("REVENUECAT_LAUNCH_PLUS_ENTITLEMENT_ID must be the internal Plus entitlement ID when the offer is configured")
+	}
+	return startsAt.UTC(), entitlementID, nil
 }

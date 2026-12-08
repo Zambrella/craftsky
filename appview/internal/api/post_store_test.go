@@ -921,7 +921,7 @@ func TestPostStore_ListByAuthorAppliesLanguageVisibilityBeforePagination(t *test
 func projectPostStoreTestPool(t *testing.T, ddl string) *pgxpool.Pool {
 	t.Helper()
 	pool := testdb.WithSchema(t, ddl)
-	if err := testdb.ApplyMigrations(t.Context(), pool, "000137_project_update_projection.up.sql"); err != nil {
+	if err := testdb.ApplyMigrations(t.Context(), pool, "000138_project_update_projection.up.sql"); err != nil {
 		t.Fatal(err)
 	}
 	return pool

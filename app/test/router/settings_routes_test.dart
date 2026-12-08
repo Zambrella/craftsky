@@ -654,8 +654,6 @@ void main() {
       skip:
           !subscriptionsEnabled &&
           (routeCase.location == const FollowerGrowthRoute().location ||
-              routeCase.location ==
-                  const ProfileCustomisationRoute().location ||
               routeCase.location == const SubscriptionsRoute().location),
     );
   }
