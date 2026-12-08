@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/bluesky-social/indigo/atproto/syntax"
+
 	"social.craftsky/appview/internal/ingestion"
 	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/tap"
@@ -13,9 +15,13 @@ import (
 
 const tapRepositoryLeaseMargin = 5 * time.Second
 
+type repositoryRepairSnapshotFetcher interface {
+	Fetch(context.Context, syntax.DID, ingestion.RepositoryCollectionRegistry) (ingestion.VerifiedRepositorySnapshot, error)
+}
+
 func newTapRepositoryJobHandler(
 	repositoryTracker tap.RepositoryTracker,
-	snapshotFetcher *ingestion.RepositorySnapshotFetcher,
+	snapshotFetcher repositoryRepairSnapshotFetcher,
 	registry ingestion.RepositoryCollectionRegistry,
 	repair *ingestion.RepositoryRepair,
 	observer *observability.Observer,
@@ -46,6 +52,7 @@ func newTapRepositoryJobHandler(
 				observer.ObserveRepositorySnapshotVerification("error", reason, time.Since(started))
 				return "", err
 			}
+			defer snapshot.Close()
 			observer.ObserveRepositorySnapshotVerification("success", "none", time.Since(started))
 			return repair.Apply(jobCtx, snapshot, registry)
 		default:

@@ -8,11 +8,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 
 	"github.com/bluesky-social/indigo/atproto/atcrypto"
+	"github.com/bluesky-social/indigo/atproto/atdata"
 	"github.com/bluesky-social/indigo/atproto/identity"
 	atrepo "github.com/bluesky-social/indigo/atproto/repo"
 	"github.com/bluesky-social/indigo/atproto/repo/mst"
@@ -24,6 +27,7 @@ import (
 	"github.com/ipld/go-car"
 	carutil "github.com/ipld/go-car/util"
 
+	"social.craftsky/appview/internal/federatedhttp"
 	"social.craftsky/appview/internal/ingestion"
 	craftskylex "social.craftsky/appview/internal/lexicon/craftsky"
 	"social.craftsky/appview/internal/pdscommands"
@@ -194,6 +198,99 @@ func TestRepositorySnapshotFetcherRejectsOversizedRepository(t *testing.T) {
 	assertUnverifiedRepositorySnapshot(t, snapshot, err)
 }
 
+func TestDiskRepositorySnapshotFetcherClassifiesTransportSizeLimit(t *testing.T) {
+	did := syntax.DID("did:plc:repositorysnapshot")
+	directory := staticRepositorySnapshotDirectory(t, did, "https://pds.example", repositorySnapshotTestKey(t, 1), nil)
+	cause := &federatedhttp.Error{
+		Kind: federatedhttp.KindResponseTooLarge, Purpose: federatedhttp.PurposePDSRepositoryRepair,
+	}
+	for _, stage := range []string{"headers", "body"} {
+		t.Run(stage, func(t *testing.T) {
+			client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				if stage == "headers" {
+					return nil, cause
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(iotest.ErrReader(cause))}, nil
+			})}
+			fetcher, err := ingestion.NewDiskRepositorySnapshotFetcher(directory, client)
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := fetcher.Fetch(t.Context(), did, repositorySnapshotRegistry{"social.craftsky.actor.profile"})
+			assertUnverifiedRepositorySnapshot(t, snapshot, err)
+			var reason *ingestion.RepositorySnapshotError
+			if !errors.As(err, &reason) || reason.ReasonCode() != "download_oversized" || !errors.Is(err, cause) {
+				t.Fatalf("snapshot size error = %v, want download_oversized with original transport cause", err)
+			}
+		})
+	}
+}
+
+func TestDiskRepositorySnapshotFetcherAcceptsLargeSignedRepository(t *testing.T) {
+	did := syntax.DID("did:plc:repositorysnapshot")
+	key := repositorySnapshotTestKey(t, 1)
+	collection := syntax.NSID("social.craftsky.actor.profile")
+	registry := repositorySnapshotRegistry{collection}
+	records := []repositorySnapshotFixtureRecord{{
+		path:   collection.String() + "/self",
+		record: &craftskylex.ActorProfile{LexiconTypeID: collection.String(), Crafts: []string{"knitting"}},
+	}}
+	payload := strings.Repeat("x", 256<<10)
+	for i := range 272 {
+		id := strconv.Itoa(i)
+		records = append(records, repositorySnapshotFixtureRecord{
+			path:   "com.example.archive.entry/" + id,
+			record: repositorySnapshotFixtureEntry{id: id, text: payload},
+		})
+	}
+	fixture := buildRepositorySnapshotCARWithRecords(t, did, key, "3aaaaaaaaaaa2", records)
+	if int64(len(fixture.data)) <= ingestion.MaxRepositorySnapshotBytes || int64(len(fixture.data)) > federatedhttp.MaxPDSRepositoryRepairResponseBytes {
+		t.Fatalf("fixture size %d must fit only the background limit", len(fixture.data))
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/vnd.ipld.car")
+		w.Header().Set("Content-Length", strconv.Itoa(len(fixture.data)))
+		_, _ = w.Write(fixture.data)
+	}))
+	t.Cleanup(server.Close)
+	directory := staticRepositorySnapshotDirectory(t, did, server.URL, key, nil)
+	fetcher, err := ingestion.NewDiskRepositorySnapshotFetcher(directory, server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := fetcher.Fetch(t.Context(), did, registry)
+	if err != nil {
+		t.Fatalf("fetch large signed repository: %v: %v", err, errors.Unwrap(err))
+	}
+	t.Cleanup(func() {
+		if err := snapshot.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	_, relevant, err := snapshot.Collection(did, collection)
+	if err != nil || len(relevant) != 1 || relevant[0].URI.Collection() != collection {
+		t.Fatalf("relevant signed records = (%v, %v), want one CraftSky profile", relevant, err)
+	}
+}
+
+type repositorySnapshotFixtureEntry struct {
+	id   string
+	text string
+}
+
+func (entry repositorySnapshotFixtureEntry) MarshalCBOR(w io.Writer) error {
+	data, err := atdata.MarshalCBOR(map[string]any{
+		"$type": "com.example.archive.entry",
+		"id":    entry.id,
+		"text":  entry.text,
+	})
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(data)
+	return err
+}
+
 type repositorySnapshotCAR struct {
 	data      []byte
 	root      cid.Cid
@@ -323,7 +420,9 @@ func writeRepositorySnapshotCAR(t *testing.T, store blockstore.Blockstore, roots
 	}
 	var cids []cid.Cid
 	for key := range keys {
-		cids = append(cids, key)
+		// Boxo enumerates stored multihashes as raw CIDs. All blocks in this
+		// fixture are DAG-CBOR, and its pointers address that exact codec.
+		cids = append(cids, cid.NewCidV1(cid.DagCBOR, key.Hash()))
 	}
 	slices.SortFunc(cids, func(a, b cid.Cid) int { return strings.Compare(a.String(), b.String()) })
 	for _, key := range cids {

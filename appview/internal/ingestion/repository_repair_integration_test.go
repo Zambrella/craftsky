@@ -203,11 +203,7 @@ func TestRepositoryRepairVerifiedSnapshotConvergesThroughDurableProjection(t *te
 		record := repairFixtureRecord(owner, collection, repairFixtureRkey(collection, i), "old")
 		seedRepairSource(t, service, store, dispatcher, record.event(uint64(i+2), "3aaaaaaaaaaa2", "create"))
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM repair_projection_audit`); err != nil {
-		t.Fatalf("clear seed audit: %v", err)
-	}
-
-	records := make([]repairFixture, 0, 110)
+	records := make([]repairFixture, 0, 220)
 	for i, collection := range dispatcher.Collections() {
 		rkey := repairFixtureRkey(collection, i)
 		switch collection {
@@ -235,12 +231,34 @@ func TestRepositoryRepairVerifiedSnapshotConvergesThroughDurableProjection(t *te
 		records = append(records, repairFixtureRecord(owner, "social.craftsky.feed.post", rkey, fmt.Sprintf("new-%03d", i)))
 	}
 
+	// Cross a source page boundary with a changed record, an absence and two
+	// tombstones. A tombstone still fences its URI, but is absent for comparison.
+	const followCollection = "app.bsky.graph.follow"
+	for i := range ingestion.RepositoryRepairBatchSize + 5 {
+		rkey := syntax.RecordKey(syntax.NewTIDFromInteger(uint64(i + 4000)).String())
+		record := repairFixtureRecord(owner, followCollection, rkey, "unchanged")
+		seedRepairSource(t, service, store, dispatcher, record.event(uint64(i+1000), "3aaaaaaaaaaa2", "create"))
+		switch i - ingestion.RepositoryRepairBatchSize {
+		case 1:
+			// Change the follow target so its record CID changes.
+			record = repairFixtureRecord(owner, followCollection, rkey, "updated")
+		case 2:
+			continue
+		case 3, 4:
+			seedRepairSource(t, service, store, dispatcher, record.event(uint64(i+2000), "3aaaaaaaaaaa3", "delete"))
+			if i == ingestion.RepositoryRepairBatchSize+4 {
+				continue
+			}
+		}
+		records = append(records, record)
+	}
+
 	// A newer Tap source must remain authoritative over this older snapshot.
 	defended := repairFixtureRecord(owner, "social.craftsky.feed.post", syntax.RecordKey(syntax.NewTIDFromInteger(5000).String()), "snapshot-old")
 	newer := repairFixtureRecord(owner, defended.collection, defended.rkey, "tap-newer")
 	seedRepairSource(t, service, store, dispatcher, newer.event(900, "3aaaaaaaaaaaz", "create"))
-	if _, err := pool.Exec(ctx, `DELETE FROM repair_projection_audit WHERE uri=$1`, defended.uri); err != nil {
-		t.Fatalf("clear defended seed audit: %v", err)
+	if _, err := pool.Exec(ctx, `DELETE FROM repair_projection_audit`); err != nil {
+		t.Fatalf("clear seed audit: %v", err)
 	}
 	records = append(records, defended)
 
@@ -350,8 +368,13 @@ func TestRepositoryRepairVerifiedSnapshotConvergesThroughDurableProjection(t *te
 	`).Scan(&creates, &updates, &deletes); err != nil {
 		t.Fatalf("count repair actions: %v", err)
 	}
-	if creates != 101 || updates != 2 || deletes != 1 {
-		t.Fatalf("repair actions create/update/delete=%d/%d/%d, want 101/2/1", creates, updates, deletes)
+	if creates != 101 || updates != 4 || deletes != 2 {
+		t.Fatalf("repair actions create/update/delete=%d/%d/%d, want 101/4/2", creates, updates, deletes)
+	}
+	for offset, action := range map[int]string{1: "update", 2: "delete", 3: "update"} {
+		rkey := syntax.RecordKey(syntax.NewTIDFromInteger(uint64(4000 + ingestion.RepositoryRepairBatchSize + offset)).String())
+		uri := repairFixtureRecord(owner, followCollection, rkey, "unchanged").uri
+		assertRepairProjection(t, pool, uri, action, owner)
 	}
 	var unchangedApplications int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM repair_projection_audit WHERE uri=$1`,
@@ -413,6 +436,11 @@ func TestRepositoryRepairProfileAbsenceRequiresVerificationAndAppliesDeparture(t
 	snapshot := fetchSignedRepairSnapshot(t, owner, "3aaaaaaaaaaa3", []repairFixture{
 		repairFixtureRecord(owner, "social.craftsky.business.profile", "self", "still-public"),
 	})
+	widerRegistry := append(repairIntegrationCollections(), "example.test.unstaged")
+	if _, err := repair.Apply(ctx, snapshot, repairRegistry(widerRegistry)); !errors.Is(err, ingestion.ErrRepositorySnapshotUnverified) {
+		t.Fatalf("repair outside verified collections error=%v", err)
+	}
+	assertRepairLifecycleAndWork(t, lifecycles, pool, owner, ownerlifecycle.StateActive, "scheduled")
 	if _, err := repair.Apply(ctx, snapshot, dispatcher); err != nil {
 		t.Fatalf("verified profile absence repair: %v", err)
 	}
@@ -578,6 +606,9 @@ func repairFixtureRecord(owner syntax.DID, collection syntax.NSID, rkey syntax.R
 		record["displayName"] = value
 	case "app.bsky.graph.follow", "app.bsky.graph.block":
 		record["subject"], record["createdAt"] = "did:plc:subject", created
+		if value == "updated" {
+			record["subject"] = "did:plc:updated"
+		}
 	}
 	encoded, _ := json.Marshal(record)
 	return repairFixture{
@@ -615,7 +646,7 @@ func fetchSignedRepairSnapshot(t *testing.T, did syntax.DID, revision syntax.TID
 			Services: map[string]identity.ServiceEndpoint{"atproto_pds": {Type: "AtprotoPersonalDataServer", URL: server.URL}},
 		}, nil
 	})
-	fetcher, err := ingestion.NewRepositorySnapshotFetcher(directory, server.Client())
+	fetcher, err := ingestion.NewDiskRepositorySnapshotFetcher(directory, server.Client())
 	if err != nil {
 		t.Fatalf("new snapshot fetcher: %v", err)
 	}
@@ -624,6 +655,11 @@ func fetchSignedRepairSnapshot(t *testing.T, did syntax.DID, revision syntax.TID
 	if err != nil {
 		t.Fatalf("fetch signed repair snapshot: %v: %v", err, errors.Unwrap(err))
 	}
+	t.Cleanup(func() {
+		if err := snapshot.Close(); err != nil {
+			t.Errorf("close signed repair snapshot: %v", err)
+		}
+	})
 	return snapshot
 }
 

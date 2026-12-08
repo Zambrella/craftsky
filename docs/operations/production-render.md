@@ -502,6 +502,22 @@ Tap's disk snapshot is an acceleration mechanism, not the sole recovery path.
 Canonical records remain on users' PDSes and reconciliation is the recovery
 boundary.
 
+### Large repository reconciliation
+
+AppView's background PDS reconciliation accepts up to 128 MiB per repository
+export. It uses temporary scratch space on the AppView filesystem and runs
+one repository job at a time. The reconciliation lease is at least three
+minutes, with up to two minutes for download and verification. The PDS-write
+fallback uses its separate `FEDERATED_PDS_REPOSITORY_RESPONSE_LIMIT_BYTES`
+budget. The deploy serialization mount must stay empty.
+
+Use `tap backlog` to inspect pending repository repairs. Jobs with
+`download_oversized` or `verification_budget_exceeded` stay pending and retry
+after one hour. AppView sends the first failure for each budget in a retry
+episode to Sentry and logs repeats. An operator can retry immediately with
+`tap reconcile DID`. Projection repair requires a complete verified snapshot,
+including when a missing record would lead to removal of an indexed projection.
+
 ### Recover stale public projections without resetting private data
 
 An accepted PDS command does not imply the AppView has received the corresponding

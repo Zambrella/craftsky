@@ -20,13 +20,15 @@
     "metadata cache TTL",
     "same DID",
     "endpoint migration",
+    "large repository snapshots",
     "handle change"
   ],
   "summary": "The recorded change keeps account authority and content operations tied to stable DID identity across handle changes and PDS migrations.",
   "currentDocs": [
     "docs/architecture.md",
     "appview/README.md",
-    "app/README.md"
+    "app/README.md",
+    "docs/operations/production-render.md#large-repository-reconciliation"
   ],
   "code": [
     "appview/internal/auth/session_coordinator.go",
@@ -48,6 +50,11 @@
 ## Outcome and decisions
 
 The recorded change keeps account authority and content operations tied to stable DID identity across handle changes and PDS migrations. Effect-time authority checks cover persisted OAuth endpoints, repository verification, scheduling/deletion and retained client sessions. Bounded OAuth metadata caches enforce constructor-level TTL and abandoned-loader capacity rules; telemetry separates cache outcomes without exposing credentials.
+
+Background repository repair now verifies exports using bounded temporary
+storage under a separate 128 MiB ceiling. The original repository response
+budget still applies to the PDS-write fallback. Oversized background jobs
+remain pending under a slower retry schedule.
 
 ## Evidence and limits
 
