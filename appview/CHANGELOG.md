@@ -1,5 +1,9 @@
 # AppView Changelog
 
+## 1.8.1 - 2026-12-08
+
+- fix(auth): accept equivalent media OAuth scopes
+
 ## 1.8.0 - 2026-12-07
 
 - feat(billing): grant launch Plus to eligible new accounts
