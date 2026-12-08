@@ -1942,6 +1942,156 @@ abstract class AppLocalizations {
   /// **'Add photos and structured project details.'**
   String get postTypeProjectDescription;
 
+  /// No description provided for @projectUpdateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Project update'**
+  String get projectUpdateLabel;
+
+  /// No description provided for @projectUpdateDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Share progress on a project you already posted.'**
+  String get projectUpdateDescription;
+
+  /// No description provided for @projectSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search your projects'**
+  String get projectSearchHint;
+
+  /// No description provided for @projectSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No projects match your search.'**
+  String get projectSearchEmpty;
+
+  /// No description provided for @projectSearchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your projects.'**
+  String get projectSearchFailed;
+
+  /// No description provided for @projectLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more projects'**
+  String get projectLoadMore;
+
+  /// No description provided for @projectUpdateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This project is unavailable. Open a recent update and try again.'**
+  String get projectUpdateUnavailable;
+
+  /// No description provided for @projectUpdatesNewerDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'This project has a newer update.'**
+  String get projectUpdatesNewerDetails;
+
+  /// No description provided for @projectKeepDraftDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep draft details'**
+  String get projectKeepDraftDetails;
+
+  /// No description provided for @projectLoadLatestDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Load latest details'**
+  String get projectLoadLatestDetails;
+
+  /// No description provided for @projectLinkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Link to project'**
+  String get projectLinkLabel;
+
+  /// No description provided for @projectLinkLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You can link up to 10 projects in one post.'**
+  String get projectLinkLimit;
+
+  /// No description provided for @projectAlreadyLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'This project is already linked.'**
+  String get projectAlreadyLinked;
+
+  /// No description provided for @projectLinkedPost.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked post'**
+  String get projectLinkedPost;
+
+  /// No description provided for @projectHistoryNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Newer posts'**
+  String get projectHistoryNewer;
+
+  /// No description provided for @projectHistoryOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Older posts'**
+  String get projectHistoryOlder;
+
+  /// No description provided for @projectHistoryLoadNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Load newer posts'**
+  String get projectHistoryLoadNewer;
+
+  /// No description provided for @projectHistoryLoadOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Load older posts'**
+  String get projectHistoryLoadOlder;
+
+  /// No description provided for @projectHistoryLoadingNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading newer posts…'**
+  String get projectHistoryLoadingNewer;
+
+  /// No description provided for @projectHistoryLoadingOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading older posts…'**
+  String get projectHistoryLoadingOlder;
+
+  /// No description provided for @projectHistoryFailedNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load newer posts.'**
+  String get projectHistoryFailedNewer;
+
+  /// No description provided for @projectHistoryFailedOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load older posts.'**
+  String get projectHistoryFailedOlder;
+
+  /// No description provided for @projectHistoryContentWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Content warning'**
+  String get projectHistoryContentWarning;
+
+  /// Status badge for a finished project in the project timeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get projectHistoryFinishedBadge;
+
+  /// Short status badge for a work in progress in the project timeline.
+  ///
+  /// In en, this message translates to:
+  /// **'WIP'**
+  String get projectHistoryWipBadge;
+
   /// Title of the project composer sheet.
   ///
   /// In en, this message translates to:
@@ -1969,14 +2119,8 @@ abstract class AppLocalizations {
   /// Label for the optional project-title field in the project composer.
   ///
   /// In en, this message translates to:
-  /// **'Project title'**
+  /// **'Project name'**
   String get projectComposerProjectTitleLabel;
-
-  /// Placeholder text for the optional project-title field in the project composer.
-  ///
-  /// In en, this message translates to:
-  /// **'Add a short project title'**
-  String get projectComposerProjectTitleHint;
 
   /// No description provided for @projectComposerDurationLabel.
   ///

@@ -550,7 +550,7 @@
 .composer form:not(.project-composer) .post-text-label {
 	order: 0;
 }
-.composer form:not(.project-composer) .character-count {
+.composer form:not(.project-composer) :is(.character-count, .project-links) {
 	order: 1;
 }
 .composer form:not(.project-composer) .metadata-controls {

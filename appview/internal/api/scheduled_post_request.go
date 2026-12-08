@@ -32,24 +32,25 @@ type scheduledPostPublicationRequest struct {
 }
 
 type scheduledPostPayloadRequest struct {
-	Kind      scheduledposts.PostKind         `json:"kind"`
-	Text      string                          `json:"text"`
-	Sponsored bool                            `json:"sponsored"`
-	Facets    json.RawMessage                 `json:"facets,omitempty"`
-	Langs     []string                        `json:"langs,omitempty"`
-	Crafts    []*craftskylex.FeedPost_Craft   `json:"crafts,omitempty"`
-	Project   json.RawMessage                 `json:"project,omitempty"`
-	Media     []scheduledposts.PayloadMedia   `json:"media,omitempty"`
-	Reply     json.RawMessage                 `json:"reply,omitempty"`
-	Embed     json.RawMessage                 `json:"embed,omitempty"`
-	External  *scheduledposts.PayloadExternal `json:"external,omitempty"`
+	Kind                scheduledposts.PostKind             `json:"kind"`
+	Text                string                              `json:"text"`
+	Sponsored           bool                                `json:"sponsored"`
+	Facets              json.RawMessage                     `json:"facets,omitempty"`
+	Langs               []string                            `json:"langs,omitempty"`
+	Crafts              []*craftskylex.FeedPost_Craft       `json:"crafts,omitempty"`
+	Project             json.RawMessage                     `json:"project,omitempty"`
+	ProjectUpdateSource *scheduledposts.ProjectUpdateSource `json:"projectUpdateSource,omitempty"`
+	Media               []scheduledposts.PayloadMedia       `json:"media,omitempty"`
+	Reply               json.RawMessage                     `json:"reply,omitempty"`
+	Embed               json.RawMessage                     `json:"embed,omitempty"`
+	External            *scheduledposts.PayloadExternal     `json:"external,omitempty"`
 }
 
 func (payload scheduledPostPayloadRequest) canonical() scheduledposts.Payload {
 	return scheduledposts.Payload{
 		Kind: payload.Kind, Text: payload.Text, Sponsored: payload.Sponsored, Facets: payload.Facets,
 		Langs: payload.Langs, Crafts: payload.Crafts, Project: payload.Project, Media: payload.Media,
-		External: payload.External,
+		External: payload.External, ProjectUpdateSource: payload.ProjectUpdateSource,
 	}
 }
 
@@ -141,6 +142,11 @@ func validateScheduledPostPayload(
 		return nil, nil, err
 	}
 	payload := request.canonical()
+	if source := payload.ProjectUpdateSource; source != nil && (payload.Kind != scheduledposts.PostKindProject || source.MakeURI == "" || source.PreviousURI == "") {
+		return nil, nil, &FieldError{Code: "validation_failed", Fields: map[string]string{
+			"payload.projectUpdateSource": "a project update requires both source addresses",
+		}}
+	}
 	mediaIDs := make([]uuid.UUID, 0, len(payload.Media))
 	for _, media := range payload.Media {
 		mediaID, err := uuid.Parse(media.ID)
@@ -176,6 +182,9 @@ func validateScheduledPostPayload(
 		return nil, nil, err
 	}
 	if postRequest.Project != nil {
+		if err := rejectClientProjectUpdate(postRequest.Project); err != nil {
+			return nil, nil, err
+		}
 		project, err := projectForPublication(postRequest.Project)
 		if err != nil {
 			return nil, nil, err

@@ -197,6 +197,19 @@ class PostMapper extends ClassMapperBase<Post> {
     _$project,
     opt: true,
   );
+  static Map<String, dynamic>? _$projectNavigation(Post v) =>
+      v.projectNavigation;
+  static const Field<Post, Map<String, dynamic>> _f$projectNavigation = Field(
+    'projectNavigation',
+    _$projectNavigation,
+    opt: true,
+  );
+  static AtUri? _$profilePinSourceUri(Post v) => v.profilePinSourceUri;
+  static const Field<Post, AtUri> _f$profilePinSourceUri = Field(
+    'profilePinSourceUri',
+    _$profilePinSourceUri,
+    opt: true,
+  );
   static String? _$availability(Post v) => v.availability;
   static const Field<Post, String> _f$availability = Field(
     'availability',
@@ -243,6 +256,8 @@ class PostMapper extends ClassMapperBase<Post> {
     #external: _f$external,
     #moderation: _f$moderation,
     #project: _f$project,
+    #projectNavigation: _f$projectNavigation,
+    #profilePinSourceUri: _f$profilePinSourceUri,
     #availability: _f$availability,
     #relationship: _f$relationship,
   };
@@ -284,6 +299,8 @@ class PostMapper extends ClassMapperBase<Post> {
       external: data.dec(_f$external),
       moderation: data.dec(_f$moderation),
       project: data.dec(_f$project),
+      projectNavigation: data.dec(_f$projectNavigation),
+      profilePinSourceUri: data.dec(_f$profilePinSourceUri),
       availability: data.dec(_f$availability),
       relationship: data.dec(_f$relationship),
     );
@@ -356,6 +373,8 @@ abstract class PostCopyWith<$R, $In extends Post, $Out>
   ModerationMetadataCopyWith<$R, ModerationMetadata, ModerationMetadata>?
   get moderation;
   ProjectCopyWith<$R, Project, Project>? get project;
+  MapCopyWith<$R, String, dynamic, ObjectCopyWith<$R, dynamic, dynamic>?>?
+  get projectNavigation;
   ContentRelationshipCopyWith<$R, ContentRelationship, ContentRelationship>?
   get relationship;
   $R call({
@@ -390,6 +409,8 @@ abstract class PostCopyWith<$R, $In extends Post, $Out>
     PostExternal? external,
     ModerationMetadata? moderation,
     Project? project,
+    Map<String, dynamic>? projectNavigation,
+    AtUri? profilePinSourceUri,
     String? availability,
     ContentRelationship? relationship,
   });
@@ -468,6 +489,15 @@ class _PostCopyWithImpl<$R, $Out> extends ClassCopyWithBase<$R, Post, $Out>
   ProjectCopyWith<$R, Project, Project>? get project =>
       $value.project?.copyWith.$chain((v) => call(project: v));
   @override
+  MapCopyWith<$R, String, dynamic, ObjectCopyWith<$R, dynamic, dynamic>?>?
+  get projectNavigation => $value.projectNavigation != null
+      ? MapCopyWith(
+          $value.projectNavigation!,
+          (v, t) => ObjectCopyWith(v, $identity, t),
+          (v) => call(projectNavigation: v),
+        )
+      : null;
+  @override
   ContentRelationshipCopyWith<$R, ContentRelationship, ContentRelationship>?
   get relationship =>
       $value.relationship?.copyWith.$chain((v) => call(relationship: v));
@@ -504,6 +534,8 @@ class _PostCopyWithImpl<$R, $Out> extends ClassCopyWithBase<$R, Post, $Out>
     Object? external = $none,
     Object? moderation = $none,
     Object? project = $none,
+    Object? projectNavigation = $none,
+    Object? profilePinSourceUri = $none,
     Object? availability = $none,
     Object? relationship = $none,
   }) => $apply(
@@ -540,6 +572,9 @@ class _PostCopyWithImpl<$R, $Out> extends ClassCopyWithBase<$R, Post, $Out>
       if (external != $none) #external: external,
       if (moderation != $none) #moderation: moderation,
       if (project != $none) #project: project,
+      if (projectNavigation != $none) #projectNavigation: projectNavigation,
+      if (profilePinSourceUri != $none)
+        #profilePinSourceUri: profilePinSourceUri,
       if (availability != $none) #availability: availability,
       if (relationship != $none) #relationship: relationship,
     }),
@@ -583,6 +618,14 @@ class _PostCopyWithImpl<$R, $Out> extends ClassCopyWithBase<$R, Post, $Out>
     external: data.get(#external, or: $value.external),
     moderation: data.get(#moderation, or: $value.moderation),
     project: data.get(#project, or: $value.project),
+    projectNavigation: data.get(
+      #projectNavigation,
+      or: $value.projectNavigation,
+    ),
+    profilePinSourceUri: data.get(
+      #profilePinSourceUri,
+      or: $value.profilePinSourceUri,
+    ),
     availability: data.get(#availability, or: $value.availability),
     relationship: data.get(#relationship, or: $value.relationship),
   );

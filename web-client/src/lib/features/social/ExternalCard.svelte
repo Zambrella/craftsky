@@ -5,10 +5,12 @@
 	import YouTubePlayer from './YouTubePlayer.svelte';
 	let {
 		external,
-		compact = false
+		compact = false,
+		passive = false
 	}: {
 		external: NonNullable<Post['external']>;
 		compact?: boolean;
+		passive?: boolean;
 	} = $props();
 	const video = $derived(parseYouTubeExternal(external.uri));
 	const href = $derived(safeLink(external.uri));
@@ -53,8 +55,19 @@
 	</span>
 {/snippet}
 
+{#snippet compactPreview()}
+	{#if safeLink(external.thumb?.url || '')}<span class="preview-media"
+			><img src={safeLink(external.thumb!.url)} alt="" loading="lazy" /></span
+		>{/if}
+	{@render copy()}
+{/snippet}
+
 {#if href}
-	{#if video}
+	{#if passive}
+		<div class="external-card compact passive-preview">
+			{@render compactPreview()}
+		</div>
+	{:else if video}
 		<div class="external-card youtube-card" class:compact class:playing>
 			{#if playing}
 				{#if failed}<p class="playback-error" role="status">
@@ -134,21 +147,14 @@
 	{:else}
 		<a class="external-card" class:compact {href} rel="ugc nofollow noreferrer">
 			{#if compact}
-				{#if safeLink(external.thumb?.url || '')}<span class="preview-media"
-						><img
-							src={safeLink(external.thumb!.url)}
-							alt=""
-							loading="lazy"
-						/></span
-					>{/if}
-				{@render copy()}
+				{@render compactPreview()}
 			{:else}
-				<strong>{external.title}</strong>
 				{#if safeLink(external.thumb?.url || '')}<img
 						src={safeLink(external.thumb!.url)}
 						alt=""
 						loading="lazy"
 					/>{/if}
+				<strong>{external.title}</strong>
 				<p>{external.description}</p>
 			{/if}</a
 		>
@@ -164,7 +170,8 @@
 		border-radius: 6px;
 		background: var(--image-frame);
 	}
-	a.compact {
+	a.compact,
+	.passive-preview {
 		display: flex;
 		align-items: center;
 		min-width: 0;
@@ -195,10 +202,11 @@
 		height: 40px;
 	}
 	img {
+		display: block;
 		max-height: 240px;
 		width: 100%;
 		object-fit: cover;
-		margin-top: 8px;
+		margin-bottom: 8px;
 	}
 	.youtube-card {
 		overflow: hidden;

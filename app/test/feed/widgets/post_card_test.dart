@@ -31,6 +31,7 @@ import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar_hero.dart';
 import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
+import 'package:craftsky_app/projects/widgets/project_card.dart';
 import 'package:craftsky_app/saved_posts/data/saved_post_repository.dart';
 import 'package:craftsky_app/saved_posts/models/saved_post.dart';
 import 'package:craftsky_app/saved_posts/models/saved_post_folder.dart';
@@ -747,6 +748,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Pin post'), findsNothing);
       expect(find.text('Unpin post'), findsNothing);
+    });
+
+    testWidgets('unpins a displayed project update through the saved target', (
+      tester,
+    ) async {
+      const saved = 'at://did:plc:alice/social.craftsky.feed.post/original';
+      final update = PostMapper.fromMap({
+        ..._post(
+          project: const Project(
+            common: ProjectCommon(
+              craftType: 'social.craftsky.feed.defs#knitting',
+            ),
+          ),
+        ).toMap(),
+        'profilePinSourceUri': saved,
+      });
+      final writes = <String>[];
+      final repository = FakePostRepository(
+        onProfilePins: () async => const ProfilePinState(projectPostUri: saved),
+        onUnpin: (did, rkey) async {
+          writes.add('$did/$rkey');
+          return const ProfilePinState();
+        },
+      );
+      await _pump(
+        tester,
+        PostCard(post: update, allowProfilePinAction: true),
+        overrides: [
+          authSessionProvider.overrideWith(
+            () => SignedInAuthSession(did: 'did:plc:alice'),
+          ),
+          secureSessionRegistryStorageProvider.overrideWithValue(
+            _PinRegistryStorage(),
+          ),
+          postRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(CraftskyIconsBold.more));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unpin post'));
+      await tester.pumpAndSettle();
+      expect(writes, ['did:plc:alice/original']);
     });
 
     testWidgets('UT-005 disables only actions in the pending slot', (
@@ -2091,6 +2135,46 @@ void main() {
           tester.getTopLeft(find.text('Process shots, swipe through.')).dy,
         ),
       );
+    });
+
+    testWidgets('project details omit the standalone update shortcuts', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        PostCard(
+          post:
+              _post(
+                project: const Project(
+                  common: ProjectCommon(
+                    craftType: 'knitting',
+                    title: 'A sweater',
+                  ),
+                ),
+              ).copyWith(
+                projectNavigation: const {
+                  'hasHistory': true,
+                  'previousPost': {
+                    'uri':
+                        'at://did:plc:alice/social.craftsky.feed.post/previous',
+                    'did': 'did:plc:alice',
+                    'rkey': 'previous',
+                  },
+                  'latestPost': {
+                    'uri':
+                        'at://did:plc:alice/social.craftsky.feed.post/latest',
+                    'did': 'did:plc:alice',
+                    'rkey': 'latest',
+                  },
+                },
+              ),
+          projectVariant: ProjectCardVariant.detail,
+        ),
+      );
+
+      expect(find.text('A sweater'), findsOneWidget);
+      expect(find.text('Previous update'), findsNothing);
+      expect(find.text('Latest update'), findsNothing);
     });
 
     testWidgets('renders clickable facets in project pattern metadata', (

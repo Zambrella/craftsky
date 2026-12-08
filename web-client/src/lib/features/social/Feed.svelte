@@ -101,7 +101,8 @@
 			(post) =>
 				!extendedNetwork &&
 				!post.reply &&
-				(!craft || matchesProject(post, craft, filters))
+				(!craft || matchesProject(post, craft, filters)),
+			!!craft
 		);
 		if (!merged) return items;
 		// Several timeline activities can present the same post. Match each

@@ -125,6 +125,8 @@ func TestVideoPostCreateTapReadConvergence(t *testing.T) {
 		"000045_tap_ingestion_durability.up.sql",
 		"000102_post_edit_state.up.sql",
 		"000103_serving_post_edit_metadata.up.sql",
+		"000138_project_update_projection.up.sql",
+		"000139_project_link_projection.up.sql",
 	); err != nil {
 		t.Fatal(err)
 	}

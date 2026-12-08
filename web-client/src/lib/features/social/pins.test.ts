@@ -63,3 +63,29 @@ it('discards a pin completion after the account loses access', async () => {
 	expect(state.value).toBeUndefined();
 	expect(state.isPending(standard)).toBe(false);
 });
+
+it('unpins a displayed project update through its exact saved target', async () => {
+	const original = post('original', true);
+	const update = Object.assign(post('update', true), {
+		profilePinSourceUri: original.uri
+	});
+	const unpin = vi.fn().mockResolvedValue({ projectPostUri: null });
+	const api = {
+		posts: {
+			pins: vi.fn().mockResolvedValue({ projectPostUri: original.uri }),
+			unpin
+		}
+	};
+	const state = profilePins(api as unknown as CraftskyAPI);
+	await state.load();
+	expect(state.isPinned(update)).toBe(true);
+	const replacement = post('replacement', true);
+	state.value = { projectPostUri: replacement.uri };
+	expect(await state.set(update, false)).toBe(false);
+	expect(unpin).not.toHaveBeenCalled();
+	state.value = { projectPostUri: original.uri };
+	expect(await state.set(update, false)).toBe(true);
+	expect(unpin).toHaveBeenCalledExactlyOnceWith(author.did, original.rkey);
+	expect(state.isPinned(update)).toBe(false);
+	expect(await state.set(update, false)).toBe(false);
+});

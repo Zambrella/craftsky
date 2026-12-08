@@ -56,6 +56,11 @@ function adapt(value: unknown): unknown {
 	if (!object(value)) return value;
 	if (typeof value.text === 'string' && object(value.author))
 		return publicPostForDisplay(value);
+	if (
+		(value.kind === 'projectUpdate' || value.kind === 'linkedPost') &&
+		object(value.post)
+	)
+		return { kind: value.kind, post: publicPostForDisplay(value.post) };
 	if (typeof value.did === 'string' && typeof value.handle === 'string') {
 		const author = publicAuthorForDisplay(value);
 		if (Array.isArray(value.links))

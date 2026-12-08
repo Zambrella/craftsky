@@ -79,7 +79,10 @@ void main() {
       await _open(tester);
       switch (dismissal) {
         case 'Cancel':
-          await tester.tap(find.text('Cancel'));
+          final cancel = find.text('Cancel');
+          await tester.ensureVisible(cancel);
+          await tester.pumpAndSettle();
+          await tester.tap(cancel);
         case 'barrier':
           await tester.tapAt(const Offset(5, 5));
         case 'back':

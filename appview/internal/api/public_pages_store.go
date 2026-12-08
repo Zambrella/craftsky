@@ -132,7 +132,14 @@ func (s *PublicPageStore) PublicPost(ctx context.Context, did syntax.DID, key sy
 		return nil, fmt.Errorf("public post read: %w", err)
 	}
 	post := s.publicPost(row, profile.PublicAuthor)
-	if err := s.enrichPublicPosts(withReadAudience(ctx, GuestAudience), []*PublicPost{post}, []*PostRow{row}); err != nil {
+	ctx = withReadAudience(ctx, GuestAudience)
+	if row.IsProject {
+		post.ProjectNavigation, err = s.posts.ReadProjectNavigation(ctx, syntax.ATURI(row.URI), "")
+		if err != nil && !errors.Is(err, ErrPostNotFound) {
+			return nil, err
+		}
+	}
+	if err := s.enrichPublicPosts(ctx, []*PublicPost{post}, []*PostRow{row}); err != nil {
 		return nil, err
 	}
 	return post, nil
@@ -153,7 +160,7 @@ func (s *PublicPageStore) PublicPosts(ctx context.Context, did syntax.DID, proje
  FROM craftsky_posts p LEFT JOIN craftsky_project_posts pp ON pp.uri=p.uri
  LEFT JOIN bluesky_profiles bp ON bp.did=p.did
  WHERE p.did=$1 AND p.is_project=$2 AND p.reply_root_uri IS NULL AND p.reply_parent_uri IS NULL
- AND (NOT $2 OR p.quote_uri IS NULL)
+ AND (NOT $2 OR EXISTS (SELECT 1 FROM craftsky_current_projects current_project WHERE current_project.did=$1 AND current_project.uri=p.uri))
  `+publicPostPredicate+`
  AND ($3::timestamptz IS NULL OR (p.profile_sort_at,p.uri)<($3::timestamptz,$4::text))
  ORDER BY p.profile_sort_at DESC,p.uri DESC LIMIT $5`, did, projects, at, uri, limit+1)
@@ -206,7 +213,7 @@ var publicPostPredicate = strings.ReplaceAll(postVisibleModerationPredicate, "('
 func (s *PublicPageStore) publicProfileCounts(ctx context.Context, did syntax.DID, out *PublicProfile) error {
 	return s.pool.QueryRow(ctx, `SELECT
  (SELECT count(*) FROM craftsky_posts p WHERE p.did=$1 AND p.is_project IS FALSE AND p.reply_root_uri IS NULL AND p.reply_parent_uri IS NULL `+publicPostPredicate+`),
- (SELECT count(*) FROM craftsky_posts p WHERE p.did=$1 AND p.is_project IS TRUE AND p.reply_root_uri IS NULL AND p.reply_parent_uri IS NULL AND p.quote_uri IS NULL `+publicPostPredicate+`),
+ (SELECT count(*) FROM craftsky_current_projects current_project JOIN craftsky_posts p ON p.uri=current_project.uri WHERE current_project.did=$1 `+publicPostPredicate+`),
  (SELECT count(*) FROM craftsky_posts p WHERE p.did=$1 AND p.reply_root_uri IS NULL AND p.reply_parent_uri IS NULL AND p.created_at >= now() - interval '7 days' `+publicPostPredicate+`),
  (SELECT count(*) FROM pds_set_aggregates f JOIN craftsky_profiles member ON member.did=f.actor_did WHERE f.kind='follow' AND f.subject_did=$1 AND appview_owner_is_active(f.actor_did)),
  (SELECT count(*) FROM pds_set_aggregates f JOIN craftsky_profiles member ON member.did=f.subject_did WHERE f.kind='follow' AND f.actor_did=$1 AND appview_owner_is_active(f.subject_did))`, did).Scan(&out.PostCount, &out.ProjectCount, &out.PostsLast7Days, &out.FollowerCount, &out.FollowingCount)

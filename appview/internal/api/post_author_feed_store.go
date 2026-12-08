@@ -81,7 +81,7 @@ func (s *PostStore) ListByAuthorWithLanguages(
 	return out, next, nil
 }
 
-// ListProjectsByAuthor returns root project posts authored by did, ordered by
+// ListProjectsByAuthor returns current projects authored by did, ordered by
 // (profile_sort_at DESC, uri DESC), starting after the cursor if non-empty.
 func (s *PostStore) ListProjectsByAuthor(ctx context.Context, did string, limit int, cursor string) ([]*PostRow, string, error) {
 	return s.ListProjectsByAuthorWithLanguages(ctx, "", did, []string{}, limit, cursor)
@@ -105,14 +105,11 @@ func (s *PostStore) ListProjectsByAuthorWithLanguages(
 
 	q := `
 		SELECT ` + postSelectColumns + `
-		FROM craftsky_posts p
+		FROM craftsky_current_projects current_project
+		JOIN craftsky_posts p ON p.uri = current_project.uri
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
 		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
-		WHERE p.did = $1
-		  AND p.is_project = true
-		  AND p.reply_root_uri IS NULL
-		  AND p.reply_parent_uri IS NULL
-		  AND p.quote_uri IS NULL
+		WHERE current_project.did = $1
 		` + postReadPredicate(ctx) + `
 		` + languageVisibilityPredicate("p", "$5", "$6") + `
 		  AND ($2::timestamptz IS NULL

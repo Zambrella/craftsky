@@ -49,7 +49,7 @@ class ProfilePostStatsOverlay {
   Profile? _floor;
   Timer? _expiry;
 
-  void accept(Post post, Profile baseline) {
+  void accept(Post post, Profile baseline, {bool isProjectUpdate = false}) {
     if (post.reply != null ||
         post.author.did != lease?.account.did ||
         baseline.did != post.author.did ||
@@ -62,7 +62,7 @@ class ProfilePostStatsOverlay {
           ? _increment(current.postCount)
           : current.postCount,
       postsLast7Days: _increment(current.postsLast7Days),
-      projectCount: post.project != null
+      projectCount: post.project != null && !isProjectUpdate
           ? _increment(current.projectCount)
           : current.projectCount,
     );
@@ -93,7 +93,11 @@ int? _increment(int? value) => value == null ? null : value + 1;
 int? _maximum(int? value, int? floor) =>
     value == null || floor == null ? value : math.max(value, floor);
 
-void publishProfilePostStats(Ref ref, Post post) {
+void publishProfilePostStats(
+  Ref ref,
+  Post post, {
+  bool isProjectUpdate = false,
+}) {
   if (post.reply != null) return;
   // Both unqualified and audience-keyed profile reads can be mounted.
   for (final provider in {
@@ -106,7 +110,13 @@ void publishProfilePostStats(Ref ref, Post post) {
     if (!ref.exists(provider)) continue;
     final baseline = ref.read(provider).value;
     if (baseline == null) continue;
-    ref.read(profilePostStatsOverlayProvider).accept(post, baseline);
+    ref
+        .read(profilePostStatsOverlayProvider)
+        .accept(
+          post,
+          baseline,
+          isProjectUpdate: isProjectUpdate,
+        );
     break;
   }
 }

@@ -32,6 +32,14 @@ const post = {
 		}
 	}
 };
+const newerUpdate = {
+	...post,
+	uri: 'at://did:plc:alice/social.craftsky.feed.post/newer',
+	rkey: 'newer',
+	cid: 'newer-cid',
+	text: 'Guest knitting project update',
+	createdAt: '2026-11-07T10:00:00Z'
+};
 const reply = {
 	...post,
 	uri: 'at://did:plc:bob/social.craftsky.feed.post/reply',
@@ -256,6 +264,26 @@ createServer((req, res) => {
 			replies: { items: [] }
 		});
 	if (path === 'posts/did:plc:bob/reply') return send(200, reply);
+	if (path === 'posts/did:plc:alice/first/project-history')
+		return send(200, {
+			items:
+				url.searchParams.get('direction') === 'older'
+					? []
+					: [{ kind: 'projectUpdate', post: newerUpdate }]
+		});
+	if (path === 'posts/did:plc:alice/newer') return send(200, newerUpdate);
+	if (path === 'posts/did:plc:alice/first')
+		return send(200, {
+			...post,
+			projectNavigation: {
+				hasHistory: true,
+				latestPost: {
+					uri: newerUpdate.uri,
+					did: author.did,
+					rkey: newerUpdate.rkey
+				}
+			}
+		});
 	if (/^posts\/[^/]+\/[^/]+\/thread$/.test(path))
 		return send(200, { post, ancestors: [], replies: { items: [reply] } });
 	if (/^posts\/[^/]+\/[^/]+\/(likes|reposts)$/.test(path))

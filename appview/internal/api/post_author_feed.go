@@ -296,6 +296,9 @@ func listAuthorPostsHandler(
 			}
 			for _, row := range rows {
 				resp := buildPostResponse(row, handles[row.DID], store)
+				if pinnedPostURI != nil && row.URI == *pinnedPostURI && viewerDID == did {
+					resp.ProfilePinSourceURI = profilePin.OwnerSourceURI
+				}
 				applyEngagementSummary(resp, summaries[row.URI])
 				items = append(items, resp)
 			}

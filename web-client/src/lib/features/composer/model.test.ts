@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	buildFacets,
+	buildDraftFacets,
 	selectedQuoteImage,
 	responseLabel,
 	scheduledLocalDate,
@@ -21,6 +22,56 @@ import { newDraft } from '../drafts/store.ts';
 import type { JsonObject, PostEditSeed } from '#lib/api/client.ts';
 
 describe('composer data contracts', () => {
+	it('sends a facet-only edit when removing a named project link', async () => {
+		const draft = newDraft('did:plc:maker');
+		draft.text = 'Wool hat';
+		draft.projectLinks = [];
+		draft.edit = {
+			editable: {
+				text: draft.text,
+				sponsored: false,
+				langs: draft.langs,
+				facets: [
+					{
+						index: { byteStart: 0, byteEnd: 8 },
+						features: [
+							{
+								$type: 'app.bsky.richtext.facet#link',
+								uri: 'https://app.craftsky.social/posts/did:plc:maker/make'
+							}
+						]
+					}
+				]
+			}
+		} as unknown as PostEditSeed;
+		const facets = await buildDraftFacets(draft, async () => 'did:plc:maker');
+		expect(editChanges(draft, facets)).toEqual({ facets: null });
+	});
+	it('gives an explicit project link precedence over a prior facet on the same caption', async () => {
+		const draft = newDraft('did:plc:maker');
+		draft.text = '#mitten #retained';
+		const url = 'https://app.craftsky.social/posts/did:plc:maker/make';
+		draft.projectLinks = [{ start: 0, end: 7, label: '#mitten', url }];
+		const existing = await buildFacets(draft.text, async () => 'did:plc:maker');
+		draft.edit = {
+			editable: {
+				text: draft.text,
+				sponsored: false,
+				langs: draft.langs,
+				facets: existing
+			}
+		} as unknown as PostEditSeed;
+		const facets = await buildDraftFacets(draft, async () => 'did:plc:maker');
+		expect(editChanges(draft, facets)).toEqual({
+			facets: [
+				{
+					index: { byteStart: 0, byteEnd: 7 },
+					features: [{ $type: 'app.bsky.richtext.facet#link', uri: url }]
+				},
+				existing[1]
+			]
+		});
+	});
 	it('validates the full scheduling window before staging', () => {
 		const now = Date.parse('2026-11-29T12:00:25Z');
 		expect(validScheduleDate('2026-11-29T12:05:25Z', now)).toBe(false);

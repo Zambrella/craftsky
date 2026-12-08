@@ -14,6 +14,7 @@
 		type Author
 	} from '#lib/api/client.ts';
 	import MemberPost from './MemberPost.svelte';
+	import ProjectHistory from './ProjectHistory.svelte';
 	import { Publications, publicationsContext } from './publications.svelte';
 	import { visible, postAddress } from './model';
 	import { rememberPage } from '../shell/page-history';
@@ -257,8 +258,9 @@
 			/>{:else}<p class="notice">
 				An earlier post is unavailable.
 			</p>{/if}{/each}{/if}
-{#if post && !section}<MemberPost
-		value={post}
+{#snippet viewedPost(value: PostPresentation)}
+	<MemberPost
+		{value}
 		{api}
 		did={session?.did}
 		detail
@@ -266,24 +268,53 @@
 		onRemove={() => {
 			void goto('/feed');
 		}}
-	/>{/if}
-{#if !section && post && visible(post) && (post.likeCount || post.repostCount || post.quoteCount)}<nav
-		class="thread-interactions"
-		aria-label="Post interactions"
-		onclickcapture={(event) =>
-			protectAccountAction(guest, requestSignIn, event)}
-	>
-		{#if post.likeCount}<a
-				href={`/posts/${encodeURIComponent(did)}/${encodeURIComponent(rkey)}/likes`}
-				>{post.likeCount} {post.likeCount === 1 ? 'Like' : 'Likes'}</a
-			>{/if}{#if post.repostCount}<a
-				href={`/posts/${encodeURIComponent(did)}/${encodeURIComponent(rkey)}/reposts`}
-				>{post.repostCount} {post.repostCount === 1 ? 'Repost' : 'Reposts'}</a
-			>{/if}{#if post.quoteCount}<a
-				href={`/posts/${encodeURIComponent(did)}/${encodeURIComponent(rkey)}/quotes`}
-				>{post.quoteCount} {post.quoteCount === 1 ? 'Quote' : 'Quotes'}</a
-			>{/if}
-	</nav>{/if}
+	/>
+	{#if visible(value) && (value.likeCount || value.repostCount || value.quoteCount)}
+		<nav
+			class="thread-interactions"
+			aria-label="Post interactions"
+			onclickcapture={(event) =>
+				protectAccountAction(guest, requestSignIn, event)}
+		>
+			{#if value.likeCount}<a
+					href={`/posts/${encodeURIComponent(did)}/${encodeURIComponent(rkey)}/likes`}
+				>
+					{value.likeCount} {value.likeCount === 1 ? 'Like' : 'Likes'}</a
+				>
+			{/if}
+			{#if value.repostCount}<a
+					href={`/posts/${encodeURIComponent(did)}/${encodeURIComponent(rkey)}/reposts`}
+				>
+					{value.repostCount}
+					{value.repostCount === 1 ? 'Repost' : 'Reposts'}</a
+				>
+			{/if}
+			{#if value.quoteCount}<a
+					href={`/posts/${encodeURIComponent(did)}/${encodeURIComponent(rkey)}/quotes`}
+				>
+					{value.quoteCount} {value.quoteCount === 1 ? 'Quote' : 'Quotes'}</a
+				>
+			{/if}
+		</nav>
+	{/if}
+{/snippet}
+{#if post && !section}
+	{#if visible(post) && post.projectNavigation?.hasHistory}
+		{#key `${session?.id ?? 'guest'}:${did}/${rkey}`}
+			<ProjectHistory
+				{api}
+				{did}
+				{rkey}
+				currentPostUri={post.uri}
+				commentsAnchor={showComments || focused ? commentsSection : undefined}
+			>
+				{@render viewedPost(post)}
+			</ProjectHistory>
+		{/key}
+	{:else}
+		{@render viewedPost(post)}
+	{/if}
+{/if}
 {#if section === 'likes' || section === 'reposts'}<section
 		class="thread-people"
 	>

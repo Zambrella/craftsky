@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:craftsky_app/theme/app_theme.dart';
+import 'package:craftsky_app/theme/craftsky_text_inputs.dart';
 import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,10 +34,48 @@ void main() {
     );
   });
 
-  for (final (:name, :loadTheme) in [
-    (name: 'light', loadTheme: () => AppTheme.lightThemeData),
-    (name: 'dark', loadTheme: () => AppTheme.darkThemeData),
+  for (final (:name, :loadTheme, :hintColor) in [
+    (
+      name: 'light',
+      loadTheme: () => AppTheme.lightThemeData,
+      hintColor: const Color(0xFF736A64),
+    ),
+    (
+      name: 'dark',
+      loadTheme: () => AppTheme.darkThemeData,
+      hintColor: const Color(0xFF968D84),
+    ),
   ]) {
+    testWidgets('$name text input uses the web placeholder color', (
+      tester,
+    ) async {
+      final theme = loadTheme();
+      const hint = 'Name this project';
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: const Scaffold(
+            body: CraftskyTextInput(label: 'Project name', hintText: hint),
+          ),
+        ),
+      );
+
+      final field = find.byType(TextField);
+      final placeholder = find.text(hint);
+      expect(tester.widget<Text>(placeholder).style?.color, hintColor);
+
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(placeholder).style?.color, hintColor);
+
+      await tester.enterText(field, 'Summer cardigan');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).style.color,
+        theme.colorScheme.onSurface,
+      );
+    });
+
     testWidgets('$name theme uses flat color interaction feedback', (
       tester,
     ) async {

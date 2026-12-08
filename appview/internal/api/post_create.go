@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"path"
 	"slices"
@@ -309,7 +310,40 @@ func CreatePostHandler(
 		}
 		logger.Debug("post create: validated request",
 			pdsLogAttrs(runID, pdsOperationPostCreate, pdsStageRequestBuild)...)
+		isRegularPost := req.Project == nil && req.Reply == nil
 		if commands != nil {
+			var projectTargets []string
+			var allocatedUpdateKey syntax.RecordKey
+			if req.ProjectUpdateSource != nil {
+				checkReservation := checkImportReservation
+				checkImportReservation = func(ctx context.Context, tx pgx.Tx, command pdscommands.PreparedCommand) (bool, error) {
+					allocatedUpdateKey = command.SelectedURI.RecordKey()
+					if checkReservation != nil {
+						return checkReservation(ctx, tx, command)
+					}
+					return true, nil
+				}
+			}
+			if isRegularPost {
+				projectTargets = postutil.ProjectLinkTargets(req.Text, req.Facets)
+			}
+			if req.ProjectUpdateSource != nil || len(projectTargets) > maxLinkedProjects {
+				authorizeImport := authorizeImportDispatch
+				authorizeImportDispatch = func(ctx context.Context, tx pgx.Tx) error {
+					if authorizeImport != nil {
+						if err := authorizeImport(ctx, tx); err != nil {
+							return err
+						}
+					}
+					if req.ProjectUpdateSource != nil {
+						if allocatedUpdateKey <= req.ProjectUpdateSource.PreviousURI.RecordKey() {
+							return ErrProjectUpdateSourceUnavailable
+						}
+						return ValidateProjectUpdateSource(ctx, tx, did, *req.ProjectUpdateSource, false)
+					}
+					return validateProjectLinkTargets(ctx, tx, did, projectTargets)
+				}
+			}
 			intent, err := json.Marshal(req)
 			if err != nil {
 				observability.ReportRequestFailure(r.Context(), err, "api.CreatePostHandler", "handler")
@@ -357,6 +391,15 @@ func CreatePostHandler(
 					return RejectedCommandResult(runID, err, r.Context())
 				},
 			})
+			if errors.Is(err, ErrProjectLinkLimit) {
+				failure := projectLinkLimitFieldError()
+				envelope.WriteError(w, http.StatusUnprocessableEntity, failure.Code, "validation failed", runID, failure.Fields)
+				return
+			}
+			if errors.Is(err, ErrProjectUpdateSourceUnavailable) {
+				envelope.WriteError(w, http.StatusConflict, "project_update_source_unavailable", "reopen the project update from an available project post", runID, nil)
+				return
+			}
 			if errors.Is(err, instagram.ErrPostAlreadyImported) {
 				envelope.WriteError(w, http.StatusConflict, "instagram_post_already_imported", "This Instagram post has already been imported", runID, nil)
 				return
@@ -379,6 +422,22 @@ func CreatePostHandler(
 			return
 		}
 
+		if req.ProjectUpdateSource != nil {
+			envelope.WriteError(w, http.StatusServiceUnavailable, "unavailable", "project update publication is temporarily unavailable", runID, nil)
+			return
+		}
+		if validator, ok := store.(projectLinkValidator); ok && isRegularPost {
+			if err := validator.ValidateProjectLinks(r.Context(), did, req.Text, req.Facets); err != nil {
+				if errors.Is(err, ErrProjectLinkLimit) {
+					failure := projectLinkLimitFieldError()
+					envelope.WriteError(w, http.StatusUnprocessableEntity, failure.Code, "validation failed", runID, failure.Fields)
+				} else {
+					observability.ReportRequestFailure(r.Context(), err, "api.CreatePostHandler", "project_link_limit")
+					envelope.WriteError(w, http.StatusServiceUnavailable, "unavailable", "could not check project links", runID, nil)
+				}
+				return
+			}
+		}
 		body, err := lexiconRecordBody(req, verifiedVideo)
 		if err != nil {
 			logger.Error("post create: generated record construction failed",
@@ -766,6 +825,17 @@ func lexiconRecordBodyAt(req PostCreateRequest, verifiedVideo *video.Blob, creat
 		project, err := projectForPublication(req.Project)
 		if err != nil {
 			return nil, err
+		}
+		if req.ProjectUpdateSource != nil {
+			update, err := json.Marshal(req.ProjectUpdateSource)
+			if err != nil {
+				return nil, err
+			}
+			project.ExtraFields = maps.Clone(project.ExtraFields)
+			if project.ExtraFields == nil {
+				project.ExtraFields = make(map[string]json.RawMessage)
+			}
+			project.ExtraFields["update"] = update
 		}
 		body["project"] = project
 	}

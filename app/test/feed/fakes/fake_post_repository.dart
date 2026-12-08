@@ -15,6 +15,7 @@ import 'package:craftsky_app/moderation/models/report_result.dart';
 import 'package:craftsky_app/moderation/models/report_submission.dart';
 import 'package:craftsky_app/profile/models/profile_account_page.dart';
 import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 
 /// Programmable [PostRepository] for unit tests. Each method delegates
@@ -233,6 +234,7 @@ class FakePostRepository implements PostRepository {
     PostRef? quote,
     String? quoteImageCid,
     Project? project,
+    ProjectUpdateSource? projectUpdateSource,
     List<CreatePostImage>? images,
     CreatePostExternal? external,
     CreatePostVideo? video,

@@ -428,6 +428,44 @@ test('profile pagination restarts after its pin cursor becomes stale', async ({
 		0
 	);
 });
+test('a pinned project update unpins the original saved post', async ({
+	page
+}) => {
+	const original = post('original', 'INITIAL_PROJECT_PIN');
+	const update = {
+		...post('update', 'LATEST_PINNED_PROJECT_UPDATE'),
+		project: { common: { craftType: 'social.craftsky.feed.defs#knitting' } }
+	};
+	let pinned = true;
+	let unpinRequests = 0;
+	await page.route('**/api/appview/v1/profiles/me/pins', (route) =>
+		route.fulfill({ json: { projectPostUri: pinned ? original.uri : null } })
+	);
+	await page.route('**/api/appview/v1/profiles/*/projects*', (route) =>
+		route.fulfill({
+			json: pinned
+				? {
+						items: [{ ...update, profilePinSourceUri: original.uri }],
+						pinnedPostUri: update.uri
+					}
+				: { items: [update] }
+		})
+	);
+	await page.route('**/api/appview/v1/posts/*/original/pin', (route) => {
+		expect(route.request().method()).toBe('DELETE');
+		unpinRequests++;
+		pinned = false;
+		return route.fulfill({ json: { projectPostUri: null } });
+	});
+
+	await page.goto('/profiles/did%3Aplc%3Aalice?tab=projects');
+	const card = page.locator('.member-post').filter({ hasText: update.text });
+	await expect(card.getByText('Pinned post', { exact: true })).toBeVisible();
+	await card.locator('summary[aria-label="More post actions"]').click();
+	await card.getByRole('button', { name: 'Unpin', exact: true }).click();
+	await expect(card.getByText('Pinned post', { exact: true })).toHaveCount(0);
+	expect(unpinRequests).toBe(1);
+});
 test('a profile Message destination opens the selected recipient conversation', async ({
 	page
 }) => {

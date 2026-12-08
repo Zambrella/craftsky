@@ -26,6 +26,36 @@ const post = (id = 'new', extra: Partial<Post> = {}): Post => ({
 	...extra
 });
 describe('confirmed publications', () => {
+	it('keeps a published project update in social chronology while discovery awaits the indexed representative', () => {
+		const state = new Publications(owner);
+		const profile: Profile = {
+			did: owner,
+			handle: 'alice.test',
+			crafts: [],
+			links: [],
+			viewerIsFollowing: false,
+			isCraftskyProfile: true,
+			projectCount: 1,
+			postsLast7Days: 1
+		};
+		const project = {
+			common: { craftType: 'social.craftsky.feed.defs#knitting' }
+		};
+		const original = post('original', { project });
+		const latest = post('update', { project });
+		state.observeProfile(profile);
+		state.accept(latest, undefined, {
+			makeUri: original.uri,
+			previousUri: original.uri
+		});
+		expect(state.profileStats(profile)).toMatchObject({
+			projectCount: 1,
+			postsLast7Days: 2
+		});
+		expect(state.merge([original], () => true)).toEqual([latest, original]);
+		expect(state.merge([original], () => true, true)).toEqual([original]);
+		expect(state.merge([latest], () => true, true)).toEqual([latest]);
+	});
 	it('updates profile stats for standard and project publications without double counting indexed reads', () => {
 		const state = new Publications(owner);
 		const baseline: Profile = {

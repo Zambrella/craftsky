@@ -178,6 +178,7 @@ class PostSummary extends StatelessWidget {
     this.onAuthorTap,
     this.enableAuthorNavigation = false,
     this.onReveal,
+    this.projectTitleTrailing,
     this.padding = const EdgeInsets.all(12),
     this.maxTextLines = 4,
     super.key,
@@ -188,6 +189,7 @@ class PostSummary extends StatelessWidget {
   final VoidCallback? onAuthorTap;
   final bool enableAuthorNavigation;
   final VoidCallback? onReveal;
+  final Widget? projectTitleTrailing;
   final EdgeInsetsGeometry padding;
   final int maxTextLines;
 
@@ -234,7 +236,21 @@ class PostSummary extends StatelessWidget {
               if (data.sponsored) ...[const SponsoredLabel()],
               if (data.projectTitle case final title?) ...[
                 const SizedBox(height: 8),
-                Text(title, style: Theme.of(context).textTheme.titleSmall),
+                if (projectTitleTrailing case final trailing?)
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      trailing,
+                    ],
+                  )
+                else
+                  Text(title, style: Theme.of(context).textTheme.titleSmall),
               ],
               if (data.text case final text?) ...[
                 if (data.author != null ||

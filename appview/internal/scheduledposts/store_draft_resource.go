@@ -167,6 +167,9 @@ func (s *Store) Create(ctx context.Context, params CreateParams) (ScheduledPost,
 	if active >= MaximumActivePosts {
 		return ScheduledPost{}, ErrCapacityReached
 	}
+	if err := s.validateProjectAdmission(ctx, tx, params.OwnerDID, params.PayloadBytes); err != nil {
+		return ScheduledPost{}, err
+	}
 
 	scheduledAt := params.ScheduledAt.UTC()
 	if _, err := tx.Exec(ctx, insertScheduledPostSQL,
@@ -330,6 +333,9 @@ func (s *Store) Update(ctx context.Context, params UpdateParams) (UpdateResult, 
 	}
 
 	if err := lockEditableScheduledPost(ctx, tx, params.OwnerDID, params.ID, ownerGeneration); err != nil {
+		return UpdateResult{}, err
+	}
+	if err := s.validateProjectAdmission(ctx, tx, params.OwnerDID, params.PayloadBytes); err != nil {
 		return UpdateResult{}, err
 	}
 

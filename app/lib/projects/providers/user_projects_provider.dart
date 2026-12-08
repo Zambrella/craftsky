@@ -46,6 +46,7 @@ class UserProjects extends _$UserProjects {
         ref,
         page.items,
         listKey: ('author-projects', did),
+        includeProjectUpdates: false,
         includes: (post) =>
             post.author.did == did &&
             post.reply == null &&
@@ -108,6 +109,7 @@ class UserProjects extends _$UserProjects {
             ref,
             restarted.items,
             listKey: ('author-projects', did),
+            includeProjectUpdates: false,
             includes: (post) =>
                 post.author.did == did &&
                 post.reply == null &&
@@ -127,6 +129,7 @@ class UserProjects extends _$UserProjects {
           ref,
           [...current.items, ...page.items],
           listKey: ('author-projects', did),
+          includeProjectUpdates: false,
           reconcile: false,
           includes: (post) =>
               post.author.did == did &&

@@ -27,8 +27,9 @@ type ProfilePinState struct {
 }
 
 type ProfileListPin struct {
-	Row        *PostRow
-	StateToken string
+	Row            *PostRow
+	StateToken     string
+	OwnerSourceURI *syntax.ATURI
 }
 
 type ProfilePinListReader interface {
@@ -144,9 +145,13 @@ func (s *ProfilePinStore) ReadProfileListPin(
 		contentLanguages = []string{}
 	}
 	query := `
-		SELECT ` + postSelectColumns + `, pin.state_token::text
+		SELECT ` + postSelectColumns + `,
+		       CASE WHEN pin.slot='project' THEN pin.state_token::text || ':' || p.uri ELSE pin.state_token::text END,
+		       CASE WHEN pin.owner_did=$3 AND pin.slot='project' AND pin.post_uri<>p.uri THEN pin.post_uri END
 		FROM profile_pins pin
-		JOIN craftsky_posts p ON p.uri = pin.post_uri
+		LEFT JOIN craftsky_project_memberships pinned_make ON pin.slot='project' AND pinned_make.uri=pin.post_uri
+		LEFT JOIN craftsky_current_projects current_project ON current_project.did=pin.owner_did AND current_project.make_uri=pinned_make.make_uri
+		JOIN craftsky_posts p ON p.uri = CASE WHEN pin.slot='project' THEN current_project.uri ELSE pin.post_uri END
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
 		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
 		WHERE pin.owner_did = $1
@@ -166,9 +171,10 @@ func (s *ProfilePinStore) ReadProfileListPin(
 		args = append(args, s.accessEnvironment)
 	}
 	var token string
+	var source *syntax.ATURI
 	row, err := scanPostRowWithExtra(
 		s.pool.QueryRow(ctx, query, args...),
-		&token,
+		&token, &source,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -176,7 +182,7 @@ func (s *ProfilePinStore) ReadProfileListPin(
 	if err != nil {
 		return nil, fmt.Errorf("profile pin list read: %w", err)
 	}
-	return &ProfileListPin{Row: row, StateToken: token}, nil
+	return &ProfileListPin{Row: row, StateToken: token, OwnerSourceURI: source}, nil
 }
 
 func (s *ProfilePinStore) Pin(

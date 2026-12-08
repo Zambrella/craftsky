@@ -1,8 +1,8 @@
-import type { CraftskyAPI, JsonObject } from '#lib/api/client.ts';
+import type { CraftskyAPI, Facet, JsonObject } from '#lib/api/client.ts';
 import { UserFacingError } from '#lib/user-facing-error.ts';
 import type { Draft, DraftMedia } from '../drafts/store';
 import {
-	buildFacets,
+	buildDraftFacets,
 	facetHashtags,
 	projectFacets,
 	projectWrite
@@ -16,7 +16,8 @@ export async function buildSchedulePayload(
 		search: Pick<CraftskyAPI['search'], 'resolveMention'>;
 	},
 	signal: AbortSignal,
-	onStaging: (current: number, total: number) => void
+	onStaging: (current: number, total: number) => void,
+	preparedFacets?: Facet[]
 ): Promise<JsonObject> {
 	const baseline = value.scheduleBaseline;
 	const payload: JsonObject = {
@@ -28,11 +29,8 @@ export async function buildSchedulePayload(
 	};
 	const resolve = async (handle: string) =>
 		(await api.search.resolveMention(handle, signal)).did;
-	const facets =
-		baseline?.text === value.text
-			? baseline.facets
-			: await buildFacets(value.text, resolve);
-	if (facets.length) payload.facets = facets as JsonObject[];
+	const facets = preparedFacets ?? (await buildDraftFacets(value, resolve));
+	if (facets.length) payload.facets = facets as unknown as JsonObject[];
 	if (value.kind === 'project' && value.project)
 		payload.project = projectWrite(
 			await projectFacets(
@@ -44,6 +42,8 @@ export async function buildSchedulePayload(
 				facetHashtags(value.text, facets)
 			)
 		);
+	if (payload.project && value.projectUpdateSource)
+		payload.projectUpdateSource = { ...value.projectUpdateSource };
 
 	const thumbnail = value.external ? value.externalImage : undefined;
 	const attachments = thumbnail ? [...value.images, thumbnail] : value.images;

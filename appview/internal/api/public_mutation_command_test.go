@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -108,15 +109,34 @@ func TestLikeEndpointReconcilesLostResponseWithoutBlindReplay(t *testing.T) {
 }
 
 func TestCreatePostEndpointReconcilesLostResponseWithoutAllocatingAnotherIdentity(t *testing.T) {
+	assertCreatePostReconcilesLostResponse(t, false)
+}
+
+func TestCreateProjectUpdateReconcilesAfterSourceDeletion(t *testing.T) {
+	assertCreatePostReconcilesLostResponse(t, true)
+}
+
+func assertCreatePostReconcilesLostResponse(t *testing.T, projectUpdate bool) {
+	t.Helper()
 	pool := testdb.WithMigratedSchema(t)
 	now := time.Date(2026, 9, 24, 0, 30, 0, 0, time.UTC)
 	owner := syntax.DID("did:plc:alice")
 	seedCommandOwners(t, pool, now, owner)
-	pds := &endpointCommandPDS{owner: owner, head: "bafy-head-one", records: make(map[syntax.ATURI]endpointCommandRecord), loseResponse: true}
-	commandStore, err := pdscommands.NewStore(pdscommands.StoreConfig{Pool: pool, Now: func() time.Time { return now }, NewUUID: uuid.New})
-	if err != nil {
-		t.Fatal(err)
+	requestBody := `{"text":"hello","sponsored":false}`
+	var source string
+	if projectUpdate {
+		seedMember(t, pool, owner.String())
+		const craft = "social.craftsky.feed.defs#knitting"
+		key := syntax.NewTIDFromTime(now.Add(-time.Hour), 0).String()
+		source = seedPost(t, pool, owner.String(), key, "Original", now.Add(-time.Hour))
+		seedProjectMaterialization(t, pool, source, craft, "Original")
+		if _, err := pool.Exec(t.Context(), `INSERT INTO image_subject_states(subject_uri,subject_kind,source_cid,visibility_state)
+			SELECT uri,'post',cid,'clear' FROM craftsky_posts WHERE uri=$1`, source); err != nil {
+			t.Fatal(err)
+		}
+		requestBody = fmt.Sprintf(`{"text":"project progress","sponsored":false,"project":{"common":{"craftType":%q}},"projectUpdateSource":{"makeUri":%q,"previousUri":%q}}`, craft, source, source)
 	}
+	pds := &endpointCommandPDS{owner: owner, head: "bafy-head-one", records: make(map[syntax.ATURI]endpointCommandRecord), loseResponse: true}
 	fencer, err := ownerlifecycle.NewFencer(pool, time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -125,15 +145,25 @@ func TestCreatePostEndpointReconcilesLostResponseWithoutAllocatingAnotherIdentit
 	if err != nil {
 		t.Fatal(err)
 	}
+	commandStore, err := pdscommands.NewStore(pdscommands.StoreConfig{Pool: pool, Lifecycles: lifecycles, Now: func() time.Time { return now }, NewUUID: uuid.New})
+	if err != nil {
+		t.Fatal(err)
+	}
 	allocated := 0
 	commands, err := pdscommands.NewAppendCommandService(pdscommands.AppendCommandServiceConfig{
 		Store: commandStore, Lifecycles: lifecycles,
 		NewBoundary: func(context.Context, syntax.DID, string) (auth.ActiveEffectPDSBoundary, error) {
+			if projectUpdate {
+				return endpointCommandBoundary{client: pds, lifecycle: lifecycles}, nil
+			}
 			return endpointCommandBoundary{client: pds}, nil
 		},
 		Now: func() time.Time { return now },
 		NewRecordKey: func() (syntax.RecordKey, error) {
 			allocated++
+			if projectUpdate {
+				return syntax.RecordKey(syntax.NewTIDFromTime(now, 0)), nil
+			}
 			return syntax.RecordKey("3append" + string(rune('a'+allocated))), nil
 		},
 	})
@@ -146,7 +176,7 @@ func TestCreatePostEndpointReconcilesLostResponseWithoutAllocatingAnotherIdentit
 	)
 	key := "018f4d5c-7a61-7d40-a1a2-0123456789ad"
 	request := func() *http.Request {
-		req := httptest.NewRequest(http.MethodPost, "/v1/posts", strings.NewReader(`{"text":"hello","sponsored":false}`))
+		req := httptest.NewRequest(http.MethodPost, "/v1/posts", strings.NewReader(requestBody))
 		req.Header.Set("Idempotency-Key", key)
 		requestCtx := middleware.WithDID(req.Context(), owner)
 		requestCtx = middleware.WithOwnerGeneration(requestCtx, 1)
@@ -158,6 +188,15 @@ func TestCreatePostEndpointReconcilesLostResponseWithoutAllocatingAnotherIdentit
 	handler.ServeHTTP(first, request())
 	if first.Code != http.StatusAccepted || first.Body.String() != "{\"status\":\"ambiguous\"}\n" || pds.applyCalls != 1 {
 		t.Fatalf("first status=%d body=%q applyCalls=%d", first.Code, first.Body.String(), pds.applyCalls)
+	}
+	if projectUpdate {
+		written, err := json.Marshal(pds.records[pds.createdURI].value)
+		if err != nil || !strings.Contains(string(written), fmt.Sprintf(`"update":{"makeUri":%q,"previousUri":%q}`, source, source)) || strings.Contains(string(written), "projectUpdateSource") {
+			t.Fatalf("unexpected public project update record: %s: %v", written, err)
+		}
+		if _, err := pool.Exec(t.Context(), `DELETE FROM craftsky_posts WHERE uri=$1`, source); err != nil {
+			t.Fatal(err)
+		}
 	}
 	retry := httptest.NewRecorder()
 	handler.ServeHTTP(retry, request())
@@ -461,13 +500,21 @@ func newEndpointSetCommands(t *testing.T, pool *pgxpool.Pool, now time.Time, pds
 	return commands
 }
 
-type endpointCommandBoundary struct{ client auth.PDSClient }
+type endpointCommandBoundary struct {
+	client    auth.PDSClient
+	lifecycle *ownerlifecycle.Store
+}
 
 func (boundary endpointCommandBoundary) WithActiveEffects(
 	ctx context.Context,
-	_ []ownerlifecycle.ExpectedOwner,
+	owners []ownerlifecycle.ExpectedOwner,
 	operation auth.ActiveEffectPDSOperation,
 ) error {
+	if boundary.lifecycle != nil {
+		return boundary.lifecycle.WithActiveEffects(ctx, owners, func(ctx context.Context) error {
+			return operation(ctx, boundary.client)
+		})
+	}
 	return operation(ctx, boundary.client)
 }
 

@@ -6,19 +6,27 @@ import (
 	"errors"
 	"io"
 
+	"github.com/bluesky-social/indigo/atproto/syntax"
+
 	craftskylex "social.craftsky/appview/internal/lexicon/craftsky"
 )
 
 type Payload struct {
-	Kind      PostKind                      `json:"kind"`
-	Text      string                        `json:"text"`
-	Sponsored bool                          `json:"sponsored"`
-	Facets    json.RawMessage               `json:"facets,omitempty"`
-	Langs     []string                      `json:"langs,omitempty"`
-	Crafts    []*craftskylex.FeedPost_Craft `json:"crafts,omitempty"`
-	Project   json.RawMessage               `json:"project,omitempty"`
-	Media     []PayloadMedia                `json:"media,omitempty"`
-	External  *PayloadExternal              `json:"external,omitempty"`
+	Kind                PostKind                      `json:"kind"`
+	Text                string                        `json:"text"`
+	Sponsored           bool                          `json:"sponsored"`
+	Facets              json.RawMessage               `json:"facets,omitempty"`
+	Langs               []string                      `json:"langs,omitempty"`
+	Crafts              []*craftskylex.FeedPost_Craft `json:"crafts,omitempty"`
+	Project             json.RawMessage               `json:"project,omitempty"`
+	ProjectUpdateSource *ProjectUpdateSource          `json:"projectUpdateSource,omitempty"`
+	Media               []PayloadMedia                `json:"media,omitempty"`
+	External            *PayloadExternal              `json:"external,omitempty"`
+}
+
+type ProjectUpdateSource struct {
+	MakeURI     syntax.ATURI `json:"makeUri"`
+	PreviousURI syntax.ATURI `json:"previousUri"`
 }
 
 type PayloadMedia struct {

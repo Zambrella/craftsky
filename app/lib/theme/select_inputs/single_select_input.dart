@@ -385,6 +385,12 @@ class _CraftskySingleSelectInputState<T>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final valueStyle = theme.textTheme.bodyLarge;
+    final hintStyle = WidgetStateProperty.resolveAs(
+      theme.inputDecorationTheme.hintStyle,
+      {if (!widget.enabled) WidgetState.disabled},
+    );
     final selectedOption = _selectedOption;
     final selectedLabel =
         selectedOption?.selectedLabel ?? selectedOption?.label;
@@ -441,15 +447,9 @@ class _CraftskySingleSelectInputState<T>
                                 hintText: _open
                                     ? widget.searchHintText
                                     : selectedLabel ?? emptySelectionText,
-                                hintStyle: selectedLabel == null
-                                    ? Theme.of(
-                                        context,
-                                      ).textTheme.bodyLarge?.copyWith(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
-                                      )
-                                    : Theme.of(context).textTheme.bodyLarge,
+                                hintStyle: !_open && selectedLabel != null
+                                    ? valueStyle
+                                    : null,
                               ),
                               onTap: () => _setOpen(true),
                               onChanged: (value) {
@@ -509,14 +509,13 @@ class _CraftskySingleSelectInputState<T>
                           Expanded(
                             child: Text(
                               selectedLabel ?? emptySelectionText,
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(
-                                    color: selectedLabel == null
-                                        ? Theme.of(
-                                            context,
-                                          ).colorScheme.onSurfaceVariant
-                                        : null,
-                                  ),
+                              style: selectedLabel == null
+                                  ? valueStyle?.copyWith(
+                                      color:
+                                          hintStyle?.color ??
+                                          theme.colorScheme.onSurfaceVariant,
+                                    )
+                                  : valueStyle,
                             ),
                           ),
                           _trailingIcon(

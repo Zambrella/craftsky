@@ -667,7 +667,7 @@
 		{/if}
 		<section class="panel following-history">
 			<h2 class="section-heading">
-				<SettingsIcon name="projectCount" />Your imports
+				<SettingsIcon name="importCollection" />Your imports
 			</h2>
 			{#each imports as item (item.importId)}
 				<div class="import-row">

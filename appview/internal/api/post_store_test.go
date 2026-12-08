@@ -918,8 +918,17 @@ func TestPostStore_ListByAuthorAppliesLanguageVisibilityBeforePagination(t *test
 	}
 }
 
+func projectPostStoreTestPool(t *testing.T, ddl string) *pgxpool.Pool {
+	t.Helper()
+	pool := testdb.WithSchema(t, ddl)
+	if err := testdb.ApplyMigrations(t.Context(), pool, "000138_project_update_projection.up.sql"); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
 func TestPostStore_ListProjectsByAuthorAppliesLanguageVisibility(t *testing.T) {
-	pool := testdb.WithSchema(t, postStoreDDL)
+	pool := projectPostStoreTestPool(t, postStoreDDL)
 	ctx := context.Background()
 	base := time.Date(2026, 7, 29, 18, 0, 0, 0, time.UTC)
 	english := seedPost(t, pool, "did:plc:alice", "project-profile-en", "English", base.Add(3*time.Minute))
@@ -1198,7 +1207,7 @@ func TestPostStore_ListRepostsByAuthor_FiltersVisibilityBeforePagination(t *test
 
 func TestPostStore_ListProjectsByAuthor_ReturnsOnlyTopLevelProjects(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, postStoreDDL)
+	pool := projectPostStoreTestPool(t, postStoreDDL)
 	seedMember(t, pool, "did:plc:alice")
 	now := time.Date(2026, 6, 7, 12, 0, 0, 0, time.UTC)
 	projectRoot := seedPost(t, pool, "did:plc:alice", "project-root", "project", now)

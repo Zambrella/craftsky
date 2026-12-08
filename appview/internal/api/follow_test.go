@@ -19,7 +19,6 @@ import (
 	"social.craftsky/appview/internal/middleware"
 	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/pdseffects"
-	"social.craftsky/appview/internal/testdb"
 )
 
 type fakeFollowGraphStore struct {
@@ -383,7 +382,7 @@ func TestFollowProfileHandler_AlreadyFollowingIsIdempotent(t *testing.T) {
 
 func TestFollowProfileHandler_AlreadyFollowingResponseDoesNotDoubleCount(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	seedCraftskyProfilesForFollowHandler(t, pool, ctx)
 	seedFollowReadModel(t, pool, api.FollowRow{
@@ -429,7 +428,7 @@ func TestFollowProfileHandler_AlreadyFollowingResponseDoesNotDoubleCount(t *test
 
 func TestUnfollowProfileHandler_ActiveResponseSubtractsBeforeTapDelete(t *testing.T) {
 	t.Parallel()
-	pool := testdb.WithSchema(t, profileStoreDDL)
+	pool := profileStoreTestPool(t)
 	ctx := context.Background()
 	seedCraftskyProfilesForFollowHandler(t, pool, ctx)
 	seedFollowReadModel(t, pool, api.FollowRow{

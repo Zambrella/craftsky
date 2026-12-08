@@ -316,6 +316,24 @@ final class LoopbackAppView {
       ('GET', '/v1/posts/did:plc:alice/alice-read') => _alicePost(),
       ('PATCH', '/v1/posts/did:plc:alice/alice-read') => _editPost(body!),
       ('GET', '/v1/profiles/me') => _profileForToken(authorization),
+      ('GET', '/v1/profiles/me/project-suggestions') => <String, dynamic>{
+        'items': [_socksTarget()],
+      },
+      ('GET', '/v1/posts/did:plc:alice/socks-update/project-update-source') =>
+        <String, dynamic>{
+          'source': _socksTarget(),
+          'update': {
+            'makeUri': _socksMakeUri,
+            'previousUri': _socksUpdateUri,
+          },
+          'project': {
+            'common': {
+              'title': 'Birch socks',
+              'craftType': 'social.craftsky.feed.defs#knitting',
+              'status': 'social.craftsky.feed.defs#finished',
+            },
+          },
+        },
       ('GET', '/v1/chat/status') => <String, dynamic>{
         'generation': 0,
         'enabled': false,
@@ -370,6 +388,24 @@ final class LoopbackAppView {
         rkey: 'alice-read',
         text: 'Alice timeline',
       );
+
+  static const _socksMakeUri =
+      'at://did:plc:alice/social.craftsky.feed.post/socks-root';
+  static const _socksUpdateUri =
+      'at://did:plc:alice/social.craftsky.feed.post/socks-update';
+
+  Map<String, dynamic> _socksTarget() => {
+    'postRef': {
+      'uri': _socksUpdateUri,
+      'did': 'did:plc:alice',
+      'rkey': 'socks-update',
+    },
+    'makeUri': _socksMakeUri,
+    'displayName': 'Birch socks',
+    'craftType': 'social.craftsky.feed.defs#knitting',
+    'status': 'social.craftsky.feed.defs#finished',
+    'publishedAt': '2026-12-01T10:00:00Z',
+  };
 
   Map<String, dynamic> _editSeed() {
     final post = _alicePost();

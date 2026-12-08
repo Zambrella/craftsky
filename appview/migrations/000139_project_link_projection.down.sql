@@ -1,0 +1,3 @@
+DROP TABLE craftsky_project_link_edges;
+DROP INDEX craftsky_posts_project_projection_pending_idx;
+ALTER TABLE craftsky_posts DROP COLUMN project_projection_ready;

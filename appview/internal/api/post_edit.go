@@ -202,6 +202,14 @@ func CommandEditPostHandler(store postAuthorReader, commands AddressedPutCommand
 				if err := validatePostEditRichText(candidate); err != nil {
 					return nil, err
 				}
+				if validator, ok := store.(projectLinkValidator); ok && candidate.Project == nil && candidate.Reply == nil {
+					if err := validator.ValidateProjectLinks(r.Context(), owner, candidate.Text, candidate.Facets); err != nil {
+						if errors.Is(err, ErrProjectLinkLimit) {
+							return nil, projectLinkLimitFieldError()
+						}
+						return nil, errors.Join(pdscommands.ErrDispatchUnavailable, err)
+					}
+				}
 				if authorizer, ok := store.(DirectedInteractionAuthorizer); ok {
 					original, err := postEditCandidate(current.Record)
 					if err != nil {

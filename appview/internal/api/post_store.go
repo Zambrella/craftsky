@@ -188,7 +188,10 @@ const postSelectColumns = `
 	p.external_import_source, p.profile_sort_at,
 	p.is_project, p.project_craft_type, pp.raw_project,
 	bp.display_name, bp.avatar_cid, bp.avatar_mime,
-	CASE
+	` + postModerationWarningKind + ` AS moderation_warning_kind
+`
+
+const postModerationWarningKind = `CASE
 		WHEN EXISTS (
 			SELECT 1
 			FROM moderation_outputs mo
@@ -233,8 +236,9 @@ const postSelectColumns = `
 			  )
 		) THEN 'author'
 		ELSE NULL
-	END AS moderation_warning_kind
-`
+	END`
+
+const postUnwarnedPredicate = ` AND (` + postModerationWarningKind + `) IS NULL`
 
 const postOwnerModerationPredicate = `
 		  AND NOT appview_owner_is_terminal(p.did)

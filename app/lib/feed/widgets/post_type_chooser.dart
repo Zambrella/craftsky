@@ -6,6 +6,7 @@ import 'package:craftsky_app/feed/widgets/post_composer_sheet.dart';
 import 'package:craftsky_app/keys.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
+import 'package:craftsky_app/projects/widgets/project_picker.dart';
 import 'package:craftsky_app/theme/craftsky_context_menu.dart';
 import 'package:craftsky_app/theme/craftsky_dialog.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
@@ -19,6 +20,7 @@ Future<Post?> showTopLevelPostComposerChooser(
   required RelativeRect position,
   PostComposerLauncher showRegularComposer = showPostComposerSheet,
   PostComposerLauncher showProjectComposer = showProjectComposerSheet,
+  PostComposerLauncher showProjectUpdate = showProjectUpdatePicker,
 }) async {
   final l10n = AppLocalizations.of(context);
   final container = ProviderScope.containerOf(context, listen: false);
@@ -49,6 +51,7 @@ Future<Post?> showTopLevelPostComposerChooser(
       return await switch (type) {
         _PostType.regular => showRegularComposer(context),
         _PostType.project => showProjectComposer(context),
+        _PostType.projectUpdate => showProjectUpdate(context),
       };
     }
   }
@@ -77,6 +80,14 @@ Future<Post?> showTopLevelPostComposerChooser(
               selectedPost = await showProjectComposer(context);
             },
           ),
+          CraftskyContextMenuItem(
+            text: l10n.projectUpdateLabel,
+            description: l10n.projectUpdateDescription,
+            icon: CraftskyIconsBold.projectUpdate,
+            onPressed: () async {
+              selectedPost = await showProjectUpdate(context);
+            },
+          ),
         ],
       ),
     ],
@@ -85,7 +96,7 @@ Future<Post?> showTopLevelPostComposerChooser(
   return selectedPost;
 }
 
-enum _PostType { regular, project }
+enum _PostType { regular, project, projectUpdate }
 
 class _PostTypeExplainer extends StatelessWidget {
   const new({required this.onSelected});
@@ -114,6 +125,13 @@ class _PostTypeExplainer extends StatelessWidget {
             description: l10n.postTypeExplainerProjectDescription,
             icon: CraftskyIconsBold.projectPost,
             onPressed: () => onSelected(_PostType.project),
+          ),
+          const SizedBox(height: 16),
+          _PostTypeOption(
+            title: l10n.projectUpdateLabel,
+            description: l10n.projectUpdateDescription,
+            icon: CraftskyIconsBold.projectUpdate,
+            onPressed: () => onSelected(_PostType.projectUpdate),
           ),
         ],
       ),

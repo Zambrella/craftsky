@@ -89,7 +89,7 @@ async function seed(page: Page, common: JsonObject, details?: JsonObject) {
 	);
 	await page.goto(`/compose/project?draft=${draftId}`);
 	await expect(
-		page.getByRole('textbox', { name: 'Project title', exact: true })
+		page.getByRole('textbox', { name: 'Project name', exact: true })
 	).toHaveValue('Native project fields');
 }
 async function storedProject(page: Page) {
@@ -116,7 +116,7 @@ test('project text limits preserve complete emoji and defer truncation until IME
 }) => {
 	await seed(page, {});
 	const title = page.getByRole('textbox', {
-		name: 'Project title',
+		name: 'Project name',
 		exact: true
 	});
 	await title.fill('🧶'.repeat(150));
@@ -196,7 +196,7 @@ test('project composer orders the main fields and opens craft and pattern pages'
 		craft,
 		pattern,
 		page.getByRole('combobox', { name: 'Status required', exact: true }),
-		page.getByRole('textbox', { name: 'Project title', exact: true }),
+		page.getByRole('textbox', { name: 'Project name', exact: true }),
 		description
 	];
 	const positions = await Promise.all(
@@ -313,7 +313,7 @@ test('an older draft needs a status to publish but can be saved before choosing 
 		page.getByText('Choose a project status.', { exact: true })
 	).toBeVisible();
 	await page
-		.getByRole('textbox', { name: 'Project title', exact: true })
+		.getByRole('textbox', { name: 'Project name', exact: true })
 		.fill('Edited draft');
 	await save(page);
 	expect((await storedProject(page)).common).not.toHaveProperty('status');
@@ -817,7 +817,7 @@ test('searchable project selections retain unknown values and existing craft met
 		});
 	await page.goto(`/compose/project?draft=${draftId}`);
 	await expect(
-		page.getByRole('textbox', { name: 'Project title', exact: true })
+		page.getByRole('textbox', { name: 'Project name', exact: true })
 	).toHaveValue('Native project fields');
 	await page
 		.getByRole('combobox', { name: 'Primary craft', exact: false })
@@ -1030,7 +1030,7 @@ test('custom item names are editable only under Other and saved names under name
 	await type.press('Escape');
 	await back();
 	await page
-		.getByRole('textbox', { name: 'Project title', exact: true })
+		.getByRole('textbox', { name: 'Project name', exact: true })
 		.fill('Revised project title');
 	await save(page);
 	expect((await storedProject(page)).details).toMatchObject({

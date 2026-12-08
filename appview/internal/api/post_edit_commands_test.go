@@ -315,6 +315,30 @@ func TestEditPostRejectsNullSponsorship(t *testing.T) {
 	}
 }
 
+func TestEditProjectUpdatePreservesItsMakeAndPredecessor(t *testing.T) {
+	const current = `{"$type":"social.craftsky.feed.post","text":"project update","sponsored":false,"createdAt":"2026-01-01T00:00:00Z","project":{"common":{"craftType":"social.craftsky.feed.defs#sewing"},"update":{"makeUri":"at://did:plc:alice/social.craftsky.feed.post/3aaaaaaaaaaa2","previousUri":"at://did:plc:alice/social.craftsky.feed.post/3aaaaaaaaaab2"}}}`
+	commands, accepted := servePostEdit(t, current, `{"project":{"common":{"title":"Updated name"}}}`)
+	if accepted.Code != http.StatusOK {
+		t.Fatalf("edit status = %d: %s", accepted.Code, accepted.Body)
+	}
+	var edited struct {
+		CreatedAt string `json:"createdAt"`
+		Project   struct {
+			Update api.ProjectUpdateSource `json:"update"`
+		} `json:"project"`
+	}
+	if err := json.Unmarshal(commands.desired, &edited); err != nil {
+		t.Fatal(err)
+	}
+	if edited.CreatedAt != "2026-01-01T00:00:00Z" || edited.Project.Update.MakeURI.RecordKey() != "3aaaaaaaaaaa2" || edited.Project.Update.PreviousURI.RecordKey() != "3aaaaaaaaaab2" {
+		t.Fatalf("edit changed the original date or project relationship: %s", commands.desired)
+	}
+	commands, rejected := servePostEdit(t, current, `{"project":{"update":{"makeUri":"at://did:plc:alice/social.craftsky.feed.post/3aaaaaaaaaac2","previousUri":"at://did:plc:alice/social.craftsky.feed.post/3aaaaaaaaaac2"}}}`)
+	if rejected.Code < http.StatusBadRequest || len(commands.desired) != 0 {
+		t.Fatalf("edit admitted a make reassignment: status=%d record=%s", rejected.Code, commands.desired)
+	}
+}
+
 // UT-002: offsets for the previous text cannot survive a changed text value.
 func TestEditPostChangedTextDoesNotRetainOldFacets(t *testing.T) {
 	commands, response := servePostEdit(t, `{"$type":"social.craftsky.feed.post","text":"#before","sponsored":false,"facets":[{"index":{"byteStart":0,"byteEnd":7},"features":[{"$type":"app.bsky.richtext.facet#tag","tag":"before"}]}],"createdAt":"2026-01-01T00:00:00Z"}`, `{"text":"after"}`)

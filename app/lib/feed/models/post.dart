@@ -63,6 +63,8 @@ class Post with PostMappable {
     this.external,
     this.moderation,
     this.project,
+    this.projectNavigation,
+    this.profilePinSourceUri,
     this.availability,
     this.relationship,
   }) : uri = AtUri.parse(uri),
@@ -100,6 +102,8 @@ class Post with PostMappable {
   final PostVideo? video;
   final ModerationMetadata? moderation;
   final Project? project;
+  final Map<String, dynamic>? projectNavigation;
+  final AtUri? profilePinSourceUri;
   final String? availability;
   final ContentRelationship? relationship;
 

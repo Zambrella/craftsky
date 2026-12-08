@@ -153,7 +153,8 @@
 						? !!post.project && !post.reply
 						: tab === 'posts'
 							? !post.reply && !post.project
-							: false)
+							: false),
+			tab === 'projects'
 		) || posts
 	);
 	const displayedPosts = $derived.by(() => {

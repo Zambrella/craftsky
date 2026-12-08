@@ -4,9 +4,50 @@ import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/drafts/models/draft_manifest_codec.dart';
 import 'package:craftsky_app/drafts/models/draft_media_descriptor.dart';
 import 'package:craftsky_app/drafts/models/local_post_draft.dart';
+import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('restores both source references and the project snapshot', () {
+    final draft = LocalPostDraft(
+      id: '00000000-0000-4000-8000-000000000001',
+      owner: AccountKey('did:plc:alice'),
+      kind: LocalPostDraftKind.project,
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+      content: ProjectDraftContent(
+        body: 'The current working draft',
+        languages: const ['en'],
+        knownProjectFieldValues: const {'title': 'Working name'},
+        projectUpdateSource: ProjectUpdateSource.fromMap(const {
+          'makeUri': 'at://did:plc:alice/social.craftsky.feed.post/root',
+          'previousUri': 'at://did:plc:alice/social.craftsky.feed.post/earlier',
+        }),
+        updateProjectSnapshot: const Project(
+          common: ProjectCommon(
+            craftType: 'social.craftsky.feed.defs#knitting',
+            title: 'Original name',
+            extraFields: {'futureOption': 'kept'},
+          ),
+        ),
+      ),
+      schedule: const DraftScheduleIntent.now(),
+      media: const [],
+    );
+
+    final restored =
+        DraftManifestCodec.decode(DraftManifestCodec.encode(draft)).content
+            as ProjectDraftContent;
+    expect(restored.projectUpdateSource!.previousPost.rkey.value, 'earlier');
+    expect(restored.projectUpdateSource!.makeUri.value, endsWith('/root'));
+    expect(restored.knownProjectFieldValues['title'], 'Working name');
+    expect(restored.updateProjectSnapshot!.common.title, 'Original name');
+    expect(restored.updateProjectSnapshot!.common.extraFields, {
+      'futureOption': 'kept',
+    });
+  });
+
   test('rejects manifests with nine images', () {
     final manifest = jsonDecode(
       DraftManifestCodec.encode(_emptyDraft()),

@@ -84,6 +84,8 @@ type ExternalThumbResponse struct {
 // PostResponse is the canonical wire shape returned by every
 // post-shaped endpoint (POST, GET single, list items).
 type PostResponse struct {
+	ProfilePinSourceURI *syntax.ATURI      `json:"profilePinSourceUri,omitempty"`
+	ProjectNavigation   *ProjectNavigation `json:"projectNavigation,omitempty"`
 	quoteImageCID       string
 	URI                 string                  `json:"uri"`
 	CID                 string                  `json:"cid"`

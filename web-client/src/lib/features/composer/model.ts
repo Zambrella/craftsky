@@ -13,6 +13,7 @@ import {
 import type { Draft, PendingWrite } from '../drafts/store.ts';
 import { craftChoice } from './project-options';
 import { postLimits } from './limits';
+import { projectLinkFacets, restoreProjectLinks } from '#lib/project-links.ts';
 export { label, options } from './project-options';
 export const defaultProject = (crafts: readonly string[] = []): JsonObject => {
 	const craft = crafts
@@ -278,7 +279,7 @@ export function validateDraft(draft: Draft, scheduling = false): string[] {
 		if (!validateText(str(detail.projectSubtype).trim(), 100, 100))
 			errors.push('Project subtype is too long.');
 		for (const [value, max, bytes, name] of [
-			[common.title, 200, 500, 'Project title'],
+			[common.title, 200, 500, 'Project name'],
 			[common.duration, 100, 500, 'Duration'],
 			...patterns.flatMap((pattern) =>
 				patternFields.map(
@@ -466,6 +467,63 @@ export async function buildFacets(
 	return facets;
 }
 
+export async function buildDraftFacets(
+	draft: Draft,
+	resolve: (handle: string) => Promise<string>
+): Promise<Facet[]> {
+	const baseline = draft.edit?.editable ?? draft.scheduleBaseline;
+	const named = projectLinkFacets(draft.text, draft.projectLinks);
+	const overlaps = (left: Facet, right: Facet) =>
+		left.index?.byteStart < right.index?.byteEnd &&
+		right.index?.byteStart < left.index?.byteEnd;
+	if (draft.text === baseline?.text) {
+		const existing = (Array.isArray(baseline.facets)
+			? baseline.facets
+			: []) as unknown as Facet[];
+		if (!draft.projectLinks) return existing;
+		const previous = projectLinkFacets(
+			draft.text,
+			restoreProjectLinks(draft.text, existing)
+		);
+		const sameLink = (left: Facet, right: Facet) =>
+			left.index.byteStart === right.index.byteStart &&
+			left.index.byteEnd === right.index.byteEnd &&
+			left.features[0].uri === right.features[0].uri;
+		const added = named.filter(
+			(link) => !previous.some((item) => sameLink(item, link))
+		);
+		const removed = previous.filter(
+			(item) => !named.some((link) => sameLink(item, link))
+		);
+		if (!added.length && !removed.length) return existing;
+		const retained = existing.flatMap((facet) => {
+			if (added.some((link) => overlaps(link, facet))) return [];
+			const overridden = removed.find(
+				(item) =>
+					item.index.byteStart === facet.index?.byteStart &&
+					item.index.byteEnd === facet.index?.byteEnd
+			);
+			if (!overridden) return [facet];
+			const features = facet.features.filter(
+				(feature) =>
+					feature.$type !== overridden.features[0].$type ||
+					feature.uri !== overridden.features[0].uri
+			);
+			return features.length ? [{ ...facet, features }] : [];
+		});
+		return [...retained, ...added].sort(
+			(a, b) => a.index.byteStart - b.index.byteStart
+		);
+	}
+	const generated = await buildFacets(draft.text, resolve);
+	return [
+		...generated.filter(
+			(facet) => !named.some((link) => overlaps(link, facet))
+		),
+		...named
+	].sort((a, b) => a.index.byteStart - b.index.byteStart);
+}
+
 /** Count only tag features on the byte ranges AppView can index. */
 export function facetHashtags(text: string, facets: unknown): string[] {
 	if (!Array.isArray(facets)) return [];
@@ -602,6 +660,8 @@ export function postPayload(draft: Draft, facets: Facet[]): PostPayload {
 		payload.instagramImport = { ...draft.instagramImport };
 	if (draft.kind === 'project' && draft.project)
 		payload.project = projectWrite(draft.project) as unknown as Project;
+	if (payload.project && draft.projectUpdateSource)
+		payload.projectUpdateSource = draft.projectUpdateSource;
 	if (draft.reply) payload.reply = draft.reply;
 	if (draft.images.length)
 		payload.images = draft.images.map((image) => {
@@ -630,6 +690,12 @@ export function editChanges(draft: Draft, facets: Facet[]): PostEditChanges {
 	const changes: JsonObject = {};
 	if (draft.text !== before.text) {
 		changes.text = draft.text;
+	}
+	if (
+		draft.text !== before.text ||
+		(draft.projectLinks !== undefined &&
+			JSON.stringify(facets) !== JSON.stringify(before.facets || []))
+	) {
 		changes.facets = facets.length ? (facets as unknown as JsonObject[]) : null;
 	}
 	if (draft.sponsored !== before.sponsored) changes.sponsored = draft.sponsored;

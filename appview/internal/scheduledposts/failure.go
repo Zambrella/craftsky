@@ -3,16 +3,17 @@ package scheduledposts
 import "errors"
 
 var (
-	ErrAuthUnavailable         = errors.New("scheduled publication authentication unavailable")
-	ErrObjectUnavailable       = errors.New("scheduled publication object unavailable")
-	ErrPDSUnavailable          = errors.New("scheduled publication PDS unavailable")
-	ErrPolicyInvalid           = errors.New("scheduled publication policy invalid")
-	ErrMediaInvalid            = errors.New("scheduled publication media invalid")
-	ErrRecordConflict          = errors.New("scheduled publication record conflict")
-	ErrPublicationAmbiguous    = errors.New("scheduled publication outcome is ambiguous")
-	ErrManualPublicationFailed = errors.New("manual scheduled publication failed")
-	ErrAutomaticCutoffExceeded = errors.New("scheduled publication automatic cutoff exceeded")
-	ErrSubscriptionRequired    = errors.New("scheduled publication subscription required")
+	ErrAuthUnavailable             = errors.New("scheduled publication authentication unavailable")
+	ErrObjectUnavailable           = errors.New("scheduled publication object unavailable")
+	ErrPDSUnavailable              = errors.New("scheduled publication PDS unavailable")
+	ErrPolicyInvalid               = errors.New("scheduled publication policy invalid")
+	ErrMediaInvalid                = errors.New("scheduled publication media invalid")
+	ErrRecordConflict              = errors.New("scheduled publication record conflict")
+	ErrPublicationAmbiguous        = errors.New("scheduled publication outcome is ambiguous")
+	ErrManualPublicationFailed     = errors.New("manual scheduled publication failed")
+	ErrAutomaticCutoffExceeded     = errors.New("scheduled publication automatic cutoff exceeded")
+	ErrSubscriptionRequired        = errors.New("scheduled publication subscription required")
+	errProjectAdmissionUnavailable = errors.New("scheduled project admission lookup unavailable")
 )
 
 type FailureDisposition string
@@ -29,6 +30,10 @@ type FailureDecision struct {
 
 func ClassifyPublicationFailure(err error) FailureDecision {
 	switch {
+	case errors.Is(err, ErrProjectLinkLimit):
+		return FailureDecision{Disposition: FailureNeedsAttention, SafeCode: "project_link_limit"}
+	case errors.Is(err, ErrProjectUpdateSourceUnavailable):
+		return FailureDecision{Disposition: FailureNeedsAttention, SafeCode: "project_update_source_unavailable"}
 	case errors.Is(err, ErrSubscriptionRequired):
 		return FailureDecision{Disposition: FailureNeedsAttention, SafeCode: "subscription_required"}
 	case errors.Is(err, ErrPolicyInvalid):

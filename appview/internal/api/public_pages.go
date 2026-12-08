@@ -52,27 +52,28 @@ type PublicProfile struct {
 	Links       []PublicLink `json:"links"`
 }
 type PublicPost struct {
-	ExternalImport *ExternalImportResponse `json:"externalImport,omitempty"`
-	URI            syntax.ATURI            `json:"uri"`
-	CID            syntax.CID              `json:"cid"`
-	Facets         json.RawMessage         `json:"facets,omitempty"`
-	Tags           []string                `json:"tags"`
-	Langs          []string                `json:"langs"`
-	LikeCount      int                     `json:"likeCount"`
-	RepostCount    int                     `json:"repostCount"`
-	QuoteCount     int                     `json:"quoteCount"`
-	ReplyCount     int                     `json:"replyCount"`
-	External       *ExternalResponse       `json:"external,omitempty"`
-	QuoteView      *PublicEmbed            `json:"quoteView,omitempty"`
-	Rkey           syntax.RecordKey        `json:"rkey"`
-	Text           string                  `json:"text"`
-	Author         PublicAuthor            `json:"author"`
-	CreatedAt      time.Time               `json:"createdAt"`
-	EditedAt       *time.Time              `json:"editedAt,omitempty"`
-	Images         []PostImageView         `json:"images"`
-	Video          *PostVideoView          `json:"video,omitempty"`
-	Project        *Project                `json:"project,omitempty"`
-	Sponsored      bool                    `json:"sponsored"`
+	ProjectNavigation *ProjectNavigation      `json:"projectNavigation,omitempty"`
+	ExternalImport    *ExternalImportResponse `json:"externalImport,omitempty"`
+	URI               syntax.ATURI            `json:"uri"`
+	CID               syntax.CID              `json:"cid"`
+	Facets            json.RawMessage         `json:"facets,omitempty"`
+	Tags              []string                `json:"tags"`
+	Langs             []string                `json:"langs"`
+	LikeCount         int                     `json:"likeCount"`
+	RepostCount       int                     `json:"repostCount"`
+	QuoteCount        int                     `json:"quoteCount"`
+	ReplyCount        int                     `json:"replyCount"`
+	External          *ExternalResponse       `json:"external,omitempty"`
+	QuoteView         *PublicEmbed            `json:"quoteView,omitempty"`
+	Rkey              syntax.RecordKey        `json:"rkey"`
+	Text              string                  `json:"text"`
+	Author            PublicAuthor            `json:"author"`
+	CreatedAt         time.Time               `json:"createdAt"`
+	EditedAt          *time.Time              `json:"editedAt,omitempty"`
+	Images            []PostImageView         `json:"images"`
+	Video             *PostVideoView          `json:"video,omitempty"`
+	Project           *Project                `json:"project,omitempty"`
+	Sponsored         bool                    `json:"sponsored"`
 }
 type PublicEmbed struct {
 	State string      `json:"state"`

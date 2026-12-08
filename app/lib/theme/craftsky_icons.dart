@@ -60,6 +60,7 @@ abstract final class CraftskyIcons {
   static const IconData homeSelected = PhosphorIconsFill.house;
   static const IconData image = PhosphorIconsRegular.image;
   static const IconData imageUnavailable = PhosphorIconsRegular.imageBroken;
+  static const IconData importCollection = PhosphorIconsRegular.stack;
   static const IconData info = PhosphorIconsRegular.info;
   static const IconData language = PhosphorIconsRegular.globe;
   static const IconData lightTheme = PhosphorIconsRegular.sun;
@@ -97,10 +98,11 @@ abstract final class CraftskyIcons {
   static const IconData errorReporting = PhosphorIconsRegular.bug;
   static const IconData profile = PhosphorIconsRegular.user;
   static const IconData profileSelected = PhosphorIconsFill.user;
-  static const IconData projectCount = PhosphorIconsRegular.stack;
-  static const IconData projectPost = PhosphorIconsRegular.cards;
-  static const IconData projects = PhosphorIconsRegular.cards;
-  static const IconData projectsSelected = PhosphorIconsFill.cards;
+  static const IconData projectCount = PhosphorIconsRegular.notebook;
+  static const IconData projectPost = PhosphorIconsRegular.notebook;
+  static const IconData projectUpdate = PhosphorIconsRegular.listPlus;
+  static const IconData projects = PhosphorIconsRegular.notebook;
+  static const IconData projectsSelected = PhosphorIconsFill.notebook;
   static const IconData publish = PhosphorIconsRegular.uploadSimple;
   static const IconData quote = PhosphorIconsRegular.quotes;
   static const IconData refresh = PhosphorIconsRegular.arrowsClockwise;
@@ -184,7 +186,8 @@ abstract final class CraftskyIconsBold {
   static const IconData pin = PhosphorIconsBold.pushPin;
   static const IconData play = PhosphorIconsBold.playCircle;
   static const IconData previous = PhosphorIconsBold.caretLeft;
-  static const IconData projectPost = PhosphorIconsBold.cards;
+  static const IconData projectPost = PhosphorIconsBold.notebook;
+  static const IconData projectUpdate = PhosphorIconsBold.listPlus;
   static const IconData quote = PhosphorIconsBold.quotes;
   static const IconData refresh = PhosphorIconsBold.arrowsClockwise;
   static const IconData removeSaved = PhosphorIconsBold.bookmarkSimple;

@@ -55,7 +55,9 @@ import 'package:craftsky_app/projects/composer/project_composer_hydrator.dart';
 import 'package:craftsky_app/projects/composer/project_composer_payload.dart';
 import 'package:craftsky_app/projects/composer/project_composer_submit_adapter.dart';
 import 'package:craftsky_app/projects/composer/project_draft_snapshot_adapter.dart';
+import 'package:craftsky_app/projects/data/project_relationships_api.dart';
 import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:craftsky_app/projects/options/project_detail_fields.dart';
 import 'package:craftsky_app/projects/options/project_option.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
@@ -79,6 +81,7 @@ import 'package:craftsky_app/scheduled_posts/widgets/scheduled_post_capacity_war
 import 'package:craftsky_app/scheduled_posts/widgets/scheduled_staging_progress.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/api/pds_mutation_contract.dart';
+import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/shared/image/basic_image_editor.dart';
 import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
 import 'package:craftsky_app/shared/messaging/message_action.dart';
@@ -114,6 +117,8 @@ Future<Post?> showProjectComposerSheet(
   PostEditOrigin? publishedEdit,
   LocalPostDraftSeed? draftSeed,
   ActiveAccountLease? draftOwner,
+  ProjectUpdateSeed? updateSeed,
+  ActiveAccountLease? updateOwner,
 }) {
   return responsiveModalNavigator(context).push<Post?>(
     FullscreenModalRoute<Post?>(
@@ -123,6 +128,8 @@ Future<Post?> showProjectComposerSheet(
         publishedEdit: publishedEdit,
         draftSeed: draftSeed,
         draftOwner: draftOwner,
+        updateSeed: updateSeed,
+        updateOwner: updateOwner,
       ),
     ),
   );
@@ -144,6 +151,8 @@ class ProjectComposerSheet extends ConsumerStatefulWidget {
     this.publishedEdit,
     this.draftSeed,
     this.draftOwner,
+    this.updateSeed,
+    this.updateOwner,
     this.videoController,
     this.prepareVideoProof,
   }) : assert(
@@ -153,6 +162,14 @@ class ProjectComposerSheet extends ConsumerStatefulWidget {
        assert(
          scheduledPost == null || draftSeed == null,
          'Scheduled and local draft edits are mutually exclusive',
+       ),
+       assert(
+         updateSeed == null ||
+             (scheduledPost == null &&
+                 draftSeed == null &&
+                 publishedEdit == null &&
+                 updateOwner != null),
+         'An update seed requires an owner and is separate from other origins',
        );
 
   static const maxCharacters = 2000;
@@ -163,6 +180,8 @@ class ProjectComposerSheet extends ConsumerStatefulWidget {
   final PostEditOrigin? publishedEdit;
   final LocalPostDraftSeed? draftSeed;
   final ActiveAccountLease? draftOwner;
+  final ProjectUpdateSeed? updateSeed;
+  final ActiveAccountLease? updateOwner;
   final ComposerVideoController? videoController;
   final Future<CreatePostVideo> Function(LocalVideoSelection video)?
   prepareVideoProof;
@@ -176,6 +195,12 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
     with WidgetsBindingObserver {
   late final Map<String, dynamic> _initialFormValues;
   late final Project? _existingScheduledProject = _readScheduledProject();
+  ProjectUpdateSource? _projectUpdateSource;
+  late final AtUri? _initialPreviousProjectUpdate;
+  Project? _sourceProject;
+  AtUri? _reviewedLatestProjectUpdate;
+  ProjectUpdateSeed? _newerProjectUpdate;
+  bool _checkingSource = false;
   bool _craftChosen = false;
   late final Map<String, dynamic> _detailFormValues;
   static const List<String> _patternDetailFieldNames = [
@@ -187,7 +212,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
     ProjectComposerFields.patternSelfDrafted,
   ];
   final _extraPatternKeys = <UniqueKey>[];
-  final _formKey = GlobalKey<FormBuilderState>();
+  var _formKey = GlobalKey<FormBuilderState>();
   final _patternDetailsFormKey = GlobalKey<FormBuilderState>();
   final _craftDetailsFormKey = GlobalKey<FormBuilderState>();
   final _scrollController = ScrollController();
@@ -274,6 +299,26 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           );
     _scheduledOwner = widget.scheduledOwner;
     final draftContent = widget.draftSeed?.draft.content;
+    _sourceProject =
+        widget.updateSeed?.project ??
+        (draftContent is ProjectDraftContent
+            ? draftContent.updateProjectSnapshot
+            : null);
+    final scheduleSource = widget.scheduledPost?.payload['projectUpdateSource'];
+    _projectUpdateSource =
+        widget.updateSeed?.update ??
+        (draftContent is ProjectDraftContent
+            ? draftContent.projectUpdateSource
+            : null) ??
+        (scheduleSource is Map
+            ? ProjectUpdateSource.fromMap(scheduleSource)
+            : null);
+    _initialPreviousProjectUpdate = _projectUpdateSource?.previousUri;
+    if (widget.draftSeed != null && _projectUpdateSource != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_checkForNewerProjectUpdate());
+      });
+    }
     _initialFormValues = widget.publishedEdit != null
         ? hydratePublishedProjectComposer(widget.publishedEdit!.seed)
         : draftContent is ProjectDraftContent
@@ -281,7 +326,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
             Map<String, dynamic>.from(draftContent.knownProjectFieldValues),
           )
         : hydrateScheduledProjectComposer(
-            _existingScheduledProject?.toMap(),
+            (_sourceProject ?? _existingScheduledProject)?.toMap(),
           );
     if (draftContent is ProjectDraftContent) {
       _initialFormValues.putIfAbsent(
@@ -291,7 +336,8 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
     }
     if (widget.draftSeed == null &&
         widget.scheduledPost == null &&
-        widget.publishedEdit == null) {
+        widget.publishedEdit == null &&
+        widget.updateSeed == null) {
       final defaultCraft = ref.read(defaultProjectCraftProvider);
       if (defaultCraft != null) {
         _initialFormValues[ProjectComposerFields.craftType] = defaultCraft;
@@ -486,9 +532,12 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         activeLease != _videoPublicationOwner) {
       _videoPublication?.cancel();
     }
-    if (_instagramImport != null &&
+    final authoringOwner = widget.updateOwner ?? widget.draftOwner;
+    if ((widget.updateOwner != null ||
+            _instagramImport != null ||
+            _projectUpdateSource != null && authoringOwner != null) &&
         registry.hasValue &&
-        activeLease != widget.draftOwner) {
+        activeLease != authoringOwner) {
       final route = ModalRoute.of(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && route?.isCurrent == true) {
@@ -595,6 +644,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           formValues: formValues,
           initialFormValues: _initialFormValues,
         ) ||
+        _projectUpdateSource?.previousUri != _initialPreviousProjectUpdate ||
         !listEquals(_languages?.values, _initialLanguages) ||
         _scheduleChoice != _initialScheduleChoice ||
         _scheduledAtLocal != _initialScheduledAtLocal ||
@@ -678,7 +728,9 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
             backgroundColor: swatches.paper,
             appBar: AppBar(
               title: Text(
-                l10n.projectComposerTitle,
+                _projectUpdateSource == null
+                    ? l10n.projectComposerTitle
+                    : l10n.projectUpdateLabel,
                 style: theme.textTheme.titleLarge,
               ),
               actions: [
@@ -721,6 +773,23 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                         children: [
                           if (widget.publishedEdit case final edit?)
                             PublishedPostEditContext(post: edit.seed.post),
+                          if (_newerProjectUpdate case final newer?) ...[
+                            Text(l10n.projectUpdatesNewerDetails),
+                            Wrap(
+                              children: [
+                                TextButton(
+                                  onPressed: () =>
+                                      _reviewProjectUpdate(newer, load: false),
+                                  child: Text(l10n.projectKeepDraftDetails),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      _reviewProjectUpdate(newer, load: true),
+                                  child: Text(l10n.projectLoadLatestDetails),
+                                ),
+                              ],
+                            ),
+                          ],
                           if (editUnresolved) ...[
                             Semantics(
                               liveRegion: true,
@@ -1148,6 +1217,8 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       formValues: _combinedFormValues(saved: true),
       images: imagesState.images,
       video: _draftVideoWrite(),
+      projectUpdateSource: _projectUpdateSource,
+      updateProjectSnapshot: _sourceProject,
       existingRevision: existing?.revision,
       existingCreatedAt: existing?.createdAt,
     );
@@ -1229,6 +1300,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           formValues: formValues,
           initialFormValues: _initialFormValues,
         ) ||
+        _projectUpdateSource?.previousUri != _initialPreviousProjectUpdate ||
         !listEquals(_languages?.values, _initialLanguages) ||
         _scheduleChoice != _initialScheduleChoice ||
         _scheduledAtLocal != _initialScheduledAtLocal ||
@@ -1965,7 +2037,6 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           maxBytes: RecordTextLimits.projectTitle.bytes,
           label: l10n.projectComposerProjectTitleLabel,
           textCapitalization: TextCapitalization.words,
-          hintText: l10n.projectComposerProjectTitleHint,
           textFieldKey: const Key('project-title-input'),
           enabled: controlsEnabled,
         ),
@@ -2181,6 +2252,18 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
   }
 
   Future<void> _submitProject({required String trimmedBody}) async {
+    if (_checkingSource ||
+        (widget.updateOwner != null &&
+            !_submissionOwnershipIsCurrent(widget.updateOwner))) {
+      return;
+    }
+    if (widget.scheduledPost == null && _projectUpdateSource != null) {
+      if (!await _checkForNewerProjectUpdate() ||
+          !mounted ||
+          _newerProjectUpdate != null) {
+        return;
+      }
+    }
     if (!ref.read(composerImagesProvider(_composerId)).canSubmitImages()) {
       return;
     }
@@ -2212,7 +2295,8 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         );
       } else if (isFormValid) {
         _bodyFocusNode.requestFocus();
-        if (_bodyFocusNode.context case final bodyContext?) {
+        if (_bodyFocusNode.context case final bodyContext?
+            when bodyContext.mounted) {
           await Scrollable.ensureVisible(bodyContext);
         }
       }
@@ -2293,7 +2377,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       generateFacets: ref.read(facetGeneratorProvider).generate,
       existingText: widget.scheduledPost?.payload['text'] as String?,
       existingFacets: _scheduledProjectFacets('facets'),
-      existingProject: _existingScheduledProject,
+      existingProject: _sourceProject ?? _existingScheduledProject,
       materializeImagesFromState: false,
       preserveSavedFacets: widget.scheduledPost != null,
     );
@@ -2356,11 +2440,72 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
             sponsored: _sponsored,
             reply: args.reply,
             project: args.project,
+            projectUpdateSource: _projectUpdateSource,
             images: images,
             facets: args.facets,
             ownership: submissionOwner,
           );
       _submissionSucceeded = created != null;
+    });
+  }
+
+  Future<bool> _checkForNewerProjectUpdate() async {
+    final source = _projectUpdateSource;
+    if (source == null || _checkingSource) return source == null;
+    final owner = ref.read(sessionRegistryProvider).value?.activeLease;
+    if (owner == null || owner.session.account.did != source.previousPost.did) {
+      return false;
+    }
+    setState(() => _checkingSource = true);
+    try {
+      final latest = await ref
+          .read(projectRelationshipsApiProvider)
+          .updateSource(source.previousPost);
+      if (!mounted || !_submissionOwnershipIsCurrent(owner)) return false;
+      if (latest.update.makeUri != source.makeUri) return false;
+      if (latest.update.previousUri != source.previousUri &&
+          latest.update.previousUri != _reviewedLatestProjectUpdate) {
+        setState(() => _newerProjectUpdate = latest);
+      }
+      return true;
+    } on Object {
+      if (mounted && _submissionOwnershipIsCurrent(owner)) {
+        context.showError(
+          AppLocalizations.of(context).projectUpdateUnavailable,
+        );
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _checkingSource = false);
+    }
+  }
+
+  void _reviewProjectUpdate(ProjectUpdateSeed seed, {required bool load}) {
+    setState(() {
+      _newerProjectUpdate = null;
+      _reviewedLatestProjectUpdate = seed.update.previousUri;
+      if (!load) return;
+      _projectUpdateSource = seed.update;
+      _sourceProject = seed.project;
+      final details = hydrateScheduledProjectComposer(seed.project.toMap());
+      _initialFormValues
+        ..clear()
+        ..addAll(details);
+      _detailFormValues
+        ..clear()
+        ..addAll(details);
+      _activeCraftType = details[ProjectComposerFields.craftType] as String?;
+      _formKey = GlobalKey<FormBuilderState>();
+      _extraPatternKeys
+        ..clear()
+        ..addAll(_patternEntries.skip(1).map((_) => UniqueKey()));
+      _patternNameController.text = _patternDisplayText(
+        details[ProjectComposerFields.patternName],
+      );
+      _patternDesignerController.text =
+          details[ProjectComposerFields.patternDesigner] as String? ?? '';
+      _patternPublisherController.text =
+          details[ProjectComposerFields.patternPublisher] as String? ?? '';
     });
   }
 
@@ -2389,6 +2534,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
             langs: _languages!.values,
             sponsored: _sponsored,
             project: project,
+            projectUpdateSource: _projectUpdateSource,
             video: video,
             facets: facets,
             ownership: owner,
@@ -2415,6 +2561,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
               langs: _languages!.values,
               sponsored: _sponsored,
               project: project,
+              projectUpdateSource: _projectUpdateSource,
               video: video,
               facets: facets,
               ownership: owner,
@@ -2757,6 +2904,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       'sponsored': _sponsored,
       'facets': ?args.facets,
       'project': project,
+      'projectUpdateSource': ?_projectUpdateSource?.toMap(),
       'media': media,
     };
   }
