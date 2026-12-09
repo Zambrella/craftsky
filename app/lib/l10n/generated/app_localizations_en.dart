@@ -4094,7 +4094,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingGuidelinesWelcomeBody =>
-      'CraftSky exists to be a welcoming, inspiring home for the textile crafting community. We want it to be a place where people feel comfortable sharing projects, asking questions, celebrating each other\'s successes and learning from the community.';
+      'CraftSky is an inclusive space for textile and fibre crafters. Share your projects, ask questions, learn from each other, and express what matters to you through your makes.';
 
   @override
   String get onboardingGuidelinesRespectHeading =>
@@ -4109,7 +4109,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingGuidelinesCraftBody =>
-      'Most posts should relate to textile and fibre craft projects, materials, techniques, tools or the wider crafting community. Occasional off-topic posts are fine, but should remain secondary. Political discussion belongs here only when it directly affects textile crafting or the craft community.';
+      'Most posts should relate to textile and fibre craft projects, materials, techniques, tools or the wider crafting community. Occasional off-topic posts are fine, but should remain secondary. Political and social expression is welcome when it connects to craft or the wider craft community.';
 
   @override
   String get onboardingGuidelinesCheckHeading => 'A useful check';

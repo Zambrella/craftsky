@@ -12,9 +12,10 @@
 | Publication | Public; approved for private beta |
 | Content-boundary decision | Douglas Todd approved the full all-user harmful-to-children content boundary and context safeguards on 9 November 2026; private beta publication approved on 10 November 2026 |
 
-CraftSky is a social network for textile and fibre crafters. We want it to be a
-place where people can share projects, ask questions, learn, and celebrate each
-other's work without being harassed, deceived, or exploited.
+CraftSky is an inclusive space for textile and fibre crafters. You’re welcome
+to share your projects, ask questions, learn from each other, and express what
+matters to you through your makes. That includes political and social
+expression. We don’t tolerate harassment of anyone.
 
 These Guidelines explain what is allowed on CraftSky. They apply alongside our
 Terms of Service and Privacy Policy.
