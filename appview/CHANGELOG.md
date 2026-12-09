@@ -1,5 +1,15 @@
 # AppView Changelog
 
+## 1.9.0 - 2026-12-09
+
+- feat(projects): link posts to project history
+- feat(projects): link project posts and show project history
+- feat(projects): show linked posts in project timelines
+- fix(chat): report sustained sync failures
+- fix(profile): paginate pinned project updates consistently
+- fix(appview): reduce relevance search overhead
+- fix(ingestion): reconcile large repositories within bounded memory
+
 ## 1.8.1 - 2026-12-08
 
 - fix(auth): accept equivalent media OAuth scopes
