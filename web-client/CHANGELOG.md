@@ -1,5 +1,19 @@
 # Web Client Changelog
 
+## 1.17.0 - 2026-12-09
+
+- fix(web-client): theme the unfollow action
+- test(web-client): load the iPad read receipt before navigation
+- fix(profile): show posts first on business profiles
+- feat(settings): gate profile customization saves
+- test(web-client): wait for product removal to save
+- feat(projects): link posts to project history
+- feat(projects): link project posts and show project history
+- feat(instagram-import): add a posts export guide
+- fix(profile): remove rounded share card corners
+- feat(projects): show linked posts in project timelines
+- fix(profile): paginate pinned project updates consistently
+
 ## 1.16.2 - 2026-12-01
 
 - fix(profile): use the latest business record version
