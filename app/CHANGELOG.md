@@ -1,5 +1,23 @@
 # App Changelog
 
+## 1.17.0+28 - 2026-12-09
+
+- fix(profile): show posts first on business profiles
+- feat(settings): gate profile customization saves
+- feat(projects): link posts to project history
+- feat(projects): link project posts and show project history
+- feat(instagram-import): add a posts export guide
+- fix(instagram): remove unused Flutter import
+- fix(app): allow two minutes for composer image uploads
+- fix(profile): remove rounded share card corners
+- fix(theme): match input placeholders to web colors
+- feat(projects): show linked posts in project timelines
+- test(app): drop removed project name hint expectation
+- fix(profile): paginate pinned project updates consistently
+- fix(feed): allow photos in comments and replies
+- test(feed): wrap project pagination fixture
+- fix(video): start Android playback after view initialization
+
 ## 1.16.2+27 - 2026-12-01
 
 - fix(subscriptions): ignore retired shared entitlement
