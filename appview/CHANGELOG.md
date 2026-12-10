@@ -1,5 +1,9 @@
 # AppView Changelog
 
+## 1.9.1 - 2026-12-10
+
+- fix(account-deletion): accept empty mobile intent requests
+
 ## 1.9.0 - 2026-12-09
 
 - feat(projects): link posts to project history
