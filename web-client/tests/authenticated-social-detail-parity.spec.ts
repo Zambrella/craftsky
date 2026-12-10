@@ -729,6 +729,75 @@ async function profileEditor(page: Page) {
 	return writes;
 }
 
+test('profile avatar uploads fit the 1 MB limit and size errors appear beside the picker', async ({
+	page
+}) => {
+	const writes = await profileEditor(page);
+	const jpeg = await page.evaluate(() => {
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = 3200;
+		const context = canvas.getContext('2d')!;
+		const image = context.createImageData(canvas.width, canvas.height);
+		let seed = 1;
+		for (let i = 0; i < image.data.length; i += 4) {
+			seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+			image.data[i] = seed >>> 24;
+			image.data[i + 1] = (seed >>> 16) & 255;
+			image.data[i + 2] = (seed >>> 8) & 255;
+			image.data[i + 3] = 255;
+		}
+		context.putImageData(image, 0, 0);
+		return canvas.toDataURL('image/jpeg', 0.92).split(',')[1];
+	});
+	const uploadSizes: number[] = [];
+	await page.route('**/api/appview/v1/blobs/images', (route) => {
+		const size = route.request().postDataBuffer()!.length;
+		uploadSizes.push(size);
+		return route.fulfill({
+			json: {
+				blob: {
+					$type: 'blob',
+					ref: { $link: 'avatar-cid' },
+					mimeType: 'image/jpeg',
+					size
+				}
+			}
+		});
+	});
+	await page.route(
+		'**/api/appview/v1/profiles/me',
+		(route) =>
+			route.request().method() === 'PUT'
+				? route.fulfill({
+						status: 422,
+						json: {
+							error: 'validation_failed',
+							message: 'validation failed',
+							fields: { 'avatar.size': 'must be <= 1000000 bytes' }
+						}
+					})
+				: route.fallback(),
+		{ times: 1 }
+	);
+	const buffer = Buffer.from(jpeg, 'base64');
+	expect(buffer.length).toBeGreaterThan(1_000_000);
+	await page.getByLabel('Profile picture', { exact: true }).setInputFiles({
+		name: 'detailed-photo.jpg',
+		mimeType: 'image/jpeg',
+		buffer
+	});
+	const save = page.getByRole('button', { name: 'Save profile', exact: true });
+	await save.click();
+	await expect(page.locator('.profile-images').getByRole('alert')).toHaveText(
+		'Crop the profile picture or choose a smaller image to fit the 1 MB limit.'
+	);
+	await save.click();
+	await expect.poll(() => writes.length).toBe(1);
+	expect(uploadSizes).toHaveLength(2);
+	for (const size of uploadSizes) expect(size).toBeLessThanOrEqual(1_000_000);
+	expect(writes[0].body.avatar).toMatchObject({ size: uploadSizes[1] });
+});
+
 test('new profile links use distinct AT Protocol record keys when saved', async ({
 	page
 }) => {

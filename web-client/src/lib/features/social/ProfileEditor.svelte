@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { notify } from './toasts.svelte';
 	import {
+		clearFieldError,
 		fieldError,
+		FieldValidationError,
 		findField,
 		focusField,
 		showFieldError
@@ -11,6 +13,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import {
+		APIError,
 		CraftskyAPI,
 		newOperationKey,
 		type Profile,
@@ -31,6 +34,9 @@
 	import { profileStyle, safeLink } from './model';
 	import { contextMenu } from './context-menu';
 	import { label } from '#lib/public.ts';
+	import { InputError } from '#lib/user-facing-error.ts';
+	const avatarSizeError =
+		'Crop the profile picture or choose a smaller image to fit the 1 MB limit.';
 	let {
 		api,
 		session,
@@ -60,6 +66,7 @@
 			transforming = { ...transforming, [key]: value };
 	}
 	let avatar = $state<File | null | undefined>();
+	let avatarField = $state<HTMLDivElement>(null!);
 	const editorId = $props.id();
 	let linkDialog = $state<HTMLDialogElement>(null!);
 	let editingLink = $state<string | null>(null),
@@ -187,6 +194,7 @@
 	function choose(event: Event, kind: 'avatar') {
 		const file = (event.target as HTMLInputElement).files?.[0];
 		if (!file) return;
+		clearFieldError(avatarField);
 		if (
 			!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
 			file.size > 20 * 1024 * 1024
@@ -216,6 +224,7 @@
 	function edited(kind: string, value: DraftMedia) {
 		imageDrafts = { ...imageDrafts, [kind]: value };
 		if (!value.blob) return;
+		clearFieldError(avatarField);
 		const file = new File([value.blob], value.name, { type: value.mime });
 		avatar = file;
 		dirty = true;
@@ -414,22 +423,43 @@
 			delete values.removedLinks;
 		}
 		const a = avatar;
+		if (avatarField) clearFieldError(avatarField);
 		let frozen: ProfileUpdate | undefined;
 		void work.run(
 			async () => {
 				if (!frozen) {
-					for (const [kind, file] of [['avatar', a]] as const) {
-						if (file === null) values[kind] = null;
-						else if (file instanceof File && values[kind] === undefined) {
-							const prepared = await prepareImage(file, file.name);
-							values[kind] = (
-								await api.media.image(prepared.blob!, prepared.mime)
-							).blob;
-						}
+					if (a === null) values.avatar = null;
+					else if (a instanceof File) {
+						const prepared = await prepareImage(
+							a,
+							a.name,
+							{},
+							{
+								maxDimension: 2048,
+								maxBytes: 1_000_000,
+								sizeErrorMessage: avatarSizeError
+							}
+						).catch((error: unknown) => {
+							if (error instanceof InputError)
+								throw new FieldValidationError('avatar.size', error.message);
+							throw error;
+						});
+						values.avatar = (
+							await api.media.image(prepared.blob!, prepared.mime)
+						).blob;
 					}
 					frozen = structuredClone(values);
 				}
-				return api.profiles.update(frozen, key);
+				return api.profiles.update(frozen, key).catch((error: unknown) => {
+					if (
+						error instanceof APIError &&
+						error.status === 422 &&
+						error.fields?.['avatar.size'] &&
+						Object.keys(error.fields).length === 1
+					)
+						throw new FieldValidationError('avatar.size', avatarSizeError);
+					throw error;
+				});
 			},
 			(saved) => {
 				if (dead || session.id !== owner.accountId || session.did !== owner.did)
@@ -520,6 +550,8 @@
 					{#each ['avatar'] as kind}<div
 							class="stack"
 							class:avatar-field={kind === 'avatar'}
+							data-field="avatar.size"
+							bind:this={avatarField}
 						>
 							{#if kind === 'avatar'}<div
 									class="avatar-picker"
@@ -557,6 +589,7 @@
 										class="remove-avatar"
 										type="button"
 										onclick={() => {
+											clearFieldError(avatarField);
 											avatar = null;
 											avatarURL = '';
 											dirty = true;
@@ -573,6 +606,7 @@
 									count={1}
 									onchange={(value) => edited(kind, value)}
 									onremove={() => {
+										clearFieldError(avatarField);
 										imageDrafts = { ...imageDrafts, [kind]: undefined };
 										if (kind === 'avatar') {
 											avatar = null;

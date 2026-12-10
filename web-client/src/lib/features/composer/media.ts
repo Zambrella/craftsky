@@ -33,7 +33,14 @@ export async function prepareImage(
 	source: Blob,
 	name: string,
 	transform: ImageTransform = {},
-	limits = { maxDimension: 4000, maxBytes: 2_000_000 }
+	limits: {
+		maxDimension: number;
+		maxBytes: number;
+		sizeErrorMessage?: string;
+	} = {
+		maxDimension: 4000,
+		maxBytes: 2_000_000
+	}
 ): Promise<DraftMedia> {
 	const { maxDimension, maxBytes } = limits;
 	if (source.size > postLimits.imageSourceBytes)
@@ -114,9 +121,10 @@ export async function prepareImage(
 		}
 		if (blob.size > maxBytes)
 			throw new InputError(
-				maxBytes === 2_000_000
-					? 'Crop this image further to fit the 2 MB image limit.'
-					: 'Choose a smaller thumbnail image.'
+				limits.sizeErrorMessage ??
+					(maxBytes === 2_000_000
+						? 'Crop this image further to fit the 2 MB image limit.'
+						: 'Choose a smaller thumbnail image.')
 			);
 		return {
 			id: crypto.randomUUID(),
