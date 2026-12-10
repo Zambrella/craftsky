@@ -330,36 +330,11 @@ a:hover { color: var(--cobalt-deep); }
   gap: var(--sp-3);
 }
 
-.hero__store-links a,
-.hero__store-badge--unavailable {
+.hero__store-links a {
   display: grid;
   place-items: center;
   min-height: 44px;
   border-radius: var(--r-2);
-}
-
-.hero__store-badge--unavailable > * { grid-area: 1 / 1; }
-
-.hero__store-status {
-  /* Cover the download wording in the SVG without covering the Apple logo. */
-  justify-self: stretch;
-  display: grid;
-  align-content: center;
-  min-height: 32px;
-  margin-inline: 32px 5px;
-  padding-inline: 3px;
-  background: #000;
-  color: #fff;
-  font-size: 0.6875rem;
-  line-height: 1.2;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.hero__store-status strong {
-  color: var(--wip);
-  font-size: 0.75rem;
-  font-weight: 700;
 }
 
 .hero__store-links img {

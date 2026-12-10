@@ -1,5 +1,7 @@
 const { expect, test } = require('@playwright/test');
 
+const appStoreUrl = 'https://apps.apple.com/us/app/craftsky-social/id6812428632';
+
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
     localStorage.setItem('craftsky.analytics-consent', 'denied');
@@ -10,6 +12,7 @@ async function expectAppLinksAboveFold(page) {
   const appLinks = page.getByRole('navigation', { name: 'Get CraftSky' });
   const destinations = {
     'Explore CraftSky': 'https://app.craftsky.social/',
+    'Download on the App Store': appStoreUrl,
     'Get it on Google Play': 'https://play.google.com/store/apps/details?id=social.craftsky.app',
   };
   const linkBounds = [];
@@ -20,18 +23,7 @@ async function expectAppLinksAboveFold(page) {
     linkBounds.push(await link.boundingBox());
   }
 
-  const appStoreBadge = appLinks.getByRole('img', { name: 'App Store', exact: true });
-  const comingSoon = appLinks.getByText('Coming soon', { exact: true });
-  await expect(appStoreBadge).toBeInViewport({ ratio: 1 });
-  await expect(comingSoon).toBeVisible();
-  expect(await appStoreBadge.evaluate(image => image.closest('a, button, [role="link"], [tabindex]'))).toBeNull();
-  const [web, googlePlay] = linkBounds;
-  const appStore = await appStoreBadge.boundingBox();
-  const overlay = await comingSoon.boundingBox();
-  expect(overlay.y).toBeGreaterThanOrEqual(appStore.y);
-  expect(overlay.y + overlay.height).toBeLessThanOrEqual(appStore.y + appStore.height);
-  expect(overlay.x).toBeGreaterThanOrEqual(appStore.x);
-  expect(overlay.x + overlay.width).toBeLessThanOrEqual(appStore.x + appStore.width);
+  const [web, appStore, googlePlay] = linkBounds;
   expect(appStore.y).toBeGreaterThanOrEqual(web.y + web.height);
   expect(googlePlay.y + googlePlay.height / 2).toBe(appStore.y + appStore.height / 2);
   expect(googlePlay.x).toBeGreaterThan(appStore.x);
@@ -123,8 +115,7 @@ test.describe('without JavaScript', () => {
     const faq = page.locator('#faq');
 
     await faq.getByText('Where can I use CraftSky?', { exact: true }).click();
-    await expect(faq.getByText('The iOS app is coming soon.', { exact: false })).toBeVisible();
-    await expect(faq.getByRole('link', { name: 'iOS', exact: true })).toHaveCount(0);
+    await expect(faq.getByRole('link', { name: 'iOS', exact: true })).toHaveAttribute('href', appStoreUrl);
     await expect(faq.getByRole('link', { name: 'Android', exact: true }))
       .toHaveAttribute('href', 'https://play.google.com/store/apps/details?id=social.craftsky.app');
     const webApp = faq.getByRole('link', { name: 'open CraftSky in your browser' });
