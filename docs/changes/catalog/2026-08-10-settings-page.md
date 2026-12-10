@@ -56,6 +56,8 @@ The review’s opening verdict is historical: its later Section 9 is the approve
 
 The deletion OAuth regression test uses the AppView start, callback and confirmation paths with PostgreSQL and a mock provider. Migration 000136 allows new deletion requests to retain the original PDS and issuer for callback verification. Earlier requests that lack the binding require fresh authorization. [Deletion lifecycle test](../../../appview/internal/accountdeletion/app_service_lifecycle_test.go)
 
+The deletion intent route accepts an empty mobile request or the web client's JSON callback within a 4 KiB limit. The route regression covers empty requests with and without chunked framing, a valid browser callback, session enforcement, and rejection of trailing JSON and oversized bodies before intent creation. [Deletion intent route test](../../../appview/internal/routes/account_deletion_test.go)
+
 Historical evidence: [05-implementation-plan.md](../../../docs/changes/2026-08-10-settings-page/05-implementation-plan.md); [06-implementation-review.md — Evidence and traceability](../../../docs/changes/2026-08-10-settings-page/06-implementation-review.md#evidence-and-traceability).
 
 ## Current entry points

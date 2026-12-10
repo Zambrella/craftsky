@@ -40,13 +40,10 @@ func CreateAccountDeletionIntentHandler(service accountdeletion.Service, browser
 			BrowserRedirectURI string `json:"browserRedirectUri,omitempty"`
 		}
 		if r.Body != nil && r.ContentLength != 0 {
-			decoder := json.NewDecoder(io.LimitReader(r.Body, 4096))
+			decoder := json.NewDecoder(r.Body)
 			decoder.DisallowUnknownFields()
-			if decoder.Decode(&body) != nil {
-				envelope.WriteError(w, 400, "invalid_request", "invalid account deletion request", runID, nil)
-				return
-			}
-			if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+			err := decoder.Decode(&body)
+			if !errors.Is(err, io.EOF) && (err != nil || !errors.Is(decoder.Decode(&struct{}{}), io.EOF)) {
 				envelope.WriteError(w, 400, "invalid_request", "invalid account deletion request", runID, nil)
 				return
 			}

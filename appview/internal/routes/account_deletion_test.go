@@ -3,6 +3,7 @@ package routes
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,8 +14,83 @@ import (
 
 	"social.craftsky/appview/internal/accountdeletion"
 	"social.craftsky/appview/internal/auth"
+	"social.craftsky/appview/internal/middleware"
+	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/testdb"
 )
+
+func TestAccountDeletionIntentRouteAcceptsMobileAndBrowserRequests(t *testing.T) {
+	const owner = syntax.DID("did:plc:alice")
+	const device = "device-alice"
+	const origin = "https://app.craftsky.social"
+	const callback = origin + "/account-deletion/browser/reauth-complete?state=" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	const browserBody = `{"browserRedirectUri":"` + callback + `"}`
+	deps := testDeps()
+	authService := &auth.MockAuthService{DefaultDID: owner}
+	mux := http.NewServeMux()
+	service := &recordingAccountDeletionService{}
+	registerAccountDeletionRoutes(accountDeletionRouteBundle{
+		mux:          mux,
+		service:      service,
+		webAppOrigin: origin,
+		middleware: v1Middleware{
+			member:            func(next http.Handler) http.Handler { return next },
+			authCurrentMember: middleware.Authenticated(authService, deps.Logger, middleware.DevAuthPolicy{Mode: middleware.DevAuthDisabled}),
+			authRecovery:      middleware.AuthenticatedRecovery(authService, deps.Logger, middleware.DevAuthPolicy{Mode: middleware.DevAuthDisabled}),
+			deviceID:          middleware.DeviceID(nil, deps.Logger),
+			bodyLimit:         middleware.BodyLimitConfig{DefaultJSONBytes: defaultJSONBodyLimitBytes},
+			observer:          observability.New(observability.Config{Env: "test"}),
+			suspension:        deps.SuspensionReader,
+			eligibility:       deps.EligibilityReader,
+		},
+	})
+
+	for _, tc := range []struct {
+		name, body, wantRedirect, wantError string
+		chunked, anonymous                  bool
+		wantStatus                          int
+	}{
+		{name: "mobile empty body", wantStatus: http.StatusCreated},
+		{name: "mobile empty chunked body", chunked: true, wantStatus: http.StatusCreated},
+		{name: "browser JSON body", body: browserBody, wantRedirect: callback, wantStatus: http.StatusCreated},
+		{name: "browser requires a session", body: browserBody, anonymous: true, wantStatus: http.StatusUnauthorized, wantError: "unauthorized"},
+		{name: "reject trailing JSON", body: browserBody + `{}`, wantStatus: http.StatusBadRequest, wantError: "invalid_request"},
+		{name: "reject oversized chunked body", body: browserBody + strings.Repeat(" ", 4096), chunked: true, wantStatus: http.StatusRequestEntityTooLarge, wantError: "request_body_too_large"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var body io.Reader = strings.NewReader(tc.body)
+			if tc.chunked {
+				body = io.NopCloser(body)
+			}
+			request := httptest.NewRequest(http.MethodPost, "/v1/account-deletion/intents", body)
+			if tc.chunked {
+				request.TransferEncoding = []string{"chunked"}
+			}
+			if !tc.anonymous {
+				request.Header.Set("Authorization", "Bearer session")
+			}
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("X-Craftsky-Device-Id", device)
+			before := service.intentCalls
+			response := httptest.NewRecorder()
+			mux.ServeHTTP(response, request)
+			if tc.wantError != "" {
+				assertCanonicalDeletionError(t, response, tc.wantStatus, tc.wantError)
+				if service.intentCalls != before {
+					t.Fatal("rejected request reached the deletion service")
+				}
+				return
+			}
+			if response.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d; body = %s", response.Code, tc.wantStatus, response.Body.String())
+			}
+			want := accountdeletion.CreateIntentParams{Owner: owner, DeviceID: device, BrowserRedirectURI: tc.wantRedirect}
+			if service.intentCalls != before+1 || service.intent != want {
+				t.Fatalf("intent calls = %d, params = %+v; want one call with %+v", service.intentCalls-before, service.intent, want)
+			}
+		})
+	}
+}
 
 func TestAccountDeletionAcceptanceRouteIsAuthenticatedOwnerScopedAndStrict(t *testing.T) {
 	t.Parallel()
@@ -132,12 +208,16 @@ func assertCanonicalDeletionError(t *testing.T, response *httptest.ResponseRecor
 }
 
 type recordingAccountDeletionService struct {
+	intentCalls  int
+	intent       accountdeletion.CreateIntentParams
 	acceptCalls  int
 	last         accountdeletion.AcceptParams
 	acceptedJobs map[string]int
 }
 
-func (service *recordingAccountDeletionService) CreateIntent(context.Context, accountdeletion.CreateIntentParams) (accountdeletion.IntentResult, error) {
+func (service *recordingAccountDeletionService) CreateIntent(_ context.Context, params accountdeletion.CreateIntentParams) (accountdeletion.IntentResult, error) {
+	service.intentCalls++
+	service.intent = params
 	return accountdeletion.IntentResult{
 		JobID:     "10000000-0000-0000-0000-000000000099",
 		AuthURL:   "https://auth.invalid/authorize",

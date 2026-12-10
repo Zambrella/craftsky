@@ -150,6 +150,9 @@ func (m v1Middleware) wrap(policy RoutePolicy, handler http.Handler) http.Handle
 	// Keep BodyLimit outside response decorators so ResponseController reaches
 	// net/http's writer and can install the route-specific read deadline.
 	bodyLimit := m.bodyLimit
+	if policy.Method == http.MethodPost && policy.PathPattern == "/v1/account-deletion/intents" && (bodyLimit.DefaultJSONBytes == 0 || bodyLimit.DefaultJSONBytes > 4096) {
+		bodyLimit.DefaultJSONBytes = 4096
+	}
 	if policy.Method == http.MethodPost && strings.HasPrefix(policy.PathPattern, "/v1/public/") && strings.HasSuffix(policy.PathPattern, "/reports") && (bodyLimit.DefaultJSONBytes == 0 || bodyLimit.DefaultJSONBytes > 8192) {
 		bodyLimit.DefaultJSONBytes = 8192
 	}

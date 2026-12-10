@@ -389,7 +389,7 @@ func baseV1RoutePolicies() []RoutePolicy {
 		{Method: "POST", PathPattern: "/v1/blobs/videos/{jobId}/cancel", RateClass: RateClassWrite, BodyKind: BodyNoBody, AccessClass: AccessCurrentMember},
 		{Method: "POST", PathPattern: "/v1/blobs/videos/{jobId}/status", RateClass: RateClassRead, BodyKind: BodyNoBody, AccessClass: AccessCurrentMember},
 		{Method: "GET", PathPattern: "/v1/blobs/videos/limits", RateClass: RateClassRead, BodyKind: BodyNoBody, AccessClass: AccessCurrentMember},
-		{Method: "POST", PathPattern: "/v1/account-deletion/intents", RateClass: RateClassWrite, BodyKind: BodyNoBody, AccessClass: AccessCurrentMember},
+		{Method: "POST", PathPattern: "/v1/account-deletion/intents", RateClass: RateClassWrite, BodyKind: BodyDefaultJSON, AccessClass: AccessCurrentMember},
 		{Method: "DELETE", PathPattern: "/v1/account-deletion/intents/{jobId}", RateClass: RateClassWrite, BodyKind: BodyNoBody, AccessClass: AccessAuthenticatedRecovery},
 		{Method: "POST", PathPattern: "/v1/account-deletions/{jobId}", RateClass: RateClassWrite, BodyKind: BodyDefaultJSON, AccessClass: AccessAuthenticatedRecovery},
 		{Method: "POST", PathPattern: "/v1/migrations/instagram/verifications", RateClass: RateClassWrite, BodyKind: BodyDefaultJSON, AccessClass: AccessCurrentMember},
