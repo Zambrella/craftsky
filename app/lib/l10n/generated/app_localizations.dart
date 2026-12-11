@@ -268,6 +268,78 @@ abstract class AppLocalizations {
   /// **'Following'**
   String get homeFollowingTab;
 
+  /// Title and entry action for the Home feed editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage feeds'**
+  String get homeManageFeedsTitle;
+
+  /// Accessible loading state before Home has checked the account’s feed settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading feeds'**
+  String get homeFeedsLoading;
+
+  /// Shown beside Retry when the editor cannot load the saved configuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your feed settings.'**
+  String get homeManageFeedsLoadError;
+
+  /// Action to save changes to the Home feed order and visibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get homeManageFeedsSaveAction;
+
+  /// Confirmation message when leaving with unsaved changes to Home feeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Your feed changes won’t be saved.'**
+  String get homeManageFeedsDiscardMessage;
+
+  /// Accessible status while a feed change saves.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving feed settings'**
+  String get homeManageFeedsSaving;
+
+  /// Shown when the current feed change could not be saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your feed settings. Try again.'**
+  String get homeManageFeedsSaveError;
+
+  /// Shown when a simultaneous change made this edit stale and the latest settings need to be loaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Your feed settings changed elsewhere. This edit wasn’t saved. Try again after the latest settings load.'**
+  String get homeManageFeedsConflict;
+
+  /// State label for a feed that is hidden from Home tabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden'**
+  String get homeFeedHiddenLabel;
+
+  /// Tooltip for the disabled hide button on the last visible feed.
+  ///
+  /// In en, this message translates to:
+  /// **'At least one feed must stay visible'**
+  String get homeFeedLastVisible;
+
+  /// Accessible action to restore a feed to Home tabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Show {name}'**
+  String homeFeedShowAction(String name);
+
+  /// Accessible action to hide a feed from Home tabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide {name}'**
+  String homeFeedHideAction(String name);
+
   /// Title for the main chronological feed page.
   ///
   /// In en, this message translates to:
@@ -9652,14 +9724,38 @@ abstract class AppLocalizations {
   /// No description provided for @chatPushTitle.
   ///
   /// In en, this message translates to:
-  /// **'Push notifications'**
+  /// **'CraftSky push notifications'**
   String get chatPushTitle;
 
   /// No description provided for @chatPushDisclosure.
   ///
   /// In en, this message translates to:
-  /// **'Receive push notifications about new messages.'**
+  /// **'Receive CraftSky push notifications about new messages.'**
   String get chatPushDisclosure;
+
+  /// No description provided for @chatSharedNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluesky notification preferences'**
+  String get chatSharedNotifications;
+
+  /// No description provided for @chatSharedNotificationsExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'These preferences are shared with Bluesky.'**
+  String get chatSharedNotificationsExplanation;
+
+  /// No description provided for @chatSharedNotificationsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load Bluesky notification preferences.'**
+  String get chatSharedNotificationsUnavailable;
+
+  /// No description provided for @chatSharedPushFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Push notifications for {category}'**
+  String chatSharedPushFor(String category);
 
   /// No description provided for @chatReportTitle.
   ///
@@ -9763,6 +9859,108 @@ abstract class AppLocalizations {
   /// **'Unsupported message'**
   String get chatMessageUnsupported;
 
+  /// No description provided for @chatSharedRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared link'**
+  String get chatSharedRecord;
+
+  /// No description provided for @chatOpenSharedRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Open shared link'**
+  String get chatOpenSharedRecord;
+
+  /// No description provided for @chatReplyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply'**
+  String get chatReplyAction;
+
+  /// No description provided for @chatReplyContext.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply to message'**
+  String get chatReplyContext;
+
+  /// No description provided for @chatReplyContextSender.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply to {name}'**
+  String chatReplyContextSender(String name);
+
+  /// No description provided for @chatYou.
+  ///
+  /// In en, this message translates to:
+  /// **'you'**
+  String get chatYou;
+
+  /// No description provided for @chatReplyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Original message unavailable'**
+  String get chatReplyUnavailable;
+
+  /// No description provided for @chatCancelReply.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel reply'**
+  String get chatCancelReply;
+
+  /// No description provided for @chatJumpToReply.
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to original message'**
+  String get chatJumpToReply;
+
+  /// No description provided for @chatReactAction.
+  ///
+  /// In en, this message translates to:
+  /// **'React'**
+  String get chatReactAction;
+
+  /// No description provided for @chatReactionInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an emoji'**
+  String get chatReactionInput;
+
+  /// No description provided for @chatReactionInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a single emoji.'**
+  String get chatReactionInvalid;
+
+  /// No description provided for @chatAddReaction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {emoji} reaction'**
+  String chatAddReaction(String emoji);
+
+  /// No description provided for @chatRemoveReaction.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {emoji} reaction'**
+  String chatRemoveReaction(String emoji);
+
+  /// No description provided for @chatYouReacted.
+  ///
+  /// In en, this message translates to:
+  /// **'You reacted {emoji}'**
+  String chatYouReacted(String emoji);
+
+  /// No description provided for @chatPeerReacted.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} reacted {emoji}'**
+  String chatPeerReacted(String name, String emoji);
+
+  /// No description provided for @chatReactionWithSnippet.
+  ///
+  /// In en, this message translates to:
+  /// **'{activity} to {snippet}'**
+  String chatReactionWithSnippet(String activity, String snippet);
+
   /// No description provided for @chatLoadingOlder.
   ///
   /// In en, this message translates to:
@@ -9846,6 +10044,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Refresh'**
   String get chatRefresh;
+
+  /// No description provided for @chatMarkRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as read'**
+  String get chatMarkRead;
+
+  /// No description provided for @chatMarkAllRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as read'**
+  String get chatMarkAllRead;
+
+  /// No description provided for @chatMarkReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t confirm all messages were marked as read.'**
+  String get chatMarkReadFailed;
 
   /// No description provided for @chatAcceptRequest.
   ///
@@ -10021,13 +10237,13 @@ abstract class AppLocalizations {
   /// **'Leave'**
   String get chatLeave;
 
-  /// Deletes an owned sent message from the viewer's inbox only.
+  /// Deletes a message from the viewer's inbox only.
   ///
   /// In en, this message translates to:
   /// **'Delete for me'**
   String get chatDeleteForMe;
 
-  /// Confirmation title for own-message deletion.
+  /// Confirmation title for deleting a message from the viewer's inbox.
   ///
   /// In en, this message translates to:
   /// **'Delete message for me?'**

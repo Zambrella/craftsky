@@ -36,7 +36,8 @@ func newChatDependencies(pool *pgxpool.Pool, owners *ownerlifecycle.Store, sessi
 			return nil, err
 		}
 	}
-	return chat.NewService(chat.ServiceOptions{Store: store, Sessions: sessions, Operations: operations, Transport: func(session *oauth.ClientSession) (*chat.Transport, error) {
+	enricher := chat.NewMessageEnricher(client, federated.directory)
+	return chat.NewService(chat.ServiceOptions{Store: store, Sessions: sessions, Operations: operations, Enricher: enricher, Transport: func(session *oauth.ClientSession) (*chat.Transport, error) {
 		api, err := auth.CapabilityAPIClient(session, client)
 		if err != nil {
 			return nil, err

@@ -37,10 +37,13 @@ func (service *Service) Details(ctx context.Context, info auth.AuthInfo, id Conv
 		if err != nil {
 			return err
 		}
-		conversation.CanSend = conversation.Status == "accepted" && !blocked
+		conversation.applyRelationship(info.DID, blocked)
 		messages, err := service.historyPage(ctx, transport, info.DID, connection.Generation, id, conversation.Peer.DID, "", 50)
 		if err != nil {
 			return err
+		}
+		if conversation.PeerBlocked {
+			messages.hidePeerReactions(info.DID)
 		}
 		result = ConversationDetails{Conversation: conversation, Messages: messages}
 		return nil

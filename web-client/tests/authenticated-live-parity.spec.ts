@@ -170,6 +170,31 @@ test('desktop discovery follows the native breakpoint, isolates retry and select
 		name: 'Discover CraftSky'
 	});
 	await expect(discovery.getByText("Couldn't load new members.")).toBeVisible();
+	const mobileApp = discovery.getByRole('region', {
+		name: 'Get the CraftSky app'
+	});
+	await expect(
+		mobileApp.getByText('Available on iPhone and Android.')
+	).toBeVisible();
+	const appStore = mobileApp.getByRole('link', {
+		name: 'App Store',
+		exact: true
+	});
+	const storeUrl = 'https://apps.apple.com/us/app/craftsky-social/id6812428632';
+	const context = page.context();
+	await context.route(storeUrl, (route) =>
+		route.fulfill({ body: 'App Store' })
+	);
+	const [storeTab] = await Promise.all([
+		context.waitForEvent('page', { timeout: 5000 }),
+		appStore.click()
+	]);
+	await expect(storeTab).toHaveURL(storeUrl);
+	await storeTab.close();
+	await expect(page.getByRole('dialog', { name: 'Open link?' })).toHaveCount(0);
+	await expect(
+		mobileApp.getByRole('link', { name: 'Google Play', exact: true })
+	).toBeVisible();
 	await expect(
 		discovery.getByRole('link', { name: 'Knitting', exact: true })
 	).toBeVisible();

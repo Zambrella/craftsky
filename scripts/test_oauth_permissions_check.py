@@ -21,13 +21,17 @@ chat.bsky.convo.getMessages
 chat.bsky.convo.getConvoAvailability
 chat.bsky.convo.getConvoForMembers
 chat.bsky.convo.sendMessage
+chat.bsky.convo.addReaction
+chat.bsky.convo.removeReaction
 chat.bsky.convo.deleteMessageForSelf
 chat.bsky.convo.updateRead
 chat.bsky.convo.acceptConvo
 chat.bsky.convo.muteConvo
 chat.bsky.convo.unmuteConvo
 chat.bsky.convo.leaveConvo
-chat.bsky.convo.getLog'''.split()
+chat.bsky.convo.getLog
+chat.bsky.notification.getPreferences
+chat.bsky.notification.putPreferences'''.split()
 CHAT_SCOPES = [f'rpc:{method}?aud=did:web:api.bsky.chat%23bsky_chat' for method in CHAT_METHODS] + [
     'rpc:com.atproto.moderation.createReport?aud=did:plc:ar7c4by46qjdydhdevvrndac%23atproto_labeler',
     'repo:chat.bsky.actor.declaration?action=create&action=update',

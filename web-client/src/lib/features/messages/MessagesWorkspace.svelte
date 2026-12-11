@@ -1,6 +1,7 @@
 <script lang="ts">
 	import LoadMore from '#lib/LoadMore.svelte';
 	import { captureScrollAnchor } from '#lib/scroll-anchor.ts';
+	import { excerpt } from '#lib/text.ts';
 	let inboxNode = $state<HTMLElement>();
 
 	import { reportFailure } from '../diagnostics/client';
@@ -17,7 +18,11 @@
 		startsTimeSection,
 		timeSectionLabel
 	} from './presentation';
-	import type { CraftskyAPI, ChatMessage } from '#lib/api/client.ts';
+	import type {
+		CraftskyAPI,
+		ChatMessage,
+		ChatMessageReference
+	} from '#lib/api/client.ts';
 	import { MessagesController, type MessagesState } from './controller';
 	import { messagesSessionContext, type MessagesSession } from './session';
 	const messagesSession = getContext<MessagesSession | undefined>(
@@ -28,12 +33,17 @@
 	import { contextMenu } from '../social/context-menu';
 	import {
 		actorLabel,
+		chatEmbedLink,
+		conversationPreview,
 		conversationURL,
 		graphemeCount,
+		groupReactions,
 		messageText,
 		messageLinks,
+		quickReactions,
 		reportReasons,
 		safeAvatar,
+		validEmojiReaction,
 		validateText,
 		sharedCraftskyLink
 	} from './model';
@@ -64,6 +74,14 @@
 	const inboxActionsVisible = $derived(
 		inboxRoute && (!viewState?.status || contentReady)
 	);
+	const hasUnread = $derived(
+		viewState?.conversations.some(
+			(conversation) => conversation.unreadCount > 0
+		) ||
+			(viewState?.bucket === 'request'
+				? !!viewState.cursor
+				: !!viewState?.counts.accepted)
+	);
 	const requestCount = $derived(viewState?.counts.requests ?? 0);
 	let search = $state('');
 	let recipientPagination = $state.raw<
@@ -78,6 +96,11 @@
 	let leaveDialog: HTMLDialogElement;
 	let deleteDialog: HTMLDialogElement;
 	let blockDialog: HTMLDialogElement;
+	let reactionDialog: HTMLDialogElement;
+	let composerNode = $state<HTMLTextAreaElement>();
+	let reactionTarget = $state<string>();
+	let reactionInput = $state('');
+	let reactionError = $state('');
 	let ignoreRequest = $state(false);
 	let clipboardNotice = $state('');
 	let clipboardError = $state(false);
@@ -86,6 +109,19 @@
 		sharedCraftskyLink(page.url.searchParams.get('link'))
 	);
 	let historyNode = $state<HTMLElement>();
+	const messagesById = $derived(
+		new Map(viewState?.messages.map((message) => [message.id, message]))
+	);
+	const canParticipate = $derived(
+		!!viewState?.conversation?.canSend &&
+			viewState.conversation.status === 'accepted' &&
+			!!viewState.status?.capabilities.canSend &&
+			!viewState.peerBlocked &&
+			!viewState.conversation.peerBlocked
+	);
+	const canInteract = $derived(
+		canParticipate && !viewState?.confirming && !viewState?.busy
+	);
 	let historySnapshot:
 		{ id: string; first?: string; last?: string } | undefined;
 	const date = (value: string) =>
@@ -120,6 +156,7 @@
 		leaveDialog?.close();
 		deleteDialog?.close();
 		blockDialog?.close();
+		reactionDialog?.close();
 		reportExplanation = '';
 		reportReason = reportReasons[0][1];
 		authorizing = false;
@@ -174,9 +211,14 @@
 				leaveDialog?.close();
 				deleteDialog?.close();
 				blockDialog?.close();
+				reactionDialog?.close();
 			});
 			void current.navigate(currentPath);
 		}
+	});
+	$effect(() => {
+		if (!contentReady || (reactionTarget && !messagesById.has(reactionTarget)))
+			reactionDialog?.close();
 	});
 	$effect(() => {
 		const recipient = page.url.searchParams.get('did');
@@ -367,6 +409,48 @@
 		deleteTarget = message;
 		deleteDialog.showModal();
 	}
+	const messageNodeId = (id: string) => `chat-message-${id}`;
+	function quoteLabel(quote: ChatMessageReference): string {
+		return quote.senderDid === session.did
+			? 'You'
+			: quote.senderDid && viewState?.conversation
+				? actorLabel(viewState.conversation.peer)
+				: '';
+	}
+	function replyPreview(
+		id: string,
+		quote?: ChatMessageReference
+	): ChatMessageReference {
+		if (quote?.kind === 'deleted') return quote;
+		return messagesById.get(id) ?? quote ?? { id, kind: 'unsupported' };
+	}
+	function jumpToMessage(id: string) {
+		const node = document.getElementById(messageNodeId(id));
+		if (!historyNode?.contains(node)) return;
+		node?.scrollIntoView({ block: 'center' });
+		node?.focus({ preventScroll: true });
+	}
+	async function selectReply(messageId?: string) {
+		controller?.replyTo(messageId);
+		await tick();
+		composerNode?.focus();
+	}
+	function openReaction(messageId: string) {
+		reactionTarget = messageId;
+		reactionInput = '';
+		reactionError = '';
+		reactionDialog.showModal();
+	}
+	async function addReaction(value: string) {
+		const owner = controller;
+		const target = reactionTarget;
+		if (!owner || !target || !validEmojiReaction(value)) return;
+		reactionError = '';
+		await owner.setReaction(target, value, true);
+		if (owner !== controller || target !== reactionTarget) return;
+		if (owner.state.error) reactionError = owner.state.error;
+		else reactionDialog.close();
+	}
 	async function deleteMessage() {
 		const owner = controller;
 		if (deleteTarget && owner) {
@@ -428,6 +512,30 @@
 	});
 </script>
 
+{#snippet quoteBody(quote: ChatMessageReference)}
+	{#if quoteLabel(quote)}<strong>{quoteLabel(quote)}</strong>{/if}
+	<span>{messageText(quote)}</span>
+{/snippet}
+
+{#snippet quotedMessage(id: string, quote?: ChatMessageReference)}
+	{@const preview = replyPreview(id, quote)}
+	{#if messagesById.has(id) && preview.kind === 'text'}
+		<button type="button" class="reply-quote" onclick={() => jumpToMessage(id)}>
+			<span class="visually-hidden">Jump to replied message</span>
+			{@render quoteBody(preview)}
+		</button>
+	{:else}
+		<div class="reply-quote">
+			<span class="visually-hidden">Replied message</span>
+			{#if !quote && !messagesById.has(id)}
+				<span>Original message unavailable</span>
+			{:else}
+				{@render quoteBody(preview)}
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
 <section
 	class="messages-workspace"
 	class:conversation-view={!settingsGate && viewState?.view === 'conversation'}
@@ -482,6 +590,17 @@
 		{#if inboxActionsVisible || (contentReady && !settingsGate)}<nav
 				aria-label="Messaging actions"
 			>
+				{#if contentReady && viewState?.view === 'inbox' && hasUnread}
+					<button
+						class="icon-link"
+						type="button"
+						aria-label="Mark all as read"
+						title="Mark all as read"
+						disabled={viewState.busy}
+						onclick={() => controller?.markInboxRead()}
+						><Icon name="check" /></button
+					>
+				{/if}
 				{#if inboxActionsVisible}<a
 						class="icon-link"
 						href="/messages/requests"
@@ -508,7 +627,7 @@
 									? 'Unmute conversation'
 									: 'Mute conversation'}</button
 							>
-							{#if !viewState.peerBlocked}<button
+							{#if !viewState.peerBlocked && !viewState.conversation.peerBlocked}<button
 									class="destructive"
 									disabled={viewState.busy || viewState.confirming}
 									onclick={() => blockDialog.showModal()}
@@ -633,7 +752,7 @@
 					><span
 						><strong>Push notifications</strong><small
 							>Receive push notifications about new messages on your registered
-							devices.</small
+							CraftSky devices.</small
 						></span
 					><input
 						type="checkbox"
@@ -709,9 +828,9 @@
 				</p>
 			</div>{/if}
 		<ul bind:this={inboxNode} class="conversation-list">
-			{#each viewState.conversations as conversation (conversation.id)}<li
-					data-scroll-anchor={conversation.id}
-				>
+			{#each viewState.conversations as conversation (conversation.id)}
+				{@const preview = conversationPreview(conversation, session.did)}
+				<li class="inbox-row" data-scroll-anchor={conversation.id}>
 					<a class="conversation-row" href={conversationURL(conversation.id)}
 						><span class="avatar"
 							>{#if safeAvatar(conversation.peer.avatar)}<img
@@ -723,15 +842,12 @@
 						><span class="conversation-copy"
 							><span class="identity"
 								><ChatIdentity {api} peer={conversation.peer} />
-								{#if conversation.lastMessage}<time
-										datetime={conversation.lastMessage.sentAt}
-										title={date(conversation.lastMessage.sentAt)}
-										>{inboxTime(conversation.lastMessage.sentAt)}</time
+								{#if preview.time}<time
+										datetime={preview.time}
+										title={date(preview.time)}>{inboxTime(preview.time)}</time
 									>{/if}</span
 							><span class="preview"
-								>{conversation.lastMessage
-									? messageText(conversation.lastMessage)
-									: 'Start a conversation'}{#if conversation.muted}<span
+								>{preview.text}{#if conversation.muted}<span
 										class="muted-label"
 									>
 										· Muted</span
@@ -745,6 +861,17 @@
 									: conversation.unreadCount}</span
 							>{/if}</a
 					>
+					{#if conversation.unreadCount}
+						<button
+							class="icon-link"
+							type="button"
+							aria-label={`Mark conversation with ${actorLabel(conversation.peer)} as read`}
+							title="Mark as read"
+							disabled={viewState.busy}
+							onclick={() => controller?.markConversationRead(conversation.id)}
+							><Icon name="check" size={18} /></button
+						>
+					{/if}
 				</li>{/each}
 		</ul>
 		{#if viewState.cursor}<LoadMore
@@ -944,7 +1071,23 @@
 				{#if !viewState.messages.length}<p class="history-empty">
 						This is the start of your conversation.
 					</p>{/if}
-				{#each viewState.messages as message, index (session.id + ':' + viewState.id + ':' + message.id)}{#if startsTimeSection(message.sentAt, viewState.messages[index - 1]?.sentAt)}<p
+				{#each viewState.messages as message, index (session.id + ':' + viewState.id + ':' + message.id)}
+					{@const embed =
+						message.kind === 'text'
+							? chatEmbedLink(message.embedUrl)
+							: undefined}
+					{@const reactions = groupReactions(
+						message.reactions,
+						session.did,
+						actorLabel(viewState.conversation.peer),
+						viewState.peerBlocked || viewState.conversation.peerBlocked
+					)}
+					{@const links = messageLinks(
+						(message.kind === 'text' ? message.text : undefined) ||
+							(embed ? '' : messageText(message)),
+						message.kind === 'text' ? message.links : undefined
+					)}
+					{#if startsTimeSection(message.sentAt, viewState.messages[index - 1]?.sentAt)}<p
 							class="time-section"
 						>
 							<time datetime={message.sentAt}
@@ -952,6 +1095,8 @@
 							>
 						</p>{/if}
 					<article
+						id={messageNodeId(message.id)}
+						tabindex="-1"
 						class:own={message.senderDid === session.did}
 						class:deleted={message.kind !== 'text'}
 						class="chat-message"
@@ -961,38 +1106,88 @@
 						}}
 					>
 						<div class="message-bubble">
-							<p>
-								{#each messageLinks(messageText(message)) as part}{#if part.href}<a
-											href={part.href}
-											rel="noreferrer nofollow noopener"
-											target="_blank">{part.text}</a
-										>{:else}{part.text}{/if}{/each}
-							</p>
+							{#if message.kind === 'text' && message.replyTo}
+								{@render quotedMessage(message.replyTo.id, message.replyTo)}
+							{/if}
+							{#if links.length}<p>
+									{#each links as part}{#if part.href}<a
+												href={part.href}
+												rel="noreferrer nofollow noopener"
+												target="_blank">{part.text}</a
+											>{:else}{part.text}{/if}{/each}
+								</p>{/if}
+							{#if embed && !links.some((part) => part.href === embed)}
+								<p>
+									<a
+										class="message-embed"
+										href={embed}
+										rel="noreferrer nofollow noopener"
+										target="_blank"
+									>
+										{embed.startsWith('https://bsky.app/')
+											? 'View on Bluesky'
+											: 'View shared link'}
+									</a>
+								</p>
+							{/if}
 							{#if message.kind === 'text'}<MessagePreview
 									{api}
-									text={message.text || ''}
+									text={[message.text, embed].filter(Boolean).join('\n')}
 									accepted={viewState.conversation.status === 'accepted'}
 								/>{/if}
 						</div>
+						{#if message.kind === 'text' && reactions.length}
+							<div class="reaction-chips" role="group" aria-label="Reactions">
+								{#each reactions as reaction (reaction.value)}
+									<button
+										type="button"
+										class:active={reaction.own}
+										aria-pressed={reaction.own}
+										aria-label={`${reaction.value} ${reaction.people.join(', ')}`}
+										title={reaction.people.join(', ')}
+										disabled={!canInteract}
+										onclick={() =>
+											controller?.setReaction(
+												message.id,
+												reaction.value,
+												!reaction.own
+											)}
+										>{reaction.value}{#if reaction.people.length > 1}
+											{reaction.people.length}{/if}</button
+									>
+								{/each}
+							</div>
+						{/if}
 						<div class="message-meta">
 							<time class="visually-hidden" datetime={message.sentAt}
 								>{date(message.sentAt)}</time
 							>{#if message.kind === 'text'}<details use:contextMenu>
 									<summary aria-label="Message actions">•••</summary>
 									<div class="menu-items">
-										{#if message.senderDid === session.did}<button
-												disabled={viewState.busy || viewState.confirming}
-												onclick={() => openDelete(message)}
-												>Delete for me</button
-											>{:else if viewState.status?.capabilities.canReport}<a
+										{#if canParticipate}
+											<button
+												disabled={!canInteract || !!viewState.draft.pending}
+												onclick={() => selectReply(message.id)}
+												><Icon name="reply" />Reply</button
+											>
+											<button
+												disabled={!canInteract}
+												onclick={() => openReaction(message.id)}>React</button
+											>
+										{/if}
+										<button
+											disabled={viewState.busy || viewState.confirming}
+											onclick={() => openDelete(message)}>Delete for me</button
+										>{#if message.senderDid !== session.did && viewState.status?.capabilities.canReport}<a
 												href={conversationURL(viewState.id) +
 													'/report/' +
 													encodeURIComponent(message.id)}
 												><Icon name="flag" />Report message</a
-											>{/if}<button
-											onclick={() => copyMessage(message.text || '')}
-											>Copy text</button
-										>
+											>{/if}
+										{#if message.text || embed}<button
+												onclick={() => copyMessage(message.text || embed || '')}
+												>{message.text ? 'Copy text' : 'Copy link'}</button
+											>{/if}
 									</div>
 								</details>{/if}
 						</div>
@@ -1001,6 +1196,9 @@
 						class="chat-message own pending-message"
 					>
 						<div class="message-bubble">
+							{#if viewState.draft.pending.replyToId}
+								{@render quotedMessage(viewState.draft.pending.replyToId)}
+							{/if}
 							<p>{viewState.draft.pending.text}</p>
 						</div>
 						<p class="pending-viewState">
@@ -1048,16 +1246,44 @@
 					</div>
 				</div>{/if}
 
-			{#if !viewState.peerBlocked && viewState.conversation.canSend && viewState.status.capabilities.canSend}<form
+			{#if canParticipate}<form
 					class="message-composer"
+					class:replying={!!viewState.draft.replyToId}
 					onsubmit={(event) => {
 						event.preventDefault();
 						controller?.send();
 					}}
 				>
+					{#if viewState.draft.replyToId}
+						{@const target = replyPreview(viewState.draft.replyToId)}
+						<div class="composer-reply">
+							<div>
+								<strong
+									>{target.senderDid === session.did
+										? 'Replying to yourself'
+										: quoteLabel(target)
+											? `Replying to ${quoteLabel(target)}`
+											: 'Replying to a message'}</strong
+								>
+								<span
+									>{messagesById.has(target.id)
+										? excerpt(messageText(target), 150)
+										: 'Original message unavailable'}</span
+								>
+							</div>
+							<button
+								type="button"
+								aria-label="Cancel reply"
+								disabled={!canInteract}
+								onclick={() => selectReply(undefined)}
+								><Icon name="close" size={20} /></button
+							>
+						</div>
+					{/if}
 					<label class="visually-hidden" for="chat-compose">Message</label
 					><textarea
 						id="chat-compose"
+						bind:this={composerNode}
 						aria-invalid={!!viewState.draft.text &&
 							!!validateText(viewState.draft.text)}
 						aria-describedby={viewState.draft.text &&
@@ -1085,7 +1311,10 @@
 							>{graphemeCount(viewState.draft.text)} / 1,000</small
 						><button
 							class="button send-button"
-							aria-label={viewState.busy ? 'Sending…' : 'Send message'}
+							aria-label={viewState.busy &&
+							viewState.draft.pending?.state === 'pending'
+								? 'Sending…'
+								: 'Send message'}
 							disabled={viewState.busy ||
 								viewState.confirming ||
 								!!viewState.draft.pending ||
@@ -1156,6 +1385,69 @@
 			onclick={deleteMessage}>Delete for me</button
 		>
 	</div>
+</dialog>
+
+<dialog
+	bind:this={reactionDialog}
+	class="chat-dialog"
+	aria-labelledby="message-reaction-title"
+	onclose={() => {
+		const target = reactionTarget;
+		reactionTarget = undefined;
+		if (target)
+			document
+				.getElementById(messageNodeId(target))
+				?.querySelector('summary')
+				?.focus();
+	}}
+>
+	<h2 id="message-reaction-title">Add a reaction</h2>
+	<div class="quick-reactions">
+		{#each quickReactions as reaction (reaction)}
+			<button
+				type="button"
+				disabled={!canInteract}
+				onclick={() => addReaction(reaction)}>{reaction}</button
+			>
+		{/each}
+	</div>
+	<form
+		class="reaction-form"
+		onsubmit={(event) => {
+			event.preventDefault();
+			void addReaction(reactionInput.trim());
+		}}
+	>
+		<label for="custom-reaction">Or enter an emoji</label>
+		<input
+			id="custom-reaction"
+			type="text"
+			bind:value={reactionInput}
+			maxlength="64"
+			autocomplete="off"
+			spellcheck="false"
+			aria-invalid={!!reactionInput.trim() &&
+				!validEmojiReaction(reactionInput.trim())}
+			aria-describedby={reactionInput.trim() &&
+			!validEmojiReaction(reactionInput.trim())
+				? 'invalid-reaction'
+				: undefined}
+		/>
+		{#if reactionInput.trim() && !validEmojiReaction(reactionInput.trim())}
+			<small id="invalid-reaction">Enter one emoji.</small>
+		{/if}
+		{#if reactionError}<p class="error" role="alert">{reactionError}</p>{/if}
+		<div class="action-row">
+			<button type="button" onclick={() => reactionDialog.close()}
+				>Cancel</button
+			>
+			<button
+				type="submit"
+				disabled={!canInteract || !validEmojiReaction(reactionInput.trim())}
+				>Add reaction</button
+			>
+		</div>
+	</form>
 </dialog>
 
 <dialog
@@ -1531,6 +1823,18 @@
 		width: 100%;
 		text-align: left;
 	}
+	.inbox-row {
+		display: flex;
+		align-items: center;
+	}
+	.inbox-row .conversation-row {
+		flex: 1;
+		min-width: 0;
+	}
+	.inbox-row > button {
+		flex: none;
+		margin-inline-end: 12px;
+	}
 	.conversation-row:hover {
 		background: color-mix(in srgb, var(--primary) 8%, transparent);
 	}
@@ -1729,6 +2033,10 @@
 		color: inherit;
 		text-decoration: none;
 	}
+	.message-bubble .message-embed {
+		color: var(--primary);
+		text-decoration: underline;
+	}
 	.own .message-bubble {
 		background: var(--primary-soft);
 		color: var(--ink);
@@ -1736,6 +2044,106 @@
 	.deleted .message-bubble {
 		font-style: italic;
 		color: var(--ink-3);
+	}
+	.reply-quote,
+	.composer-reply {
+		display: grid;
+		gap: 2px;
+		border: 0;
+		border-inline-start: 3px solid var(--primary);
+		border-radius: 6px;
+		padding: 6px 10px;
+		background: color-mix(in srgb, var(--paper) 65%, transparent);
+		color: var(--ink);
+		font: inherit;
+		font-size: 13px;
+		text-align: start;
+		min-width: 0;
+		max-width: 100%;
+	}
+	.reply-quote {
+		width: 100%;
+		margin-bottom: 6px;
+	}
+	button.reply-quote {
+		cursor: pointer;
+	}
+	button.reply-quote:hover {
+		background: var(--paper);
+	}
+	.reply-quote span,
+	.composer-reply span {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+	}
+	.composer-reply {
+		grid-column: 1 / -1;
+		grid-row: 1;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		background: var(--surface);
+	}
+	.composer-reply button {
+		display: grid;
+		place-items: center;
+		cursor: pointer;
+		background: none;
+		border: 0;
+		color: var(--ink);
+		width: 36px;
+		height: 36px;
+	}
+	.reaction-chips,
+	.quick-reactions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		max-width: 100%;
+	}
+	.own .reaction-chips {
+		justify-content: flex-end;
+	}
+	.reaction-chips button,
+	.quick-reactions button {
+		cursor: pointer;
+		border: 1px solid var(--ink-4);
+		background: var(--paper);
+		border-radius: 999px;
+		padding: 3px 8px;
+		color: var(--ink);
+		font: inherit;
+		min-height: 28px;
+	}
+	.reaction-chips .active,
+	.quick-reactions button:hover {
+		border-color: var(--primary);
+		background: var(--primary-soft);
+	}
+	.quick-reactions {
+		margin: 14px 0;
+	}
+	.quick-reactions button {
+		font-size: 20px;
+		min-height: 36px;
+	}
+	.reaction-form {
+		display: grid;
+		gap: 8px;
+	}
+	.reaction-form input {
+		border: 1px solid var(--ink-3);
+		border-radius: 8px;
+		padding: 8px 10px;
+		font: inherit;
+		color: var(--ink);
+		background: var(--surface);
+	}
+	.reaction-form small {
+		color: var(--red-ink);
 	}
 	.message-meta {
 		opacity: 0;
@@ -1835,6 +2243,13 @@
 		background: var(--primary);
 		color: var(--on-primary);
 		box-shadow: 3px 3px 0 var(--shadow);
+	}
+	.replying textarea,
+	.replying .send-button {
+		grid-row: 2;
+	}
+	.replying .composer-actions small {
+		grid-row: 3;
 	}
 	.pending-message {
 		opacity: 0.85;

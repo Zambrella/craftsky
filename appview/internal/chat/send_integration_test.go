@@ -65,8 +65,8 @@ func TestSendCommitsAttemptBeforeNetworkAndDoesNotReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	service.operations = ledger
-	first, _ := service.Send(t.Context(), info, id, "direct-1", "private-message-canary")
-	again, err := service.Send(t.Context(), info, id, "direct-1", "private-message-canary")
+	first, _ := service.Send(t.Context(), info, id, "direct-1", "private-message-canary", nil)
+	again, err := service.Send(t.Context(), info, id, "direct-1", "private-message-canary", nil)
 	if first.State != "uncertain" || again.State != "uncertain" || err != nil || sends != 1 {
 		t.Fatalf("send states=%s/%s sends=%d err=%v", first.State, again.State, sends, err)
 	}
@@ -78,7 +78,7 @@ func TestSendCommitsAttemptBeforeNetworkAndDoesNotReplay(t *testing.T) {
 		t.Fatal("unknown receipt exposed")
 	}
 	before := calls
-	if _, err := service.Send(t.Context(), info, uuid.New(), "direct-1", "   "); err == nil || calls != before {
+	if _, err := service.Send(t.Context(), info, uuid.New(), "direct-1", "   ", nil); err == nil || calls != before {
 		t.Fatal("invalid text reached upstream")
 	}
 }

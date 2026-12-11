@@ -13,6 +13,7 @@ class RouteLocations {
   static const onboarding = '/onboarding';
   static const accountEligibility = '/account-eligibility';
   static const feed = '/feed';
+  static const manageFeedsChild = 'manage';
   // Alias: the post-auth home landing. Keep as a const reference to `feed`
   // so renaming the branch in one place updates both usages.
   static const String home = feed;

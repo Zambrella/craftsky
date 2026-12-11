@@ -14,7 +14,9 @@ import 'package:craftsky_app/chat/widgets/chat_content_gate.dart';
 import 'package:craftsky_app/chat/widgets/chat_peer_profile.dart';
 import 'package:craftsky_app/chat/widgets/chat_skeleton.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
 import 'package:craftsky_app/shared/time/relative_time_text.dart';
+import 'package:craftsky_app/shared/widgets/action_progress.dart';
 import 'package:craftsky_app/shared/widgets/craftsky_empty_state.dart';
 import 'package:craftsky_app/theme/craftsky_floating_action_button.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
@@ -60,6 +62,25 @@ class MessagingInboxPage extends ConsumerWidget {
       builder: (context, ref, status) {
         final counts = ref.watch(displayedChatUnreadCountsProvider(account));
         final family = chatInboxControllerProvider(account, bucket);
+        final canMarkRead = status.state == ChatConnectionState.ready;
+        Future<void> markRead(
+          ChatInboxController controller, {
+          ChatConversationId? id,
+        }) async {
+          final result = await controller.markRead(id: id);
+          if (context.mounted) {
+            _owned(ref, () {
+              if (result.refreshCounts) {
+                ref.invalidate(chatUnreadCountsProvider(account));
+              }
+              if (result.failed &&
+                  (ModalRoute.of(context)?.isCurrent ?? true)) {
+                context.showError(l10n.chatMarkReadFailed);
+              }
+            });
+          }
+        }
+
         Future<void> refresh(ChatInboxController controller) async {
           await controller.refresh();
           if (context.mounted) {
@@ -83,6 +104,22 @@ class MessagingInboxPage extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 actions: [
+                  if (controller != null &&
+                      canMarkRead &&
+                      (controller.hasMore ||
+                          controller.items.any((item) => item.unreadCount > 0)))
+                    IconButton(
+                      tooltip: l10n.chatMarkAllRead,
+                      onPressed: controller.markingRead
+                          ? null
+                          : () => unawaited(markRead(controller)),
+                      icon: ActionProgress(
+                        isLoading:
+                            controller.markingRead &&
+                            controller.markingConversation == null,
+                        child: const Icon(CraftskyIcons.check),
+                      ),
+                    ),
                   if (bucket == ChatBucket.accepted)
                     IconButton(
                       tooltip: l10n.chatRequestsTab,
@@ -120,6 +157,9 @@ class MessagingInboxPage extends ConsumerWidget {
                       : _Bucket(
                           controller: controller,
                           onRefresh: () => refresh(controller),
+                          onRead: canMarkRead
+                              ? (id) => unawaited(markRead(controller, id: id))
+                              : null,
                           onOpen: (id) => _owned(ref, () => onOpen(id)),
                         )),
             );
@@ -149,10 +189,12 @@ class _Bucket extends StatelessWidget {
     required this.controller,
     required this.onOpen,
     required this.onRefresh,
+    required this.onRead,
   });
   final ChatInboxController controller;
   final ValueChanged<ChatConversationId> onOpen;
   final Future<void> Function() onRefresh;
+  final ValueChanged<ChatConversationId>? onRead;
 
   @override
   Widget build(BuildContext context) {
@@ -183,91 +225,7 @@ class _Bucket extends StatelessWidget {
                 : l10n.chatEmptyRequests,
           ),
         for (final conversation in controller.items)
-          ChatPeerProfile(
-            key: ValueKey(conversation.id),
-            peer: conversation.peer,
-            builder: (context, avatar, identity, _) => ListTile(
-              horizontalTitleGap: 12,
-              minLeadingWidth: 0,
-              leading: avatar,
-              title: LayoutBuilder(
-                builder: (context, constraints) {
-                  final message = conversation.lastMessage;
-                  if (message == null) return identity;
-                  final timestamp = RelativeTimeText(
-                    timestamp: message.sentAt,
-                    textAlign: TextAlign.end,
-                  );
-                  // Keep identity and full date readable at large text sizes.
-                  if (constraints.maxWidth < 320 &&
-                      MediaQuery.textScalerOf(context).scale(12) > 18) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        identity,
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: timestamp,
-                          ),
-                        ),
-                      ],
-                    );
-                  }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: identity),
-                      const SizedBox(width: 8),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minWidth: 48),
-                        child: Align(
-                          widthFactor: 1,
-                          alignment: Alignment.centerRight,
-                          child: timestamp,
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-              subtitle: Row(
-                children: [
-                  Expanded(
-                    child: conversation.lastMessage == null
-                        ? const SizedBox.shrink()
-                        : Text(
-                            switch (conversation.lastMessage!.kind) {
-                              ChatMessageKind.text =>
-                                conversation.lastMessage!.text!,
-                              ChatMessageKind.deleted =>
-                                l10n.chatMessageDeleted,
-                              ChatMessageKind.unsupported =>
-                                l10n.chatMessageUnsupported,
-                            },
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                  ),
-                  if (conversation.muted)
-                    Icon(CraftskyIcons.muted, semanticLabel: l10n.chatMuted),
-                  if (conversation.unreadCount > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: Badge(
-                        label: Text(
-                          conversation.unreadCount >= 100
-                              ? '99+'
-                              : '${conversation.unreadCount}',
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              onTap: () => onOpen(conversation.id),
-            ),
-          ),
+          _conversationRow(context, conversation),
         if (controller.hasMore && !controller.loadingMore)
           TextButton(
             onPressed: () => unawaited(controller.loadMore()),
@@ -275,5 +233,139 @@ class _Bucket extends StatelessWidget {
           ),
       ],
     );
+  }
+
+  Widget _conversationRow(
+    BuildContext context,
+    ChatConversation conversation,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    final newestReaction = conversation.newestReaction;
+    final ownerReaction =
+        newestReaction?.reaction.senderDid == controller.account.did;
+    final reaction = ownerReaction || !conversation.peerBlocked
+        ? newestReaction
+        : null;
+    final message = conversation.lastMessage;
+    final activityTime = reaction?.reaction.createdAt ?? message?.sentAt;
+    final preview = switch (message?.kind) {
+      ChatMessageKind.text => message!.text ?? l10n.chatSharedRecord,
+      ChatMessageKind.deleted => l10n.chatMessageDeleted,
+      ChatMessageKind.unsupported => l10n.chatMessageUnsupported,
+      null => null,
+    };
+    final subtitle = reaction == null
+        ? preview
+        : _reactionPreview(l10n, reaction, conversation.peer, ownerReaction);
+    return ChatPeerProfile(
+      key: ValueKey(conversation.id),
+      peer: conversation.peer,
+      builder: (context, avatar, identity, _) => ListTile(
+        horizontalTitleGap: 12,
+        minLeadingWidth: 0,
+        leading: avatar,
+        title: LayoutBuilder(
+          builder: (context, constraints) {
+            if (activityTime == null) return identity;
+            final timestamp = RelativeTimeText(
+              timestamp: activityTime,
+              textAlign: TextAlign.end,
+            );
+            // Keep identity and full date readable at large text sizes.
+            if (constraints.maxWidth < 320 &&
+                MediaQuery.textScalerOf(context).scale(12) > 18) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  identity,
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: timestamp,
+                    ),
+                  ),
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: identity),
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 48),
+                  child: Align(
+                    widthFactor: 1,
+                    alignment: Alignment.centerRight,
+                    child: timestamp,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        subtitle: Row(
+          children: [
+            Expanded(
+              child: subtitle == null
+                  ? const SizedBox.shrink()
+                  : Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+            ),
+            if (conversation.muted)
+              Icon(CraftskyIcons.muted, semanticLabel: l10n.chatMuted),
+            if (conversation.unreadCount > 0)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Badge(
+                  label: Text(
+                    conversation.unreadCount >= 100
+                        ? '99+'
+                        : '${conversation.unreadCount}',
+                  ),
+                ),
+              ),
+          ],
+        ),
+        trailing: conversation.unreadCount > 0 && onRead != null
+            ? IconButton(
+                tooltip: l10n.chatMarkRead,
+                onPressed: controller.markingRead
+                    ? null
+                    : () => onRead!(conversation.id),
+                icon: ActionProgress(
+                  isLoading: controller.markingConversation == conversation.id,
+                  child: const Icon(CraftskyIcons.check),
+                ),
+              )
+            : null,
+        onTap: () => onOpen(conversation.id),
+      ),
+    );
+  }
+
+  String _reactionPreview(
+    AppLocalizations l10n,
+    ChatConversationReaction activity,
+    ChatActor peer,
+    bool own,
+  ) {
+    final emoji = activity.reaction.value;
+    final label = own
+        ? l10n.chatYouReacted(emoji)
+        : l10n.chatPeerReacted(
+            peer.displayName ?? peer.handle ?? l10n.chatSomeone,
+            emoji,
+          );
+    final quote = activity.message;
+    final snippet =
+        quote.text ?? (quote.embedUrl != null ? l10n.chatSharedRecord : null);
+    return snippet == null
+        ? label
+        : l10n.chatReactionWithSnippet(label, snippet);
   }
 }

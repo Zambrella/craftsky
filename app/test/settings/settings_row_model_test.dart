@@ -18,6 +18,7 @@ void main() {
       SettingsRowId.appearance,
       SettingsRowId.customisation,
       SettingsRowId.languages,
+      SettingsRowId.manageFeeds,
       SettingsRowId.notifications,
       SettingsRowId.messaging,
       SettingsRowId.privacy,

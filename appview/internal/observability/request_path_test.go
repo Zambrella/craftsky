@@ -30,6 +30,7 @@ func TestRequestDiagnosticPathPolicy(t *testing.T) {
 		{"POST", "/v1/posts/did:plc:private/secret/reports", "/v1/posts/[REDACTED]/[REDACTED]/reports"},
 		{"POST", "/v1/profiles/@private.example.invalid/mutes", "/v1/profiles/[REDACTED]/mutes"},
 		{"DELETE", "/v1/chat/conversations/private-conversation/messages/private-message", "/v1/chat/conversations/[REDACTED]/messages/[REDACTED]"},
+		{"PUT", "/v1/chat/conversations/private-conversation/messages/private-message/reaction", "/v1/chat/conversations/[REDACTED]/messages/[REDACTED]/reaction"},
 		{"GET", "/v1/search/hashtags/private-term/posts", "/v1/search/hashtags/[REDACTED]/posts"},
 		{"GET", "/v1/scheduled-post-media/private-media", "/v1/scheduled-post-media/[REDACTED]"},
 		{"GET", "/v1/saved-post-folders/private-folder", "/v1/saved-post-folders/[REDACTED]"},

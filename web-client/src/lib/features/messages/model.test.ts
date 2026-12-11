@@ -9,6 +9,10 @@ import {
 	mergeMessages,
 	craftskyMessageLink,
 	messageLinks,
+	chatEmbedLink,
+	conversationPreview,
+	groupReactions,
+	validEmojiReaction,
 	type StorageLike
 } from './model';
 const key = 'a2ec3903-9d32-4f55-b83c-b12c9230a480';
@@ -62,6 +66,21 @@ describe('message composition and delivery', () => {
 		expect([...storage.values.values()].join()).not.toContain(
 			'Newer unsent text'
 		);
+	});
+	it('keeps an attempted reply across a reload without saving the quoted text', async () => {
+		const storage = new MemoryStorage();
+		const store = new MessageDraftStore(storage, 'account-a');
+		await store.save(
+			'conversation',
+			freezeSend({ text: 'My reply', replyToId: 'message-1' }, () => key)
+		);
+		expect(
+			new MessageDraftStore(storage, 'account-a').load('conversation').pending
+		).toMatchObject({
+			operationId: key,
+			state: 'uncertain',
+			replyToId: 'message-1'
+		});
 	});
 	it('keeps a newer draft when confirmation arrives for an earlier frozen message', () => {
 		const draft = {
@@ -185,6 +204,115 @@ describe('message link handling', () => {
 		])
 			expect(craftskyMessageLink(url)).toBeUndefined();
 	});
+	it('gives a valid UTF-16 facet precedence and leaves unsafe facets as text', () => {
+		const label = 'https://example.test/short';
+		const text = `🧶 ${label} #knitting test`;
+		const start = text.indexOf(label);
+		const end = start + label.length;
+		const tagStart = text.indexOf('#');
+		expect(
+			messageLinks(text, [
+				{ start: 1, end: 2, url: 'https://example.test/' },
+				{ start, end, url: 'https://example.test/full' },
+				{
+					start: tagStart,
+					end: tagStart + 9,
+					url: 'https://bsky.app/hashtag/knitting'
+				},
+				{
+					start: text.indexOf(' test') + 1,
+					end: text.length,
+					url: 'javascript:void(0)'
+				}
+			])
+		).toEqual([
+			{ text: '🧶 ' },
+			{ text: label, href: 'https://example.test/full' },
+			{ text: ' ' },
+			{ text: '#knitting', href: 'https://bsky.app/hashtag/knitting' },
+			{ text: ' test' }
+		]);
+	});
+	it('limits embedded posts to recognized public links', () => {
+		const bluesky = 'https://bsky.app/profile/did:plc:alice/post/abc123';
+		expect(chatEmbedLink(bluesky)).toBe(bluesky);
+		for (const path of [
+			'/profile/did:plc:alice',
+			'/profile/did:plc:alice/feed/abc',
+			'/profile/did:plc:alice/lists/abc',
+			'/starter-pack/did:plc:alice/abc'
+		]) {
+			const link = 'https://bsky.app' + path;
+			expect(chatEmbedLink(link)).toBe(link);
+		}
+		expect(chatEmbedLink(bluesky + '?token=secret')).toBeUndefined();
+		expect(chatEmbedLink('https://bsky.app/join/abcdef')).toBeUndefined();
+		expect(chatEmbedLink('https://example.test/unsafe')).toBeUndefined();
+	});
+});
+
+it('shows only newer inbox reactions and conceals reactions by a blocked participant', () => {
+	const viewer = 'did:plc:viewer';
+	const peer = { did: 'did:plc:peer', displayName: 'Peer' };
+	const lastMessage = {
+		id: 'message',
+		kind: 'text' as const,
+		revision: '1',
+		text: 'A shared message',
+		sentAt: '2026-12-01T12:00:00Z'
+	};
+	const newer = {
+		value: '🧶',
+		senderDid: peer.did,
+		createdAt: '2026-12-01T12:00:01Z'
+	};
+	const conversation = {
+		id: 'id',
+		canSend: true,
+		muted: false,
+		revision: '1',
+		status: 'accepted' as const,
+		unreadCount: 1,
+		peer,
+		lastMessage,
+		lastReaction: { ...newer, message: lastMessage }
+	};
+	expect(conversationPreview(conversation, viewer)).toEqual({
+		text: 'Peer reacted 🧶 to “A shared message”',
+		time: newer.createdAt
+	});
+	expect(
+		conversationPreview(
+			{
+				...conversation,
+				lastReaction: {
+					...conversation.lastReaction,
+					createdAt: lastMessage.sentAt
+				}
+			},
+			viewer
+		).text
+	).toBe(lastMessage.text);
+	expect(
+		conversationPreview({ ...conversation, peerBlocked: true }, viewer).text
+	).toBe(lastMessage.text);
+	expect(
+		groupReactions(
+			[newer, { ...newer, senderDid: viewer }],
+			viewer,
+			'Peer',
+			true
+		)
+	).toEqual([{ value: '🧶', own: true, people: ['You'] }]);
+});
+
+it('accepts one custom emoji, including joined and multi-codepoint emoji', () => {
+	for (const value of ['🧶', '👩🏽‍🔧', '🇬🇧', '2️⃣', '❤️']) {
+		expect(validEmojiReaction(value)).toBe(true);
+	}
+	for (const value of ['', 'test', '🧶👍', 'x', '👍' + '\u0301'.repeat(40)]) {
+		expect(validEmojiReaction(value)).toBe(false);
+	}
 });
 
 describe('review-before-send CraftSky link bridge', () => {

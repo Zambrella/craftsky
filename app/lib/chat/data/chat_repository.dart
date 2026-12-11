@@ -11,6 +11,11 @@ abstract interface class ChatRepository {
   Future<ChatUnreadCounts> unreadCounts();
   Future<bool> pushPreference();
   Future<bool> setPushPreference({required bool enabled});
+  Future<ChatNotificationPreferences> notificationPreferences();
+  Future<ChatNotificationPreferences> setNotificationPreferences({
+    ChatNotificationRule? chat,
+    ChatNotificationRule? chatRequest,
+  });
   Future<ChatPolicySetting> incomingPolicy();
   Future<ChatPolicySetting> setIncomingPolicy(ChatIncomingPolicy value);
   Future<ChatSyncSnapshot> heartbeat(
@@ -46,13 +51,22 @@ abstract interface class ChatRepository {
   Future<ChatSendResult> send(
     ChatConversationId id,
     ChatOperationId operation,
-    String text,
-  );
+    String text, {
+    ChatMessageId? replyTo,
+  });
+  Future<ChatMessage> setReaction(
+    ChatConversationId id,
+    ChatMessageId message, {
+    required String value,
+    required bool active,
+  });
   Future<ChatReceipt> receipt(ChatOperationId operation);
   Future<ChatConversation> updateRead(
     ChatConversationId id,
     ChatMessageId message,
   );
+  Future<ChatConversation> markConversationRead(ChatConversationId id);
+  Future<void> markAllRead(ChatBucket bucket);
   Future<ChatConversation> accept(ChatConversationId id);
   Future<ChatConversation> setMuted(
     ChatConversationId id, {

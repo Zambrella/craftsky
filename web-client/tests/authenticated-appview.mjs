@@ -303,6 +303,10 @@ function visualData(owner) {
 		enabled: true,
 		pushEnabled: true,
 		allowIncoming: 'everyone',
+		chatNotifications: {
+			chat: { include: 'all', push: true },
+			chatRequest: { include: 'follows', push: false }
+		},
 		revision: 1,
 		conversations: [conversation, request],
 		messages: new Map([
@@ -718,6 +722,18 @@ createServer(async (req, res) => {
 			if (method === 'PUT') visual.pushEnabled = body.pushEnabled;
 			return send(200, { pushEnabled: visual.pushEnabled });
 		}
+		if (pathname === '/v1/chat/notification-preferences') {
+			if (method === 'PUT') Object.assign(visual.chatNotifications, body);
+			return send(200, visual.chatNotifications);
+		}
+		if (pathname === '/v1/chat/read' && method === 'PUT') {
+			const unread = visual.conversations.filter(
+				(item) => item.status === body?.status && item.unreadCount
+			);
+			for (const item of unread) item.unreadCount = 0;
+			if (unread.length) visual.revision++;
+			return send(200, { marked: unread.length });
+		}
 		if (pathname === '/v1/chat/unread-counts')
 			return send(200, {
 				accepted: visual.conversations
@@ -807,8 +823,78 @@ createServer(async (req, res) => {
 				return send(200, { conversation, messages: page(messages) });
 			if (chatTarget[2] === 'messages' && method === 'GET')
 				return send(200, page(messages));
+			if (chatTarget[2] === 'messages' && method === 'POST') {
+				const target = messages.find(
+					(message) => message.id === body.replyTo?.messageId
+				);
+				const message = {
+					id: randomUUID(),
+					revision: String(++visual.revision),
+					kind: 'text',
+					text: body.text,
+					senderDid: owner,
+					sentAt: new Date().toISOString(),
+					...(target
+						? {
+								replyTo: {
+									id: target.id,
+									kind: target.kind,
+									senderDid: target.senderDid,
+									text: target.text
+								}
+							}
+						: {})
+				};
+				messages.push(message);
+				conversation.lastMessage = message;
+				return send(200, {
+					operationId: body.operationId,
+					kind: 'send',
+					state: 'confirmed',
+					messageId: message.id,
+					message
+				});
+			}
+			const messageTarget = chatTarget[2]?.match(
+				/^messages\/([^/]+)(\/reaction)?$/
+			);
+			if (messageTarget) {
+				const index = messages.findIndex(
+					(item) => item.id === messageTarget[1]
+				);
+				if (index === -1 || messages[index].kind === 'deleted')
+					return send(404, {
+						error: 'invalid_message',
+						message: 'Message unavailable'
+					});
+				const message = messages[index];
+				const revision = String(++visual.revision);
+				if (messageTarget[2] && method === 'PUT') {
+					const reactions = (message.reactions || []).filter(
+						(item) => item.senderDid !== owner || item.value !== body.value
+					);
+					if (body.active)
+						reactions.push({
+							value: body.value,
+							senderDid: owner,
+							createdAt: new Date().toISOString()
+						});
+					Object.assign(message, { revision, reactions });
+					return send(200, message);
+				}
+				if (!messageTarget[2] && method === 'DELETE') {
+					const { id, sentAt } = message;
+					messages[index] = { id, sentAt, revision, kind: 'deleted' };
+					if (conversation.lastMessage?.id === id)
+						conversation.lastMessage = messages[index];
+					return send(200, { deleted: true });
+				}
+			}
 			if (chatTarget[2] === 'read' && method === 'PUT') {
-				if (!messages.some((item) => item.id === body?.messageId))
+				if (
+					body?.messageId &&
+					!messages.some((item) => item.id === body.messageId)
+				)
 					return send(400, {
 						error: 'invalid_message',
 						message: 'Message not found in this conversation'
@@ -1111,6 +1197,22 @@ createServer(async (req, res) => {
 		return send(200, { newCount: 0 });
 	if (pathname === '/v1/chat/unread-counts')
 		return send(200, { accepted: 0, requests: 0 });
+	if (pathname === '/v1/home/feed-preferences') {
+		const state = settings.get(owner);
+		const previous = state.homeFeeds ?? {
+			feedOrder: [],
+			hiddenFeedIds: [],
+			revision: 0
+		};
+		if (method === 'GET') return send(200, previous);
+		if (body.revision !== previous.revision)
+			return send(409, {
+				error: 'home_feed_preferences_conflict',
+				message: 'Feed preferences changed'
+			});
+		state.homeFeeds = { ...body, revision: previous.revision + 1 };
+		return send(200, state.homeFeeds);
+	}
 	if (pathname === '/v1/languages/preferences') {
 		const state = settings.get(owner);
 		if (!state.languages)

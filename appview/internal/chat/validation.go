@@ -1,12 +1,23 @@
 package chat
 
 import (
+	"errors"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
 )
+
+var ErrInvalidReaction = errors.New("invalid messaging reaction")
+
+func ValidateReactionValue(value string) error {
+	if value == "" || len(value) > 64 || !utf8.ValidString(value) ||
+		strings.TrimSpace(value) == "" || uniseg.GraphemeClusterCount(value) != 1 {
+		return ErrInvalidReaction
+	}
+	return nil
+}
 
 type TextValidationError uint8
 

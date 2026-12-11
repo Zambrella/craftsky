@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/bootstrap.dart';
@@ -15,6 +16,7 @@ import 'package:craftsky_app/feed/providers/post_repository_provider.dart';
 import 'package:craftsky_app/feed/providers/toggle_like_post_provider.dart';
 import 'package:craftsky_app/feed/widgets/post_card.dart';
 import 'package:craftsky_app/home/pages/home_page.dart';
+import 'package:craftsky_app/home/pages/manage_feeds_page.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
@@ -28,6 +30,8 @@ import 'package:craftsky_app/projects/providers/preferred_project_crafts_provide
 import 'package:craftsky_app/projects/providers/project_feed_provider.dart';
 import 'package:craftsky_app/projects/providers/project_repository_provider.dart';
 import 'package:craftsky_app/search/models/search_sort.dart';
+import 'package:craftsky_app/shared/api/providers/dio_provider.dart';
+import 'package:craftsky_app/shared/api/providers/error_mapping_interceptor.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/shared/browsing/browsing_context.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
@@ -36,10 +40,12 @@ import 'package:craftsky_app/shared/widgets/craft_icon.dart';
 import 'package:craftsky_app/shared/widgets/craftsky_skeleton.dart';
 import 'package:craftsky_app/shared/widgets/sort_menu_button.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
+import 'package:craftsky_app/theme/craftsky_card.dart';
 import 'package:craftsky_app/theme/craftsky_floating_action_button.dart';
 import 'package:craftsky_app/theme/craftsky_form_builder_select_fields.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:craftsky_app/theme/form_factor.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -80,6 +86,7 @@ Future<void> _pumpProjects(
   bool guest = false,
   String? source,
   FakePostRepository? timelineRepository,
+  Dio? preferencesDio,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -111,6 +118,11 @@ Future<void> _pumpProjects(
         projectRepositoryProvider.overrideWithValue(repository),
         if (craftTypes != null)
           preferredProjectCraftsProvider.overrideWithValue(craftTypes),
+        if (preferencesDio != null)
+          accountDioProvider(testMemberBrowsingAudience.lease.session.account)
+              .overrideWith((ref) async => preferencesDio)
+        else if (!guest)
+          testDefaultHomeFeedPreferencesOverride,
       ],
       child: MaterialApp(
         theme: AppTheme.lightThemeData,
@@ -131,6 +143,572 @@ Future<void> _pumpProjects(
 
 void main() {
   setUpAll(initializeMappers);
+
+  testWidgets(
+    'Home remembers the active feed through edits and opens hidden links',
+    (
+      tester,
+    ) async {
+      var reads = 0;
+      var saves = 0;
+      var networkReads = 0;
+      var preferenceResponse = <String, Object>{
+        'feedOrder': <String>[
+          'extended-network',
+          'following',
+          'projects:knitting',
+        ],
+        'hiddenFeedIds': <String>[],
+        'revision': 0,
+      };
+      final dio = Dio(
+        BaseOptions(
+          baseUrl: 'https://appview.example.com',
+          headers: {'Content-Type': 'application/json'},
+        ),
+      );
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            expectSync(options.path, '/v1/home/feed-preferences');
+            if (options.method == 'PUT') {
+              saves++;
+              final data = options.data! as Map<String, Object?>;
+              expectSync(data['revision'], saves - 1);
+              preferenceResponse = {
+                'feedOrder': data['feedOrder']!,
+                'hiddenFeedIds': data['hiddenFeedIds']!,
+                'revision': saves,
+              };
+            } else {
+              expectSync(options.method, 'GET');
+              reads++;
+            }
+            handler.resolve(
+              Response(requestOptions: options, data: preferenceResponse),
+            );
+          },
+        ),
+      );
+      final router = GoRouter(
+        initialLocation: '/feed',
+        routes: [
+          GoRoute(
+            path: '/feed',
+            builder: (_, state) => HomePage(
+              craft: state.uri.queryParameters['craft'],
+              source: state.uri.queryParameters['source'],
+            ),
+            routes: [
+              GoRoute(
+                path: 'manage',
+                builder: (_, _) => const ManageFeedsPage(),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            testMemberBrowsingOverride,
+            authSessionProvider.overrideWith(SignedOutAuthSession.new),
+            activeLanguagePreferencesProvider.overrideWith(
+              (ref) => const LanguagePreferences(
+                primaryLanguage: 'en',
+                contentLanguages: ['en'],
+              ),
+            ),
+            accountDioProvider(testMemberBrowsingAudience.lease.session.account)
+                .overrideWith((ref) async => dio),
+            preferredProjectCraftsProvider.overrideWithValue([
+              ProjectOptionCatalogs.craftTypes.first,
+            ]),
+            postRepositoryProvider.overrideWithValue(
+              FakePostRepository(
+                onListTimeline: ({cursor, limit}) async =>
+                    const TimelinePage(items: []),
+                onListExtendedNetwork: ({cursor, limit}) async {
+                  networkReads++;
+                  return TimelinePage(
+                    items: [
+                      for (var i = 0; i < 20; i++)
+                        TimelineItem(itemKey: 'post:$i', post: _post(i)),
+                    ],
+                  );
+                },
+              ),
+            ),
+            projectRepositoryProvider.overrideWithValue(
+              FakeProjectRepository(
+                onListProjects: ({required query, limit, cursor}) async =>
+                    const PostPage(items: []),
+              ),
+            ),
+          ],
+          child: MaterialApp.router(
+            theme: AppTheme.lightThemeData,
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      FeedPage activeFeed() => tester.widget<FeedPage>(
+        find.byWidgetPredicate((widget) => widget is FeedPage && widget.active),
+      );
+      final networkScroll = find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is FeedPage && widget.active,
+        ),
+        matching: find.byType(CustomScrollView),
+      );
+      double offset() =>
+          tester.widget<CustomScrollView>(networkScroll).controller!.offset;
+      expect(activeFeed().extendedNetwork, isTrue);
+      await tester.drag(networkScroll, const Offset(0, -550));
+      await tester.pumpAndSettle();
+      final savedOffset = offset();
+      expect(savedOffset, greaterThan(200));
+
+      await tester.tap(find.byTooltip('Manage feeds'));
+      await tester.pumpAndSettle();
+      final save = find.widgetWithText(TextButton, 'Save');
+      bool canSave() => tester.widget<TextButton>(save).onPressed != null;
+      expect(
+        reads,
+        2,
+        reason: 'The editor checks the account preferences again',
+      );
+      expect(canSave(), isFalse);
+      final dragHandle = find.descendant(
+        of: find.widgetWithText(ListTile, 'Extended network'),
+        matching: find.byIcon(CraftskyIcons.reorder),
+      );
+      final rowHeight = tester
+          .getSize(find.widgetWithText(ListTile, 'Extended network'))
+          .height;
+      final rowBounds = tester.getRect(
+        find.widgetWithText(ListTile, 'Extended network'),
+      );
+      final drag = await tester.startGesture(tester.getCenter(dragHandle));
+      await tester.pump(const Duration(milliseconds: 100));
+      await drag.moveBy(const Offset(0, 24));
+      await tester.pump(const Duration(milliseconds: 80));
+      final proxy = find.byType(CraftskyCard);
+      expect(proxy, findsOneWidget);
+      final proxySurface = tester.getRect(
+        find.descendant(of: proxy, matching: find.byType(Material)).first,
+      );
+      expect(proxySurface.left - rowBounds.left, greaterThanOrEqualTo(8));
+      expect(rowBounds.right - proxySurface.right, greaterThanOrEqualTo(8));
+      await drag.cancel();
+      await tester.pumpAndSettle();
+      expect(canSave(), isFalse);
+      await tester.timedDrag(
+        dragHandle,
+        Offset(0, rowHeight),
+        const Duration(milliseconds: 450),
+      );
+      await tester.pumpAndSettle();
+      expect(saves, 0);
+      expect(canSave(), isTrue);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(saves, 1);
+      expect(save, findsNothing);
+      expect(
+        find.text('Could not save your feed settings. Try again.'),
+        findsNothing,
+      );
+      expect(preferenceResponse['feedOrder'], [
+        'following',
+        'extended-network',
+        'projects:knitting',
+      ]);
+      expect(activeFeed().extendedNetwork, isTrue);
+      expect(networkReads, 1);
+      expect(offset(), savedOffset);
+
+      await tester.tap(find.byTooltip('Manage feeds'));
+      await tester.pumpAndSettle();
+      final networkRow = find.widgetWithText(ListTile, 'Extended network');
+      final beforeHide = tester.getRect(networkRow);
+      final motion = find.byKey(
+        const ValueKey('feed-visibility-extended-network'),
+      );
+      await tester.tap(find.byTooltip('Hide Extended network'));
+      await tester.pump();
+      expect(tester.getRect(motion), beforeHide);
+      final movingOpacity = find.descendant(
+        of: motion,
+        matching: find.byType(FadeTransition),
+      );
+      expect(tester.widget<FadeTransition>(movingOpacity).opacity.value, 1);
+      await tester.pump(const Duration(milliseconds: 48));
+      final departure = tester.getRect(motion);
+      expect(departure.top, beforeHide.top);
+      expect(departure.height, greaterThan(0));
+      expect(departure.height, lessThan(beforeHide.height));
+      await tester.pump(const Duration(milliseconds: 110));
+      final arrival = tester.getRect(motion);
+      expect(arrival.top, greaterThan(beforeHide.top));
+      expect(arrival.height, greaterThan(0));
+      await tester.pumpAndSettle();
+      expect(motion, findsNothing);
+      expect(tester.getRect(networkRow).top, arrival.top);
+      expect(preferenceResponse['hiddenFeedIds'], isEmpty);
+      expect(saves, 1);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Show Extended network'), findsOneWidget);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(preferenceResponse['hiddenFeedIds'], ['extended-network']);
+      expect(
+        (preferenceResponse['feedOrder']! as List<String>).last,
+        'extended-network',
+      );
+      expect(activeFeed().extendedNetwork, isFalse);
+      expect(
+        find.descendant(
+          of: find.byType(TabBar),
+          matching: find.text('Extended network'),
+        ),
+        findsNothing,
+      );
+
+      router.go('/feed?source=extended-network');
+      await tester.pumpAndSettle();
+      expect(activeFeed().extendedNetwork, isTrue);
+      expect(find.byType(TabBar), findsNothing);
+      expect(
+        tester.getSemantics(find.text('Following')).flagsCollection.isSelected,
+        Tristate.isFalse,
+      );
+      await tester.tap(find.text('Following'));
+      await tester.pumpAndSettle();
+      expect(activeFeed().extendedNetwork, isFalse);
+      router.go('/feed?source=extended-network');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Manage feeds'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ReorderableListView>(find.byType(ReorderableListView))
+            .itemCount,
+        2,
+      );
+      expect(
+        tester
+            .getSemantics(find.text('Following'))
+            .getSemanticsData()
+            .customSemanticsActionIds,
+        isNotEmpty,
+      );
+      expect(
+        tester
+            .getSemantics(find.text('Extended network'))
+            .getSemanticsData()
+            .customSemanticsActionIds,
+        anyOf(isNull, isEmpty),
+      );
+      final beforeRestore = tester.getRect(networkRow);
+      await tester.tap(find.byTooltip('Show Extended network'));
+      await tester.pump();
+      expect(tester.getRect(motion), beforeRestore);
+      expect(tester.widget<FadeTransition>(movingOpacity).opacity.value, 1);
+      await tester.pumpAndSettle();
+      expect(preferenceResponse['hiddenFeedIds'], ['extended-network']);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(preferenceResponse['hiddenFeedIds'], isEmpty);
+      expect(
+        (preferenceResponse['feedOrder']! as List<String>).last,
+        'extended-network',
+      );
+      expect(saves, 3);
+
+      await tester.tap(find.byTooltip('Manage feeds'));
+      await tester.pumpAndSettle();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 164);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpAndSettle();
+      final following = find.widgetWithText(ListTile, 'Following');
+      final followingOrigin = tester.getRect(following);
+      await tester.tap(find.byTooltip('Hide Following'));
+      await tester.pump();
+      final offscreenMotion = find.byKey(
+        const ValueKey('feed-visibility-following'),
+      );
+      expect(tester.getRect(offscreenMotion), followingOrigin);
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(
+        tester.getSize(offscreenMotion).height,
+        inExclusiveRange(0, followingOrigin.height),
+      );
+      await tester.pumpAndSettle();
+      final showFollowing = find.byTooltip('Show Following');
+      expect(showFollowing.hitTestable(), findsNothing);
+      await tester.drag(
+        find.byType(ReorderableListView),
+        const Offset(0, -140),
+      );
+      await tester.pumpAndSettle();
+      expect(showFollowing.hitTestable(), findsOneWidget);
+      expect(saves, 3);
+    },
+  );
+
+  for (final source in [null, 'extended-network']) {
+    testWidgets(
+      'Home waits for prefs before choosing ${source ?? 'the default feed'}',
+      (tester) async {
+        final gate = Completer<void>();
+        var timelineReads = 0;
+        var extendedReads = 0;
+        var projectReads = 0;
+        final dio = Dio(BaseOptions(baseUrl: 'https://appview.example.com'));
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (request, handler) async {
+              await gate.future;
+              handler.resolve(
+                Response(
+                  requestOptions: request,
+                  data: <String, Object>{
+                    'feedOrder': [
+                      'projects:knitting',
+                      'following',
+                      'extended-network',
+                    ],
+                    'hiddenFeedIds': ['following', 'extended-network'],
+                    'revision': 1,
+                  },
+                ),
+              );
+            },
+          ),
+        );
+        await _pumpProjects(
+          tester,
+          FakeProjectRepository(
+            onListProjects: ({required query, limit, cursor}) async {
+              projectReads++;
+              return const PostPage(items: []);
+            },
+          ),
+          following: true,
+          source: source,
+          craftTypes: [ProjectOptionCatalogs.craftTypes.first],
+          preferencesDio: dio,
+          timelineRepository: FakePostRepository(
+            onListTimeline: ({cursor, limit}) async {
+              timelineReads++;
+              return const TimelinePage(items: []);
+            },
+            onListExtendedNetwork: ({cursor, limit}) async {
+              extendedReads++;
+              return const TimelinePage(items: []);
+            },
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.byType(TabBar), findsNothing);
+        expect(find.byType(FeedPage), findsNothing);
+        expect([timelineReads, extendedReads, projectReads], [0, 0, 0]);
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Knitting'), findsOneWidget);
+        expect(timelineReads, 0);
+        if (source == null) {
+          expect(find.widgetWithText(TabBar, 'Knitting'), findsOneWidget);
+          expect(extendedReads, 0);
+          expect(projectReads, 1);
+        } else {
+          expect(find.byType(TabBar), findsNothing);
+          expect(find.byType(FeedPage), findsOneWidget);
+          expect(extendedReads, 1);
+          expect(projectReads, 0);
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'Manage feeds reloads conflicting settings and prevents stale writes',
+    (tester) async {
+      var reads = 0;
+      final revisions = <int>[];
+      final firstWrite = Completer<void>();
+      final dio = Dio(BaseOptions(baseUrl: 'https://appview.example.com'));
+      dio.interceptors
+        ..add(
+          InterceptorsWrapper(
+            onRequest: (request, handler) async {
+              Response<Map<String, Object>> response(
+                Map<String, Object> data, {
+                int status = 200,
+              }) => Response(
+                requestOptions: request,
+                data: data,
+                statusCode: status,
+              );
+              void reject(int status, String error) => handler.reject(
+                DioException.badResponse(
+                  statusCode: status,
+                  requestOptions: request,
+                  response: response({'error': error}, status: status),
+                ),
+                true,
+              );
+              if (request.method == 'GET') {
+                reads++;
+                if (reads == 2) {
+                  reject(503, 'unavailable');
+                } else {
+                  handler.resolve(
+                    response({
+                      'feedOrder': [
+                        'following',
+                        'extended-network',
+                        'projects:knitting',
+                      ],
+                      'hiddenFeedIds': reads > 2
+                          ? ['projects:knitting']
+                          : <String>[],
+                      'revision': reads > 2 ? 4 : 3,
+                    }),
+                  );
+                }
+                return;
+              }
+              final body = request.data! as Map<String, Object>;
+              revisions.add(body['revision']! as int);
+              if (revisions.length == 1) {
+                await firstWrite.future;
+                reject(409, 'home_feed_preferences_conflict');
+              } else if (revisions.length == 2) {
+                reject(503, 'unavailable');
+              } else {
+                handler.resolve(response({...body, 'revision': 5}));
+              }
+            },
+          ),
+        )
+        ..add(const ErrorMappingInterceptor());
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            testMemberBrowsingOverride,
+            authSessionProvider.overrideWith(SignedOutAuthSession.new),
+            accountDioProvider(testMemberBrowsingAudience.lease.session.account)
+                .overrideWith((ref) async => dio),
+            preferredProjectCraftsProvider.overrideWithValue([
+              ProjectOptionCatalogs.craftTypes.first,
+            ]),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightThemeData,
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push<Object?>(
+                    MaterialPageRoute<Object?>(
+                      builder: (_) => const ManageFeedsPage(),
+                    ),
+                  ),
+                  child: const Text('Open feeds'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open feeds'));
+      await tester.pumpAndSettle();
+      VoidCallback hide(String feed) => tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is IconButton && widget.tooltip == 'Hide $feed',
+            ),
+          )
+          .onPressed!;
+      final hideFollowing = hide('Following');
+      final hideNetwork = hide('Extended network');
+      hideFollowing();
+      hideNetwork();
+      await tester.pump();
+      expect(revisions, isEmpty);
+      expect(
+        find.byKey(const ValueKey('feed-visibility-following')),
+        findsNothing,
+      );
+      expect(find.byTooltip('Show Following'), findsOneWidget);
+      expect(find.byTooltip('Show Extended network'), findsNothing);
+      expect(
+        tester.getCenter(find.text('Following')).dy,
+        greaterThan(tester.getCenter(find.text('Knitting')).dy),
+      );
+      final save = find.widgetWithText(TextButton, 'Save');
+      await tester.tap(save);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(revisions, [3]);
+      expect(tester.widget<TextButton>(save).onPressed, isNull);
+      expect(find.byType(ReorderableListView), findsNothing);
+      firstWrite.complete();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('This edit wasn’t saved.'), findsOneWidget);
+      expect(find.text('Could not load your feed settings.'), findsOneWidget);
+      expect(find.byTooltip('Hide Following'), findsNothing);
+      hideNetwork();
+      await tester.pumpAndSettle();
+      expect(revisions, [3]);
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Show Knitting'), findsOneWidget);
+      expect(find.byTooltip('Hide Following'), findsOneWidget);
+      await tester.tap(find.byTooltip('Hide Extended network'));
+      await tester.pumpAndSettle();
+      expect(revisions, [3]);
+      expect(find.byTooltip('Show Extended network'), findsOneWidget);
+      expect(
+        find.byTooltip('At least one feed must stay visible'),
+        findsOneWidget,
+      );
+      expect(find.byType(ReorderableListView), findsNothing);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(revisions, [3, 4]);
+      expect(
+        find.text('Could not save your feed settings. Try again.'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Show Extended network'), findsOneWidget);
+      expect(tester.widget<TextButton>(save).onPressed, isNotNull);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(revisions, [3, 4, 4]);
+      expect(find.text('Open feeds'), findsOneWidget);
+    },
+  );
 
   testWidgets('Extended network retains its own rows, attribution and scroll', (
     tester,
@@ -389,6 +967,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('All crafts'), findsOneWidget);
+    expect(find.byTooltip('Manage feeds'), findsNothing);
     expect(queries.single.craftTypes, isEmpty);
     final allCrafts = find.byKey(const PageStorageKey<String>('projects_tab_'));
     final scroll = tester.widget<CustomScrollView>(allCrafts).controller!;
@@ -500,6 +1079,7 @@ void main() {
           ProviderScope(
             overrides: [
               testMemberBrowsingOverride,
+              testDefaultHomeFeedPreferencesOverride,
               authSessionProvider.overrideWith(
                 () => SignedInAuthSession(did: 'did:plc:alice'),
               ),
@@ -717,7 +1297,7 @@ void main() {
         );
     await tester.pumpAndSettle();
     expect(
-      tabs.controller!.index,
+      tester.widget<TabBar>(find.byType(TabBar)).controller!.index,
       2 +
           ProjectOptionCatalogs.craftTypesForPreferences(['quilting'])
               .indexWhere(
@@ -809,6 +1389,7 @@ void main() {
       ProviderScope(
         overrides: [
           testMemberBrowsingOverride,
+          testDefaultHomeFeedPreferencesOverride,
           authSessionProvider.overrideWith(
             () => SignedInAuthSession(did: 'did:plc:alice'),
           ),
@@ -1420,6 +2001,7 @@ void main() {
       ProviderScope(
         overrides: [
           testMemberBrowsingOverride,
+          testDefaultHomeFeedPreferencesOverride,
           authSessionProvider.overrideWith(SignedOutAuthSession.new),
           activeLanguagePreferencesProvider.overrideWith(
             (ref) => const LanguagePreferences(
@@ -1586,6 +2168,7 @@ void main() {
       ProviderScope(
         overrides: [
           testMemberBrowsingOverride,
+          testDefaultHomeFeedPreferencesOverride,
           authSessionProvider.overrideWith(SignedOutAuthSession.new),
           activeLanguagePreferencesProvider.overrideWith(
             (ref) => const LanguagePreferences(

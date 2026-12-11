@@ -9,6 +9,7 @@ export const settingsGroups = [
 			['appearance', 'Appearance'],
 			['customisation', 'Customisation'],
 			['languages', 'Languages'],
+			['manage-feeds', 'Manage feeds'],
 			['notifications', 'Notifications'],
 			['messaging', 'Direct messages'],
 			['privacy', 'Privacy']

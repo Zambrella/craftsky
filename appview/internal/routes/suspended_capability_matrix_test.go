@@ -369,6 +369,7 @@ func TestEveryAuthenticatedV1MutationHasExactSuspensionClassification(t *testing
 		"POST /v1/saved-post-folders",
 		"POST /v1/search/recent",
 		"PUT /v1/billing/account",
+		"PUT /v1/home/feed-preferences",
 		"PUT /v1/languages/preferences",
 	}
 	wantDenied := []string{
@@ -378,9 +379,11 @@ func TestEveryAuthenticatedV1MutationHasExactSuspensionClassification(t *testing
 		"POST /v1/billing/web-management",
 		"POST /v1/chat/sync",
 		"PUT /v1/chat/push-preferences",
+		"PUT /v1/chat/notification-preferences",
 		"PUT /v1/chat/connection",
 		"POST /v1/chat/conversations",
 		"PUT /v1/chat/conversations/{id}/read",
+		"PUT /v1/chat/read",
 		"POST /v1/chat/conversations/{id}/accept",
 		"PUT /v1/chat/conversations/{id}/mute",
 		"DELETE /v1/chat/conversations/{id}/mute",
@@ -389,6 +392,7 @@ func TestEveryAuthenticatedV1MutationHasExactSuspensionClassification(t *testing
 		"PUT /v1/chat/incoming-policy",
 		"POST /v1/chat/conversations/{id}/messages",
 		"DELETE /v1/chat/conversations/{id}/messages/{messageId}",
+		"PUT /v1/chat/conversations/{id}/messages/{messageId}/reaction",
 		"POST /v1/chat/authorization",
 		"PATCH /v1/posts/{did}/{rkey}",
 		"DELETE /v1/posts/{did}/{rkey}/likes",

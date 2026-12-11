@@ -687,13 +687,29 @@ export interface ChatActor {
 	displayName?: string;
 	avatar?: string;
 }
-export interface ChatMessage {
+export interface ChatMessageReference {
 	id: string;
 	kind: 'text' | 'deleted' | 'unsupported';
-	revision: string;
-	sentAt: string;
 	senderDid?: DID;
 	text?: string;
+	embedUrl?: string;
+}
+export interface ChatReaction {
+	value: string;
+	senderDid: DID;
+	createdAt: string;
+}
+export interface ChatLinkFacet {
+	start: number;
+	end: number;
+	url: string;
+}
+export interface ChatMessage extends ChatMessageReference {
+	revision: string;
+	sentAt: string;
+	replyTo?: ChatMessageReference;
+	reactions?: ChatReaction[];
+	links?: ChatLinkFacet[];
 }
 export interface ChatConversation {
 	id: string;
@@ -703,7 +719,9 @@ export interface ChatConversation {
 	unreadCount: number;
 	canSend: boolean;
 	peer: ChatActor;
+	peerBlocked?: boolean;
 	lastMessage?: ChatMessage;
+	lastReaction?: ChatReaction & { message: ChatMessageReference };
 }
 export interface ChatDetails {
 	conversation: ChatConversation;
@@ -742,6 +760,14 @@ export interface ChatSync {
 export interface ChatIncomingSetting {
 	allowIncoming: 'everyone' | 'following' | 'nobody';
 	persisted: boolean;
+}
+export interface ChatNotificationSetting {
+	include: 'all' | 'follows';
+	push: boolean;
+}
+export interface ChatNotificationPreferences {
+	chat: ChatNotificationSetting;
+	chatRequest: ChatNotificationSetting;
 }
 export interface VideoUploadLimits {
 	customThumbnail?: boolean;
@@ -820,4 +846,9 @@ export interface VisibilitySetting {
 	hideFromLoggedOut: boolean;
 	expectedCid: string;
 	pending?: VisibilityIntent;
+}
+export interface HomeFeedPreferences {
+	feedOrder: string[];
+	hiddenFeedIds: string[];
+	revision: number;
 }

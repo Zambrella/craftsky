@@ -61,6 +61,10 @@
 	import { APITransport } from '#lib/api/transport.ts';
 	import { isCanceled } from '#lib/api/error-message.ts';
 	import { MessagesSession, messagesSessionContext } from '../messages/session';
+	import {
+		HomeFeedSettings,
+		homeFeedSettingsContext
+	} from '../social/home-feed-settings.svelte';
 	let {
 		session,
 		accounts,
@@ -94,8 +98,12 @@
 				navigationDepth +
 					(navigation.type === 'popstate' ? navigation.delta : 1),
 				navigation.type === 'popstate',
-				(/^\/feed(?:\/filters)?\/?$/.test(navigation.from.url.pathname) &&
-					/^\/feed(?:\/filters)?\/?$/.test(navigation.to.url.pathname)) ||
+				(/^\/feed(?:\/(?:filters|manage))?\/?$/.test(
+					navigation.from.url.pathname
+				) &&
+					/^\/feed(?:\/(?:filters|manage))?\/?$/.test(
+						navigation.to.url.pathname
+					)) ||
 					(navigation.from.url.pathname === '/search' &&
 						navigation.to.url.pathname === '/search' &&
 						navigation.from.url.searchParams.get('q') ===
@@ -144,6 +152,15 @@
 		}
 		return undefined;
 	});
+	async function replaceRoute(destination: string) {
+		replacing = true;
+		try {
+			await goto(destination, { replaceState: true });
+		} finally {
+			replacing = false;
+		}
+	}
+	setContext('craftsky-replace-route', replaceRoute);
 	setContext('craftsky-return', async (destination: string) => {
 		// A route can render controls before its afterNavigate callback has run.
 		// Settle that transition before choosing an entry to return to.
@@ -159,14 +176,7 @@
 				returning = resolve;
 				history.back();
 			});
-		} else {
-			replacing = true;
-			try {
-				await goto(destination, { replaceState: true });
-			} finally {
-				replacing = false;
-			}
-		}
+		} else await replaceRoute(destination);
 	});
 	setContext('craftsky-back', async (event: MouseEvent) => {
 		if (
@@ -269,6 +279,9 @@
 	);
 
 	setContext('craftsky-api', api);
+	const homeFeedSettings = new HomeFeedSettings(api.homeFeeds);
+	setContext(homeFeedSettingsContext, homeFeedSettings);
+	onDestroy(() => homeFeedSettings.dispose());
 	$effect(() => {
 		const access = subscriptionAccess.confirmed;
 		if (access && !access.givesAccess) untrack(() => profilePins(api).clear());
@@ -745,7 +758,7 @@
 			active(key) &&
 			key === 'home' &&
 			page.url.pathname === '/feed' &&
-			!page.url.search
+			(!page.url.search || page.url.search === '?source=following')
 		) {
 			event.preventDefault();
 			window.scrollTo({
@@ -962,7 +975,7 @@
 			onProfile={(profile) => (identity = profile)}
 		/>
 	</aside>{/if}
-{#if ready && !expired && !accountMenu && !drawer && eligibility?.state === 'eligible' && onboarding?.completed && ((page.url.pathname === '/feed' && !page.url.searchParams.get('craft')) || ownProfile)}<button
+{#if ready && !expired && !accountMenu && !drawer && eligibility?.state === 'eligible' && onboarding?.completed && ((page.url.pathname === '/feed' && homeFeedSettings.activeFeedId && !homeFeedSettings.activeFeedId.startsWith('projects:')) || ownProfile)}<button
 		class="button compose-fab"
 		onclick={choosePostType}
 		aria-label="Create post"><Icon name="plus" />New post</button
