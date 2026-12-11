@@ -2,8 +2,10 @@ package chat
 
 import (
 	"encoding/json"
-	"github.com/bluesky-social/indigo/atproto/syntax"
 	"sort"
+	"time"
+
+	"github.com/bluesky-social/indigo/atproto/syntax"
 )
 
 // Events contain reviewed operational fields only; unknown prose and message
@@ -14,6 +16,9 @@ type logEvent struct {
 	ConversationID ConversationID
 	MessageID      MessageID
 	SenderDID      syntax.DID
+	ReactionTarget syntax.DID
+	ReactionAt     string
+	reactionValue  string
 }
 type logPage struct {
 	Cursor string
@@ -48,6 +53,13 @@ func decodeLogPage(raw []byte) (logPage, error) {
 					DID string `json:"did"`
 				} `json:"sender"`
 			} `json:"message"`
+			Reaction *struct {
+				Sender struct {
+					DID string `json:"did"`
+				} `json:"sender"`
+				CreatedAt string `json:"createdAt"`
+				Value     string `json:"value"`
+			} `json:"reaction"`
 		}
 		if err := json.Unmarshal(item, &envelope); err != nil {
 			return logPage{}, errorsProviderCause(err)
@@ -61,6 +73,10 @@ func decodeLogPage(raw []byte) (logPage, error) {
 			event.Kind = "message"
 		case "chat.bsky.convo.defs#logDeleteMessage":
 			event.Kind = "delete"
+		case "chat.bsky.convo.defs#logAddReaction":
+			event.Kind = "reactionAdd"
+		case "chat.bsky.convo.defs#logRemoveReaction":
+			event.Kind = "reaction"
 		case "chat.bsky.convo.defs#logAcceptConvo":
 			event.Kind = "accept"
 		case "chat.bsky.convo.defs#logLeaveConvo":
@@ -74,7 +90,18 @@ func decodeLogPage(raw []byte) (logPage, error) {
 				return logPage{}, ErrProviderResponse
 			}
 			event.ConversationID = id
-			if envelope.Message != nil {
+			if event.Kind == "reactionAdd" {
+				if message, reaction := envelope.Message, envelope.Reaction; message != nil && message.Sender != nil && reaction != nil {
+					// The value is used in memory to fingerprint the exact reaction.
+					event.MessageID, _ = ParseMessageID(message.ID)
+					event.ReactionTarget, _ = syntax.ParseDID(message.Sender.DID)
+					event.SenderDID, _ = syntax.ParseDID(reaction.Sender.DID)
+					if at, err := time.Parse(time.RFC3339Nano, reaction.CreatedAt); err == nil && ValidateReactionValue(reaction.Value) == nil {
+						event.ReactionAt = at.UTC().Format(time.RFC3339Nano)
+						event.reactionValue = reaction.Value
+					}
+				}
+			} else if envelope.Message != nil && event.Kind != "reaction" {
 				event.MessageID, err = ParseMessageID(envelope.Message.ID)
 				if err != nil {
 					return logPage{}, ErrProviderResponse

@@ -9,15 +9,22 @@ void main() {
       'original attempt and newer draft', () {
     final first = ChatOperationId.parse('00000000-0000-4000-8000-000000000123');
     final next = ChatOperationId.parse('00000000-0000-4000-8000-000000000456');
-    final uncertain = const ChatDraft.empty()
+    final target = ChatMessageId.parse('original-reply-target');
+    final newer = ChatMessageId.parse('newer-reply-target');
+    final submitted = const ChatDraft.empty()
         .edit('private-original')
-        .beginSend(first)
-        .markUncertain()
-        .edit('private-newer');
+        .setReplyTo(target)
+        .beginSend(first);
+    expect(submitted.composerReplyTo, isNull);
+    final uncertain = ChatDraft.fromStorage(submitted.toStorage())
+        .edit('private-newer')
+        .setReplyTo(newer);
     expect(() => uncertain.repeatUncertain(first), throwsStateError);
     final retry = uncertain.repeatUncertain(next);
     expect(retry.pending!.operationId, next);
     expect(retry.pending!.text, 'private-original');
+    expect(retry.pending!.replyTo, target);
+    expect(retry.composerReplyTo, newer);
     expect(retry.text, 'private-newer');
     expect(
       retry

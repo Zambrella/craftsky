@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/atclient"
@@ -44,13 +45,14 @@ func methodAudience(verb string, method syntax.NSID) (string, bool) {
 		switch method {
 		case "chat.bsky.actor.getStatus", "chat.bsky.convo.listConvos", "chat.bsky.convo.listConvoRequests",
 			"chat.bsky.convo.getConvo", "chat.bsky.convo.getMessages", "chat.bsky.convo.getConvoAvailability",
-			"chat.bsky.convo.getConvoForMembers", "chat.bsky.convo.getUnreadCounts", "chat.bsky.convo.getLog":
+			"chat.bsky.convo.getConvoForMembers", "chat.bsky.convo.getUnreadCounts", "chat.bsky.convo.getLog", "chat.bsky.notification.getPreferences":
 			return auth.ChatServiceAudience, true
 		}
 	} else if verb == http.MethodPost {
 		switch method {
 		case "chat.bsky.convo.sendMessage", "chat.bsky.convo.updateRead", "chat.bsky.convo.acceptConvo",
-			"chat.bsky.convo.muteConvo", "chat.bsky.convo.unmuteConvo", "chat.bsky.convo.leaveConvo", "chat.bsky.convo.deleteMessageForSelf":
+			"chat.bsky.convo.muteConvo", "chat.bsky.convo.unmuteConvo", "chat.bsky.convo.leaveConvo", "chat.bsky.convo.deleteMessageForSelf",
+			"chat.bsky.convo.addReaction", "chat.bsky.convo.removeReaction", "chat.bsky.notification.putPreferences":
 			return auth.ChatServiceAudience, true
 		case "com.atproto.moderation.createReport":
 			return auth.ChatReportAudience, true
@@ -123,7 +125,11 @@ func (transport *Transport) callFixed(ctx context.Context, verb string, method s
 	if out == nil {
 		return nil
 	}
-	if err := json.Unmarshal(raw, out); err != nil {
+	decode := json.Unmarshal
+	if _, rawResponse := out.(*json.RawMessage); !rawResponse && strings.HasPrefix(method.String(), "chat.bsky.convo.") {
+		decode = unmarshalChatRecordViews
+	}
+	if err := decode(raw, out); err != nil {
 		return errors.Join(ErrProviderResponse, err)
 	}
 	return nil

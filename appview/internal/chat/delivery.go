@@ -171,7 +171,11 @@ func (dispatcher *DeliveryDispatcher) ProcessOne(ctx context.Context) (processed
 }
 
 func (dispatcher *DeliveryDispatcher) processClaim(ctx context.Context, owner syntax.DID, item chatdb.ChatPushDelivery, initial chatdb.ChatDeliveryMetadataRow) (bool, error) {
-	required := rpcScopes("chat.bsky.actor.getStatus", "chat.bsky.convo.getConvo")
+	methods := []syntax.NSID{"chat.bsky.actor.getStatus", "chat.bsky.convo.getConvo"}
+	if initial.Kind == "reaction" {
+		methods = append(methods, "chat.bsky.convo.getMessages")
+	}
+	required := rpcScopes(methods...)
 	parent, err := dispatcher.selector.SelectForCapability(ctx, owner, required)
 	if err != nil {
 		return false, err
@@ -232,14 +236,14 @@ func (dispatcher *DeliveryDispatcher) processClaim(ctx context.Context, owner sy
 		if currentPeer != peer {
 			return ErrInaccessibleConversation
 		}
-		if view.Muted || view.UnreadCount <= 0 || view.LastMessage == nil {
+		if view.Muted {
 			return errDeliverySuppressed
 		}
 		blocked, err := dispatcher.service.blocked(ctx, owner, peer)
 		if err != nil {
 			return err
 		}
-		if blocked {
+		if blocked || conversationHasBlock(view) {
 			return ErrBlocked
 		}
 		var metadata chatdb.ChatDeliveryMetadataRow
@@ -260,12 +264,19 @@ func (dispatcher *DeliveryDispatcher) processClaim(ctx context.Context, owner sy
 		if (metadata.Kind == "request") != (*view.Status == "request") {
 			return errDeliverySuppressed
 		}
-		latest := messageFromView(view.LastMessage.ConvoDefs_MessageView, view.LastMessage.ConvoDefs_DeletedMessageView, view.LastMessage.ConvoDefs_SystemMessageView)
-		if latest.Kind != "text" || latest.SenderDID != peer {
-			return errDeliverySuppressed
-		}
-		if metadata.Kind != "request" && string(latest.ID) != metadata.MessageID {
-			return errDeliverySuppressed
+		isReaction := metadata.Kind == "reaction"
+		if isReaction {
+			if err := dispatcher.service.recheckReaction(ctx, transport, owner, peer, conversationID, metadata); err != nil {
+				return err
+			}
+		} else {
+			if view.UnreadCount <= 0 || view.LastMessage == nil {
+				return errDeliverySuppressed
+			}
+			latest := messageFromView(view.LastMessage.ConvoDefs_MessageView, view.LastMessage.ConvoDefs_DeletedMessageView, view.LastMessage.ConvoDefs_SystemMessageView)
+			if latest.Kind != "text" || latest.SenderDID != peer || (metadata.Kind != "request" && string(latest.ID) != metadata.MessageID) {
+				return errDeliverySuppressed
+			}
 		}
 		summary, err := conversationFromView(owner, view)
 		if err != nil {
@@ -282,6 +293,7 @@ func (dispatcher *DeliveryDispatcher) processClaim(ctx context.Context, owner sy
 			Chat: &push.ChatRouting{
 				OpenReference:        uuid.UUID(metadata.OpenReference.Bytes).String(),
 				AcceptedConversation: summary.Status == "accepted",
+				Reaction:             isReaction,
 			},
 			AccountSubscriptionID: uuid.UUID(metadata.RoutingID.Bytes).String(),
 			ActorDisplayName:      chatSenderName(summary.Peer),

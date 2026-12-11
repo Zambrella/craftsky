@@ -940,6 +940,19 @@ class _ChatRepository implements ChatRepository {
     },
   });
   @override
+  Future<ChatNotificationPreferences> notificationPreferences() async =>
+      const ChatNotificationPreferences(
+        chat: ChatNotificationRule(
+          include: ChatNotificationAudience.all,
+          push: true,
+        ),
+        chatRequest: ChatNotificationRule(
+          include: ChatNotificationAudience.all,
+          push: true,
+        ),
+      );
+
+  @override
   Future<bool> pushPreference() async => true;
   @override
   Future<ChatPolicySetting> incomingPolicy() async => ChatPolicySetting.fromMap(

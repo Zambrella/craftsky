@@ -112,6 +112,58 @@ enum ChatConnectionState {
 
 enum ChatIncomingPolicy { everyone, following, nobody }
 
+enum ChatNotificationAudience { all, follows }
+
+@immutable
+final class ChatNotificationRule {
+  const new({required this.include, required this.push});
+
+  factory fromMap(Object? raw) {
+    if (raw is! Map<String, dynamic>) {
+      throw const FormatException('Invalid messaging notification preferences');
+    }
+    final audience = raw['include'];
+    final push = raw['push'];
+    if (audience is! String ||
+        !ChatNotificationAudience.values.any(
+          (value) => value.name == audience,
+        ) ||
+        push is! bool) {
+      throw const FormatException('Invalid messaging notification preferences');
+    }
+    return ChatNotificationRule(
+      include: ChatNotificationAudience.values.byName(audience),
+      push: push,
+    );
+  }
+
+  final ChatNotificationAudience include;
+  final bool push;
+
+  ChatNotificationRule copyWith({
+    ChatNotificationAudience? include,
+    bool? push,
+  }) => ChatNotificationRule(
+    include: include ?? this.include,
+    push: push ?? this.push,
+  );
+
+  Map<String, Object> toMap() => {'include': include.name, 'push': push};
+}
+
+@immutable
+final class ChatNotificationPreferences {
+  const new({required this.chat, required this.chatRequest});
+
+  factory fromMap(Map<String, dynamic> map) => ChatNotificationPreferences(
+    chat: ChatNotificationRule.fromMap(map['chat']),
+    chatRequest: ChatNotificationRule.fromMap(map['chatRequest']),
+  );
+
+  final ChatNotificationRule chat;
+  final ChatNotificationRule chatRequest;
+}
+
 enum ChatView { inbox, conversation, none }
 
 @immutable

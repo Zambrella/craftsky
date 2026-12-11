@@ -91,7 +91,7 @@ void main() {
         }
 
         await menu(_peerText);
-        expect(find.text('Delete for me'), findsNothing);
+        expect(find.text('Delete for me'), findsOneWidget);
         expect(reported, isNull);
         expect(find.text('Report message'), findsOneWidget);
         expect(

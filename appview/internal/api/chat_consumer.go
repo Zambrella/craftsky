@@ -25,10 +25,12 @@ type ChatConsumer interface {
 	History(context.Context, auth.AuthInfo, chat.ConversationID, chat.Continuation, int) (chat.MessagePage, error)
 	Receipt(context.Context, auth.AuthInfo, uuid.UUID) (chat.OperationReceipt, error)
 	UpdateRead(context.Context, auth.AuthInfo, chat.ConversationID, chat.MessageID) (chat.Conversation, error)
+	MarkAllRead(context.Context, auth.AuthInfo, string) (chat.ReadResult, error)
 	Accept(context.Context, auth.AuthInfo, chat.ConversationID) (chat.Conversation, error)
 	SetMuted(context.Context, auth.AuthInfo, chat.ConversationID, bool) (chat.Conversation, error)
 	Leave(context.Context, auth.AuthInfo, chat.ConversationID) error
 	DeleteMessage(context.Context, auth.AuthInfo, chat.ConversationID, chat.MessageID) error
+	SetReaction(context.Context, auth.AuthInfo, chat.ConversationID, chat.MessageID, string, bool) (chat.Message, error)
 	Report(context.Context, auth.AuthInfo, uuid.UUID, chat.ConversationID, chat.MessageID, string, *string) (chat.OperationReceipt, error)
 	ReportConversation(context.Context, auth.AuthInfo, uuid.UUID, chat.ConversationID, string, *string) (chat.OperationReceipt, error)
 	UnreadCounts(context.Context, auth.AuthInfo) (chat.UnreadCounts, error)
@@ -36,6 +38,8 @@ type ChatConsumer interface {
 	IncomingPolicy(context.Context, auth.AuthInfo) (chat.IncomingPolicy, error)
 	PushPreference(context.Context, auth.AuthInfo) (chat.PushPreference, error)
 	SetPushPreference(context.Context, auth.AuthInfo, bool) (chat.PushPreference, error)
+	GetNotificationPreferences(context.Context, auth.AuthInfo) (chat.NotificationPreferences, error)
+	SetNotificationPreferences(context.Context, auth.AuthInfo, chat.NotificationPreferenceUpdate) (chat.NotificationPreferences, error)
 	Heartbeat(context.Context, auth.AuthInfo, chat.ViewActivity) (chat.SyncSnapshot, error)
 	NotificationOpen(context.Context, auth.AuthInfo, uuid.UUID) (chat.NotificationTarget, error)
 }
@@ -103,7 +107,7 @@ func ChatConsumerHandler(service ChatConsumer, action string) http.Handler {
 		var err error
 		var id chat.ConversationID
 		switch action {
-		case "conversation", "details", "history", "read", "accept", "mute", "unmute", "leave", "deleteMessage":
+		case "conversation", "details", "history", "read", "accept", "mute", "unmute", "leave", "deleteMessage", "reaction":
 			id, err = chat.ParseConversationID(r.PathValue("id"))
 		}
 		if err != nil {
@@ -185,10 +189,29 @@ func ChatConsumerHandler(service ChatConsumer, action string) http.Handler {
 				MessageID chat.MessageID `json:"messageId"`
 			}
 			err = decodeChatJSON(w, r, &request)
-			if request.MessageID == "" {
+			execute = func() (any, error) { return service.UpdateRead(ctx, info, id, request.MessageID) }
+		case "markAllRead":
+			var request struct {
+				Status string `json:"status"`
+			}
+			err = decodeChatJSON(w, r, &request)
+			execute = func() (any, error) { return service.MarkAllRead(ctx, info, request.Status) }
+		case "reaction":
+			var request struct {
+				Value  string `json:"value"`
+				Active *bool  `json:"active"`
+			}
+			err = decodeChatJSON(w, r, &request)
+			message, parseErr := chat.ParseMessageID(r.PathValue("messageId"))
+			if parseErr != nil || request.Active == nil {
 				err = errChatInvalidRequest
 			}
-			execute = func() (any, error) { return service.UpdateRead(ctx, info, id, request.MessageID) }
+			if err == nil {
+				err = chat.ValidateReactionValue(request.Value)
+			}
+			execute = func() (any, error) {
+				return service.SetReaction(ctx, info, id, message, request.Value, *request.Active)
+			}
 		case "accept", "mute", "unmute", "leave":
 			err = chatEmptyInput(r)
 			switch action {
@@ -250,6 +273,13 @@ func ChatConsumerHandler(service ChatConsumer, action string) http.Handler {
 				err = errChatInvalidRequest
 			}
 			execute = func() (any, error) { return service.SetPushPreference(ctx, info, *request.PushEnabled) }
+		case "notificationPreferences":
+			err = chatEmptyInput(r)
+			execute = func() (any, error) { return service.GetNotificationPreferences(ctx, info) }
+		case "setNotificationPreferences":
+			var request chat.NotificationPreferenceUpdate
+			err = decodeChatJSON(w, r, &request)
+			execute = func() (any, error) { return service.SetNotificationPreferences(ctx, info, request) }
 		case "sync":
 			var request chat.ViewActivity
 			err = decodeChatJSON(w, r, &request)

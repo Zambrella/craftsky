@@ -3,6 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 
 // UT-002 / FR-005 / AC-006. These independently exercise the Flutter path.
 void main() {
+  test(
+    'picker emoji validation keeps Unicode clusters and rejects plain text',
+    () {
+      for (final value in ['👍🏽', '🇬🇧', '👩‍🎨', '1️⃣', '❤️']) {
+        expect(isEmojiReaction(value), isTrue, reason: value);
+      }
+      for (final value in ['A', 'A\u20e3', '1', 'é', '👩A', '👍👍']) {
+        expect(isEmojiReaction(value), isFalse, reason: value);
+      }
+      // Preserve support for inbound reactions and removing them by value.
+      expect(isValidReaction('A'), isTrue);
+    },
+  );
+
   test('message text preserves independent grapheme and UTF-8 limits', () {
     final byteBoundary = 'a${'\u0301' * 4999}';
     final cases = <(String, String, bool)>[

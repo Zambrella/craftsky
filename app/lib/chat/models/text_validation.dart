@@ -48,6 +48,20 @@ MessageValidationError? validateMessageText(String text) {
   return null;
 }
 
+bool isValidReaction(String value) =>
+    value.trim().isNotEmpty &&
+    _isWellFormed(value) &&
+    utf8.encode(value).length <= 64 &&
+    value.characters.length == 1;
+
+final _emojiReaction = RegExp(
+  r'\p{Extended_Pictographic}|\p{Emoji_Presentation}|^[#*0-9]\uFE0F?\u20E3$',
+  unicode: true,
+);
+
+bool isEmojiReaction(String value) =>
+    isValidReaction(value) && _emojiReaction.hasMatch(value);
+
 bool _isWellFormed(String text) {
   for (var index = 0; index < text.length; index++) {
     final unit = text.codeUnitAt(index);

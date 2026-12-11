@@ -41,18 +41,66 @@ func decodeMessage(raw json.RawMessage, owner, peer syntax.DID) (Message, error)
 	message := Message{ID: envelope.ID, Revision: envelope.Rev, Kind: "unsupported", SentAt: sentAt.UTC().Format(time.RFC3339Nano)}
 	switch envelope.Type {
 	case "chat.bsky.convo.defs#messageView":
-		var view upstream.ConvoDefs_MessageView
-		if err := json.Unmarshal(raw, &view); err != nil {
-			return Message{}, errorsProviderCause(err)
-		}
-		mapped := messageFromView(&view, nil, nil)
-		if mapped.SenderDID == owner || mapped.SenderDID == peer {
-			message.Kind, message.SenderDID, message.Text = mapped.Kind, mapped.SenderDID, mapped.Text
-		}
+		return decodeMessageView(raw, owner, peer)
 	case "chat.bsky.convo.defs#deletedMessageView":
 		message.Kind = "deleted"
 	}
 	return message, nil
+}
+
+func decodeMessageView(raw json.RawMessage, owner, peer syntax.DID) (Message, error) {
+	// The pinned Indigo view handles reactions but predates reply previews.
+	var view struct {
+		upstream.ConvoDefs_MessageView
+		ReplyTo *upstream.ConvoDefs_MessageView `json:"replyTo"`
+	}
+	if err := unmarshalChatRecordViews(raw, &view); err != nil {
+		return Message{}, errorsProviderCause(err)
+	}
+	if (view.LexiconTypeID != "" && view.LexiconTypeID != "chat.bsky.convo.defs#messageView") ||
+		!validOpaqueID(view.Id) || len(view.Rev) > 512 {
+		return Message{}, ErrProviderResponse
+	}
+	sentAt, err := time.Parse(time.RFC3339Nano, view.SentAt)
+	if err != nil {
+		return Message{}, ErrProviderResponse
+	}
+	message := messageFromView(&view.ConvoDefs_MessageView, nil, nil)
+	message.SentAt = sentAt.UTC().Format(time.RFC3339Nano)
+	if message.SenderDID == "" || (message.SenderDID != owner && message.SenderDID != peer) {
+		return Message{ID: message.ID, Revision: message.Revision, Kind: "unsupported", SentAt: message.SentAt}, nil
+	}
+	if reply := view.ReplyTo; reply != nil && validOpaqueID(reply.Id) && MessageID(reply.Id) != message.ID {
+		preview := &ReplyPreview{ID: MessageID(reply.Id), Kind: "unsupported"}
+		switch reply.LexiconTypeID {
+		case "chat.bsky.convo.defs#deletedMessageView":
+			preview.Kind = "deleted"
+		case "chat.bsky.convo.defs#messageView":
+			target := messageFromView(reply, nil, nil)
+			if target.Kind == "text" && (target.SenderDID == owner || target.SenderDID == peer) {
+				preview.Kind, preview.SenderDID, preview.Text, preview.EmbedURL = target.Kind, target.SenderDID, target.Text, target.EmbedURL
+			}
+		}
+		message.ReplyTo = preview
+	}
+	if message.Kind == "text" {
+		message.Links = messageLinks(message.Text, view.Facets)
+	}
+	for _, reaction := range view.Reactions {
+		if reaction == nil || reaction.Sender == nil || ValidateReactionValue(reaction.Value) != nil {
+			continue
+		}
+		did, err := syntax.ParseDID(reaction.Sender.Did)
+		if err != nil || (did != owner && did != peer) {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339Nano, reaction.CreatedAt)
+		if err != nil {
+			continue
+		}
+		message.Reactions = append(message.Reactions, Reaction{Value: reaction.Value, SenderDID: did, CreatedAt: at.UTC().Format(time.RFC3339Nano)})
+	}
+	return *message, nil
 }
 
 func (service *Service) History(ctx context.Context, info auth.AuthInfo, id ConversationID, cursor Continuation, limit int) (MessagePage, error) {
@@ -83,7 +131,17 @@ func (service *Service) History(ctx context.Context, info auth.AuthInfo, id Conv
 			return err
 		}
 		result, err = service.historyPage(ctx, transport, info.DID, connection.Generation, id, peer, cursor, limit)
-		return err
+		if err != nil {
+			return err
+		}
+		blocked, err := service.blocked(ctx, info.DID, peer)
+		if err != nil {
+			return err
+		}
+		if blocked || conversationHasBlock(conversation) {
+			result.hidePeerReactions(info.DID)
+		}
+		return nil
 	})
 	return result, err
 }
