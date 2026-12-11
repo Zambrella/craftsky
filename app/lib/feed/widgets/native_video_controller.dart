@@ -4,17 +4,9 @@ import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_outcome.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
-
-Widget nativeVideoControls(VideoState state) => _NativeVideoControls(
-  state: state,
-  fullscreen: isFullscreen(state.context),
-);
 
 List<DeviceOrientation> nativeVideoFullscreenOrientations({
   required bool isPortraitVideo,
@@ -154,68 +146,6 @@ TextStyle nativeVideoTimestampStyle(TextStyle? base) =>
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
-class _NativeVideoControls extends StatelessWidget {
-  const new({required this.state, required this.fullscreen});
-
-  final VideoState state;
-  final bool fullscreen;
-
-  @override
-  Widget build(BuildContext context) {
-    final player = state.widget.controller.player;
-    return StreamBuilder<bool>(
-      stream: player.stream.playing,
-      initialData: player.state.playing,
-      builder: (context, playingSnapshot) => StreamBuilder<bool>(
-        stream: player.stream.completed,
-        initialData: player.state.completed,
-        builder: (context, completedSnapshot) => StreamBuilder<Duration>(
-          stream: player.stream.position,
-          initialData: player.state.position,
-          builder: (context, positionSnapshot) => StreamBuilder<Duration>(
-            stream: player.stream.duration,
-            initialData: player.state.duration,
-            builder: (context, durationSnapshot) => StreamBuilder<double>(
-              stream: player.stream.volume,
-              initialData: player.state.volume,
-              builder: (context, volumeSnapshot) {
-                final playing = playingSnapshot.data ?? false;
-                final completed = completedSnapshot.data ?? false;
-                final position = positionSnapshot.data ?? Duration.zero;
-                final duration = durationSnapshot.data ?? Duration.zero;
-                final volume = volumeSnapshot.data ?? 0;
-                return NativeVideoControlLayout(
-                  playing: playing,
-                  completed: completed,
-                  position: position,
-                  duration: duration,
-                  muted: volume == 0,
-                  fullscreen: fullscreen,
-                  onPlayPause: () => unawaited(
-                    completed
-                        ? player.seek(Duration.zero).then((_) => player.play())
-                        : player.playOrPause(),
-                  ),
-                  onSeek: (value) => unawaited(
-                    player.seek(Duration(milliseconds: value.round())),
-                  ),
-                  onMute: () =>
-                      unawaited(player.setVolume(volume == 0 ? 100 : 0)),
-                  onFullscreen: () => unawaited(
-                    fullscreen
-                        ? state.exitFullscreen()
-                        : state.enterFullscreen(),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class NativeVideoControlLayout extends StatelessWidget {
   const new({
     required this.playing,
@@ -302,8 +232,6 @@ class NativeVideoControlLayout extends StatelessWidget {
         ],
       ),
     );
-    // media-kit's fullscreen route supplies Flutter's Material, while these
-    // controls need material_ui's surface for the slider and ink effects.
     return Material(
       type: MaterialType.transparency,
       child: NativeVideoControlsVisibility(
@@ -452,138 +380,6 @@ final class NativeVideoController {
     _playbackCoordinator.release(this);
     return _disposal ??= Future<void>.sync(_adapter.dispose);
   }
-}
-
-final class MediaKitNativeVideoAdapter
-    implements NativeVideoViewAdapter, NativeVideoFullscreenAdapter {
-  new({Player? player, this._reporter = const NoopErrorReporter()})
-    : _player = player ?? Player();
-
-  final Player _player;
-  // Keep the texture attached when the video view rebuilds.
-  late final _videoController = VideoController(_player);
-  final ErrorReporter _reporter;
-  Orientation? _orientationBeforeFullscreen;
-  bool _fullscreen = false;
-
-  @override
-  bool get isFullscreen => _fullscreen;
-
-  @override
-  Stream<Object> get playbackErrors => _player.stream.error;
-
-  @override
-  Stream<bool> get playbackReadyChanges => _player.stream.width
-      .where((width) => width != null && width > 0)
-      .map((_) => true);
-
-  @override
-  Stream<bool> get playingChanges => _player.stream.playing;
-
-  @override
-  Widget buildView({required double aspectRatio}) => Builder(
-    builder: (context) => Video(
-      controller: _videoController,
-      aspectRatio: aspectRatio,
-      controls: nativeVideoControls,
-      onEnterFullscreen: () => enterFullscreen(
-        context,
-        isPortraitVideo: aspectRatio < 1,
-      ),
-      onExitFullscreen: exitFullscreen,
-    ),
-  );
-
-  @visibleForTesting
-  Future<void> enterFullscreen(
-    BuildContext context, {
-    required bool isPortraitVideo,
-  }) async {
-    _fullscreen = true;
-    if (defaultTargetPlatform != TargetPlatform.android &&
-        defaultTargetPlatform != TargetPlatform.iOS) {
-      return await defaultEnterNativeFullscreen();
-    }
-    try {
-      _orientationBeforeFullscreen = MediaQuery.orientationOf(context);
-      await Future.wait([
-        SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
-        SystemChrome.setPreferredOrientations(
-          nativeVideoFullscreenOrientations(
-            isPortraitVideo: isPortraitVideo,
-          ),
-        ),
-      ]);
-    } on Object catch (error, stackTrace) {
-      unawaited(
-        reportNativeVideoFullscreenFailure(
-          error,
-          stackTrace,
-          reporter: _reporter,
-          stage: 'fullscreen_enter',
-        ),
-      );
-    }
-  }
-
-  @visibleForTesting
-  Future<void> exitFullscreen() async {
-    _fullscreen = false;
-    if (defaultTargetPlatform != TargetPlatform.android &&
-        defaultTargetPlatform != TargetPlatform.iOS) {
-      return await defaultExitNativeFullscreen();
-    }
-    try {
-      final orientation = _orientationBeforeFullscreen;
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-      if (orientation == null) return;
-      await SystemChrome.setPreferredOrientations(
-        nativeVideoRestoreOrientations(orientation),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      await SystemChrome.setPreferredOrientations(const []);
-    } on Object catch (error, stackTrace) {
-      unawaited(
-        reportNativeVideoFullscreenFailure(
-          error,
-          stackTrace,
-          reporter: _reporter,
-          stage: 'fullscreen_exit',
-        ),
-      );
-    } finally {
-      _orientationBeforeFullscreen = null;
-    }
-  }
-
-  @override
-  Future<void> open(Uri playlist, {required bool play}) =>
-      _player.open(Media(playlist.toString()), play: play);
-
-  @override
-  Future<void> pause() => _player.pause();
-
-  @override
-  Future<void> setMuted({required bool muted}) =>
-      _player.setVolume(muted ? 0 : 100);
-
-  @override
-  Future<void> selectCaption(NativeVideoCaptionTrack? track) async {
-    if (track == null) {
-      await _player.setSubtitleTrack(SubtitleTrack.no());
-      return;
-    }
-    await _player.setSubtitleTrack(
-      SubtitleTrack.uri(
-        track.uri.toString(),
-        title: track.label,
-        language: track.language,
-      ),
-    );
-  }
-
-  @override
-  Future<void> dispose() => _player.dispose();
 }
 
 Future<void> reportNativeVideoFullscreenFailure(

@@ -4,9 +4,9 @@ import 'dart:typed_data';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/feed/providers/composer_video_controller.dart';
-import 'package:craftsky_app/feed/widgets/android_video_adapter.dart';
 import 'package:craftsky_app/feed/widgets/caption_uri_resource.dart';
 import 'package:craftsky_app/feed/widgets/native_video_controller.dart';
+import 'package:craftsky_app/feed/widgets/video_player_adapter.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/shared/errors/app_error_mapper.dart';
 import 'package:craftsky_app/shared/image/image_cache_providers.dart';
@@ -86,9 +86,11 @@ final class _NativeVideoPlayerState extends State<NativeVideoPlayer>
     WidgetsBinding.instance.addObserver(this);
     final playlist =
         widget.localSource ?? Uri.tryParse(widget.video?.playlist ?? '');
-    final allowed = widget.localSelection != null
-        ? const {'file', 'content', 'blob'}.contains(playlist?.scheme)
-        : playlist?.scheme == 'https';
+    final allowed = widget.localSelection == null
+        ? playlist?.scheme == 'https'
+        : playlist?.scheme == 'file' ||
+              (playlist?.scheme == 'content' &&
+                  defaultTargetPlatform == TargetPlatform.android);
     if (playlist == null || !allowed) {
       _failed = true;
       return;
@@ -96,18 +98,12 @@ final class _NativeVideoPlayerState extends State<NativeVideoPlayer>
     _playlist = playlist;
   }
 
-  NativeVideoViewAdapter _createAdapter(Uri playlist) {
-    if (defaultTargetPlatform == TargetPlatform.android &&
-        const {'https', 'file', 'content'}.contains(playlist.scheme)) {
-      return AndroidVideoAdapter(reporter: widget.reporter);
-    }
-    return MediaKitNativeVideoAdapter(reporter: widget.reporter);
-  }
-
   void _startPlayback() {
     final playlist = _playlist;
     if (playlist == null || _adapter != null || _failed) return;
-    final adapter = widget.createAdapter?.call() ?? _createAdapter(playlist);
+    final adapter =
+        widget.createAdapter?.call() ??
+        VideoPlayerAdapter(reporter: widget.reporter);
     _adapter = adapter;
     _lifecycle = NativeVideoController(
       adapter,
@@ -207,9 +203,10 @@ final class _NativeVideoPlayerState extends State<NativeVideoPlayer>
     safeDiagnostics: {
       'failureStage': stage,
       'playbackSource': widget.localSelection == null ? 'published' : 'local',
-      if (adapter is MediaKitNativeVideoAdapter) 'playbackBackend': 'media_kit',
-      if (adapter is AndroidVideoAdapter)
-        'playbackBackend': 'android_video_player',
+      if (adapter is VideoPlayerAdapter)
+        'playbackBackend': defaultTargetPlatform == TargetPlatform.iOS
+            ? 'ios_video_player'
+            : 'android_video_player',
       if (adapter case NativeVideoFullscreenAdapter(:final isFullscreen))
         'playbackFullscreen': isFullscreen,
     },

@@ -16,7 +16,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final _log = Logger('main');
@@ -51,7 +50,6 @@ Future<void> main() async {
           );
           reporter = reporting;
           await reporting.initialize();
-          MediaKit.ensureInitialized();
           await bootstrap(
             binding,
             reporter: reporting,
