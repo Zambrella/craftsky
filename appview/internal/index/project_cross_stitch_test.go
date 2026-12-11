@@ -80,7 +80,7 @@ func TestLegacyCrossStitchProjectionAndBackfill(t *testing.T) {
 	if err != nil || !slices.Contains(stats.ProjectsByCraft, api.PublicCraftCount{Craft: projectcatalog.CrossStitchCraft, Count: 1}) {
 		t.Fatalf("stats did not count projected Cross-stitch: %+v, %v", stats, err)
 	}
-	if err := testdb.ApplyMigrations(t.Context(), pipeline.pool, "000142_cross_stitch_projection.down.sql"); err != nil {
+	if err := testdb.ApplyMigrations(t.Context(), pipeline.pool, "000144_cross_stitch_projection.down.sql"); err != nil {
 		t.Fatal(err)
 	}
 	var restored bool

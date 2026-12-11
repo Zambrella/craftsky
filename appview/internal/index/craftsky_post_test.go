@@ -162,7 +162,7 @@ func postIndexerTestPool(t *testing.T, ddl string, migrations ...string) *pgxpoo
 	migrations = append(migrations,
 		"000138_project_update_projection.up.sql",
 		"000139_project_link_projection.up.sql",
-		"000142_cross_stitch_projection.up.sql",
+		"000144_cross_stitch_projection.up.sql",
 	)
 	if err := testdb.ApplyMigrations(t.Context(), pool, migrations...); err != nil {
 		t.Fatal(err)
