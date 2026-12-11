@@ -36,6 +36,7 @@ aliases = {
     "info": "info", "help": "question", "lock": "lockKey", "business": "storefront", "star": "sparkle",
     "clock": "clock", "video": "videoCamera", "camera": "camera", "send": "paperPlaneRight", "trash": "trash",
     "download": "downloadSimple", "warning": "warning", "appearance": "circleHalf",
+    "appStore": "appStoreLogo", "googlePlay": "googlePlayLogo",
     "customisation": "palette", "languages": "globe", "translate": "translate",
     "notifications": "bell", "messaging": "chatCircle", "privacy": "lockKey",
     "errorReporting": "bug", "growth": "trendUp", "followers": "users",

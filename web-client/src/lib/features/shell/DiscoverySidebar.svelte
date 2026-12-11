@@ -3,6 +3,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import type { CraftskyAPI, Profile, Author } from '#lib/api/client.ts';
 	import Avatar from '#lib/Avatar.svelte';
+	import { mobileAppStores } from '#lib/mobile-app-stores.ts';
 	import CompactIdentity from '../social/CompactIdentity.svelte';
 	import { profileStyle } from '../social/model';
 	import { craftFeeds, craftKey } from '../social/craft-feeds';
@@ -100,6 +101,21 @@
 			</p>{/each}{/if}
 </section>
 
+<section class="app-download" aria-labelledby="discovery-app-title">
+	<h2 id="discovery-app-title">Get the CraftSky app</h2>
+	<p>Available on iPhone and Android.</p>
+	<div class="store-links">
+		{#each mobileAppStores as store (store.label)}
+			<a
+				href={store.url}
+				target="_blank"
+				rel="noopener noreferrer"
+				data-external-confirmed>{store.label}</a
+			>
+		{/each}
+	</div>
+</section>
+
 <style>
 	section + section {
 		margin-top: 24px;
@@ -111,10 +127,35 @@
 		margin: 0;
 		padding: 16px;
 	}
-	.members {
+	.members,
+	.app-download {
 		border: 1px solid var(--hairline);
 		border-radius: 14px;
 		overflow: hidden;
+	}
+	.app-download {
+		padding: 16px;
+	}
+	.app-download h2 {
+		padding: 0;
+	}
+	.app-download p {
+		margin: 4px 0 8px;
+		font-size: 14px;
+	}
+	.store-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 16px;
+	}
+	.store-links a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 32px;
+		color: var(--primary);
+		font-size: 14px;
+		font-weight: 600;
+		text-decoration: underline;
 	}
 	.section-message {
 		padding: 16px;
