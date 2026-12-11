@@ -885,22 +885,43 @@ export class CraftskyAPI {
 				pageQuery(options),
 				options.signal
 			),
-		send: (id: string, operationId: string, text: string) =>
+		send: (id: string, operationId: string, text: string, replyToId?: string) =>
 			this.transport.request<T.ChatSendResult>(
 				'POST',
 				`${conversationPath(id)}/messages`,
-				{ body: { operationId, text } }
+				{
+					body: {
+						operationId,
+						text,
+						...(replyToId ? { replyTo: { messageId: replyToId } } : {})
+					}
+				}
+			),
+		setReaction: (
+			id: string,
+			messageId: string,
+			value: string,
+			active: boolean
+		) =>
+			this.transport.request<T.ChatMessage>(
+				'PUT',
+				`${conversationPath(id)}/messages/${segment(messageId)}/reaction`,
+				{ body: { value, active } }
 			),
 		receipt: (operationId: string) =>
 			this.transport.get<T.ChatReceipt>(
 				`/v1/chat/operations/${segment(operationId)}`
 			),
-		read: (id: string, messageId: string) =>
+		read: (id: string, messageId?: string) =>
 			this.transport.request<T.ChatConversation>(
 				'PUT',
 				`${conversationPath(id)}/read`,
 				{ body: { messageId } }
 			),
+		readAll: (status: 'accepted' | 'request') =>
+			this.transport.request<{ marked: number }>('PUT', '/v1/chat/read', {
+				body: { status }
+			}),
 		accept: (id: string) =>
 			this.transport.request<T.ChatConversation>(
 				'POST',
@@ -971,6 +992,18 @@ export class CraftskyAPI {
 				'PUT',
 				'/v1/chat/push-preferences',
 				{ body: { pushEnabled } }
+			),
+		notificationPreferences: () =>
+			this.transport.get<T.ChatNotificationPreferences>(
+				'/v1/chat/notification-preferences'
+			),
+		setNotificationPreferences: (
+			body: Partial<T.ChatNotificationPreferences>
+		) =>
+			this.transport.request<T.ChatNotificationPreferences>(
+				'PUT',
+				'/v1/chat/notification-preferences',
+				{ body }
 			),
 		notificationOpen: (reference: string, signal?: AbortSignal) =>
 			this.transport.get<{ type: 'conversation'; conversationId: string }>(

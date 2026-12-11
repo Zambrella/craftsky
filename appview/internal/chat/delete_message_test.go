@@ -12,7 +12,7 @@ import (
 )
 
 // DEL-001 / FR-020: scope, membership and sender are server-established.
-func TestDeleteMessageForSelfRequiresOwnedCurrentMessage(t *testing.T) {
+func TestDeleteMessageForSelfRequiresCurrentDirectMessage(t *testing.T) {
 	for _, scenario := range []string{"own", "request", "received", "missing", "deleted", "unsupported", "foreign-conversation", "foreign-member", "group", "missing-profile", "missing-scope", "revoked-child", "disabled", "invalid-id", "bad-response", "transport-failure"} {
 		t.Run(scenario, func(t *testing.T) {
 			scopes := []string{"atproto"}
@@ -72,6 +72,9 @@ func TestDeleteMessageForSelfRequiresOwnedCurrentMessage(t *testing.T) {
 						return nil, io.ErrUnexpectedEOF
 					}
 					body = `{"$type":"chat.bsky.convo.defs#deletedMessageView","id":"own-1","rev":"0002","sender":{"did":"did:plc:chat-service-owner"},"sentAt":"2026-10-31T12:00:00Z"}`
+					if scenario == "received" {
+						body = strings.Replace(body, "did:plc:chat-service-owner", "did:plc:sender", 1)
+					}
 					if scenario == "bad-response" {
 						body = `{"id":"forged"}`
 					}
@@ -93,7 +96,7 @@ func TestDeleteMessageForSelfRequiresOwnedCurrentMessage(t *testing.T) {
 				message = "bad/id"
 			}
 			err := service.DeleteMessage(t.Context(), info, id, message)
-			wantSuccess := scenario == "own" || scenario == "request"
+			wantSuccess := scenario == "own" || scenario == "request" || scenario == "received"
 			wantCalls := 0
 			if wantSuccess || scenario == "bad-response" || scenario == "transport-failure" {
 				wantCalls = 1

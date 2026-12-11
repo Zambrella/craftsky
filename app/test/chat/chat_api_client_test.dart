@@ -9,6 +9,119 @@ import 'package:http_mock_adapter/http_mock_adapter.dart';
 
 // IT-019 / FR-002 / NFR-003: fixed consumer route, bounded opaque paging.
 void main() {
+  test('replies and reactions use scoped AppView message operations', () async {
+    final dio = Dio(BaseOptions(baseUrl: 'https://appview.test'));
+    final adapter = DioAdapter(dio: dio);
+    final repository = ApiChatRepository(dio);
+    final id = ChatConversationId.parse('conversation');
+    final messageId = ChatMessageId.parse('original');
+    final operation = ChatOperationId.parse(
+      '00000000-0000-4000-8000-000000000123',
+    );
+    const original = {
+      'id': 'original',
+      'kind': 'text',
+      'revision': 'r',
+      'sentAt': '2026-10-19T12:00:00Z',
+      'senderDid': 'did:plc:peer',
+      'embedUrl': 'https://bsky.app/profile/did:plc:peer/post/post-key',
+    };
+    adapter.onPost(
+      '/v1/chat/conversations/conversation/messages',
+      (server) => server.reply(200, {
+        'operationId': operation.value,
+        'kind': 'send',
+        'state': 'confirmed',
+        'messageId': 'response',
+        'message': {
+          'id': 'response',
+          'kind': 'text',
+          'revision': 'r2',
+          'sentAt': '2026-10-19T12:01:00Z',
+          'senderDid': 'did:plc:owner',
+          'text': '🧶 profile',
+          'links': [
+            {'start': 1, 'end': 3, 'url': 'https://invalid.test'},
+            {
+              'start': 3,
+              'end': 10,
+              'url': 'https://bsky.app/profile/peer.test',
+            },
+          ],
+          'replyTo': original,
+        },
+      }),
+      data: {
+        'operationId': operation.value,
+        'text': '🧶 profile',
+        'replyTo': {'messageId': 'original'},
+      },
+    );
+    final result = await repository.send(
+      id,
+      operation,
+      '🧶 profile',
+      replyTo: messageId,
+    );
+    expect(result.message?.replyTo?.id, messageId);
+    expect(result.message?.replyTo?.embedUrl?.host, 'bsky.app');
+    expect(result.message?.links.single.uri.host, 'bsky.app');
+    expect(result.message?.links.single.start, 3);
+
+    adapter.onPut(
+      '/v1/chat/conversations/conversation/messages/original/reaction',
+      (server) => server.reply(200, {
+        ...original,
+        'reactions': [
+          {
+            'value': '🧑🏽‍🤝‍🧑🏻',
+            'senderDid': 'did:plc:owner',
+            'createdAt': '2026-10-19T12:02:00Z',
+          },
+        ],
+      }),
+      data: {'value': '🧑🏽‍🤝‍🧑🏻', 'active': true},
+    );
+    final reaction = await repository.setReaction(
+      id,
+      messageId,
+      value: '🧑🏽‍🤝‍🧑🏻',
+      active: true,
+    );
+    expect(reaction.embedUrl?.host, 'bsky.app');
+    expect(reaction.reactions.single.senderDid.value, 'did:plc:owner');
+  });
+
+  test('bulk read and shared notification rules use separate routes', () async {
+    final dio = Dio(BaseOptions(baseUrl: 'https://appview.test'));
+    final adapter = DioAdapter(dio: dio);
+    final repository = ApiChatRepository(dio);
+    const requests = ChatNotificationRule(
+      include: ChatNotificationAudience.follows,
+      push: false,
+    );
+    adapter.onPut(
+      '/v1/chat/read',
+      (server) => server.reply(200, {'marked': 4}),
+      data: {'status': 'request'},
+    );
+    await repository.markAllRead(ChatBucket.request);
+    adapter.onPut(
+      '/v1/chat/notification-preferences',
+      (server) => server.reply(200, {
+        'chat': {'include': 'all', 'push': true},
+        'chatRequest': requests.toMap(),
+      }),
+      data: {'chatRequest': requests.toMap()},
+    );
+    final preferences = await repository.setNotificationPreferences(
+      chatRequest: requests,
+    );
+    expect(preferences.chat.push, isTrue);
+    expect(preferences.chatRequest.include, ChatNotificationAudience.follows);
+    expect(preferences.chatRequest.push, isFalse);
+  });
+
   for (final confirmed in [true, false]) {
     test(
       'DEL-002 fixed delete route requires confirmation=$confirmed',

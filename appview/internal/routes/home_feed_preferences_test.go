@@ -11,7 +11,7 @@ import (
 )
 
 func TestHomeFeedPreferenceRoutesSaveAndReadOnlyForTheAuthenticatedAccount(t *testing.T) {
-	migration, err := testdb.ReadMigration("000142_home_feed_preferences.up.sql")
+	migration, err := testdb.ReadMigration("000143_home_feed_preferences.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

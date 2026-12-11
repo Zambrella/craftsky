@@ -493,6 +493,7 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).last,
         );
+        await tester.pump();
         await tester.tap(find.text('Growth'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
@@ -940,6 +941,19 @@ class _ChatRepository implements ChatRepository {
       'canSetPolicy': true,
     },
   });
+  @override
+  Future<ChatNotificationPreferences> notificationPreferences() async =>
+      const ChatNotificationPreferences(
+        chat: ChatNotificationRule(
+          include: ChatNotificationAudience.all,
+          push: true,
+        ),
+        chatRequest: ChatNotificationRule(
+          include: ChatNotificationAudience.all,
+          push: true,
+        ),
+      );
+
   @override
   Future<bool> pushPreference() async => true;
   @override

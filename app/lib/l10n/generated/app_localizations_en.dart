@@ -5581,11 +5581,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'Message reports go to Bluesky only. CraftSky moderators do not receive these reports.';
 
   @override
-  String get chatPushTitle => 'Push notifications';
+  String get chatPushTitle => 'CraftSky push notifications';
 
   @override
   String get chatPushDisclosure =>
-      'Receive push notifications about new messages.';
+      'Receive CraftSky push notifications about new messages.';
+
+  @override
+  String get chatSharedNotifications => 'Bluesky notification preferences';
+
+  @override
+  String get chatSharedNotificationsExplanation =>
+      'These preferences are shared with Bluesky.';
+
+  @override
+  String get chatSharedNotificationsUnavailable =>
+      'Could not load Bluesky notification preferences.';
+
+  @override
+  String chatSharedPushFor(String category) {
+    return 'Push notifications for $category';
+  }
 
   @override
   String get chatReportTitle => 'Report message';
@@ -5643,6 +5659,69 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatMessageUnsupported => 'Unsupported message';
 
   @override
+  String get chatSharedRecord => 'Shared link';
+
+  @override
+  String get chatOpenSharedRecord => 'Open shared link';
+
+  @override
+  String get chatReplyAction => 'Reply';
+
+  @override
+  String get chatReplyContext => 'Reply to message';
+
+  @override
+  String chatReplyContextSender(String name) {
+    return 'Reply to $name';
+  }
+
+  @override
+  String get chatYou => 'you';
+
+  @override
+  String get chatReplyUnavailable => 'Original message unavailable';
+
+  @override
+  String get chatCancelReply => 'Cancel reply';
+
+  @override
+  String get chatJumpToReply => 'Jump to original message';
+
+  @override
+  String get chatReactAction => 'React';
+
+  @override
+  String get chatReactionInput => 'Enter an emoji';
+
+  @override
+  String get chatReactionInvalid => 'Enter a single emoji.';
+
+  @override
+  String chatAddReaction(String emoji) {
+    return 'Add $emoji reaction';
+  }
+
+  @override
+  String chatRemoveReaction(String emoji) {
+    return 'Remove $emoji reaction';
+  }
+
+  @override
+  String chatYouReacted(String emoji) {
+    return 'You reacted $emoji';
+  }
+
+  @override
+  String chatPeerReacted(String name, String emoji) {
+    return '$name reacted $emoji';
+  }
+
+  @override
+  String chatReactionWithSnippet(String activity, String snippet) {
+    return '$activity to $snippet';
+  }
+
+  @override
   String get chatLoadingOlder => 'Loading older messages';
 
   @override
@@ -5685,6 +5764,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatRefresh => 'Refresh';
+
+  @override
+  String get chatMarkRead => 'Mark as read';
+
+  @override
+  String get chatMarkAllRead => 'Mark all as read';
+
+  @override
+  String get chatMarkReadFailed =>
+      'Couldn’t confirm all messages were marked as read.';
 
   @override
   String get chatAcceptRequest => 'Accept request';

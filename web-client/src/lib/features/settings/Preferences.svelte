@@ -15,6 +15,7 @@
 	import { getContext, onMount, onDestroy } from 'svelte';
 	import {
 		messagesSessionContext,
+		statusAllowsReading,
 		type MessagesSession
 	} from '../messages/session';
 	const messagesSession = getContext<MessagesSession | undefined>(
@@ -32,6 +33,9 @@
 	} from './presentation.ts';
 	import type {
 		CraftskyAPI,
+		ChatNotificationPreferences,
+		ChatNotificationSetting,
+		ChatStatus,
 		NotificationPreferences,
 		LanguagePreferences
 	} from '#lib/api/client.ts';
@@ -46,7 +50,11 @@
 	import { Work } from './work.svelte.ts';
 	import Feedback from './Feedback.svelte';
 	import PushSettings from '#lib/features/push/PushSettings.svelte';
-	import { consent, setConsent } from '#lib/features/diagnostics/client.ts';
+	import {
+		consent,
+		reportFailure,
+		setConsent
+	} from '#lib/features/diagnostics/client.ts';
 	let {
 		api,
 		section,
@@ -85,6 +93,22 @@
 	let incoming = $state<'everyone' | 'following' | 'nobody'>('everyone'),
 		push = $state(false),
 		connected = $state(false);
+	let chatNotifications = $state<ChatNotificationPreferences>();
+	const chatNotificationKeys = ['chat', 'chatRequest'] as const;
+	const unsubscribeChat = messagesSession?.subscribeAccessInvalidation(() => {
+		chatNotifications = undefined;
+	});
+
+	async function loadChatNotifications(status: ChatStatus) {
+		if (!statusAllowsReading(status)) return;
+		const live = messagesSession?.captureAuthority();
+		try {
+			const value = await api.chat.notificationPreferences();
+			if (!live || live()) return value;
+		} catch (error) {
+			void reportFailure(error, 'messages.notificationPreferences');
+		}
+	}
 
 	function load() {
 		if (section === 'notifications')
@@ -126,23 +150,25 @@
 				async () => {
 					const status = await (messagesSession?.loadStatus(true) ??
 						api.chat.status());
-					const [policy, prefs] = await Promise.all([
+					const [policy, prefs, notifications] = await Promise.all([
 						status.enabled && status.capabilities.canSetPolicy
 							? api.chat.incoming()
 							: Promise.resolve(null),
 						status.enabled
 							? api.chat.pushPreference()
-							: Promise.resolve({ pushEnabled: status.pushEnabled })
+							: Promise.resolve({ pushEnabled: status.pushEnabled }),
+						loadChatNotifications(status)
 					]);
-					return [status, policy, prefs] as const;
+					return [status, policy, prefs, notifications] as const;
 				},
-				([status, policy, prefs]) => {
+				([status, policy, prefs, notifications]) => {
 					loaded = true;
 					connected = status.enabled;
 					chatState = status.state;
 					canSetPolicy = status.capabilities.canSetPolicy;
 					incoming = policy?.allowIncoming || 'everyone';
 					push = prefs.pushEnabled;
+					chatNotifications = notifications;
 				},
 				'settings.Preferences.load'
 			);
@@ -158,6 +184,7 @@
 	let disposed = false;
 	onDestroy(() => {
 		disposed = true;
+		unsubscribeChat?.();
 		work.dispose();
 	});
 	function setTheme(value: string) {
@@ -228,21 +255,26 @@
 					throw new UserFacingError(
 						'Messaging connection change was not confirmed. Try again.'
 					);
-				const [policy, preference] = await Promise.allSettled([
+				const [policy, preference, notifications] = await Promise.allSettled([
 					status.enabled && status.capabilities.canSetPolicy
 						? api.chat.incoming()
 						: Promise.resolve(null),
 					status.enabled
 						? api.chat.pushPreference()
-						: Promise.resolve({ pushEnabled: status.pushEnabled })
+						: Promise.resolve({ pushEnabled: status.pushEnabled }),
+					loadChatNotifications(status)
 				]);
-				return { status, policy, preference };
+				return { status, policy, preference, notifications };
 			},
-			({ status, policy, preference }) => {
+			({ status, policy, preference, notifications }) => {
 				confirmed = true;
 				connected = status.enabled;
 				chatState = status.state;
 				canSetPolicy = status.capabilities.canSetPolicy;
+				chatNotifications =
+					notifications.status === 'fulfilled'
+						? notifications.value
+						: undefined;
 				push =
 					preference.status === 'fulfilled'
 						? preference.value.pushEnabled
@@ -286,6 +318,25 @@
 			'settings.Preferences.changeIncoming'
 		);
 		if (!disposed && work.error) incoming = previous;
+	}
+	async function changeChatNotification(
+		key: keyof ChatNotificationPreferences,
+		setting: ChatNotificationSetting
+	) {
+		if (work.busy || work.retry || !chatNotifications) return;
+		const previous = chatNotifications;
+		const live = messagesSession?.captureAuthority();
+		chatNotifications = { ...chatNotifications, [key]: setting };
+		await work.run(
+			() => api.chat.setNotificationPreferences({ [key]: setting }),
+			(saved) => {
+				if (!live || live()) chatNotifications = saved;
+			},
+			'Bluesky notification preferences saved.',
+			'messages.notificationPreferences'
+		);
+		if (!disposed && (!live || live()) && work.error)
+			chatNotifications = previous;
 	}
 	async function notification(
 		category: string,
@@ -591,7 +642,8 @@
 		{#if connected}<label class="switch-row"
 				><span class="tile-copy"
 					><span>Push notifications</span><small
-						>Receive push notifications about new messages.</small
+						>Receive push notifications about new messages on your CraftSky
+						devices.</small
 					></span
 				><input
 					type="checkbox"
@@ -622,6 +674,65 @@
 					shared setting.
 				</p>
 				<a class="action" href="/messages">Review messaging permissions</a>{/if}
+			{#if chatState === 'ready'}
+				<div class="stack">
+					<h2>Bluesky notification preferences</h2>
+					<p class="muted">
+						These settings are shared with Bluesky and other apps using your
+						Bluesky inbox.
+					</p>
+					{#if chatNotifications}
+						{#each chatNotificationKeys as key (key)}
+							{@const label = key === 'chat' ? 'Messages' : 'Message requests'}
+							{@const setting = chatNotifications[key]}
+							<label class="switch-row">
+								<span class="tile-copy">
+									<span>{label}</span>
+									<small>Send push notifications</small>
+								</span>
+								<input
+									type="checkbox"
+									role="switch"
+									aria-label={`${label} push notifications`}
+									checked={setting.push}
+									disabled={work.busy || !!work.retry}
+									onchange={(event) =>
+										changeChatNotification(key, {
+											...setting,
+											push: event.currentTarget.checked
+										})}
+								/>
+							</label>
+							<SingleSelect
+								label={`Notify me about ${label.toLowerCase()} from`}
+								value={setting.include}
+								required
+								showRequired={false}
+								options={[
+									{ id: 'all', label: 'Everyone' },
+									{ id: 'follows', label: 'People I follow' }
+								]}
+								disabled={work.busy || !!work.retry}
+								onchange={(value) =>
+									changeChatNotification(key, {
+										...setting,
+										include: value as ChatNotificationSetting['include']
+									})}
+							/>
+						{/each}
+					{:else}
+						<p class="helper">
+							Bluesky notification preferences are temporarily unavailable.
+						</p>
+						<button
+							type="button"
+							class="action"
+							disabled={work.busy}
+							onclick={load}>Retry</button
+						>
+					{/if}
+				</div>
+			{/if}
 			<a class="action" href="/messages">Open messages</a>
 		{/if}
 	</div>

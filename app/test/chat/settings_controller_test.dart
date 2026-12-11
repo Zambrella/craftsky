@@ -58,7 +58,7 @@ void main() {
     repository.pendingPush!.complete(true);
     await initial;
     await tester.pumpAndSettle();
-    expect(find.byType(Switch), findsNWidgets(2));
+    expect(find.byType(Switch), findsNWidgets(4));
     expect(find.byType(CupertinoSwitch), findsNothing);
 
     repository.pendingPush = Completer<bool>();
@@ -67,7 +67,7 @@ void main() {
     expect(titleSpinner, findsOneWidget);
     expect(tester.widget<StitchProgressIndicator>(titleSpinner).size, 16);
     expect(find.byType(StitchProgressIndicator), findsOneWidget);
-    expect(find.byType(Switch), findsNWidgets(2));
+    expect(find.byType(Switch), findsNWidgets(4));
     repository.pendingPush!.complete(true);
     await refresh;
     await tester.pumpAndSettle();
@@ -105,7 +105,7 @@ void main() {
       );
       expect(authorizations, isEmpty);
       expect(find.textContaining('end-to-end'), findsOneWidget);
-      expect(find.text('Push notifications'), findsNothing);
+      expect(find.text('CraftSky push notifications'), findsNothing);
       await tester.ensureVisible(find.text('Review messaging permissions'));
       await tester.tap(find.text('Review messaging permissions'));
       await tester.pumpAndSettle();
@@ -144,19 +144,23 @@ void main() {
       );
       expect(find.textContaining('other apps'), findsOneWidget);
       expect(repository.effects, isEmpty);
-      await tester.tap(find.byType(Switch).last);
+      final localPush = find.widgetWithText(
+        SwitchListTile,
+        'CraftSky push notifications',
+      );
+      await tester.tap(localPush);
       await tester.pumpAndSettle();
       expect(repository.effects, ['push:false']);
       await tester.ensureVisible(find.byType(Switch).first);
       await tester.tap(find.byType(Switch).first);
       await tester.pumpAndSettle();
       expect(repository.effects, ['push:false', 'connection:false']);
-      expect(find.text('Push notifications'), findsNothing);
+      expect(localPush, findsNothing);
       await tester.ensureVisible(find.byType(Switch));
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
       expect(repository.effects.last, 'connection:true');
-      expect(tester.widget<Switch>(find.byType(Switch).last).value, false);
+      expect(tester.widget<SwitchListTile>(localPush).value, false);
       expect(tester.takeException(), isNull);
     },
   );
@@ -308,6 +312,19 @@ class _Repository implements ChatRepository {
   int pushReads = 0;
   bool push = true;
   ChatIncomingPolicy incoming = ChatIncomingPolicy.following;
+  @override
+  Future<ChatNotificationPreferences> notificationPreferences() async =>
+      const ChatNotificationPreferences(
+        chat: ChatNotificationRule(
+          include: ChatNotificationAudience.all,
+          push: true,
+        ),
+        chatRequest: ChatNotificationRule(
+          include: ChatNotificationAudience.all,
+          push: true,
+        ),
+      );
+
   @override
   Future<bool> pushPreference() async {
     pushReads++;

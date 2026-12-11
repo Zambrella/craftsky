@@ -581,7 +581,12 @@ Future<Raw<ChatSyncCoordinator>> chatSyncCoordinator(
         if (ref.exists(family)) {
           final controller = ref.read(family).value;
           if (controller != null) {
-            unawaited(controller.refresh(afterCurrent: true));
+            unawaited(
+              controller.refresh(
+                afterCurrent: true,
+                contentRevision: snapshot.revision,
+              ),
+            );
           }
         }
       }

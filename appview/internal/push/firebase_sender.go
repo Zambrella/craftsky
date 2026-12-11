@@ -157,6 +157,9 @@ func (s *FirebaseSender) buildMessage(request SendRequest) (*messaging.Message, 
 			return nil, ErrPushPayloadInvalid
 		}
 		payload = BuildChatPayload(request.AccountSubscriptionID, request.ActorDisplayName, request.Chat.OpenReference)
+		if request.Chat.Reaction {
+			payload.Body = "reacted to your message"
+		}
 	} else {
 		if !request.Category.Valid() {
 			return nil, ErrPushPayloadInvalid

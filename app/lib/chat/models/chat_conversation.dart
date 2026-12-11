@@ -50,7 +50,9 @@ final class ChatConversation {
     required this.unreadCount,
     required this.canSend,
     required this.peer,
+    this.peerBlocked = false,
     this.lastMessage,
+    this.lastReaction,
   });
 
   factory fromMap(Map<String, dynamic> map) {
@@ -73,6 +75,7 @@ final class ChatConversation {
       throw const FormatException('Invalid messaging conversation');
     }
     final last = map['lastMessage'];
+    final reaction = map['lastReaction'];
     ChatMessage? lastMessage;
     if (last is Map<String, dynamic>) {
       try {
@@ -92,7 +95,11 @@ final class ChatConversation {
       unreadCount: unread,
       canSend: canSend,
       peer: ChatActor.fromMap(peer),
+      peerBlocked: map['peerBlocked'] == true,
       lastMessage: lastMessage,
+      lastReaction: reaction is Map<String, dynamic>
+          ? ChatConversationReaction.fromMap(reaction)
+          : null,
     );
   }
 
@@ -103,7 +110,18 @@ final class ChatConversation {
   final int unreadCount;
   final bool canSend;
   final ChatActor peer;
+  final bool peerBlocked;
   final ChatMessage? lastMessage;
+  final ChatConversationReaction? lastReaction;
+
+  ChatConversationReaction? get newestReaction {
+    final reaction = lastReaction;
+    final sentAt = lastMessage?.sentAt;
+    return reaction != null &&
+            (sentAt == null || reaction.reaction.createdAt.isAfter(sentAt))
+        ? reaction
+        : null;
+  }
 
   ChatConversation withSendEligibility({required bool allowed}) =>
       ChatConversation._(
@@ -114,7 +132,9 @@ final class ChatConversation {
         unreadCount: unreadCount,
         canSend: allowed,
         peer: peer,
+        peerBlocked: peerBlocked,
         lastMessage: lastMessage,
+        lastReaction: lastReaction,
       );
 
   ChatConversation withLastMessage(ChatMessage message) => ChatConversation._(
@@ -125,11 +145,35 @@ final class ChatConversation {
     unreadCount: unreadCount,
     canSend: canSend,
     peer: peer,
+    peerBlocked: peerBlocked,
     lastMessage: message,
+    lastReaction: lastReaction,
   );
 
   @override
   String toString() => 'ChatConversation(<redacted>)';
+}
+
+@immutable
+final class ChatConversationReaction {
+  const new _(this.reaction, this.message);
+
+  factory fromMap(Map<String, dynamic> map) {
+    final message = map['message'];
+    if (message is! Map<String, dynamic>) {
+      throw const FormatException('Invalid messaging reaction preview');
+    }
+    return ChatConversationReaction._(
+      ChatMessageReaction.fromMap(map),
+      ChatMessageQuote.fromMap(message),
+    );
+  }
+
+  final ChatMessageReaction reaction;
+  final ChatMessageQuote message;
+
+  @override
+  String toString() => 'ChatConversationReaction(<redacted>)';
 }
 
 @immutable
