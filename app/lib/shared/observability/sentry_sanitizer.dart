@@ -89,7 +89,9 @@ final class SentrySanitizer {
       selected['playbackSource'] = playbackSource;
     }
     final playbackBackend = context['playbackBackend'];
-    if (const {'media_kit', 'android_video_player'}.contains(playbackBackend)) {
+    if (const {'android_video_player', 'ios_video_player'}.contains(
+      playbackBackend,
+    )) {
       selected['playbackBackend'] = playbackBackend;
     }
     final playbackFullscreen = context['playbackFullscreen'];

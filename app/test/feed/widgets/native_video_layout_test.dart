@@ -1,12 +1,11 @@
 import 'package:craftsky_app/feed/widgets/native_video_controller.dart';
 import 'package:craftsky_app/feed/widgets/native_video_player.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
-import 'package:flutter/material.dart' as flutter;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('fullscreen controls work inside the media-kit Material route', (
+  testWidgets('fullscreen controls support playback and seek actions', (
     tester,
   ) async {
     var toggles = 0;
@@ -17,21 +16,17 @@ void main() {
       MaterialApp(
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        // media-kit creates a Flutter Material, whereas our controls use
-        // the standalone material_ui components and their own ink surface.
-        home: flutter.Material(
-          child: NativeVideoControlLayout(
-            playing: false,
-            completed: false,
-            position: const Duration(seconds: 2),
-            duration: const Duration(seconds: 5),
-            muted: true,
-            fullscreen: true,
-            onPlayPause: () => toggles++,
-            onSeek: (value) => seek = value,
-            onMute: () => mutes++,
-            onFullscreen: () => exits++,
-          ),
+        home: NativeVideoControlLayout(
+          playing: false,
+          completed: false,
+          position: const Duration(seconds: 2),
+          duration: const Duration(seconds: 5),
+          muted: true,
+          fullscreen: true,
+          onPlayPause: () => toggles++,
+          onSeek: (value) => seek = value,
+          onMute: () => mutes++,
+          onFullscreen: () => exits++,
         ),
       ),
     );

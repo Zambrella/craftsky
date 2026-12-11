@@ -6,7 +6,6 @@ import 'package:craftsky_app/bootstrap.dart';
 import 'package:craftsky_app/shared/device/device_id_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:patrol/patrol.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -27,7 +26,6 @@ void testApp(
         );
       }
       initializeMappers();
-      MediaKit.ensureInitialized();
       SharedPreferences.setPrefix('craftsky.e2e.');
       const testStorage = FlutterSecureStorage(
         iOptions: IOSOptions(accountName: 'craftsky.patrol.e2e'),

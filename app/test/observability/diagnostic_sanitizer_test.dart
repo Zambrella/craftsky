@@ -72,6 +72,18 @@ void main() {
       'not_found',
     );
   });
+  test('video diagnostics retain only known playback backends', () {
+    for (final backend in ['android_video_player', 'ios_video_player']) {
+      final selected = SentrySanitizer.sanitizeContext({
+        'playbackBackend': backend,
+      });
+      expect(selected['playbackBackend'], backend);
+    }
+    final selected = SentrySanitizer.sanitizeContext({
+      'playbackBackend': 'https://private.invalid/?token=video-canary',
+    });
+    expect(selected, isEmpty);
+  });
   test('UT-011 wrapped AppError preserves explicit expected outcome', () {
     final error = AppError(
       AppErrorKind.unexpected,
