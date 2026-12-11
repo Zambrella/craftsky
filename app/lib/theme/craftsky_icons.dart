@@ -105,8 +105,10 @@ abstract final class CraftskyIcons {
   static const IconData projectsSelected = PhosphorIconsFill.notebook;
   static const IconData publish = PhosphorIconsRegular.uploadSimple;
   static const IconData quote = PhosphorIconsRegular.quotes;
+  static const IconData reaction = PhosphorIconsRegular.smiley;
   static const IconData refresh = PhosphorIconsRegular.arrowsClockwise;
   static const IconData reorder = PhosphorIconsRegular.dotsSixVertical;
+  static const IconData reply = PhosphorIconsRegular.arrowBendUpLeft;
   static const IconData repost = PhosphorIconsRegular.repeat;
   static const IconData report = PhosphorIconsRegular.flag;
   static const IconData saved = PhosphorIconsFill.bookmark;

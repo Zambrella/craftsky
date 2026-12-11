@@ -2,8 +2,8 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"time"
 
 	upstream "github.com/bluesky-social/indigo/api/chat"
 	"github.com/bluesky-social/indigo/atproto/auth/oauth"
@@ -23,12 +23,40 @@ type EffectSessionRunner interface {
 }
 
 type Message struct {
+	ID        MessageID     `json:"id"`
+	Revision  string        `json:"revision"`
+	Kind      string        `json:"kind"`
+	SenderDID syntax.DID    `json:"senderDid,omitempty"`
+	Text      string        `json:"text,omitempty"`
+	SentAt    string        `json:"sentAt,omitempty"`
+	EmbedURL  string        `json:"embedUrl,omitempty"`
+	Links     []MessageLink `json:"links,omitempty"`
+	ReplyTo   *ReplyPreview `json:"replyTo,omitempty"`
+	Reactions []Reaction    `json:"reactions,omitempty"`
+}
+
+type ReplyRef struct {
+	MessageID MessageID `json:"messageId"`
+}
+
+type ReplyPreview struct {
 	ID        MessageID  `json:"id"`
-	Revision  string     `json:"revision"`
 	Kind      string     `json:"kind"`
 	SenderDID syntax.DID `json:"senderDid,omitempty"`
 	Text      string     `json:"text,omitempty"`
-	SentAt    string     `json:"sentAt,omitempty"`
+	EmbedURL  string     `json:"embedUrl,omitempty"`
+}
+
+type Reaction struct {
+	Value     string     `json:"value"`
+	SenderDID syntax.DID `json:"senderDid"`
+	CreatedAt string     `json:"createdAt"`
+}
+
+// Indigo's pinned message input predates reply references.
+type sendMessageInput struct {
+	upstream.ConvoDefs_MessageInput
+	ReplyTo *ReplyRef `json:"replyTo,omitempty"`
 }
 type SendOutcome struct {
 	OperationReceipt
@@ -54,26 +82,62 @@ func (service *Service) expectedParticipants(ctx context.Context, owner, peer sy
 	return result, nil
 }
 
-func (service *Service) Send(ctx context.Context, info auth.AuthInfo, id uuid.UUID, conversationID ConversationID, text string) (SendOutcome, error) {
+func (service *Service) Send(ctx context.Context, info auth.AuthInfo, id uuid.UUID, conversationID ConversationID, text string, replyTo *ReplyRef) (SendOutcome, error) {
 	if err := ValidateMessageText(text); err != nil {
 		return SendOutcome{}, err
 	}
 	if id == uuid.Nil || !validOpaqueID(string(conversationID)) {
 		return SendOutcome{}, ErrInaccessibleConversation
 	}
+	if replyTo != nil && !validOpaqueID(string(replyTo.MessageID)) {
+		return SendOutcome{}, ErrInvalidIdentifier
+	}
 	if service.operations == nil {
 		return SendOutcome{}, ErrOperationUnavailable
 	}
+	var outcome SendOutcome
+	err := service.withMessageWrite(ctx, info, conversationID, "chat.bsky.convo.sendMessage", func(ctx context.Context, transport *Transport, peer syntax.DID) error {
+		body := struct {
+			ConvoID ConversationID   `json:"convoId"`
+			Message sendMessageInput `json:"message"`
+		}{conversationID, sendMessageInput{ConvoDefs_MessageInput: upstream.ConvoDefs_MessageInput{Text: text}, ReplyTo: replyTo}}
+		var err error
+		outcome.OperationReceipt, err = service.operations.Execute(ctx, info.DID, id, "send", body, func(ctx context.Context) (OperationResult, error) {
+			body.Message.Facets, body.Message.Embed = service.enricher.Enrich(ctx, text)
+			var raw json.RawMessage
+			if err := transport.Procedure(ctx, "chat.bsky.convo.sendMessage", body, &raw); err != nil {
+				return OperationResult{}, err
+			}
+			message, err := decodeMessageView(raw, info.DID, peer)
+			if err != nil {
+				return OperationResult{}, err
+			}
+			if message.SenderDID != info.DID || message.Text != text ||
+				(replyTo != nil && (message.ReplyTo == nil || message.ReplyTo.ID != replyTo.MessageID)) {
+				return OperationResult{}, ErrProviderResponse
+			}
+			outcome.Message = &message
+			return OperationResult{ID: string(message.ID), Revision: message.Revision}, nil
+		})
+		if outcome.State != "confirmed" {
+			outcome.Message = nil
+		}
+		return err
+	})
+	return outcome, err
+}
+
+func (service *Service) withMessageWrite(ctx context.Context, info auth.AuthInfo, conversationID ConversationID, method syntax.NSID, write func(context.Context, *Transport, syntax.DID) error) error {
 	effects, ok := service.sessions.(EffectSessionRunner)
 	if !ok {
-		return SendOutcome{}, ErrOperationUnavailable
+		return ErrOperationUnavailable
 	}
 	initial, err := service.store.ConnectionForChild(ctx, info)
 	if err != nil {
-		return SendOutcome{}, err
+		return err
 	}
 	if !initial.Enabled {
-		return SendOutcome{}, ErrDisabled
+		return ErrDisabled
 	}
 	var peer syntax.DID
 	err = service.withRPC(ctx, info, []syntax.NSID{"chat.bsky.convo.getConvo"}, func(ctx context.Context, transport *Transport) error {
@@ -88,14 +152,13 @@ func (service *Service) Send(ctx context.Context, info auth.AuthInfo, id uuid.UU
 		return err
 	})
 	if err != nil {
-		return SendOutcome{}, err
+		return err
 	}
 	expected, err := service.expectedParticipants(ctx, info.DID, peer)
 	if err != nil {
-		return SendOutcome{}, err
+		return err
 	}
-	var outcome SendOutcome
-	err = effects.WithCapabilityEffect(ctx, expected, info.DID, info.SessionID, rpcScopes("chat.bsky.actor.getStatus", "chat.bsky.convo.getConvo", "chat.bsky.convo.sendMessage"), func(ctx context.Context, session *oauth.ClientSession) error {
+	return effects.WithCapabilityEffect(ctx, expected, info.DID, info.SessionID, rpcScopes("chat.bsky.actor.getStatus", "chat.bsky.convo.getConvo", method), func(ctx context.Context, session *oauth.ClientSession) error {
 		connection, err := service.accountInSession(ctx, info)
 		if err != nil {
 			return err
@@ -133,6 +196,9 @@ func (service *Service) Send(ctx context.Context, info auth.AuthInfo, id uuid.UU
 		if *conversation.Status != "accepted" {
 			return ErrRequestNotAccepted
 		}
+		if conversationHasBlock(conversation) {
+			return ErrBlocked
+		}
 		if err := service.store.owners.WithAuthTransaction(ctx, func(tx pgx.Tx) error {
 			blocked, err := chatdb.New(tx).ChatBlocked(ctx, chatdb.ChatBlockedParams{Viewer: info.DID.String(), Peer: peer.String()})
 			if err != nil {
@@ -145,25 +211,6 @@ func (service *Service) Send(ctx context.Context, info auth.AuthInfo, id uuid.UU
 		}); err != nil {
 			return err
 		}
-		body := upstream.ConvoSendMessage_Input{ConvoId: string(conversationID), Message: &upstream.ConvoDefs_MessageInput{Text: text}}
-		outcome.OperationReceipt, err = service.operations.Execute(ctx, info.DID, id, "send", body, func(ctx context.Context) (OperationResult, error) {
-			var message upstream.ConvoDefs_MessageView
-			if err := transport.Procedure(ctx, "chat.bsky.convo.sendMessage", body, &message); err != nil {
-				return OperationResult{}, err
-			}
-			if !validOpaqueID(message.Id) || message.Sender == nil || message.Sender.Did != info.DID.String() || message.Text != text {
-				return OperationResult{}, ErrProviderResponse
-			}
-			if _, err := time.Parse(time.RFC3339Nano, message.SentAt); err != nil {
-				return OperationResult{}, ErrProviderResponse
-			}
-			outcome.Message = &Message{ID: MessageID(message.Id), Revision: message.Rev, Kind: "text", SenderDID: info.DID, Text: message.Text, SentAt: message.SentAt}
-			return OperationResult{ID: message.Id, Revision: message.Rev}, nil
-		})
-		if outcome.State != "confirmed" {
-			outcome.Message = nil
-		}
-		return err
+		return write(ctx, transport, peer)
 	})
-	return outcome, err
 }

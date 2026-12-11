@@ -56,7 +56,7 @@ func TestProfileRemovalDeniesConversationAndOperations(t *testing.T) {
 				"mute":   func() error { _, err := service.SetMuted(t.Context(), info, "direct-1", true); return err },
 				"leave":  func() error { return service.Leave(t.Context(), info, "direct-1") },
 				"send": func() error {
-					_, err := service.Send(t.Context(), info, uuid.New(), "direct-1", "synthetic text")
+					_, err := service.Send(t.Context(), info, uuid.New(), "direct-1", "synthetic text", nil)
 					return err
 				},
 				"report": func() error {

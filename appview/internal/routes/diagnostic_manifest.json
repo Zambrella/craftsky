@@ -1428,6 +1428,12 @@
     "public": false
   },
   {
+    "method": "PUT",
+    "path": "/v1/chat/conversations/{id}/messages/{messageId}/reaction",
+    "category": "appview.chat.messages.reaction",
+    "public": false
+  },
+  {
     "method": "GET",
     "path": "/v1/chat/operations/{operationId}",
     "category": "appview.chat.receipt",
@@ -1437,6 +1443,12 @@
     "method": "PUT",
     "path": "/v1/chat/conversations/{id}/read",
     "category": "appview.chat.read",
+    "public": false
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/chat/read",
+    "category": "appview.chat.read.all",
     "public": false
   },
   {
@@ -1494,9 +1506,21 @@
     "public": false
   },
   {
+    "method": "GET",
+    "path": "/v1/chat/notification-preferences",
+    "category": "appview.chat.notifications.preferences",
+    "public": false
+  },
+  {
     "method": "PUT",
     "path": "/v1/chat/push-preferences",
     "category": "appview.chat.setPushPreference",
+    "public": false
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/chat/notification-preferences",
+    "category": "appview.chat.notifications.preferences.update",
     "public": false
   },
   {

@@ -3,21 +3,26 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
-	"github.com/google/uuid"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/bluesky-social/indigo/atproto/atclient"
+	"github.com/google/uuid"
+	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/auth"
 	"social.craftsky/appview/internal/chat"
 	"social.craftsky/appview/internal/ctxkeys"
-	"strings"
-	"testing"
 )
 
-type chatSendFunc func(context.Context, auth.AuthInfo, uuid.UUID, chat.ConversationID, string) (chat.SendOutcome, error)
+type chatSendFunc func(context.Context, auth.AuthInfo, uuid.UUID, chat.ConversationID, string, *chat.ReplyRef) (chat.SendOutcome, error)
 
-func (f chatSendFunc) Send(ctx context.Context, info auth.AuthInfo, id uuid.UUID, conversation chat.ConversationID, text string) (chat.SendOutcome, error) {
-	return f(ctx, info, id, conversation, text)
+func (f chatSendFunc) Send(ctx context.Context, info auth.AuthInfo, id uuid.UUID, conversation chat.ConversationID, text string, replyTo *chat.ReplyRef) (chat.SendOutcome, error) {
+	return f(ctx, info, id, conversation, text, replyTo)
 }
 
 type chatListReader struct {
@@ -31,6 +36,37 @@ func (reader *chatListReader) ListConversations(_ context.Context, info auth.Aut
 		panic("wrong consumer list contract")
 	}
 	return chat.ConversationPage{Items: []chat.Conversation{}}, nil
+}
+
+type partialChatRead struct {
+	ChatConsumer
+}
+
+func (partialChatRead) MarkAllRead(_ context.Context, _ auth.AuthInfo, bucket string) (chat.ReadResult, error) {
+	if bucket != "accepted" {
+		panic("unexpected read bucket")
+	}
+	return chat.ReadResult{Marked: 2}, &chat.PartialReadError{
+		Marked: 2,
+		Cause: &auth.RateLimitError{
+			RetryAfter: 5 * time.Second,
+			Cause:      &atclient.APIError{StatusCode: 429, Name: "RateLimitExceeded", Message: "private-provider-canary"},
+		},
+	}
+}
+
+func TestChatMarkAllReadReturnsConfirmedProgressOnError(t *testing.T) {
+	w := httptest.NewRecorder()
+	handler := ChatConsumerHandler(partialChatRead{}, "markAllRead")
+	handler.ServeHTTP(w, chatContractRequest("PUT", "/v1/chat/read", `{"status":"accepted"}`))
+	var body envelope.Error
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != 429 || w.Header().Get("Retry-After") != "5" || w.Header().Get("Cache-Control") != "no-store" ||
+		body.Error != "rate_limited" || body.Fields["marked"] != "2" || strings.Contains(w.Body.String(), "private-provider-canary") {
+		t.Fatalf("unexpected bulk-read failure contract: status=%d code=%s", w.Code, body.Error)
+	}
 }
 
 // IT-019 / NFR-003: automatic reads admit only their fixed, bounded query
@@ -71,10 +107,13 @@ func chatContractRequest(method, path, body string) *http.Request {
 func TestChatSendContractRejectsArbitraryControls(t *testing.T) {
 	id := uuid.New()
 	calls := 0
-	h := ChatSendHandler(chatSendFunc(func(_ context.Context, info auth.AuthInfo, operation uuid.UUID, conversation chat.ConversationID, text string) (chat.SendOutcome, error) {
+	h := ChatSendHandler(chatSendFunc(func(_ context.Context, info auth.AuthInfo, operation uuid.UUID, conversation chat.ConversationID, text string, replyTo *chat.ReplyRef) (chat.SendOutcome, error) {
 		calls++
 		if info.DID != "did:plc:chat-contract-owner" || info.ChildTokenHash == ([32]byte{}) || string(conversation) != "direct-1" || text != "keep my exact text" {
 			t.Fatal("consumer authority/text changed")
+		}
+		if replyTo != nil && replyTo.MessageID != "original" {
+			t.Fatal("wrong reply target")
 		}
 		return chat.SendOutcome{OperationReceipt: chat.OperationReceipt{OperationID: operation, Kind: "send", State: "uncertain"}}, errors.New("private-provider-canary")
 	}))
@@ -83,6 +122,9 @@ func TestChatSendContractRejectsArbitraryControls(t *testing.T) {
 		want int
 	}{
 		{`{"operationId":"` + id.String() + `","text":"keep my exact text"}`, 202},
+		{`{"operationId":"` + id.String() + `","text":"keep my exact text","replyTo":{"messageId":"original"}}`, 202},
+		{`{"operationId":"` + id.String() + `","text":"keep my exact text","replyTo":{}}`, 400},
+		{`{"operationId":"` + id.String() + `","text":"keep my exact text","replyTo":{"messageId":"original","convoId":"other"}}`, 400},
 		{`{"operationId":"` + id.String() + `","text":"keep my exact text","senderDid":"did:plc:other"}`, 400},
 		{`{"operationId":"` + id.String() + `","text":"keep my exact text","audience":"https://evil.example"}`, 400},
 		{`{"operationId":"` + id.String() + `","text":"   "}`, 400},
@@ -105,8 +147,49 @@ func TestChatSendContractRejectsArbitraryControls(t *testing.T) {
 			t.Fatal("private response is cacheable")
 		}
 	}
-	if calls != 1 {
+	if calls != 2 {
 		t.Fatalf("service calls=%d", calls)
+	}
+}
+
+type chatReactionWriter struct {
+	ChatConsumer
+	calls int
+}
+
+func (writer *chatReactionWriter) SetReaction(_ context.Context, info auth.AuthInfo, id chat.ConversationID, message chat.MessageID, value string, active bool) (chat.Message, error) {
+	if info.ChildTokenHash == ([32]byte{}) || id != "direct-1" || message != "target" || value != "👍🏽" || active {
+		panic("wrong reaction mutation contract")
+	}
+	writer.calls++
+	return chat.Message{ID: message, Kind: "text"}, nil
+}
+
+func TestChatReactionContractValidatesDesiredState(t *testing.T) {
+	writer := &chatReactionWriter{}
+	handler := ChatConsumerHandler(writer, "reaction")
+	for _, tc := range []struct {
+		input  string
+		status int
+	}{
+		{`{"value":"👍🏽","active":false}`, 200},
+		{`{"value":"👍🏽"}`, 400},
+		{`{"value":"👍🏽","active":null}`, 400},
+		{`{"value":"👍🏽","active":false,"senderDid":"did:plc:other"}`, 400},
+		{`{"value":"👍🏽👍","active":false}`, 400},
+		{`null`, 400},
+	} {
+		req := chatContractRequest("PUT", "/v1/chat/conversations/direct-1/messages/target/reaction", tc.input)
+		req.SetPathValue("id", "direct-1")
+		req.SetPathValue("messageId", "target")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != tc.status || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("reaction status=%d expected=%d", w.Code, tc.status)
+		}
+	}
+	if writer.calls != 1 {
+		t.Fatalf("reaction calls=%d", writer.calls)
 	}
 }
 
