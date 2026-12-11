@@ -120,6 +120,49 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeFollowingTab => 'Following';
 
   @override
+  String get homeManageFeedsTitle => 'Manage feeds';
+
+  @override
+  String get homeFeedsLoading => 'Loading feeds';
+
+  @override
+  String get homeManageFeedsLoadError => 'Could not load your feed settings.';
+
+  @override
+  String get homeManageFeedsSaveAction => 'Save';
+
+  @override
+  String get homeManageFeedsDiscardMessage =>
+      'Your feed changes won’t be saved.';
+
+  @override
+  String get homeManageFeedsSaving => 'Saving feed settings';
+
+  @override
+  String get homeManageFeedsSaveError =>
+      'Could not save your feed settings. Try again.';
+
+  @override
+  String get homeManageFeedsConflict =>
+      'Your feed settings changed elsewhere. This edit wasn’t saved. Try again after the latest settings load.';
+
+  @override
+  String get homeFeedHiddenLabel => 'Hidden';
+
+  @override
+  String get homeFeedLastVisible => 'At least one feed must stay visible';
+
+  @override
+  String homeFeedShowAction(String name) {
+    return 'Show $name';
+  }
+
+  @override
+  String homeFeedHideAction(String name) {
+    return 'Hide $name';
+  }
+
+  @override
   String get feedTitle => 'Feed';
 
   @override

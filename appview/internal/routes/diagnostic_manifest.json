@@ -445,6 +445,12 @@
   },
   {
     "method": "GET",
+    "path": "/v1/home/feed-preferences",
+    "category": "appview.home.feed-preferences",
+    "public": false
+  },
+  {
+    "method": "GET",
     "path": "/v1/languages/preferences",
     "category": "appview.languages.preferences",
     "public": false
@@ -1318,6 +1324,12 @@
     "path": "/v1/events/{did}/{rkey}",
     "category": "appview.events.detail",
     "public": true
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/home/feed-preferences",
+    "category": "appview.home.feed-preferences",
+    "public": false
   },
   {
     "method": "PUT",

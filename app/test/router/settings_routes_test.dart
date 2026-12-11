@@ -565,6 +565,7 @@ void main() {
       'Appearance',
       'Customisation',
       'Languages',
+      'Manage feeds',
       'Notifications',
       'Direct messages',
       'Privacy',
@@ -588,7 +589,7 @@ void main() {
     expect(find.text('Clear image cache'), findsNothing);
     expect(
       find.byIcon(CraftskyIconsBold.next),
-      findsNWidgets(17),
+      findsNWidgets(18),
     );
     final signOut = tester.widget<Text>(find.text('Sign out'));
     expect(

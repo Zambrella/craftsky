@@ -7,8 +7,11 @@
 	import Icon from '../shell/Icon.svelte';
 	const returnTo =
 		getContext<(destination: string) => Promise<void>>('craftsky-return');
-	const craft = page.url.searchParams.get('craft') || '';
-	const icon = craftIconMask(craft);
+	let { craft: selectedCraft }: { craft?: string } = $props();
+	const craft = $derived(
+		selectedCraft ?? page.url.searchParams.get('craft') ?? ''
+	);
+	const icon = $derived(craftIconMask(craft));
 	const origin = '/feed' + page.url.search;
 	let filterFields = $state<{ clearAll: () => void }>(null!);
 	let backButton: HTMLButtonElement;

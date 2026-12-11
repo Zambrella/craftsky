@@ -48,6 +48,7 @@ aliases = {
     "quote": "quotes", "document": "fileText", "cache": "broom",
     "currency": "currencyDollar", "pattern": "bookOpen", "book": "bookOpen",
     "palette": "palette", "adjustments": "slidersHorizontal",
+    "visibility": "eye", "visibilityOff": "eyeSlash", "reorder": "dotsSixVertical",
     "textPost": "textAlignLeft", "projectPost": "notebook", "projectUpdate": "listPlus", "moveUp": "arrowUp",
 }
 filled = {aliases[name] for name in ("home", "search", "messages", "activity", "profile", "saved", "scheduled", "drafts", "settings", "heart", "like", "subscription", "follow", "quote", "mention", "instagramMatch", "repost", "comment", "shield")}

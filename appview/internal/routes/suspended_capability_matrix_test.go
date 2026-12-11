@@ -369,6 +369,7 @@ func TestEveryAuthenticatedV1MutationHasExactSuspensionClassification(t *testing
 		"POST /v1/saved-post-folders",
 		"POST /v1/search/recent",
 		"PUT /v1/billing/account",
+		"PUT /v1/home/feed-preferences",
 		"PUT /v1/languages/preferences",
 	}
 	wantDenied := []string{

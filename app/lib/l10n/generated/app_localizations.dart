@@ -268,6 +268,78 @@ abstract class AppLocalizations {
   /// **'Following'**
   String get homeFollowingTab;
 
+  /// Title and entry action for the Home feed editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage feeds'**
+  String get homeManageFeedsTitle;
+
+  /// Accessible loading state before Home has checked the account’s feed settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading feeds'**
+  String get homeFeedsLoading;
+
+  /// Shown beside Retry when the editor cannot load the saved configuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your feed settings.'**
+  String get homeManageFeedsLoadError;
+
+  /// Action to save changes to the Home feed order and visibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get homeManageFeedsSaveAction;
+
+  /// Confirmation message when leaving with unsaved changes to Home feeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Your feed changes won’t be saved.'**
+  String get homeManageFeedsDiscardMessage;
+
+  /// Accessible status while a feed change saves.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving feed settings'**
+  String get homeManageFeedsSaving;
+
+  /// Shown when the current feed change could not be saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your feed settings. Try again.'**
+  String get homeManageFeedsSaveError;
+
+  /// Shown when a simultaneous change made this edit stale and the latest settings need to be loaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Your feed settings changed elsewhere. This edit wasn’t saved. Try again after the latest settings load.'**
+  String get homeManageFeedsConflict;
+
+  /// State label for a feed that is hidden from Home tabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden'**
+  String get homeFeedHiddenLabel;
+
+  /// Tooltip for the disabled hide button on the last visible feed.
+  ///
+  /// In en, this message translates to:
+  /// **'At least one feed must stay visible'**
+  String get homeFeedLastVisible;
+
+  /// Accessible action to restore a feed to Home tabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Show {name}'**
+  String homeFeedShowAction(String name);
+
+  /// Accessible action to hide a feed from Home tabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide {name}'**
+  String homeFeedHideAction(String name);
+
   /// Title for the main chronological feed page.
   ///
   /// In en, this message translates to:

@@ -55,14 +55,24 @@ export class PageHistory {
 		if (pop || this.restoringTab === this.current) this.restore(this.current);
 		this.restoringTab = undefined;
 	}
-	view<T>(key: string, tabKey?: string): PageView<T> {
-		let revision = this.revisions.get(key) || 0;
-		const owner =
+	private activeEntry(): Entry {
+		return (
 			(this.popping && page.state.navigationIndex !== undefined
 				? this.entries.get(page.state.navigationIndex)
 				: undefined) ||
 			this.pending ||
-			this.current;
+			this.current
+		);
+	}
+	readState<T>(key: string): T | undefined {
+		return this.activeEntry().state.get(key) as T | undefined;
+	}
+	saveState<T>(key: string, value: T) {
+		this.activeEntry().state.set(key, value);
+	}
+	view<T>(key: string, tabKey?: string): PageView<T> {
+		let revision = this.revisions.get(key) || 0;
+		const owner = this.activeEntry();
 		// Tab links reuse loaded content; other navigations still fetch fresh data.
 		if (tabKey !== undefined) {
 			const cached = this.tabs.get(tabKey);

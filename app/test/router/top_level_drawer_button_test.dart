@@ -19,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../search/fakes/fake_search_repository.dart';
+import '../test_support/member_browsing_context.dart';
 
 void main() {
   final pages = <String, Widget>{
@@ -50,6 +51,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            if (name == 'Projects') testDefaultHomeFeedPreferencesOverride,
             if (name == 'Search')
               searchRepositoryProvider.overrideWithValue(
                 FakeSearchRepository(),

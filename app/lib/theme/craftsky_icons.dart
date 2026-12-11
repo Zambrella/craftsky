@@ -92,6 +92,8 @@ abstract final class CraftskyIcons {
   static const IconData pinned = PhosphorIconsFill.pushPin;
   static const IconData play = PhosphorIconsFill.playCircle;
   static const IconData video = PhosphorIconsRegular.videoCamera;
+  static const IconData visibility = PhosphorIconsRegular.eye;
+  static const IconData visibilityOff = PhosphorIconsRegular.eyeSlash;
   static const IconData previous = PhosphorIconsRegular.caretLeft;
   static const IconData privacy = PhosphorIconsRegular.shieldCheck;
   static const IconData privacySettings = PhosphorIconsRegular.lockKey;

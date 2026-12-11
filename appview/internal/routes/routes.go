@@ -536,6 +536,7 @@ func AddRoutes(_ context.Context, mux Registrar, deps *Dependencies) {
 		handleResolver: deps.HandleResolver, languages: deps.LanguagePreferences,
 		logger: deps.Logger,
 	})
+	registerHomeFeedPreferenceRoutes(mux, v1mw, deps.DB)
 	registerScheduledPostRoutes(scheduledPostRouteBundle{
 		mux: mux, middleware: v1mw, newBlobEffects: deps.NewBlobEffects,
 		mediaLimits:    mediaLimits,

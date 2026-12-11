@@ -821,3 +821,8 @@ export interface VisibilitySetting {
 	expectedCid: string;
 	pending?: VisibilityIntent;
 }
+export interface HomeFeedPreferences {
+	feedOrder: string[];
+	hiddenFeedIds: string[];
+	revision: number;
+}

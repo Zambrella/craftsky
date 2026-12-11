@@ -15,6 +15,7 @@ enum SettingsRowId {
   appearance,
   customisation,
   languages,
+  manageFeeds,
   notifications,
   messaging,
   privacy,
@@ -88,6 +89,10 @@ const settingsSections = <SettingsSectionDescriptor>[
       ),
       SettingsRowDescriptor(
         id: SettingsRowId.languages,
+        kind: SettingsRowKind.disclosure,
+      ),
+      SettingsRowDescriptor(
+        id: SettingsRowId.manageFeeds,
         kind: SettingsRowKind.disclosure,
       ),
       SettingsRowDescriptor(

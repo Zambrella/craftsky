@@ -78,6 +78,420 @@ async function switchTab(link: Locator) {
 	await link.page().mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+test('Home feed settings retain selection, save order and visibility, and preserve direct feed links', async ({
+	page
+}) => {
+	await page.route('**/api/appview/v1/feed/timeline*', (route) =>
+		route.fulfill({
+			json: {
+				items: posts('following').map((post) => ({ itemKey: post.uri, post }))
+			}
+		})
+	);
+	await page.goto('/feed');
+	const tabs = page.getByRole('navigation', { name: 'Home feeds' });
+	const following = tabs.getByRole('link', { name: 'Following', exact: true });
+	const extended = tabs.getByRole('link', { name: 'Extended network' });
+	const manage = page.getByRole('link', { name: 'Manage feeds' });
+	const save = page.getByRole('button', { name: 'Save', exact: true });
+	const list = page.getByRole('list', { name: 'Manage Home feeds' });
+	const rows = list.getByRole('listitem');
+	const navigation = page.getByRole('navigation', { name: 'App navigation' });
+	let writes = 0;
+	page.on('request', (request) => {
+		if (
+			request.method() === 'PUT' &&
+			request.url().endsWith('/v1/home/feed-preferences')
+		)
+			writes++;
+	});
+
+	await expect(following).toHaveAttribute('aria-current', 'page');
+	await expect(page.locator('.member-post')).toHaveCount(12);
+	await page.evaluate(() => scrollTo({ top: 850, behavior: 'instant' }));
+	await expect.poll(() => page.evaluate(() => scrollY)).toBe(850);
+	await switchTab(manage);
+	await expect(page).toHaveURL('/feed/manage');
+	const handle = list.getByRole('button', { name: 'Reorder Extended network' });
+	await expect(handle).toBeVisible();
+	await expect(save).toBeDisabled();
+	await handle.press('ArrowUp');
+	await expect(save).toBeEnabled();
+	await handle.press('ArrowDown');
+	await expect(save).toBeDisabled();
+	await page.waitForFunction(
+		() =>
+			!Array.from(document.querySelectorAll('[data-reorder-group]')).some(
+				(row) => row.getAnimations().length
+			)
+	);
+	const start = (await handle.boundingBox())!;
+	const target = (await rows.first().boundingBox())!;
+	await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(
+		start.x + start.width / 2,
+		target.y + target.height / 4,
+		{
+			steps: 8
+		}
+	);
+	await page.mouse.up();
+	await expect(rows.first()).toHaveText('Extended network');
+	await list
+		.getByRole('button', { name: 'Reorder Following' })
+		.press('ArrowDown');
+	await expect(rows.nth(2)).toHaveText('Following');
+	expect(writes).toBe(0);
+	await save.click();
+	await expect(following).toHaveAttribute('aria-current', 'page');
+	expect(writes).toBe(1);
+	await expect(tabs.getByRole('link').first()).toHaveText('Extended network');
+	await expect.poll(() => page.evaluate(() => scrollY)).toBe(850);
+	await switchTab(
+		navigation.getByRole('link', { name: 'Search', exact: true })
+	);
+	await expect(page).toHaveURL('/search');
+	await page.goBack();
+	await expect(following).toHaveAttribute('aria-current', 'page');
+	await expect.poll(() => page.evaluate(() => scrollY)).toBe(850);
+
+	await manage.click();
+	await list.getByRole('button', { name: 'Hide Following' }).click();
+	await expect(
+		rows.last().getByRole('button', { name: 'Show Following' })
+	).toBeVisible();
+	await expect(rows.last().getByText('Hidden', { exact: true })).toBeVisible();
+	await expect(rows.last()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await expect(
+		rows.last().getByRole('button', { name: 'Reorder Following' })
+	).toHaveCount(0);
+	expect(writes).toBe(1);
+	await save.click();
+	await expect(extended).toHaveAttribute('aria-current', 'page');
+	await expect(following).toHaveCount(0);
+
+	await page.reload();
+	await expect(extended).toHaveAttribute('aria-current', 'page');
+	await expect(following).toHaveCount(0);
+	await page.goto('/feed?source=following');
+	await expect(page.locator('.member-post').first()).toBeVisible();
+	await expect(following).toHaveCount(0);
+	await manage.click();
+	await list.getByRole('button', { name: 'Show Following' }).click();
+	await save.click();
+	await expect(following).toHaveAttribute('aria-current', 'page');
+	await expect(tabs.getByRole('link').last()).toHaveText('Following');
+	const refreshed = page.waitForResponse('**/api/appview/v1/feed/timeline*');
+	await navigation.getByRole('link', { name: 'Home', exact: true }).click();
+	await refreshed;
+	await expect(page).toHaveURL('/feed?source=following');
+
+	await manage.click();
+	await expect(page).toHaveURL('/feed/manage?source=following');
+	await list.getByRole('button', { name: 'Hide Following' }).click();
+	await save.click();
+	await expect(page).toHaveURL('/feed');
+	await expect(extended).toHaveAttribute('aria-current', 'page');
+});
+
+const feedPreferencesPath = '**/api/appview/v1/home/feed-preferences';
+
+test('Settings opens Manage feeds and both Back and Save return to Settings', async ({
+	page
+}) => {
+	await page.goto('/settings');
+	const manage = page
+		.getByRole('navigation', { name: 'Preferences' })
+		.getByRole('link', { name: 'Manage feeds' });
+	await manage.click();
+	const title = page.getByRole('heading', { name: 'Manage feeds' });
+	const back = page.getByRole('button', { name: 'Back to Settings' });
+	await expect(title).toBeVisible();
+	await expect(back).toHaveCSS(
+		'color',
+		await title.evaluate((element) => getComputedStyle(element).color)
+	);
+	await back.click();
+	await expect(page).toHaveURL('/settings');
+
+	await manage.click();
+	await page.getByRole('button', { name: 'Hide Following' }).click();
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page).toHaveURL('/settings');
+	await page
+		.getByRole('navigation', { name: 'App navigation' })
+		.getByRole('link', { name: 'Home', exact: true })
+		.click();
+	const tabs = page.getByRole('navigation', { name: 'Home feeds' });
+	await expect(
+		tabs.getByRole('link', { name: 'Extended network' })
+	).toHaveAttribute('aria-current', 'page');
+	await expect(
+		tabs.getByRole('link', { name: 'Following', exact: true })
+	).toHaveCount(0);
+});
+
+test('dirty Manage feeds prompts before leaving and discards without writing', async ({
+	page
+}) => {
+	let writes = 0;
+	await page.route(feedPreferencesPath, (route) => {
+		if (route.request().method() === 'PUT') writes++;
+		return route.continue();
+	});
+	await page.goto('/feed');
+	const manage = page.getByRole('link', { name: 'Manage feeds' });
+	await manage.click();
+	await page.getByRole('button', { name: 'Hide Following' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Discard changes?' });
+	await page.getByRole('button', { name: 'Back to Home' }).click();
+	await expect(dialog).toBeVisible();
+	await dialog.getByRole('button', { name: 'Keep editing' }).click();
+	await expect(
+		page.getByRole('button', { name: 'Show Following' })
+	).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: 'Save', exact: true })
+	).toBeEnabled();
+	await page.evaluate(() => history.back());
+	await expect(dialog).toBeVisible();
+	await dialog.getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect(page).toHaveURL('/feed');
+	await expect(
+		page
+			.getByRole('navigation', { name: 'Home feeds' })
+			.getByRole('link', { name: 'Following', exact: true })
+	).toHaveAttribute('aria-current', 'page');
+	await manage.click();
+	await expect(
+		page.getByRole('button', { name: 'Hide Following' })
+	).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: 'Save', exact: true })
+	).toBeDisabled();
+	expect(writes).toBe(0);
+});
+
+test('a failed Save keeps the local feed draft for another attempt', async ({
+	page
+}) => {
+	let writes = 0;
+	await page.route(feedPreferencesPath, (route) => {
+		if (route.request().method() === 'PUT' && ++writes === 1)
+			return route.fulfill({
+				status: 503,
+				json: { error: 'unavailable', message: 'Unavailable' }
+			});
+		return route.continue();
+	});
+	await page.goto('/feed/manage');
+	await page.getByRole('button', { name: 'Hide Following' }).click();
+	const save = page.getByRole('button', { name: 'Save', exact: true });
+	await save.click();
+	await expect(
+		page.getByText('Couldn’t save your changes. Try again.')
+	).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: 'Show Following' })
+	).toBeVisible();
+	await expect(save).toBeEnabled();
+	await save.click();
+	await expect(page).toHaveURL('/feed');
+	await expect(
+		page
+			.getByRole('navigation', { name: 'Home feeds' })
+			.getByRole('link', { name: 'Following', exact: true })
+	).toHaveCount(0);
+	expect(writes).toBe(2);
+});
+
+test('navigation waits while saving a feed draft', async ({ page }) => {
+	let putStarted!: () => void;
+	const started = new Promise<void>((resolve) => {
+		putStarted = resolve;
+	});
+	let release!: () => void;
+	const hold = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.route(feedPreferencesPath, async (route) => {
+		if (route.request().method() === 'PUT') {
+			putStarted();
+			await hold;
+		}
+		return route.continue();
+	});
+	await page.goto('/feed');
+	await page.getByRole('link', { name: 'Manage feeds' }).click();
+	await page.getByRole('button', { name: 'Hide Following' }).click();
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await started;
+	try {
+		await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+		await expect(
+			page.getByRole('button', { name: 'Back to Home' })
+		).toBeDisabled();
+		await page
+			.getByRole('navigation', { name: 'App navigation' })
+			.getByRole('link', { name: 'Search', exact: true })
+			.click();
+		await expect(page).toHaveURL('/feed/manage');
+		release();
+		await expect(page).toHaveURL('/feed');
+		const tabs = page.getByRole('navigation', { name: 'Home feeds' });
+		await expect(
+			tabs.getByRole('link', { name: 'Following', exact: true })
+		).toHaveCount(0);
+		await expect(
+			tabs.getByRole('link', { name: 'Extended network' })
+		).toHaveAttribute('aria-current', 'page');
+	} finally {
+		release();
+	}
+});
+
+test('conflicting feed edits refresh the account layout before accepting another edit', async ({
+	page,
+	context
+}) => {
+	const other = await context.newPage();
+	await other.route('**/api/service-status', (route) =>
+		route.fulfill({ json: { schemaVersion: 2, revision: 'fixture-healthy' } })
+	);
+	let reads = 0;
+	await other.route(feedPreferencesPath, (route) => {
+		if (route.request().method() === 'GET' && ++reads === 2)
+			return route.fulfill({
+				status: 503,
+				json: { error: 'unavailable', message: 'Unavailable' }
+			});
+		return route.continue();
+	});
+	await Promise.all([page.goto('/feed/manage'), other.goto('/feed/manage')]);
+	const otherEdit = other.getByRole('button', {
+		name: 'Hide Extended network'
+	});
+	const otherSave = other.getByRole('button', { name: 'Save', exact: true });
+	await expect(otherEdit).toBeEnabled();
+	await otherEdit.click();
+	await page.getByRole('button', { name: 'Hide Following' }).click();
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page).toHaveURL('/feed');
+
+	const rejected = other.waitForResponse(
+		(response) =>
+			response.status() === 409 &&
+			response.url().endsWith('/v1/home/feed-preferences')
+	);
+	await otherSave.click();
+	const conflictResponse = await rejected;
+	expect(conflictResponse.request().postDataJSON().revision).toBe(0);
+	expect((await conflictResponse.json()).error).toBe(
+		'home_feed_preferences_conflict'
+	);
+	const conflictNotice = other.getByText(
+		'Your feed settings changed elsewhere. Your edits weren’t saved.'
+	);
+	await expect(conflictNotice).toBeVisible();
+	await expect(
+		other.getByText('Couldn’t load your feed settings.')
+	).toBeVisible();
+	await expect(otherEdit).toHaveCount(0);
+	await expect(otherSave).toBeDisabled();
+	await other.getByRole('button', { name: 'Retry', exact: true }).click();
+	await expect(
+		other.getByRole('button', { name: 'Show Following' })
+	).toBeVisible();
+	await expect(otherEdit).toBeEnabled();
+	await expect(otherSave).toBeDisabled();
+	await other.getByRole('button', { name: 'Back to Home' }).click();
+	await expect(other).toHaveURL('/feed');
+	await other.getByRole('link', { name: 'Manage feeds' }).click();
+	await expect(otherEdit).toBeEnabled();
+	await expect(conflictNotice).toHaveCount(0);
+	const applied = other.waitForResponse(
+		(response) =>
+			response.ok() &&
+			response.request().method() === 'PUT' &&
+			response.url().endsWith('/v1/home/feed-preferences')
+	);
+	await otherEdit.click();
+	await otherSave.click();
+	expect((await applied).request().postDataJSON().revision).toBe(1);
+	await expect(other).toHaveURL('/feed');
+	await other.getByRole('link', { name: 'Manage feeds' }).click();
+	await expect(
+		other.getByRole('button', { name: 'Show Following' })
+	).toBeEnabled();
+	await expect(
+		other.getByRole('button', { name: 'Show Extended network' })
+	).toBeEnabled();
+});
+
+test('filters for a saved default craft return to the same bare Home entry', async ({
+	page
+}) => {
+	await page.route(feedPreferencesPath, (route) =>
+		route.fulfill({
+			json: { feedOrder: ['projects:knitting'], hiddenFeedIds: [], revision: 1 }
+		})
+	);
+	await page.goto('/search');
+	await page
+		.getByRole('navigation', { name: 'App navigation' })
+		.getByRole('link', { name: 'Home', exact: true })
+		.click();
+	const knitting = page
+		.getByRole('navigation', { name: 'Home feeds' })
+		.getByRole('link', { name: 'Knitting', exact: true });
+	await expect(knitting).toHaveAttribute('aria-current', 'page');
+	await page
+		.getByRole('button', { name: 'Filter projects', exact: true })
+		.click();
+	await expect(page).toHaveURL('/feed/filters');
+	await expect(
+		page.getByRole('heading', { name: 'Filter Knitting projects' })
+	).toBeVisible();
+	await page.getByRole('button', { name: 'Back to projects' }).click();
+	await expect(page).toHaveURL('/feed');
+	await expect(knitting).toHaveAttribute('aria-current', 'page');
+	await page.goBack();
+	await expect(page).toHaveURL('/search');
+});
+
+test('Home stays available when feed settings cannot load and the editor waits for a retry', async ({
+	page
+}) => {
+	let reads = 0;
+	await page.route('**/api/appview/v1/home/feed-preferences', (route) => {
+		if (++reads <= 2) {
+			return route.fulfill({
+				status: 503,
+				json: { error: 'unavailable', message: 'Unavailable' }
+			});
+		}
+		return route.continue();
+	});
+	await page.goto('/feed');
+	await expect(
+		page
+			.getByRole('navigation', { name: 'Home feeds' })
+			.getByRole('link', { name: 'Following', exact: true })
+	).toHaveAttribute('aria-current', 'page');
+	await page.getByRole('link', { name: 'Manage feeds' }).click();
+	await expect(
+		page.getByText('Couldn’t load your feed settings.')
+	).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: 'Hide Following' })
+	).toHaveCount(0);
+	await page.getByRole('button', { name: 'Retry', exact: true }).click();
+	await expect(
+		page.getByRole('button', { name: 'Hide Following' })
+	).toBeEnabled();
+});
+
 function networkPosts(prefix: string, did = 'did:plc:visual-martha') {
 	return posts(prefix).map((post) => ({
 		itemKey: post.uri.replace(author.did, did),
