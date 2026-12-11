@@ -16,6 +16,7 @@ import (
 	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/middleware"
 	"social.craftsky/appview/internal/observability"
+	"social.craftsky/appview/internal/projectcatalog"
 	"social.craftsky/appview/internal/scheduledposts"
 	"social.craftsky/appview/internal/subscriptions"
 )
@@ -196,6 +197,11 @@ func GetScheduledPostHandler(store scheduledPostReader, logger *slog.Logger, acc
 			subscriptionRequired = !access.AllowsPlus()
 		}
 		payload, err := scheduledposts.DecodePayload(resource.PayloadBytes)
+		if err != nil {
+			writeScheduledPostError(writer, request, err, "scheduled.post.read", "decode")
+			return
+		}
+		payload.Project, err = projectcatalog.PromoteLegacyCrossStitch(payload.Project)
 		if err != nil {
 			writeScheduledPostError(writer, request, err, "scheduled.post.read", "decode")
 			return

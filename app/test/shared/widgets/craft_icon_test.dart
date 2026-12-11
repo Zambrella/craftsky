@@ -11,6 +11,8 @@ void main() {
       'crochet': 'crochet',
       ProjectOptionCatalogs.sewingCraftToken: 'sewing',
       ProjectOptionCatalogs.embroideryCraftToken: 'embroidery',
+      ProjectOptionCatalogs.crossStitchCraftToken: 'cross-stitch',
+      'cross-stitch': 'cross-stitch',
       ProjectOptionCatalogs.quiltingCraftToken: 'quilting',
       ProjectOptionCatalogs.spinningCraftToken: 'spinning',
       ProjectOptionCatalogs.dyeingCraftToken: 'dyeing',

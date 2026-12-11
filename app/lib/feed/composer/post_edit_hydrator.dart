@@ -12,6 +12,7 @@ Map<String, dynamic> hydratePublishedProjectComposer(PostEditSeed seed) {
   }
   final values = hydrateScheduledProjectComposer(
     Map<String, dynamic>.from(project),
+    promoteLegacyCraft: false,
   );
   final common = project['common']! as Map<String, Object?>;
   final source = common['materials'] as List? ?? const [];

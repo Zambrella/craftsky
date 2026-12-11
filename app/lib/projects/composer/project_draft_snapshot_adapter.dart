@@ -3,10 +3,12 @@ import 'package:craftsky_app/drafts/composer/draft_media_write_adapter.dart';
 import 'package:craftsky_app/drafts/data/local_post_draft_repository.dart';
 import 'package:craftsky_app/drafts/models/local_post_draft.dart';
 import 'package:craftsky_app/feed/providers/composer_image_state.dart';
+import 'package:craftsky_app/projects/composer/legacy_cross_stitch.dart';
 import 'package:craftsky_app/projects/composer/project_composer_fields.dart';
 import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:craftsky_app/projects/options/project_detail_fields.dart';
+import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 
 /// Converts the project composer's partial form state to and from draft-safe
 /// values. Only fields owned by the composer are persisted.
@@ -64,7 +66,7 @@ class ProjectDraftSnapshotAdapter {
     final oldDetails = craft == null
         ? null
         : values[ProjectDetailFields.formName(craft)];
-    return <String, dynamic>{
+    final decoded = <String, dynamic>{
       if (craft != null &&
           !values.containsKey(ProjectComposerFields.projectTypeFor(craft)))
         if (oldDetails case {'projectType': final String previousType})
@@ -82,6 +84,43 @@ class ProjectDraftSnapshotAdapter {
       for (final field in _knownFieldsFor(values))
         if (values.containsKey(field))
           field: _decodeValue(field, values[field]),
+    };
+    if (craft == null || oldDetails is! Map<String, Object?>) return decoded;
+
+    final typeField = ProjectComposerFields.projectTypeFor(craft);
+    final subtypeField = ProjectComposerFields.projectSubtypeFor(craft);
+    final promoted = promoteLegacyCrossStitchDetails(craft, {
+      r'$type': embroideryDetailsType,
+      ...oldDetails,
+      if (values.containsKey(typeField)) 'projectType': values[typeField],
+      if (values.containsKey(subtypeField))
+        'projectSubtype': values[subtypeField],
+    });
+    if (promoted == null) return decoded;
+    decoded
+      ..remove(typeField)
+      ..remove(subtypeField)
+      ..remove(ProjectDetailFields.formName(craft));
+    const crossStitch = ProjectOptionCatalogs.crossStitchCraftToken;
+    return {
+      ...decoded,
+      ProjectComposerFields.craftType: crossStitch,
+      if (promoted.containsKey('projectType'))
+        ProjectComposerFields.projectTypeFor(crossStitch):
+            promoted['projectType'],
+      if (promoted.containsKey('projectSubtype'))
+        ProjectComposerFields.projectSubtypeFor(crossStitch):
+            promoted['projectSubtype'],
+      if (promoted.containsKey('legacyEmbroidery'))
+        ProjectDetailFields.formName(crossStitch): <String, Object?>{
+          'legacyEmbroidery': promoted['legacyEmbroidery'],
+        },
+      if (decoded[ProjectComposerFields.additionalCrafts]
+          case final List<String> additionalCrafts)
+        ProjectComposerFields.additionalCrafts: [
+          for (final additionalCraft in additionalCrafts)
+            if (!isCrossStitchCraft(additionalCraft)) additionalCraft,
+        ],
     };
   }
 

@@ -1,4 +1,4 @@
-import { craftIconIds } from '../social/craft-icons';
+import { craftBackgroundIds } from '../social/craft-icons';
 import { label } from '../composer/project-options';
 
 /** Order and labels mirror Flutter SettingsPage and NotificationCategory.preferenceValues. */
@@ -83,7 +83,7 @@ export const backgroundLabels: Record<string, string> = {
 	'animated-nebula': 'Nebula',
 	'animated-prism': 'Prism',
 	...Object.fromEntries(
-		craftIconIds.map((craft) => [`craft-${craft}`, label(craft)])
+		craftBackgroundIds.map((id) => [id, label(id.slice('craft-'.length))])
 	)
 };
 export function visibleSettingsGroups(restricted: boolean, business: boolean) {

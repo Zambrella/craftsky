@@ -400,6 +400,58 @@
         "subtypes": []
       }
     ],
+    "social.craftsky.feed.defs#crossStitch": [
+      {
+        "type": "social.craftsky.project.defs#decorativePiece",
+        "subtypes": [
+          "social.craftsky.project.embroidery.defs#hoopedFramedPicture",
+          "social.craftsky.project.embroidery.defs#wallHanging",
+          "social.craftsky.project.embroidery.defs#sampler",
+          "social.craftsky.project.embroidery.defs#ornament",
+          "social.craftsky.project.embroidery.defs#freestandingPiece",
+          "social.craftsky.project.crossStitch.defs#greetingCard"
+        ]
+      },
+      {
+        "type": "social.craftsky.project.defs#homeGoods",
+        "subtypes": [
+          "social.craftsky.project.embroidery.defs#cushion",
+          "social.craftsky.project.embroidery.defs#tableLinen",
+          "social.craftsky.project.embroidery.defs#towel",
+          "social.craftsky.project.embroidery.defs#pincushion",
+          "social.craftsky.project.sewing.defs#coaster",
+          "social.craftsky.project.crossStitch.defs#biscornu"
+        ]
+      },
+      {
+        "type": "social.craftsky.project.defs#garment",
+        "subtypes": [
+          "social.craftsky.project.embroidery.defs#top",
+          "social.craftsky.project.embroidery.defs#coatJacket"
+        ]
+      },
+      {
+        "type": "social.craftsky.project.defs#accessory",
+        "subtypes": [
+          "social.craftsky.project.embroidery.defs#patchBadge",
+          "social.craftsky.project.embroidery.defs#bagPouch",
+          "social.craftsky.project.embroidery.defs#jewelry",
+          "social.craftsky.project.embroidery.defs#bookmark",
+          "social.craftsky.project.embroidery.defs#needleCase",
+          "social.craftsky.project.crossStitch.defs#scissorFob"
+        ]
+      },
+      {
+        "type": "social.craftsky.project.defs#alteration",
+        "subtypes": [
+          "social.craftsky.project.embroidery.defs#repair"
+        ]
+      },
+      {
+        "type": "social.craftsky.project.defs#other",
+        "subtypes": []
+      }
+    ],
     "social.craftsky.feed.defs#punchNeedle": [
       {
         "type": "social.craftsky.project.punchNeedle#rug",
@@ -587,7 +639,6 @@
       "social.craftsky.project.embroidery.defs#machine"
     ],
     "embroideryStyle": [
-      "social.craftsky.project.embroidery.defs#crossStitch",
       "social.craftsky.project.embroidery.defs#needlepoint"
     ],
     "feltingMethod": [

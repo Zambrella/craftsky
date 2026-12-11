@@ -17,6 +17,7 @@ abstract final class ProjectOptionCatalogs {
   static const crochetCraftToken = '$feedDefsPrefix#crochet';
   static const sewingCraftToken = '$feedDefsPrefix#sewing';
   static const embroideryCraftToken = '$feedDefsPrefix#embroidery';
+  static const crossStitchCraftToken = '$feedDefsPrefix#crossStitch';
   static const quiltingCraftToken = '$feedDefsPrefix#quilting';
   static const spinningCraftToken = '$feedDefsPrefix#spinning';
   static const dyeingCraftToken = '$feedDefsPrefix#dyeing';

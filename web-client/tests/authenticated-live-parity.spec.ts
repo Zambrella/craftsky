@@ -48,7 +48,15 @@ test('Home tabs and compact post authors use the native bare glyphs in craft ord
 		'Embroidery',
 		'Quilting',
 		...(expanded
-			? ['Spinning', 'Dyeing', 'Punch Needle', 'Macramé', 'Weaving', 'Felting']
+			? [
+					'Cross-stitch',
+					'Spinning',
+					'Dyeing',
+					'Punch Needle',
+					'Macramé',
+					'Weaving',
+					'Felting'
+				]
 			: [])
 	]);
 	if (expanded)
@@ -66,6 +74,7 @@ test('Home tabs and compact post authors use the native bare glyphs in craft ord
 		['Sewing', 'sewing'],
 		...(expanded
 			? [
+					['Cross-stitch', 'cross-stitch'],
 					['Spinning', 'spinning'],
 					['Dyeing', 'dyeing'],
 					['Punch Needle', 'punch-needle'],

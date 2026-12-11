@@ -822,7 +822,11 @@ func lexiconRecordBodyAt(req PostCreateRequest, verifiedVideo *video.Blob, creat
 		body["images"] = images
 	}
 	if req.Project != nil {
-		project, err := projectForPublication(req.Project)
+		project, err := promotedProject(req.Project)
+		if err != nil {
+			return nil, err
+		}
+		project, err = projectForPublication(project)
 		if err != nil {
 			return nil, err
 		}

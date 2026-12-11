@@ -67,7 +67,12 @@ test('the schema page shows the proposed craft fields and methods', async ({ pag
   await expect(values.getByRole('listitem')).toHaveText(['hand', 'machine']);
   await expect(field(page, 'style')).toContainText('string');
   await field(page, 'style').hover();
-  await expect(values.getByRole('listitem')).toHaveText(['crossStitch', 'needlepoint']);
+  await expect(values.getByRole('listitem')).toHaveText(['needlepoint']);
+
+  await craft('Cross-stitch').click();
+  await expect(field(page, 'projectType')).toBeVisible();
+  await expect(field(page, 'projectSubtype')).toBeVisible();
+  await expect(field(page, 'legacyEmbroidery')).toHaveCount(0);
 
   await craft('Felting').click();
   await field(page, 'methods').hover();
@@ -93,6 +98,8 @@ test('the schema page shows the proposed craft fields and methods', async ({ pag
   await expect(field(page, 'materialForm')).toContainText('Legacy');
   await craft('Embroidery').click();
   await expect(field(page, 'methods')).toContainText('Legacy');
+  await craft('Cross-stitch').click();
+  await expect(field(page, 'legacyEmbroidery')).toContainText('Legacy');
 });
 
 test('the schema preview groups item subtypes under their project types', async ({ page }) => {
@@ -110,6 +117,19 @@ test('the schema preview groups item subtypes under their project types', async 
   await page.getByRole('button', { name: 'Knitting', exact: true }).click();
   await page.getByRole('button', { name: /^projectSubtype\b/ }).hover();
   await expect(garments.getByText('Jumper', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Cross-stitch', exact: true }).click();
+  await page.getByRole('button', { name: /^projectSubtype\b/ }).hover();
+  const decorative = page.getByRole('list', { name: 'Decorative piece', exact: true });
+  await expect(decorative.getByText('Sampler', { exact: true })).toBeVisible();
+  await expect(decorative.getByText('Greeting card', { exact: true })).toBeVisible();
+  await expect(decorative.getByText('Christmas stocking', { exact: true })).toHaveCount(0);
+  const homeGoods = page.getByRole('list', { name: 'Home goods', exact: true });
+  await expect(homeGoods.getByText('Coaster', { exact: true })).toBeVisible();
+  await expect(homeGoods.getByText('Biscornu', { exact: true })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Accessory', exact: true }).getByText('Scissor fob', { exact: true })).toBeVisible();
+  await expect(garments.getByText('Dress or skirt', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Toy or hobby', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Punch Needle', exact: true }).click();
   const customItem = page.getByRole('button', { name: /^projectSubtype\b/ });

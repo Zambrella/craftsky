@@ -150,6 +150,7 @@ type ProjectDefs_Project_Details struct {
 	ProjectCrochet_Details     *ProjectCrochet_Details
 	ProjectKnitting_Details    *ProjectKnitting_Details
 	ProjectEmbroidery_Details  *ProjectEmbroidery_Details
+	ProjectCrossStitch_Details *ProjectCrossStitch_Details
 	ProjectSpinning_Details    *ProjectSpinning_Details
 	ProjectDyeing_Details      *ProjectDyeing_Details
 	ProjectPunchNeedle_Details *ProjectPunchNeedle_Details
@@ -178,6 +179,10 @@ func (t *ProjectDefs_Project_Details) MarshalJSON() ([]byte, error) {
 	if t.ProjectEmbroidery_Details != nil {
 		t.ProjectEmbroidery_Details.LexiconTypeID = "social.craftsky.project.embroidery#details"
 		return json.Marshal(t.ProjectEmbroidery_Details)
+	}
+	if t.ProjectCrossStitch_Details != nil {
+		t.ProjectCrossStitch_Details.LexiconTypeID = "social.craftsky.project.crossStitch#details"
+		return json.Marshal(t.ProjectCrossStitch_Details)
 	}
 	if t.ProjectSpinning_Details != nil {
 		t.ProjectSpinning_Details.LexiconTypeID = "social.craftsky.project.spinning#details"
@@ -232,6 +237,9 @@ func (t *ProjectDefs_Project_Details) UnmarshalJSON(b []byte) error {
 	case "social.craftsky.project.embroidery#details":
 		t.ProjectEmbroidery_Details = new(ProjectEmbroidery_Details)
 		return json.Unmarshal(b, t.ProjectEmbroidery_Details)
+	case "social.craftsky.project.crossStitch#details":
+		t.ProjectCrossStitch_Details = new(ProjectCrossStitch_Details)
+		return json.Unmarshal(b, t.ProjectCrossStitch_Details)
 	case "social.craftsky.project.spinning#details":
 		t.ProjectSpinning_Details = new(ProjectSpinning_Details)
 		return json.Unmarshal(b, t.ProjectSpinning_Details)
@@ -276,6 +284,9 @@ func (t *ProjectDefs_Project_Details) MarshalCBOR(w io.Writer) error {
 	}
 	if t.ProjectEmbroidery_Details != nil {
 		return t.ProjectEmbroidery_Details.MarshalCBOR(w)
+	}
+	if t.ProjectCrossStitch_Details != nil {
+		return t.ProjectCrossStitch_Details.MarshalCBOR(w)
 	}
 	if t.ProjectSpinning_Details != nil {
 		return t.ProjectSpinning_Details.MarshalCBOR(w)
@@ -324,6 +335,9 @@ func (t *ProjectDefs_Project_Details) UnmarshalCBOR(r io.Reader) error {
 	case "social.craftsky.project.embroidery#details":
 		t.ProjectEmbroidery_Details = new(ProjectEmbroidery_Details)
 		return t.ProjectEmbroidery_Details.UnmarshalCBOR(bytes.NewReader(b))
+	case "social.craftsky.project.crossStitch#details":
+		t.ProjectCrossStitch_Details = new(ProjectCrossStitch_Details)
+		return t.ProjectCrossStitch_Details.UnmarshalCBOR(bytes.NewReader(b))
 	case "social.craftsky.project.spinning#details":
 		t.ProjectSpinning_Details = new(ProjectSpinning_Details)
 		return t.ProjectSpinning_Details.UnmarshalCBOR(bytes.NewReader(b))

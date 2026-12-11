@@ -74,7 +74,104 @@ export function effectiveSizes(
 			? [legacy]
 			: [];
 }
-export function projectWrite(project: JsonObject): JsonObject {
+const crossStitchCraft = 'social.craftsky.feed.defs#crossStitch';
+const crossStitchStyle = 'social.craftsky.project.embroidery.defs#crossStitch';
+const crossStitchDetails = 'social.craftsky.project.crossStitch#details';
+const embroideryDetails = 'social.craftsky.project.embroidery#details';
+
+function isCrossStitchValue(value: unknown, qualified: string): boolean {
+	const normalized = str(value).trim().toLowerCase();
+	return [
+		'crossstitch',
+		'cross-stitch',
+		'cross stitch',
+		qualified.toLowerCase()
+	].includes(normalized);
+}
+
+export const isCrossStitchCraft = (value: unknown) =>
+	isCrossStitchValue(value, crossStitchCraft);
+
+function hasCrossStitchStyle(details: JsonObject): boolean {
+	const matches = (value: unknown) =>
+		isCrossStitchValue(value, crossStitchStyle);
+	if (details.style !== undefined) return matches(details.style);
+	if (!Array.isArray(details.methods)) return false;
+	let matched = false;
+	for (const method of details.methods) {
+		if (method != null && record(method) !== method) return false;
+		const styles = record(method).styles;
+		if (styles == null) continue;
+		if (
+			!Array.isArray(styles) ||
+			styles.some((entry) => !matches(record(entry).style))
+		)
+			return false;
+		matched ||= styles.length > 0;
+	}
+	return matched;
+}
+
+export function crossStitchDetailsFromEmbroidery(
+	details: JsonObject
+): JsonObject | undefined {
+	if (details.$type !== embroideryDetails) return;
+	const { projectType, projectSubtype, style } = details;
+	const legacy =
+		(style !== undefined && !isCrossStitchValue(style, crossStitchStyle)) ||
+		Object.keys(details).some(
+			(key) =>
+				!['$type', 'projectType', 'projectSubtype', 'style'].includes(key)
+		);
+	return {
+		$type: crossStitchDetails,
+		...(projectType !== undefined ? { projectType } : {}),
+		...(projectSubtype !== undefined ? { projectSubtype } : {}),
+		...(legacy ? { legacyEmbroidery: details } : {})
+	};
+}
+
+// Upgrade private composer snapshots while retaining their authored detail data.
+export function normalizeCrossStitchProject(project: JsonObject): JsonObject {
+	const common = record(project.common);
+	const details = record(project.details);
+	const craft = str(common.craftType).trim().toLowerCase();
+	if (
+		!['embroidery', 'social.craftsky.feed.defs#embroidery'].includes(craft) ||
+		!hasCrossStitchStyle(details)
+	)
+		return project;
+	const converted = crossStitchDetailsFromEmbroidery(details);
+	if (!converted) return project;
+
+	const additional = common.additionalCrafts;
+	if (additional != null && !Array.isArray(additional)) return project;
+	const duplicate = (value: unknown) =>
+		isCrossStitchCraft(record(value).craftType);
+	if (
+		additional?.some(
+			(entry) =>
+				(entry != null && record(entry) !== entry) ||
+				(duplicate(entry) && Object.keys(record(entry)).length > 1)
+		)
+	)
+		return project;
+
+	return {
+		...project,
+		common: {
+			...common,
+			craftType: crossStitchCraft,
+			...(additional
+				? { additionalCrafts: additional.filter((entry) => !duplicate(entry)) }
+				: {})
+		},
+		details: converted
+	};
+}
+
+export function projectWrite(value: JsonObject): JsonObject {
+	const project = normalizeCrossStitchProject(value);
 	const common = { ...record(project.common) };
 	if (common.patterns !== undefined || common.pattern) {
 		common.patterns = patternRows(common)
@@ -839,6 +936,12 @@ function diffProject(before: JsonObject, after: JsonObject): JsonObject {
 			key === 'details' && original.$type !== right.$type ? {} : original;
 		const patch: JsonObject = {};
 		for (const leaf of new Set([...Object.keys(left), ...Object.keys(right)])) {
+			if (
+				key === 'details' &&
+				right.$type === crossStitchDetails &&
+				leaf === 'legacyEmbroidery'
+			)
+				continue;
 			if (leaf === 'pattern' && Array.isArray(right.patterns)) continue;
 			if (leaf === 'needleSizeMm' && Array.isArray(right.needleSizesMm))
 				continue;

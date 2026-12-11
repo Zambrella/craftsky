@@ -51,6 +51,7 @@
 		projectFacets,
 		label as projectLabel,
 		defaultProject,
+		normalizeCrossStitchProject,
 		editChanges,
 		freezeWrite,
 		postPayload,
@@ -768,6 +769,8 @@
 				next.project = seed.project;
 				next.projectUpdateSource = seed.update;
 			}
+			if (next.project && !next.edit && !next.pending)
+				next.project = normalizeCrossStitchProject(next.project);
 			const baseline = next.edit?.editable ?? next.scheduleBaseline;
 			if (
 				next.kind === 'standard' &&
@@ -1036,7 +1039,7 @@
 				signal
 			);
 			if (signal.aborted) return;
-			draft.project = seed.project;
+			draft.project = normalizeCrossStitchProject(seed.project);
 			draft.projectUpdateSource = seed.update;
 			await tick();
 			textEditor?.focusAt(0);
@@ -1087,7 +1090,7 @@
 	function chooseStaleProject(refresh: boolean) {
 		if (!staleProject) return;
 		if (refresh) {
-			draft.project = staleProject.project;
+			draft.project = normalizeCrossStitchProject(staleProject.project);
 			draft.projectUpdateSource = staleProject.update;
 		} else draft.projectReviewedThrough = staleProject.update.previousUri;
 		staleProject = undefined;

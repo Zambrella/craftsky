@@ -34,6 +34,8 @@ Use optional `methods` lists for Crochet and Felting. A present list, including 
 
 The [approved item vocabulary](../changes/2026-11-20-project-craft-schema/project-type-proposal.md) governs catalogue suggestions. The open subtype string accepts one catalogue identifier or bounded user-authored text. First-party pickers offer new custom item names under Other. Preserve previous catalogue identities and saved names for existing records and directional browse.
 
+[ADR 031](031-cross-stitch-project-craft.md) supersedes the Cross-stitch style suggestion and defines Cross-stitch as a separate craft. The table above records the vocabulary at the time of this decision.
+
 ## Original additive decision
 
 Keep `social.craftsky.feed.post` with one optional project details variant for the primary craft. Keep `project.common.designTags` as shared open values and scope first-party suggestions in the application catalog. Keep the existing scalar `needleSizeMm` and `hookSizeMm` fields valid. Add optional `needleSizesMm` and `hookSizesMm` string lists, each limited to ten items. Each item preserves the corresponding scalar's bounds of 20 bytes and 20 graphemes. The size items and Knitting method IDs are string lists because the individual selections carry no associated detail. Keep absence and an explicit empty array distinguishable wherever an old scalar could coexist with a list.

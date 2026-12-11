@@ -76,32 +76,94 @@ func mergePostProjectEdit(base, changes json.RawMessage) (json.RawMessage, error
 		return nil, errors.New("post type cannot be changed")
 	}
 	var original struct {
+		Common struct {
+			CraftType        string          `json:"craftType"`
+			AdditionalCrafts json.RawMessage `json:"additionalCrafts"`
+		}
 		Details struct {
-			Type string `json:"$type"`
+			Type             string          `json:"$type"`
+			LegacyEmbroidery json.RawMessage `json:"legacyEmbroidery"`
 		}
 	}
 	if err := json.Unmarshal(base, &original); err != nil {
 		return nil, err
 	}
+	var patch map[string]json.RawMessage
+	if err := json.Unmarshal(changes, &patch); err != nil {
+		return nil, err
+	}
 	if original.Details.Type != "" {
 		if _, supported := projectcatalog.DetailCraft(original.Details.Type); !supported {
-			var patch map[string]json.RawMessage
-			if err := json.Unmarshal(changes, &patch); err != nil {
-				return nil, err
-			}
 			if _, changed := patch["details"]; changed {
 				return nil, errors.New("unsupported project details must be preserved")
 			}
 		}
 	}
+	var newCommon struct {
+		CraftType string `json:"craftType"`
+	}
+	if common, supplied := patch["common"]; supplied {
+		if err := json.Unmarshal(common, &newCommon); err != nil {
+			return nil, err
+		}
+	}
+	promoting := newCommon.CraftType == projectcatalog.CrossStitchCraft && projectcatalog.IsLegacyEmbroideryCraft(original.Common.CraftType)
+	if promoting {
+		if _, err := projectcatalog.DropRedundantCrossStitchCraft(original.Common.AdditionalCrafts); err != nil {
+			return nil, &FieldError{Code: "validation_failed", Fields: map[string]string{
+				"project.common.additionalCrafts": "resolve the saved Cross-stitch entry before changing the primary craft",
+			}}
+		}
+	}
+	convertingDetails := promoting && original.Details.Type == projectcatalog.LegacyEmbroideryDetails
+	if convertingDetails {
+		var source map[string]json.RawMessage
+		if err := json.Unmarshal(base, &source); err != nil {
+			return nil, err
+		}
+		var err error
+		source["details"], err = projectcatalog.CarryEmbroideryDetailsToCrossStitch(source["details"])
+		if err != nil {
+			return nil, err
+		}
+		base, err = json.Marshal(source)
+		if err != nil {
+			return nil, err
+		}
+	}
+	keepingLegacyDetails := original.Details.Type == projectcatalog.CrossStitchDetails && len(original.Details.LegacyEmbroidery) > 0 &&
+		(newCommon.CraftType == "" || newCommon.CraftType == projectcatalog.CrossStitchCraft)
+	if (convertingDetails || keepingLegacyDetails) && bytes.Equal(bytes.TrimSpace(patch["details"]), []byte("null")) {
+		// Clear editable fields without discarding the conversion metadata.
+		patch["details"] = json.RawMessage(`{"projectType":null,"projectSubtype":null}`)
+		var err error
+		changes, err = json.Marshal(patch)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return mergeSupportedPostEditObject(base, changes, []string{"common", "details"}, map[string]postEditObjectMerger{
 		"details": mergePostDetailsEdit,
 		"common": func(base, changes json.RawMessage) (json.RawMessage, error) {
-			return mergeProjectListEdit(base, changes, projectCommonKeys, map[string]postEditObjectMerger{
+			merged, err := mergeProjectListEdit(base, changes, projectCommonKeys, map[string]postEditObjectMerger{
 				"materials":        mergePostEditEntries(projectMaterialKeys),
 				"additionalCrafts": mergePostEditEntries(projectCraftKeys),
 				"patterns":         mergePostEditEntries(projectPatternKeys),
 			}, projectPatternFields, "project.common.")
+			if err != nil || !promoting {
+				return merged, err
+			}
+			var common map[string]json.RawMessage
+			if err := json.Unmarshal(merged, &common); err != nil {
+				return nil, err
+			}
+			if additional, present := common["additionalCrafts"]; present {
+				common["additionalCrafts"], err = projectcatalog.DropRedundantCrossStitchCraft(additional)
+				if err != nil {
+					return nil, err
+				}
+			}
+			return json.Marshal(common)
 		},
 	})
 }

@@ -49,6 +49,7 @@ import 'package:craftsky_app/feed/widgets/published_post_editor.dart';
 import 'package:craftsky_app/feed/widgets/submission_blocking_overlay.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/post_language_selection.dart';
+import 'package:craftsky_app/projects/composer/legacy_cross_stitch.dart';
 import 'package:craftsky_app/projects/composer/project_composer_draft_state.dart';
 import 'package:craftsky_app/projects/composer/project_composer_fields.dart';
 import 'package:craftsky_app/projects/composer/project_composer_hydrator.dart';
@@ -2084,6 +2085,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
     final previousFields = _activeCraftDetailFieldNames;
     final previousCraft = _activeCraftType;
     final clearedDetails = _hasAnyDetail(previousFields);
+    final retainedItem = _crossStitchPromotionItem(previousCraft, value);
     setState(() {
       _activeCraftType = value;
       _formValidationError = null;
@@ -2106,12 +2108,35 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           _detailFormValues[name] = null;
         }
       }
+      _detailFormValues.addAll(retainedItem);
     });
-    if (clearedDetails) {
+    if (clearedDetails && retainedItem.isEmpty) {
       context.showInfo(
         AppLocalizations.of(context).projectComposerCraftCleared,
       );
     }
+  }
+
+  Map<String, dynamic> _crossStitchPromotionItem(String? from, String? to) {
+    const crossStitch = ProjectOptionCatalogs.crossStitchCraftToken;
+    if (widget.publishedEdit == null || from == null || to != crossStitch) {
+      return const {};
+    }
+    final previous = _detailFormValues[ProjectDetailFields.formName(from)];
+    if (previous is! Map<String, Object?> ||
+        promoteLegacyCrossStitchDetails(from, {
+              ...previous,
+              r'$type': embroideryDetailsType,
+            }) ==
+            null) {
+      return const {};
+    }
+    return {
+      ProjectComposerFields.projectTypeFor(crossStitch):
+          _detailFormValues[ProjectComposerFields.projectTypeFor(from)],
+      ProjectComposerFields.projectSubtypeFor(crossStitch):
+          _detailFormValues[ProjectComposerFields.projectSubtypeFor(from)],
+    };
   }
 
   static String _patternDisplayText(Object? value) {

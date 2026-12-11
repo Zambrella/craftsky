@@ -3,6 +3,8 @@ package api
 import (
 	"encoding/json"
 	"maps"
+
+	"social.craftsky/appview/internal/projectcatalog"
 )
 
 type projectListFields struct{ legacy, list string }
@@ -85,6 +87,9 @@ func projectForResponse(project *Project) *Project {
 	if project == nil {
 		return nil
 	}
+	if promoted, err := promotedProject(project); err == nil {
+		project = promoted
+	}
 	out := *project
 	if _, exists := project.ExtraFields["update"]; exists {
 		out.ExtraFields = maps.Clone(project.ExtraFields)
@@ -99,6 +104,25 @@ func projectForResponse(project *Project) *Project {
 		out.Details = details
 	}
 	return &out
+}
+
+func promotedProject(project *Project) (*Project, error) {
+	if project == nil || !projectcatalog.IsLegacyEmbroideryCraft(project.Common.CraftType) {
+		return project, nil
+	}
+	raw, err := json.Marshal(project)
+	if err != nil {
+		return nil, err
+	}
+	promoted, err := projectcatalog.PromoteLegacyCrossStitch(raw)
+	if err != nil {
+		return nil, err
+	}
+	var out Project
+	if err := json.Unmarshal(promoted, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func (common ProjectCommon) effectivePatterns() []*ProjectPattern {
