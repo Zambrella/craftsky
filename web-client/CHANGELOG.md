@@ -1,5 +1,10 @@
 # Web Client Changelog
 
+## 1.17.1 - 2026-12-11
+
+- docs(safety): welcome political and social expression
+- fix(web): enforce the profile avatar upload limit
+
 ## 1.17.0 - 2026-12-09
 
 - fix(web-client): theme the unfollow action
