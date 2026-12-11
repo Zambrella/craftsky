@@ -38,6 +38,8 @@ import 'package:material_ui/material_ui.dart';
 import '../fakes/auth_session_fakes.dart';
 import '../feed/fakes/fake_post_repository.dart';
 import '../profile/fakes/fake_profile_repository.dart';
+import '../test_support/member_browsing_context.dart'
+    show testDefaultHomeFeedPreferencesOverride;
 
 final class _RegistryStorage implements SessionRegistryStorage {
   new(this.value);
@@ -89,6 +91,7 @@ Future<ProviderContainer> _pumpShell(
       : registry.sessions[registry.activeDid];
   final container = ProviderContainer.test(
     overrides: [
+      testDefaultHomeFeedPreferencesOverride,
       accountProfileRepositoryProvider.overrideWith(
         (ref, lease) async =>
             FakeProfileRepository(onFetchRecentMembers: () async => []),

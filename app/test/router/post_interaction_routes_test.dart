@@ -37,6 +37,8 @@ import 'package:material_ui/material_ui.dart';
 import '../fakes/auth_session_fakes.dart';
 import '../feed/fakes/fake_post_repository.dart';
 import '../search/fakes/fake_search_repository.dart';
+import '../test_support/member_browsing_context.dart'
+    show testDefaultHomeFeedPreferencesOverride;
 
 const _did = 'did:plc:alice';
 const _rkey = 'root';
@@ -150,6 +152,7 @@ ProviderContainer _container({
 }) {
   return ProviderContainer.test(
     overrides: [
+      if (signedIn) testDefaultHomeFeedPreferencesOverride,
       authSessionProvider.overrideWith(
         signedIn ? SignedInAuthSession.new : SignedOutAuthSession.new,
       ),

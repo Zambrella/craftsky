@@ -38,6 +38,8 @@ import '../fakes/auth_session_fakes.dart';
 import '../fakes/recording_messenger.dart';
 import '../feed/fakes/fake_post_repository.dart';
 import '../profile/fakes/fake_profile_repository.dart';
+import '../test_support/member_browsing_context.dart'
+    show testDefaultHomeFeedPreferencesOverride;
 
 final class _RegistryStorage implements SessionRegistryStorage {
   new(this.value);
@@ -539,6 +541,7 @@ ProviderContainer _productionContainer({SavedPostRepository? savedRepository}) {
   );
   return ProviderContainer(
     overrides: [
+      testDefaultHomeFeedPreferencesOverride,
       sharedPreferencesProvider.overrideWithValue(_preferences),
       subscriptionAccessProvider.overrideWith(
         (ref, lease) async => SubscriptionAccess(
