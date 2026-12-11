@@ -493,6 +493,7 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).last,
         );
+        await tester.pump();
         await tester.tap(find.text('Growth'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
@@ -565,6 +566,7 @@ void main() {
       'Appearance',
       'Customisation',
       'Languages',
+      'Manage feeds',
       'Notifications',
       'Direct messages',
       'Privacy',
@@ -588,7 +590,7 @@ void main() {
     expect(find.text('Clear image cache'), findsNothing);
     expect(
       find.byIcon(CraftskyIconsBold.next),
-      findsNWidgets(17),
+      findsNWidgets(18),
     );
     final signOut = tester.widget<Text>(find.text('Sign out'));
     expect(

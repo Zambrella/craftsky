@@ -82,8 +82,33 @@ export interface CraftskyAPIOptions extends TransportOptions {
 	onRelationshipChanged?: () => void;
 }
 
+function validFeedPreferences(value: Record<string, unknown>): boolean {
+	return (
+		typeof value.revision === 'number' &&
+		Number.isSafeInteger(value.revision) &&
+		value.revision >= 0 &&
+		[value.feedOrder, value.hiddenFeedIds].every(
+			(ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string')
+		)
+	);
+}
+
 /** Feature-specific methods mirror the Flutter clients and AppView camelCase wire contracts. */
 export class CraftskyAPI {
+	readonly homeFeeds = {
+		read: () =>
+			this.transport.request<T.HomeFeedPreferences>(
+				'GET',
+				'/v1/home/feed-preferences',
+				{ validate: validFeedPreferences }
+			),
+		save: (body: T.HomeFeedPreferences) =>
+			this.transport.request<T.HomeFeedPreferences>(
+				'PUT',
+				'/v1/home/feed-preferences',
+				{ body, validate: validFeedPreferences }
+			)
+	};
 	readonly loggedOutVisibility = {
 		read: () =>
 			this.transport.get<import('./types').VisibilitySetting>(

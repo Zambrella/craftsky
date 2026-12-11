@@ -1197,6 +1197,22 @@ createServer(async (req, res) => {
 		return send(200, { newCount: 0 });
 	if (pathname === '/v1/chat/unread-counts')
 		return send(200, { accepted: 0, requests: 0 });
+	if (pathname === '/v1/home/feed-preferences') {
+		const state = settings.get(owner);
+		const previous = state.homeFeeds ?? {
+			feedOrder: [],
+			hiddenFeedIds: [],
+			revision: 0
+		};
+		if (method === 'GET') return send(200, previous);
+		if (body.revision !== previous.revision)
+			return send(409, {
+				error: 'home_feed_preferences_conflict',
+				message: 'Feed preferences changed'
+			});
+		state.homeFeeds = { ...body, revision: previous.revision + 1 };
+		return send(200, state.homeFeeds);
+	}
 	if (pathname === '/v1/languages/preferences') {
 		const state = settings.get(owner);
 		if (!state.languages)

@@ -276,6 +276,8 @@ func TestRouteInventoryAndV1PoliciesStayExact(t *testing.T) {
 		"POST /v1/languages/preferences/initialize",
 		"POST /v1/notifications/devices",
 		"DELETE /v1/notifications/devices/{accountSubscriptionId}",
+		"GET /v1/home/feed-preferences",
+		"PUT /v1/home/feed-preferences",
 		"POST /v1/blobs/images",
 		"PUT /v1/scheduled-post-media/{mediaId}",
 		"GET /v1/scheduled-post-media/{mediaId}",

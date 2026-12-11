@@ -9,6 +9,7 @@ interface ReorderOptions {
 export function reorderRow(node: HTMLElement, options: ReorderOptions) {
 	let cleanup: (() => void) | undefined;
 	function down(event: PointerEvent) {
+		if (cleanup || !event.isPrimary) return;
 		const handle = (event.target as Element).closest<HTMLElement>(
 			'.drag-handle'
 		);
@@ -24,6 +25,9 @@ export function reorderRow(node: HTMLElement, options: ReorderOptions) {
 				row.dataset.reorderGroup === options.group &&
 				row.dataset.reorderEnabled !== 'false'
 		);
+		// Start the drag from the settled layout if a visibility change is still animating.
+		for (const row of rows)
+			for (const animation of row.getAnimations()) animation.cancel();
 		const boxes = rows.map((row) => row.getBoundingClientRect());
 		const box = node.getBoundingClientRect();
 		let scroller: HTMLElement | null = node.parentElement;
