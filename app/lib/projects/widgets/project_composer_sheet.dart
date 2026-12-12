@@ -56,6 +56,7 @@ import 'package:craftsky_app/projects/composer/project_composer_hydrator.dart';
 import 'package:craftsky_app/projects/composer/project_composer_payload.dart';
 import 'package:craftsky_app/projects/composer/project_composer_submit_adapter.dart';
 import 'package:craftsky_app/projects/composer/project_draft_snapshot_adapter.dart';
+import 'package:craftsky_app/projects/composer/project_validation_message.dart';
 import 'package:craftsky_app/projects/data/project_relationships_api.dart';
 import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/models/project_relationships.dart';
@@ -671,15 +672,16 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
               break;
             }
             context.showError(
-              _instagramImport == null
-                  ? l10n.postCreateError
-                  : switch (error) {
-                      ApiBadRequest(code: 'instagram_verification_required') =>
-                        l10n.instagramPostImportVerificationRequired,
-                      ApiBadRequest(code: 'instagram_post_already_imported') =>
-                        l10n.instagramPostImportAlreadyPublished,
-                      _ => l10n.postCreateError,
-                    },
+              projectValidationMessage(l10n, error, craft: _activeCraftType) ??
+                  switch (error) {
+                    ApiBadRequest(code: 'instagram_verification_required')
+                        when _instagramImport != null =>
+                      l10n.instagramPostImportVerificationRequired,
+                    ApiBadRequest(code: 'instagram_post_already_imported')
+                        when _instagramImport != null =>
+                      l10n.instagramPostImportAlreadyPublished,
+                    _ => l10n.postCreateError,
+                  },
             );
             ref.read(createPostProvider.notifier).reset();
           case _:
@@ -2895,9 +2897,16 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       _submissionSucceeded = true;
       Navigator.of(context).pop();
       if (successMessage != null) context.showInfo(successMessage);
-    } on Object {
+    } on Object catch (error) {
       if (mounted && _scheduledOperationIsCurrent(owner)) {
-        context.showError(errorMessage);
+        context.showError(
+          projectValidationMessage(
+                AppLocalizations.of(context),
+                error,
+                craft: _activeCraftType,
+              ) ??
+              errorMessage,
+        );
       }
     } finally {
       if (mounted) {

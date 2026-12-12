@@ -29,7 +29,8 @@
     "offline access",
     "permission denied",
     "rate limits",
-    "request correlation"
+    "request correlation",
+    "project publish validation"
   ],
   "summary": "This package records the protected diagnostic pipeline, cross-client error handling and the November 2026 Sentry triage.",
   "currentDocs": [
@@ -42,6 +43,7 @@
     "web-client/src/lib"
   ],
   "evidence": [
+    "docs/changes/2026-10-02-logging-error-reporting/06-validation-evidence.md#project-publish-validation-diagnostics",
     "docs/changes/2026-10-02-logging-error-reporting/06-validation-evidence.md#dm-sync-retry-reporting-8-december-2026",
     "docs/changes/2026-10-02-logging-error-reporting/06-validation-evidence.md#sentry-issue-triage-27-november-2026",
     "docs/changes/2026-10-02-logging-error-reporting/06-validation-evidence.md#android-composer-playback-24-november-2026",

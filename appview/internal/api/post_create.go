@@ -170,6 +170,7 @@ func CreatePostHandler(
 				if _, hasLanguageError := fe.Fields["langs"]; hasLanguageError {
 					status = http.StatusBadRequest
 				}
+				logProjectValidationFailure(r.Context(), logger, fe, "post.create", status, fe.Code)
 				envelope.WriteError(w, status,
 					fe.Code, "validation failed", runID, fe.Fields)
 				return

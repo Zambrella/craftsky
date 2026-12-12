@@ -1002,3 +1002,46 @@ export function freezeWrite(body: JsonObject, draft: Draft): PendingWrite {
 		})
 	) as PendingWrite;
 }
+
+/** Display project validation paths in the same language as the editor. */
+export function projectValidationLabel(path: string): string {
+	const [root, section, field, nested] = path
+		.replace(/\[\d+\]/g, '')
+		.split('.');
+	if (root !== 'project') return path;
+	if (section === 'common') {
+		switch (field) {
+			case 'title':
+				return 'Project name';
+			case 'craftType':
+				return 'Primary craft';
+			case 'status':
+				return 'Status';
+			case 'materials':
+				return 'Materials';
+			case 'colors':
+				return 'Colours';
+			case 'designTags':
+				return 'Design';
+			case 'additionalCrafts':
+				return 'Additional crafts';
+			case 'pattern':
+			case 'patterns':
+				return nested
+					? `Pattern ${readableProjectField(nested).toLowerCase()}`
+					: 'Pattern details';
+			default:
+				return 'Materials and style';
+		}
+	}
+	if (section === 'details' && field && field !== '$type')
+		return readableProjectField(field);
+	return 'Project details';
+}
+
+function readableProjectField(field: string): string {
+	return (
+		field.charAt(0).toUpperCase() +
+		field.slice(1).replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)
+	);
+}

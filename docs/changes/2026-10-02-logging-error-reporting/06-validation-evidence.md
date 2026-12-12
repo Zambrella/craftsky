@@ -779,3 +779,23 @@ status in serialized output. It checks for private provider and conversation
 canaries in both sinks. The full `just appview-check` gate passed, including
 the race suite, migration rollback and reapply, and container smoke checks.
 Hosted Sentry delivery and live provider recovery remain unverified.
+
+## Project publish validation diagnostics
+
+For an expected project schema rejection, search AppView warnings by the
+returned request UUID or initiating account DID. Immediate publishing uses
+`operation=post.create`. Scheduling uses `scheduled.post.create`,
+`scheduled.post.update` or `scheduled.post.publish`. The warning records
+the reviewed schema path and validation rule in `failure_reason`, for example
+`project.details.methods[0].method.required`.
+
+The AppView handler fixture verifies both immediate and scheduled response
+fields, request correlation, and serialized local and Sentry Logs. Private
+captions, titles and arbitrary input keys and values are excluded. These
+expected rejections do not open Sentry issues. Flutter widget tests verify the
+field-specific message and successful retry. The web browser fixture verifies
+that a rejection names a field in a closed details editor and preserves the
+editable draft. [Web composer screenshot](project-publish-validation.png).
+The full AppView race and integration suite passed.
+Physical-device verification and hosted log collection after release remain
+unverified.

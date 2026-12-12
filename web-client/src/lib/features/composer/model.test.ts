@@ -16,6 +16,7 @@ import {
 	postPayload,
 	projectFacets,
 	projectWrite,
+	projectValidationLabel,
 	validateDraft,
 	textLength
 } from './model.ts';
@@ -23,6 +24,20 @@ import { newDraft } from '../drafts/store.ts';
 import type { JsonObject, PostEditSeed } from '#lib/api/client.ts';
 
 describe('composer data contracts', () => {
+	it('uses readable labels for rejected project fields', () => {
+		expect(projectValidationLabel('project.common.title')).toBe('Project name');
+		expect(projectValidationLabel('project.common.patterns[1].name')).toBe(
+			'Pattern name'
+		);
+		expect(projectValidationLabel('project.details.projectSubtype')).toBe(
+			'Project subtype'
+		);
+		expect(projectValidationLabel('project.details')).toBe('Project details');
+		expect(projectValidationLabel('embed.external.uri')).toBe(
+			'embed.external.uri'
+		);
+	});
+
 	it('sends a facet-only edit when removing a named project link', async () => {
 		const draft = newDraft('did:plc:maker');
 		draft.text = 'Wool hat';

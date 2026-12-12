@@ -44,6 +44,7 @@
 		type PendingWrite
 	} from '../drafts/store.ts';
 	import {
+		projectValidationLabel,
 		buildDraftFacets,
 		facetHashtags,
 		patternRows,
@@ -1105,7 +1106,7 @@
 		void reportFailure(e, operation);
 		if (e instanceof APIError && e.fields)
 			return `${apiErrorMessage(e)} ${Object.entries(e.fields)
-				.map(([field, value]) => `${field}: ${value}`)
+				.map(([field, value]) => `${projectValidationLabel(field)}: ${value}`)
 				.join(' · ')}`;
 		if (e instanceof APIError) return apiErrorMessage(e);
 		return userErrorMessage(e);

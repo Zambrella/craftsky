@@ -192,6 +192,7 @@ func ValidatePostCreateWithLimits(req PostCreateRequest, limits MediaLimits) err
 func validatePostCreateWithLimits(req PostCreateRequest, limits MediaLimits, requireVideoJob bool) error {
 	limits = normalizeMediaLimits(limits)
 	fields := map[string]string{}
+	var projectFailure *lexiconschema.ProjectValidationError
 	validateInstagramPostImport(req, fields)
 	if source := req.ProjectUpdateSource; source != nil && (req.Project == nil || source.MakeURI == "" || source.PreviousURI == "") {
 		fields["projectUpdateSource"] = "must identify an earlier post for this project"
@@ -293,8 +294,10 @@ func validatePostCreateWithLimits(req PostCreateRequest, limits MediaLimits, req
 			"$type": "social.craftsky.feed.post", "text": "", "sponsored": false,
 			"createdAt": "2026-01-01T00:00:00Z", "project": req.Project,
 		})
-		if err != nil || lexiconschema.ValidateCraftskyRecord(raw, "social.craftsky.feed.post") != nil {
-			fields["project"] = "must satisfy the project lexicon"
+		if err != nil {
+			fields["project"] = "Review your project details and try again."
+		} else if projectFailure = lexiconschema.ValidateProjectPost(raw); projectFailure != nil {
+			fields[projectFailure.Field] = projectFailure.Message
 		}
 		craftType := strings.TrimSpace(req.Project.Common.CraftType)
 		if craftType == "" {
@@ -327,7 +330,7 @@ func validatePostCreateWithLimits(req PostCreateRequest, limits MediaLimits, req
 		}
 	}
 	if len(fields) > 0 {
-		return &FieldError{Code: "validation_failed", Fields: fields}
+		return &FieldError{Code: "validation_failed", Fields: fields, projectValidation: projectFailure}
 	}
 	return nil
 }
