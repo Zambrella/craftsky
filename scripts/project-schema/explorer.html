@@ -176,8 +176,10 @@ function words(text) {
 function nameOf(id) {
   if (id === post) return "Post";
   if (fragment(id) === "projectCommon") return "Shared project fields";
-  if (id === "social.craftsky.project.macrame#details") return "Macramé";
-  if (fragment(id) === "details") return words(id.split("#")[0].split(".").at(-1));
+  if (fragment(id) === "details") {
+    const craft = id.split("#")[0].split(".").at(-1);
+    return labels["social.craftsky.feed.defs#" + craft] ?? words(craft);
+  }
   return words(fragment(id));
 }
 
@@ -226,7 +228,7 @@ function fieldList(id) {
   const shape = fieldsOf(id);
   const list = element("ul", null, "field-list");
   for (const [name, field] of Object.entries(shape.properties)) {
-    const deprecated = field.description?.startsWith("Deprecated:");
+    const deprecated = /^(Deprecated|Legacy):/.test(field.description ?? "");
     if (deprecated && !showLegacy.checked) continue;
     const required = requirement(name, shape) === "required";
     const options = optionSpec(field);

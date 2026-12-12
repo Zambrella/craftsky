@@ -29,6 +29,7 @@ void main() {
   for (final entry in <List<String>, String?>{
     ['unknown', 'quilting', 'sewing']: ProjectOptionCatalogs.quiltingCraftToken,
     ['knitting', 'quilting']: ProjectOptionCatalogs.knittingCraftToken,
+    ['cross-stitch', 'embroidery']: ProjectOptionCatalogs.crossStitchCraftToken,
     []: null,
     ['unknown']: null,
   }.entries) {
@@ -66,6 +67,7 @@ void main() {
     ['quilting', 'knitting', 'quilting', 'unknown']: ['Quilting', 'Knitting'],
     []: [],
     ['unknown']: [],
+    ['cross-stitch', 'embroidery']: ['Cross-stitch', 'Embroidery'],
     ['quilting', 'embroidery', 'sewing', 'crochet', 'knitting']: [
       'Quilting',
       'Embroidery',

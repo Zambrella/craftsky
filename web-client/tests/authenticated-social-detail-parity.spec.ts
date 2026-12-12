@@ -966,7 +966,15 @@ test('native profile editor app bar saves ordered flat craft rows and their defa
 		'Quilting',
 		'Embroidery',
 		...(expanded
-			? ['Spinning', 'Dyeing', 'Punch Needle', 'Macramé', 'Weaving', 'Felting']
+			? [
+					'Cross-stitch',
+					'Spinning',
+					'Dyeing',
+					'Punch Needle',
+					'Macramé',
+					'Weaving',
+					'Felting'
+				]
 			: [])
 	]);
 	await expect(

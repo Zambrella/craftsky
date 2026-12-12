@@ -1,5 +1,6 @@
 import 'package:craftsky_app/projects/composer/project_composer_fields.dart';
 import 'package:craftsky_app/projects/composer/project_composer_hydrator.dart';
+import 'package:craftsky_app/projects/composer/project_composer_payload.dart';
 import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,6 +69,78 @@ void main() {
                   ProjectOptionCatalogs.embroideryCraftToken,
                 ],
         ),
+      );
+    }
+  });
+
+  test('a saved Cross-stitch style carries the item and older details', () {
+    const crossStitch = ProjectOptionCatalogs.crossStitchCraftToken;
+    const oldDetails = {
+      r'$type': 'social.craftsky.project.embroidery#details',
+      'style': ' Cross stitch ',
+      'method': 'hand',
+      'projectType': 'social.craftsky.project.defs#decorativePiece',
+      'projectSubtype': 'social.craftsky.project.embroidery.defs#sampler',
+      'futureField': {'kept': true},
+    };
+    final restored = buildProjectComposerPayload(
+      formValues: hydrateScheduledProjectComposer({
+        'common': {
+          'craftType': ProjectOptionCatalogs.embroideryCraftToken,
+          'additionalCrafts': [
+            {'craftType': 'cross-stitch'},
+            {'craftType': ProjectOptionCatalogs.sewingCraftToken},
+          ],
+        },
+        'details': oldDetails,
+      }),
+    ).project!;
+    expect(restored.common.craftType, crossStitch);
+    expect(
+      restored.common.additionalCrafts?.single.craftType,
+      ProjectOptionCatalogs.sewingCraftToken,
+    );
+    expect(restored.toCreateMap()['details'], {
+      r'$type': 'social.craftsky.project.crossStitch#details',
+      'projectType': oldDetails['projectType'],
+      'projectSubtype': oldDetails['projectSubtype'],
+      'legacyEmbroidery': oldDetails,
+    });
+  });
+
+  test('scheduled craft restore respects flat precedence and mixed styles', () {
+    final groupedCrossStitch = [
+      {
+        'method': 'hand',
+        'styles': [
+          {'style': 'social.craftsky.project.embroidery.defs#crossStitch'},
+        ],
+      },
+    ];
+    for (final details in <Map<String, Object?>>[
+      {'style': 'needlepoint', 'methods': groupedCrossStitch},
+      {
+        'methods': [
+          ...groupedCrossStitch,
+          {
+            'method': 'machine',
+            'styles': [
+              {'style': 'needlepoint'},
+            ],
+          },
+        ],
+      },
+    ]) {
+      final restored = hydrateScheduledProjectComposer({
+        'common': {'craftType': ProjectOptionCatalogs.embroideryCraftToken},
+        'details': {
+          r'$type': 'social.craftsky.project.embroidery#details',
+          ...details,
+        },
+      });
+      expect(
+        restored[ProjectComposerFields.craftType],
+        ProjectOptionCatalogs.embroideryCraftToken,
       );
     }
   });

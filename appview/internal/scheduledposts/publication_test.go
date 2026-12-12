@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+
+	"social.craftsky/appview/internal/projectcatalog"
 )
 
 func TestFreezePublicationIdentityAndBody(t *testing.T) {
@@ -66,6 +68,31 @@ func TestFreezePublicationIdentityAndBody(t *testing.T) {
 		recovered.RecordHash != frozen.RecordHash ||
 		!bytes.Equal(recovered.RecordBytes, frozen.RecordBytes) {
 		t.Fatalf("recovery changed frozen publication: got %#v, want %#v", recovered, frozen)
+	}
+}
+
+func TestPublicationRecordPromotesPendingLegacyCrossStitch(t *testing.T) {
+	const legacy = `{"common":{"craftType":"social.craftsky.feed.defs#embroidery"},"details":{"$type":"social.craftsky.project.embroidery#details","style":"crossStitch","method":"hand"}}`
+	payload := Payload{Kind: PostKindProject, Text: "A sampler", Project: json.RawMessage(legacy)}
+	record, err := publicationRecord(payload, nil, time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var project struct {
+		Common  struct{ CraftType string }
+		Details struct {
+			Type             string `json:"$type"`
+			LegacyEmbroidery struct{ Method string }
+		}
+	}
+	if err := json.Unmarshal(record["project"].(json.RawMessage), &project); err != nil {
+		t.Fatal(err)
+	}
+	if project.Common.CraftType != projectcatalog.CrossStitchCraft || project.Details.Type != projectcatalog.CrossStitchDetails || project.Details.LegacyEmbroidery.Method != "hand" {
+		t.Fatalf("pending publication did not preserve the Cross-stitch project: %+v", project)
+	}
+	if string(payload.Project) != legacy {
+		t.Fatalf("publication changed the scheduler's stored payload: %s", payload.Project)
 	}
 }
 

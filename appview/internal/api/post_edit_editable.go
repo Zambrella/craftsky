@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	craftskylex "social.craftsky/appview/internal/lexicon/craftsky"
+	"social.craftsky/appview/internal/projectcatalog"
 )
 
 // postEditEditable uses generated read types to expose only supported values.
@@ -76,6 +77,9 @@ func postEditEditable(raw json.RawMessage) (map[string]json.RawMessage, error) {
 			}
 			var variant string
 			_ = json.Unmarshal(detailFields["$type"], &variant)
+			if variant == projectcatalog.CrossStitchDetails {
+				delete(detailFields, "legacyEmbroidery")
+			}
 			if keys := projectToolSizeFields(variant); keys.list != "" {
 				var rawDetails map[string]json.RawMessage
 				if err := json.Unmarshal(source.Project.Details, &rawDetails); err != nil {

@@ -73,8 +73,9 @@ void main() {
         lessThan(tester.getTopLeft(row('sewing')).dy),
       );
       const hasNewCrafts = ProjectTaxonomy.releasePhase >= 2;
-      expect(find.byType(Checkbox), findsNWidgets(hasNewCrafts ? 11 : 5));
+      expect(find.byType(Checkbox), findsNWidgets(hasNewCrafts ? 12 : 5));
       expect(find.text('future-craft'), findsNothing);
+      expect(row('cross-stitch'), findsNWidgets(hasNewCrafts ? 1 : 0));
       expect(row('weaving'), findsNWidgets(hasNewCrafts ? 1 : 0));
       expect(row('punch-needle'), findsNWidgets(hasNewCrafts ? 1 : 0));
       await tester.tap(find.byTooltip('Reorder Sewing'));

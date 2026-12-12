@@ -341,13 +341,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(style);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cross-stitch'));
+      expect(find.text('Cross-stitch'), findsNothing);
+      await tester.tap(find.text('Needlepoint'));
       await tester.pumpAndSettle();
 
       await _finishProjectDetails(tester);
       await _save(tester);
       expect(saved!.toMap()['project'], {
-        'details': {'style': '$methods#crossStitch'},
+        'details': {'style': '$methods#needlepoint'},
       });
     },
   );
@@ -389,6 +390,50 @@ void main() {
       });
     },
   );
+
+  testWidgets('an owner can move a legacy project and retain the item', (
+    tester,
+  ) async {
+    const projectType = 'social.craftsky.project.defs#decorativePiece';
+    const projectSubtype = 'social.craftsky.project.embroidery.defs#sampler';
+    final seed = _projectDetailSeed(
+      ProjectOptionCatalogs.embroideryCraftToken,
+      const UnknownProjectDetails(
+        type: 'social.craftsky.project.embroidery#details',
+        raw: {
+          'projectType': projectType,
+          'projectSubtype': projectSubtype,
+          'style': 'social.craftsky.project.embroidery.defs#crossStitch',
+        },
+      ),
+    );
+    PostEditChanges? saved;
+    await _pumpProjectDetailEditor(tester, seed, (changes) => saved = changes);
+    expect(find.text('Embroidery details'), findsOneWidget);
+    await _finishProjectDetails(tester);
+    final craft = find.byKey(const Key('craftType-select-button'));
+    await tester.ensureVisible(craft);
+    await tester.tap(craft);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('craftType-search-input')),
+      'Cross-stitch',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cross-stitch').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Decorative piece · Sampler'), findsOneWidget);
+    await _save(tester);
+    expect(saved!.toMap()['project'], {
+      'common': {'craftType': ProjectOptionCatalogs.crossStitchCraftToken},
+      'details': {
+        r'$type': 'social.craftsky.project.crossStitch#details',
+        'projectType': projectType,
+        'projectSubtype': projectSubtype,
+      },
+    });
+  });
 
   testWidgets(
     'SIM-AT-03 caption edits retain retired metadata on published records',

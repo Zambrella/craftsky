@@ -1261,6 +1261,7 @@ void main() {
         'Crochet',
         'Embroidery',
         if (ProjectTaxonomy.releasePhase >= 2) ...[
+          'Cross-stitch',
           'Spinning',
           'Dyeing',
           'Punch Needle',

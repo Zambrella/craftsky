@@ -112,7 +112,7 @@ func embroideryEffectiveFieldSQL(key, legacy string) string {
 func projectItemValueSQL(field, projectedSuffix string) string {
 	var sql strings.Builder
 	sql.WriteString("(CASE")
-	for _, craft := range []string{"knitting", "crochet", "sewing", "quilting", "embroidery", "punchNeedle", "macrame", "weaving", "felting", "dyeing"} {
+	for _, craft := range []string{"knitting", "crochet", "sewing", "quilting", "embroidery", "crossStitch", "punchNeedle", "macrame", "weaving", "felting", "dyeing"} {
 		matchesCraft := "lower(pp.common_craft_type) = '" + strings.ToLower(craftTypePrefix+craft) + "'"
 		value := detailStringSQL(craft, field)
 		switch craft {
@@ -152,8 +152,14 @@ func detailObjectSQL(craft string) string {
 	if !ok {
 		panic("missing project search taxonomy for " + craft)
 	}
+	detailType := `pp.raw_details->>'$type'='` + entry.DetailsType + `'`
+	if entry.ID == projectcatalog.CrossStitchCraft {
+		// Promoted legacy records retain the original details in the source
+		// projection. Their project type and subtype use the same vocabulary.
+		detailType = `(` + detailType + ` OR pp.raw_details->>'$type'='` + projectcatalog.LegacyEmbroideryDetails + `')`
+	}
 	return `(CASE WHEN lower(pp.common_craft_type)='` + strings.ToLower(entry.ID) + `'
-		AND pp.raw_details->>'$type'='` + entry.DetailsType + `' THEN pp.raw_details ELSE '{}'::jsonb END)`
+		AND ` + detailType + ` THEN pp.raw_details ELSE '{}'::jsonb END)`
 }
 
 func guardedArraySQL(value string) string {

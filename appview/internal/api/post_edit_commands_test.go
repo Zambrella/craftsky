@@ -882,3 +882,61 @@ func TestEditPostRetainsHistoricalDetailsWhenSavingSimplifiedFields(t *testing.T
 		t.Fatalf("subtype clear status=%d response=%s record=%s", response.Code, response.Body.String(), commands.desired)
 	}
 }
+
+func TestEditPostPromotesCrossStitchOnlyOnExplicitCraftChange(t *testing.T) {
+	const legacyDetails = `{"$type":"social.craftsky.project.embroidery#details","projectType":"social.craftsky.project.defs#decorativePiece","projectSubtype":"social.craftsky.project.embroidery.defs#sampler","style":"cross stitch","method":"machine","unknown":9007199254740993}`
+	const common = `"craftType":"social.craftsky.feed.defs#embroidery","additionalCrafts":[{"craftType":"social.craftsky.feed.defs#crossStitch"},{"craftType":"social.craftsky.feed.defs#sewing","extension":true}]`
+	const raw = `{"$type":"social.craftsky.feed.post","text":"project","sponsored":false,"createdAt":"2026-01-01T00:00:00.000Z","project":{"common":{` + common + `},"details":` + legacyDetails + `}}`
+	if commands, response := servePostEdit(t, raw, `{"text":"new caption"}`); response.Code != http.StatusOK || !strings.Contains(string(commands.desired), `"craftType":"social.craftsky.feed.defs#embroidery"`) {
+		t.Fatalf("unrelated edit migrated the record: status=%d record=%s", response.Code, commands.desired)
+	}
+	commands, response := servePostEdit(t, raw, `{"project":{"common":{"craftType":"social.craftsky.feed.defs#crossStitch"}}}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("migration-only edit: status=%d body=%s", response.Code, response.Body.String())
+	}
+	var record struct {
+		Text, CreatedAt, EditedAt string
+		Project                   struct{ Common, Details map[string]json.RawMessage }
+	}
+	if err := json.Unmarshal(commands.desired, &record); err != nil {
+		t.Fatal(err)
+	}
+	if !commands.request.StrictExpectedCID || record.Text != "project" || record.CreatedAt != "2026-01-01T00:00:00.000Z" || record.EditedAt == "" {
+		t.Fatalf("edit lost optimistic concurrency or original authored fields: %s", commands.desired)
+	}
+	if string(record.Project.Common["craftType"]) != `"social.craftsky.feed.defs#crossStitch"` ||
+		string(record.Project.Common["additionalCrafts"]) != `[{"craftType":"social.craftsky.feed.defs#sewing","extension":true}]` {
+		t.Fatalf("expected distinct additional crafts, got %s", commands.desired)
+	}
+	for key, want := range map[string]string{
+		"$type":          `"social.craftsky.project.crossStitch#details"`,
+		"projectType":    `"social.craftsky.project.defs#decorativePiece"`,
+		"projectSubtype": `"social.craftsky.project.embroidery.defs#sampler"`,
+	} {
+		if string(record.Project.Details[key]) != want {
+			t.Errorf("detail %s = %s, want %s", key, record.Project.Details[key], want)
+		}
+	}
+	var actualLegacy, expectedLegacy map[string]json.RawMessage
+	if err := json.Unmarshal(record.Project.Details["legacyEmbroidery"], &actualLegacy); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(legacyDetails), &expectedLegacy); err != nil || !reflect.DeepEqual(actualLegacy, expectedLegacy) {
+		t.Fatalf("legacy details changed: %s", record.Project.Details["legacyEmbroidery"])
+	}
+	cleared, response := servePostEdit(t, raw, `{"project":{"common":{"craftType":"social.craftsky.feed.defs#crossStitch"},"details":null}}`)
+	var clearedRecord struct {
+		Project struct{ Details map[string]json.RawMessage }
+	}
+	if err := json.Unmarshal(cleared.desired, &clearedRecord); response.Code != http.StatusOK || err != nil {
+		t.Fatalf("clear item fields: %d %s (%v)", response.Code, response.Body.String(), err)
+	}
+	if details := clearedRecord.Project.Details; details["projectType"] != nil || details["projectSubtype"] != nil || details["legacyEmbroidery"] == nil {
+		t.Fatalf("clear did not distinguish current item values from history: %s", cleared.desired)
+	}
+	annotated := strings.Replace(raw, `{"craftType":"social.craftsky.feed.defs#crossStitch"}`, `{"craftType":"social.craftsky.feed.defs#crossStitch","extension":true}`, 1)
+	_, response = servePostEdit(t, annotated, `{"project":{"common":{"craftType":"social.craftsky.feed.defs#crossStitch","additionalCrafts":[{"existingIndex":1}]}}}`)
+	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), `"project.common.additionalCrafts"`) {
+		t.Fatalf("annotated duplicate must be resolved first: %d %s", response.Code, response.Body.String())
+	}
+}

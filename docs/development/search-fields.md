@@ -1,6 +1,6 @@
 # Searchable-field contract
 
-Contract revision **4**. Application taxonomy **catalog-v1.json**, version **5**.
+Contract revision **4**. Application taxonomy **catalog-v1.json**, version **8**.
 
 `appview/internal/api/search_fields.go` is the executable keyword allowlist;
 `appview/internal/projectcatalog/catalog-v1.json` supplies stable values, labels,
@@ -31,6 +31,8 @@ mixing rankings. Records retain their original values and require no rewrite.
 The listed detail fields participate under their applicable project craft. General post searches only
 use general post fields; project metadata does not spill into general posts.
 Unknown extension properties are preserved but never automatically searched.
+Converted Cross-stitch records may carry a copy of earlier Embroidery details.
+Search uses the current craft and item fields.
 Top-level post `crafts` is reserved metadata: it is preserved but does not
 participate in keyword search, craft filtering, or tag discovery. Crafts inside
 `project.common` supply keyword search and tag discovery; only the primary craft
@@ -73,7 +75,7 @@ self-drafted flag.
 |---|---|
 | Knitting | `projectItem`, `knittingMethod` |
 | Crochet | `projectItem`, `crochetMethod` |
-| Sewing and Quilting | `projectItem` |
+| Sewing, Quilting and Cross-stitch | `projectItem` |
 | Embroidery | `projectItem`, `embroideryMethod`, `embroideryStyle` |
 | Spinning | Shared filters only |
 | Dyeing, Punch Needle and Macramé | `projectItem` |
@@ -94,8 +96,12 @@ project must also match one of its values.
 
 Embroidery Method and Style filter independently on current records. When
 both values come from old grouped entries, the same saved group must satisfy
-both filters. Crochet falls back to an explicit old Tunisian technique and
-Felting falls back to its old single method when its current list is absent.
+both filters. [Cross-stitch](../adr/031-cross-stitch-project-craft.md) matches the
+top-level craft and eligible historical Embroidery projects with an explicit
+Cross-stitch style. Migrated projects use their effective primary craft for feed
+and browse filters and retain the saved item vocabulary. Crochet falls back to
+an explicit old Tunisian technique and Felting falls back to its old single
+method when its current list is absent.
 An explicit empty list takes precedence.
 
 AppView still accepts the retired browse parameters from earlier clients.

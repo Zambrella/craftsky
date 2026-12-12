@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/options/project_taxonomy.g.dart';
+import 'package:craftsky_app/projects/widgets/project_item_select_options.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Set<String> _knownSubtypeValues(String craft) {
@@ -42,6 +43,7 @@ void main() {
             'Crochet',
             'Embroidery',
             if (ProjectTaxonomy.releasePhase >= 2) ...[
+              'Cross-stitch',
               'Spinning',
               'Dyeing',
               'Macramé',
@@ -143,6 +145,58 @@ void main() {
       expect(project.common.craftType, 'social.craftsky.feed.defs#knitting');
     });
 
+    test('Cross-stitch offers its curated items under the expected types', () {
+      final options = projectItemSelectOptions(
+        ProjectOptionCatalogs.crossStitchCraftToken,
+      );
+      final labels = {for (final option in options) option.label: option};
+      for (final (type, subtype) in const [
+        ('Decorative piece', 'Greeting card'),
+        ('Home goods', 'Coaster'),
+        ('Home goods', 'Biscornu'),
+        ('Accessory', 'Scissor fob'),
+        ('Garment', 'Top or shirt'),
+        ('Garment', 'Jacket or coat'),
+        ('Alteration and repair', 'Repair'),
+      ]) {
+        expect(labels[subtype]?.parentValue, labels[type]!.value);
+      }
+      for (final omitted in [
+        'Christmas stocking',
+        'Dress or skirt',
+        'Toy or hobby',
+        'Soft toy',
+        'Puppet',
+      ]) {
+        expect(labels, isNot(contains(omitted)));
+      }
+    });
+
+    test(
+      'Cross-stitch keeps older item types and subtypes selectable when saved',
+      () {
+        const craft = ProjectOptionCatalogs.crossStitchCraftToken;
+        for (final (type, subtype, label) in const [
+          ('garment', 'dressSkirt', 'Garment · Dress or skirt'),
+          ('toyHobby', 'puppet', 'Toy or hobby · Puppet'),
+        ]) {
+          final typeId = '${ProjectOptionCatalogs.projectDefsPrefix}#$type';
+          final subtypeId = 'social.craftsky.project.embroidery.defs#$subtype';
+          final options = projectItemSelectOptions(
+            craft,
+            retainedType: typeId,
+            retainedSubtype: subtypeId,
+          );
+          final selected = options.singleWhere(
+            (option) =>
+                option.value == selectedProjectItem(options, typeId, subtypeId),
+          );
+          expect(selected.selectedLabel, label);
+          expect(selected.parentValue, typeId);
+        }
+      },
+    );
+
     test('UT-006 includes every craft subtype known by the lexicons', () {
       final craftTokens = <String, String>{
         'sewing': ProjectOptionCatalogs.sewingCraftToken,
@@ -150,6 +204,7 @@ void main() {
         'crochet': ProjectOptionCatalogs.crochetCraftToken,
         'quilting': ProjectOptionCatalogs.quiltingCraftToken,
         'embroidery': ProjectOptionCatalogs.embroideryCraftToken,
+        'crossStitch': ProjectOptionCatalogs.crossStitchCraftToken,
         'felting': ProjectOptionCatalogs.feltingCraftToken,
         'weaving': ProjectOptionCatalogs.weavingCraftToken,
       };

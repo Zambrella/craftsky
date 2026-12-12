@@ -45,6 +45,17 @@
     "phase": 1
   },
   {
+    "id": "social.craftsky.feed.defs#crossStitch",
+    "family": "craft",
+    "aliases": [
+      "cross stitch"
+    ],
+    "label": "Cross-stitch",
+    "profileId": "cross-stitch",
+    "detailsType": "social.craftsky.project.crossStitch#details",
+    "phase": 2
+  },
+  {
     "id": "social.craftsky.feed.defs#spinning",
     "family": "craft",
     "aliases": [],
@@ -4510,7 +4521,9 @@
   {
     "id": "social.craftsky.project.embroidery.defs#wallHanging",
     "family": "projectSubtype",
-    "aliases": [],
+    "aliases": [
+      "bell pull"
+    ],
     "label": "Wall hanging or banner",
     "craft": "social.craftsky.feed.defs#embroidery",
     "parents": [
@@ -4675,7 +4688,10 @@
   {
     "id": "social.craftsky.project.embroidery.defs#needleCase",
     "family": "projectSubtype",
-    "aliases": [],
+    "aliases": [
+      "needlebook",
+      "needle book"
+    ],
     "label": "Needle case or scissor keep",
     "craft": "social.craftsky.feed.defs#embroidery",
     "parents": [
@@ -4718,6 +4734,39 @@
       "social.craftsky.project.defs#alteration"
     ],
     "parent": "social.craftsky.project.defs#alteration"
+  },
+  {
+    "id": "social.craftsky.project.crossStitch.defs#greetingCard",
+    "family": "projectSubtype",
+    "aliases": [],
+    "label": "Greeting card",
+    "craft": "social.craftsky.feed.defs#crossStitch",
+    "parents": [
+      "social.craftsky.project.defs#decorativePiece"
+    ],
+    "parent": "social.craftsky.project.defs#decorativePiece"
+  },
+  {
+    "id": "social.craftsky.project.crossStitch.defs#biscornu",
+    "family": "projectSubtype",
+    "aliases": [],
+    "label": "Biscornu",
+    "craft": "social.craftsky.feed.defs#crossStitch",
+    "parents": [
+      "social.craftsky.project.embroidery.defs#pincushion"
+    ],
+    "parent": "social.craftsky.project.defs#homeGoods"
+  },
+  {
+    "id": "social.craftsky.project.crossStitch.defs#scissorFob",
+    "family": "projectSubtype",
+    "aliases": [],
+    "label": "Scissor fob",
+    "craft": "social.craftsky.feed.defs#crossStitch",
+    "parents": [
+      "social.craftsky.project.defs#accessory"
+    ],
+    "parent": "social.craftsky.project.defs#accessory"
   },
   {
     "id": "social.craftsky.project.punchNeedle#coaster",

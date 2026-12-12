@@ -25,7 +25,7 @@
     },
     "crossStitch": {
       "type": "token",
-      "description": "Embroidery worked in cross-stitch."
+      "description": "Legacy style for embroidery worked in cross-stitch. New cross-stitch projects use social.craftsky.feed.defs#crossStitch as their craft."
     },
     "needlepoint": {
       "type": "token",

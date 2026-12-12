@@ -1,6 +1,6 @@
 import { craftKey } from './craft-feeds';
 
-export const craftIconIds = [
+const backgroundCraftIds = [
 	'sewing',
 	'knitting',
 	'crochet',
@@ -13,8 +13,11 @@ export const craftIconIds = [
 	'weaving',
 	'felting'
 ] as const;
+export const craftIconIds = [...backgroundCraftIds, 'cross-stitch'] as const;
 const craftIcons = new Set<string>(craftIconIds);
-export const craftBackgroundIds = craftIconIds.map((craft) => `craft-${craft}`);
+export const craftBackgroundIds = backgroundCraftIds.map(
+	(craft) => `craft-${craft}`
+);
 
 export function craftIconPath(value: string) {
 	const key = craftKey(value);

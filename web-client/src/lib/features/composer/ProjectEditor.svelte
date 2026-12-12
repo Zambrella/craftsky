@@ -8,7 +8,9 @@
 	} from '#lib/api/client.ts';
 	import { findField, focusField } from '#lib/field-validation.ts';
 	import {
+		crossStitchDetailsFromEmbroidery,
 		hasPatternContent,
+		isCrossStitchCraft,
 		label,
 		options,
 		patternFields,
@@ -194,6 +196,7 @@
 	}
 	function changeCraft(value: string) {
 		if (disabled || value === craft) return;
+		const switchingToCrossStitch = isCrossStitchCraft(value);
 		onchange({
 			...project,
 			common: {
@@ -201,13 +204,22 @@
 				craftType: value,
 				...(Array.isArray(common.additionalCrafts)
 					? {
-							additionalCrafts: additionalItems.filter(
-								(item) => item.craftType !== value
-							)
+							additionalCrafts: additionalItems.filter((item) => {
+								if (
+									switchingToCrossStitch &&
+									isCrossStitchCraft(item.craftType)
+								)
+									return Object.keys(item).some(
+										(key) => key !== 'craftType' && key !== 'existingIndex'
+									);
+								return item.craftType !== value;
+							})
 						}
 					: {})
 			},
-			details: undefined
+			details: switchingToCrossStitch
+				? crossStitchDetailsFromEmbroidery(details)
+				: undefined
 		});
 	}
 	function withCurrent(

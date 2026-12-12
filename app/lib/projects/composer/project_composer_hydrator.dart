@@ -1,11 +1,13 @@
+import 'package:craftsky_app/projects/composer/legacy_cross_stitch.dart';
 import 'package:craftsky_app/projects/composer/project_composer_fields.dart';
 import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/options/project_detail_fields.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 
 Map<String, dynamic> hydrateScheduledProjectComposer(
-  Map<String, dynamic>? project,
-) {
+  Map<String, dynamic>? project, {
+  bool promoteLegacyCraft = true,
+}) {
   final values = <String, dynamic>{
     ProjectComposerFields.status: ProjectOptionCatalogs.finishedStatusToken,
   };
@@ -13,13 +15,33 @@ Map<String, dynamic> hydrateScheduledProjectComposer(
 
   final common = project['common'];
   if (common is! Map<Object?, Object?>) return values;
+  final additionalCrafts = common['additionalCrafts'] as List? ?? const [];
+  final hasAdditionalCrossStitchData = additionalCrafts.any(
+    (craft) =>
+        craft is Map &&
+        craft.length > 1 &&
+        craft['craftType'] is String &&
+        isCrossStitchCraft(craft['craftType'] as String),
+  );
+  final crossStitchDetails = !promoteLegacyCraft || hasAdditionalCrossStitchData
+      ? null
+      : promoteLegacyCrossStitchDetails(
+          common['craftType'],
+          project['details'],
+        );
+  final craftType = crossStitchDetails == null
+      ? common['craftType']
+      : ProjectOptionCatalogs.crossStitchCraftToken;
   final colours = common['colors'] as List<Object?>?;
   final designTags = common['designTags'] as List<Object?>?;
   values
-    ..[ProjectComposerFields.craftType] = common['craftType']
+    ..[ProjectComposerFields.craftType] = craftType
     ..[ProjectComposerFields.additionalCrafts] = <String>[
-      for (final craft in (common['additionalCrafts'] as List? ?? const []))
-        if (craft case {'craftType': final String craftType}) craftType,
+      for (final craft in additionalCrafts)
+        if (craft case {'craftType': final String additionalCraft})
+          if (crossStitchDetails == null ||
+              !isCrossStitchCraft(additionalCraft))
+            additionalCraft,
     ]
     ..[ProjectComposerFields.status] = common['status']
     ..[ProjectComposerFields.title] = common['title']
@@ -62,9 +84,8 @@ Map<String, dynamic> hydrateScheduledProjectComposer(
       ..[ProjectComposerFields.patternPublisher] = pattern['publisher'];
   }
 
-  final details = project['details'];
+  final details = crossStitchDetails ?? project['details'];
   if (details is! Map<Object?, Object?>) return values;
-  final craftType = common['craftType'];
   if (craftType is String &&
       details[r'$type'] == ProjectDetailFields.typeForCraft(craftType)) {
     if (details.containsKey('projectType')) {
