@@ -67,6 +67,7 @@ func CreateScheduledPostHandler(
 		acceptedAt := now().UTC()
 		operationID, mediaIDs, payloadBytes, err := validateScheduledPostRequest(acceptedAt, decoded, limits)
 		if err != nil {
+			logProjectValidationFailure(request.Context(), logger, err, "scheduled.post.create", http.StatusUnprocessableEntity, "scheduled_post_invalid")
 			writeScheduledPostError(writer, request, err, "scheduled.post.create", "validation")
 			return
 		}
@@ -250,6 +251,7 @@ func UpdateScheduledPostHandler(
 		}
 		mediaIDs, payloadBytes, err := validateScheduledPostPayload(decoded.Payload, limits)
 		if err != nil {
+			logProjectValidationFailure(request.Context(), logger, err, "scheduled.post.update", http.StatusUnprocessableEntity, "scheduled_post_invalid")
 			writeScheduledPostError(writer, request, err, "scheduled.post.update", "validation")
 			return
 		}
@@ -335,6 +337,7 @@ func PublishScheduledPostHandler(
 		acceptedAt := now().UTC()
 		mediaIDs, payloadBytes, err := validateScheduledPostPayload(decoded.Payload, limits)
 		if err != nil {
+			logProjectValidationFailure(request.Context(), logger, err, "scheduled.post.publish", http.StatusUnprocessableEntity, "scheduled_post_invalid")
 			writeScheduledPostError(writer, request, err, "scheduled.post.publish", "validation")
 			return
 		}

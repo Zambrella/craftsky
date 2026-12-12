@@ -8,6 +8,7 @@ import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
+import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
@@ -268,7 +269,7 @@ void main() {
   });
 
   testWidgets(
-    'AT-008 shows error and allows retry after project create fails',
+    'AT-008 identifies the rejected project field and allows retry',
     (
       tester,
     ) async {
@@ -279,7 +280,12 @@ void main() {
             ({required text, reply, project, images, facets}) async {
               createCalls += 1;
               if (createCalls == 1) {
-                throw StateError('temporary failure');
+                throw const ApiBadRequest(
+                  'validation_failed',
+                  details: ApiFailureDetails(
+                    fields: {'project.details.style': 'Untrusted server prose'},
+                  ),
+                );
               }
               return _post(text);
             },
@@ -352,7 +358,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Project post'), findsOneWidget);
-      expect(messenger.calls, contains(('error', "Couldn't post.", null)));
+      expect(
+        messenger.calls,
+        contains((
+          'error',
+          'Check these fields and try again: Embroidery style.',
+          null,
+        )),
+      );
 
       await tester.tap(find.widgetWithText(ChunkyButton, 'Post'));
       await tester.pumpAndSettle();
