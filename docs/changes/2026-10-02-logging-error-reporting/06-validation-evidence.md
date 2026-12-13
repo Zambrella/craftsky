@@ -1,5 +1,30 @@
 # Logging and Error Reporting Validation Evidence
 
+## Production Sentry review — 2026-12-13
+
+A read-only review of unresolved groups in the prod and production environments
+found 63 AppView, 53 Flutter and six web groups in the 90-day window. Several
+groups shared the same failure path. Group totals can span environments.
+
+- AppView now records elapsed time for marked requests and worker attempts in
+  correlation context. Explicit dependency durations take precedence. Image
+  uploads report session setup and provider failures with their original causes.
+  Public post reads skip unrelated profile queries while preserving visibility.
+- Flutter distinguishes known connection losses from server responses, records
+  bounded request timing and retains reviewed store, socket and media failure
+  details. Secure storage distinguishes reading from decoding and records the
+  lifecycle at read start where available. Store ownership still fails closed.
+- Web diagnostics classify the failing script and record visibility and browser
+  connectivity. Redacted script URLs remain excluded on the second privacy pass.
+
+Local checks passed for 55 AppView packages with race detection, focused
+race tests on the final timing and upload changes, 4,605 Flutter tests (12
+skipped), Android debug Kotlin compilation, web type checking and 746 web
+tests. Flutter analysis reported the pre-existing valid_regexps diagnostic in
+chat text validation. No physical device, live payment, production deployment, post-release
+event retrieval or hosted symbolication check was performed. No issues were
+closed. Verify recurrence on the deployed releases before resolving groups.
+
 ## Login timeline lifecycle — 2026-10-11
 
 Timeline initial loading now checks `ref.mounted` after fetching, before reading overlays. Pagination checks the captured account operation at the same point. The late-fetch regression first reproduced `UnmountedRefException`, then passed with `ApiCanceled` and no issue capture.

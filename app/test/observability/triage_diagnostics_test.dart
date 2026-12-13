@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +13,7 @@ import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_outcome.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:craftsky_app/shared/observability/sentry_error_reporter.dart';
+import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +24,42 @@ import '../test_support/serialized_sentry_transport.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('store verification preserves only the stage and typed cause', () async {
+    final transport = SerializedTransport();
+    await Sentry.init((options) {
+      options
+        ..dsn = 'https://public@example.invalid/1'
+        ..transport = transport;
+      configureDiagnosticOptions(options);
+    });
+    addTearDown(Sentry.close);
+    final error = StoreOwnershipUnverifiedException(
+      reason: OwnershipFailure.channel,
+      diagnosticCause: PlatformException(
+        code: 'private-canary',
+        message: 'private-canary',
+      ),
+      diagnosticStack: StackTrace.current,
+    );
+    final local = <String>[];
+    DiagnosticEmitter(platformSink: local.add).emitLocal(
+      LogRecord(
+        Level.SEVERE,
+        'Verification failed',
+        'Test',
+        error,
+        StackTrace.current,
+      ),
+    );
+    await Sentry.captureException(error, stackTrace: StackTrace.current);
+    await Sentry.close();
+    for (final output in [local.join(), transport.payloads.join()]) {
+      expect(output, contains('Store ownership unverified (channel)'));
+      expect(output, contains('PlatformException'));
+      expect(output, isNot(contains('private-canary')));
+    }
+  });
 
   test(
     'HTTP transport cause keeps a reviewed failure phase in both sinks',
@@ -57,6 +95,14 @@ void main() {
       for (final failure in [
         error,
         unknown,
+        TimeoutException(
+          'image transfer timed out',
+          const Duration(minutes: 2),
+        ),
+        const SocketException(
+          'PRIVATE_SOCKET',
+          osError: OSError('PRIVATE_OS', 54),
+        ),
         HttpException('Read failed', uri: cause.uri),
         HttpException('Write failed', uri: cause.uri),
         HttpException('Operation timed out', uri: cause.uri),
@@ -77,6 +123,8 @@ void main() {
           contains('HTTP connection closed during response headers'),
         );
         expect(output, contains('HTTP transport failed'));
+        expect(output, contains('Media transfer timed out after 120s'));
+        expect(output, contains('Socket failure (errno 54)'));
         expect(output, contains('HTTP socket read failed'));
         expect(output, contains('HTTP socket write failed'));
         expect(output, contains('HTTP connection timed out'));

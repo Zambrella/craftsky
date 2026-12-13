@@ -6,6 +6,28 @@ import { inspectVideo, prepareImage } from '../composer/media.ts';
 import { diagnosticOptions } from './options.ts';
 import { safeEvent, privateTransport } from './privacy.ts';
 const canary = 'PROTECTED_PRIVATE_CANARY_123';
+it('keeps bounded browser failure context after both privacy passes', () => {
+	vi.stubGlobal('navigator', { onLine: false });
+	vi.stubGlobal('document', { hidden: true });
+	const first = safeEvent({
+		exception: {
+			values: [
+				{
+					type: 'Error',
+					value: canary,
+					stacktrace: {
+						frames: [{ filename: `chrome-extension://${canary}/index.js` }]
+					}
+				}
+			]
+		}
+	});
+	const wire = JSON.stringify(safeEvent(first!));
+	expect(wire).toContain('"scriptSource":"extension"');
+	expect(wire).toContain('"browserOnline":false');
+	expect(wire).toContain('"pageHidden":true');
+	expect(wire).not.toContain(canary);
+});
 const makeError = () => {
 	const cause = new RangeError(canary);
 	cause.stack = `RangeError: ${canary}\n at failure (https://app.craftsky.social/_app/immutable/chunks/cause.ABC123.js?token=${canary}:8:2)`;

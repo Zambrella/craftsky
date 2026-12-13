@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:craftsky_app/drafts/data/local_post_draft_repository.dart';
@@ -5,6 +6,8 @@ import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/api/pds_mutation_contract.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_text.dart';
+import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
+import 'package:craftsky_app/subscriptions/services/revenuecat_service_native.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -37,6 +40,19 @@ List<Map<String, Object?>> selectedCauses(Object error) {
             when message ==
                 "Can't establish connection after the adapter was closed." =>
           'HTTP client adapter already closed',
+        StoreOwnershipUnverifiedException(:final reason) =>
+          'Store ownership unverified (${reason.name})',
+        RevenueCatServiceException(:final sdkFailure?) =>
+          'Store SDK failure (${sdkFailure.name})',
+        TimeoutException(:final message, :final duration?)
+            when (message == 'image transfer timed out' ||
+                    message == 'preview thumbnail transfer timed out') &&
+                duration.inSeconds >= 0 &&
+                duration.inSeconds <= 3600 =>
+          'Media transfer timed out after ${duration.inSeconds}s',
+        SocketException(osError: OSError(:final errorCode))
+            when errorCode > 0 && errorCode <= 255 =>
+          'Socket failure (errno $errorCode)',
         FlutterError() => selectedFrameworkFailure(current),
         ApiUnauthorized() || ApiCanceled() => current.toString(),
         TypeError()
@@ -78,6 +94,7 @@ List<Map<String, Object?>> selectedCauses(Object error) {
                 response!.statusCode! >= 100 &&
                 response.statusCode! <= 599 =>
           'HTTP request failed (HTTP ${response.statusCode})',
+        DioException(:final type) => 'HTTP transport failure (${type.name})',
         _ => 'Operation failed',
       },
     });

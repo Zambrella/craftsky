@@ -17,6 +17,7 @@ final class ApiFailureDetails {
     this.requestId,
     this.responseKind,
     this.transportFailure,
+    this.requestElapsedMs,
     this.method,
     this.cause,
     this.stackTrace,
@@ -30,6 +31,7 @@ final class ApiFailureDetails {
   final String? requestId;
   final String? responseKind;
   final String? transportFailure;
+  final int? requestElapsedMs;
   final String? method;
   final Object? cause;
   final StackTrace? stackTrace;

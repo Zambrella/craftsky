@@ -41,7 +41,7 @@ var publicOwnerPredicate = publicOwnerBasePredicate + `
  AND bp.guest_visibility_hidden IS NOT TRUE
 `
 
-func (s *PublicPageStore) PublicProfile(ctx context.Context, did syntax.DID) (*PublicProfile, error) {
+func (s *PublicPageStore) publicProfileBase(ctx context.Context, did syntax.DID) (*PublicProfile, error) {
 	var row ProfileRow
 	err := s.pool.QueryRow(ctx, `
  SELECT cp.did,cp.crafts,cp.created_at,bp.display_name,bp.description,bp.pronouns,
@@ -86,19 +86,29 @@ func (s *PublicPageStore) PublicProfile(ctx context.Context, did syntax.DID) (*P
 		out.Banner = &v
 
 	}
-	links, _, err := NewProfileStore(s.pool).readProfileLinks(ctx, did, "")
-	if err != nil {
-		return nil, observability.WrapError("load public profile links", err)
-	}
 	customisation, err := NewProfileCustomisationStore(s.pool).Read(ctx, did)
 	if err != nil {
 		return nil, observability.WrapError("load public profile customisation", err)
 	}
 	out.Customisation = &customisation
+	return out, nil
+}
+
+// Post and quote authors share the profile visibility gate and presentation,
+// but never need profile links, activity counts or business event queries.
+func (s *PublicPageStore) PublicProfile(ctx context.Context, did syntax.DID) (*PublicProfile, error) {
+	out, err := s.publicProfileBase(ctx, did)
+	if err != nil {
+		return nil, err
+	}
+	links, _, err := NewProfileStore(s.pool).readProfileLinks(ctx, did, "")
+	if err != nil {
+		return nil, observability.WrapError("load public profile links", err)
+	}
 	if err := s.publicProfileCounts(ctx, did, out); err != nil {
 		return nil, observability.WrapError("count public profile activity", err)
 	}
-	if reader, ok := s.accountTypes.(BusinessProfileReader); ok && accountType == business.AccountTypeBusiness {
+	if reader, ok := s.accountTypes.(BusinessProfileReader); ok && out.AccountType == business.AccountTypeBusiness {
 		profile, err := reader.ReadEligibleProfile(ctx, did)
 		if err != nil {
 			return nil, observability.WrapError("load public business profile", err)
@@ -116,7 +126,7 @@ func (s *PublicPageStore) PublicProfile(ctx context.Context, did syntax.DID) (*P
 	return out, nil
 }
 func (s *PublicPageStore) PublicPost(ctx context.Context, did syntax.DID, key syntax.RecordKey) (*PublicPost, error) {
-	profile, err := s.PublicProfile(ctx, did)
+	profile, err := s.publicProfileBase(ctx, did)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +155,7 @@ func (s *PublicPageStore) PublicPost(ctx context.Context, did syntax.DID, key sy
 	return post, nil
 }
 func (s *PublicPageStore) PublicPosts(ctx context.Context, did syntax.DID, projects bool, limit int, cursor string) (*PublicPostPage, error) {
-	profile, err := s.PublicProfile(ctx, did)
+	profile, err := s.publicProfileBase(ctx, did)
 	if err != nil {
 		return nil, err
 	}

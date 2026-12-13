@@ -59,7 +59,7 @@ func (s *PublicPageStore) publicPostRows(ctx context.Context, rows []*PostRow, c
 		did := syntax.DID(row.DID)
 		author, ok := authors[did]
 		if !ok {
-			profile, err := s.PublicProfile(ctx, did)
+			profile, err := s.publicProfileBase(ctx, did)
 			if err != nil {
 				return nil, observability.WrapError("load public post author", err)
 			}
@@ -201,7 +201,7 @@ func (s *PublicPageStore) enrichPublicPosts(ctx context.Context, posts []*Public
 		did := syntax.DID(view.Post.DID)
 		author, ok := authors[did]
 		if !ok {
-			profile, err := s.PublicProfile(ctx, did)
+			profile, err := s.publicProfileBase(ctx, did)
 			if errors.Is(err, ErrProfileNotFound) || errors.Is(err, ErrPublicAuthenticationRequired) {
 				continue
 			}

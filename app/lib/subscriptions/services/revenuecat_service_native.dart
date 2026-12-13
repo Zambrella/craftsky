@@ -73,8 +73,15 @@ final class NativeRevenueCatService
       ownership = await _ownership
           .invokeMapMethod<String, dynamic>('check', {'appUserId': appUserId})
           .timeout(const Duration(seconds: 15));
-    } on Object {
-      throw const StoreOwnershipUnverifiedException();
+    } on Object catch (error, stack) {
+      Error.throwWithStackTrace(
+        StoreOwnershipUnverifiedException(
+          reason: OwnershipFailure.channel,
+          diagnosticCause: error,
+          diagnosticStack: stack,
+        ),
+        stack,
+      );
     }
     if (ownership?['status'] == 'conflict') {
       throw StoreAccountConflictException(
@@ -83,12 +90,19 @@ final class NativeRevenueCatService
       );
     }
     if (ownership?['status'] != 'allowed') {
-      throw const StoreOwnershipUnverifiedException();
+      throw StoreOwnershipUnverifiedException(
+        reason: OwnershipFailure.values.firstWhere(
+          (reason) => reason.name == ownership?['reason'],
+          orElse: () => OwnershipFailure.unverified,
+        ),
+      );
     }
     if (requireNoActiveSubscription) {
       final hasActiveSubscription = ownership?['hasActiveSubscription'];
       if (hasActiveSubscription is! bool) {
-        throw const StoreOwnershipUnverifiedException();
+        throw const StoreOwnershipUnverifiedException(
+          reason: OwnershipFailure.missingSubscriptionState,
+        );
       }
       if (hasActiveSubscription) {
         throw const StoreSubscriptionExistsException();
@@ -429,11 +443,14 @@ final class RevenueCatServiceException
   @override
   final StackTrace? diagnosticStack;
 
+  PurchasesErrorCode? get sdkFailure {
+    final cause = diagnosticCause;
+    return cause is PlatformException ? _purchasesErrorCode(cause) : null;
+  }
+
   /// Select only SDK-defined recoverable causes; SDK descriptions stay private.
   bool get expectedFailure {
-    final cause = diagnosticCause;
-    if (cause is! PlatformException) return false;
-    return switch (_purchasesErrorCode(cause)) {
+    return switch (sdkFailure) {
       PurchasesErrorCode.purchaseCancelledError ||
       PurchasesErrorCode.networkError => true,
       _ => false,

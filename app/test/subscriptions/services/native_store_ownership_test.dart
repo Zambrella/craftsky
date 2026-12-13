@@ -45,6 +45,27 @@ void main() {
     );
   });
 
+  for (final reason in ['query', 'private-canary']) {
+    test('native verification reason is bounded: $reason', () async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => {'status': 'unverified', 'reason': reason},
+      );
+      await expectLater(
+        const NativeRevenueCatService().verifyStoreOwnership(customer),
+        throwsA(
+          isA<StoreOwnershipUnverifiedException>().having(
+            (e) => e.reason,
+            'reason',
+            reason == 'query'
+                ? OwnershipFailure.query
+                : OwnershipFailure.unverified,
+          ),
+        ),
+      );
+    });
+  }
+
   for (final status in ['unverified', 'unknown', null]) {
     test('unknown ownership $status prevents purchase', () async {
       messenger.setMockMethodCallHandler(
