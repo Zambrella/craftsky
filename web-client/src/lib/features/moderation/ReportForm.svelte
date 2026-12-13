@@ -135,6 +135,7 @@
 					</p>{/if}
 				{#if group !== 'intellectualProperty'}<label class="details-label"
 						>Details<textarea
+							spellcheck="true"
 							name="details"
 							bind:value={details}
 							maxlength="1000"
@@ -147,6 +148,7 @@
 							<input
 								name="contactEmail"
 								type="email"
+								spellcheck="false"
 								maxlength="254"
 								bind:value={contactEmail}
 								disabled={busy}

@@ -292,6 +292,7 @@
 			<label>
 				<span class="detail-heading">Video description</span>
 				<textarea
+					spellcheck="true"
 					name="draft.video.alt"
 					maxlength="1000"
 					rows="3"

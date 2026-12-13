@@ -410,6 +410,7 @@
 			>{/if}</label
 	>
 	<textarea
+		spellcheck="true"
 		id={uid}
 		name={className === 'post-text' ? 'text' : undefined}
 		aria-required={hint.toLowerCase() === 'required'}

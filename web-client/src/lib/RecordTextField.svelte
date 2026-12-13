@@ -11,7 +11,8 @@
 		limit,
 		rows = 1,
 		required = false,
-		placeholder = ''
+		placeholder = '',
+		spellcheck = true
 	}: {
 		label: string;
 		name: string;
@@ -20,6 +21,7 @@
 		rows?: number;
 		required?: boolean;
 		placeholder?: string;
+		spellcheck?: boolean;
 	} = $props();
 	const id = $props.id();
 </script>
@@ -33,6 +35,7 @@
 			{name}
 			aria-label={label}
 			{placeholder}
+			{spellcheck}
 			{rows}
 			{required}
 			aria-describedby={`${id}-count`}
@@ -42,6 +45,7 @@
 			{name}
 			aria-label={label}
 			{placeholder}
+			{spellcheck}
 			{required}
 			aria-describedby={`${id}-count`}
 			use:recordTextLimit={limit}
