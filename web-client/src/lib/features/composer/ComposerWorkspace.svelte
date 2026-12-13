@@ -1842,6 +1842,7 @@
 									/>
 									<label
 										>Video description<textarea
+											spellcheck="true"
 											rows="2"
 											maxlength="1000"
 											value={str(

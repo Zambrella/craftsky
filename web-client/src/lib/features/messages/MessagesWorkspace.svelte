@@ -1009,6 +1009,7 @@
 					onchange={(value) => (reportReason = value)}
 				/><label
 					>Explanation (optional)<textarea
+						spellcheck="true"
 						name="reportExplanation"
 						aria-invalid={!!validateText(reportExplanation, true)}
 						aria-describedby={validateText(reportExplanation, true)
@@ -1282,6 +1283,7 @@
 					{/if}
 					<label class="visually-hidden" for="chat-compose">Message</label
 					><textarea
+						spellcheck="true"
 						id="chat-compose"
 						bind:this={composerNode}
 						aria-invalid={!!viewState.draft.text &&

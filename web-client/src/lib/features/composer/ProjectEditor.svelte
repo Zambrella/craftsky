@@ -413,6 +413,7 @@
 					</div>
 					<label
 						>Link<input
+							spellcheck="false"
 							type="url"
 							value={str(pattern.url)}
 							oninput={(e) =>
@@ -476,6 +477,7 @@
 	<div>
 		<label
 			>Project name<input
+				spellcheck="true"
 				use:recordTextLimit={{ graphemes: 200, bytes: 500 }}
 				value={str(common.title)}
 				oninput={(e) =>
