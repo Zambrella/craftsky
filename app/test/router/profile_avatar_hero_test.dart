@@ -455,6 +455,31 @@ void main() {
     },
   );
 
+  testWidgets('a craft flight between two compact icons needs no label', (
+    tester,
+  ) async {
+    Widget icon() => const ProfileCraftHero(
+      tag: 'compact',
+      craft: 'sewing',
+      child: SizedBox.square(dimension: 16),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightThemeData,
+        home: Scaffold(body: icon()),
+      ),
+    );
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push<void>(
+          MaterialPageRoute(builder: (_) => Scaffold(body: icon())),
+        );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('craft icons grow into labeled pills and shrink on Back', (
     tester,
   ) async {

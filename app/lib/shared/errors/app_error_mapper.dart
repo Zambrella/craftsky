@@ -143,6 +143,7 @@ final class AppErrorMapper {
       'source': 'api',
       if (details.transportFailure != null)
         'transportFailure': details.transportFailure,
+      'requestElapsedMs': ?details.requestElapsedMs,
       if (details.method != null) 'httpMethod': details.method,
       if (details.statusCode != null) 'httpStatus': details.statusCode,
       if ((appViewError ?? details.appViewError) != null)

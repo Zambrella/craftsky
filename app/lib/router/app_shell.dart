@@ -831,12 +831,13 @@ class _AppShellState extends ConsumerState<AppShell>
       key: _compactScaffoldKey,
       // Child pages own the edge gesture for platform Back navigation.
       drawerEnableOpenDragGesture:
+          router.routerDelegate.currentConfiguration.isNotEmpty &&
           router.state.topRoute ==
-          widget
-              .navigationShell
-              .route
-              .branches[widget.navigationShell.currentIndex]
-              .defaultRoute,
+              widget
+                  .navigationShell
+                  .route
+                  .branches[widget.navigationShell.currentIndex]
+                  .defaultRoute,
       body: AppShellDrawerScope(
         openDrawer: () => _compactScaffoldKey.currentState?.openDrawer(),
         isDrawerOpen: _isDrawerOpen,

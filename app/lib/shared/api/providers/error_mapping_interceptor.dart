@@ -1,11 +1,23 @@
+import 'dart:io';
+
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:dio/dio.dart';
 
-/// Stateless, side-effect-free. Both the session Dio and the handoff
+/// Both the session Dio and the handoff
 /// Dio attach this interceptor; the session Dio additionally installs
 /// `_SignOutOn401Interceptor` (see Task 14b).
 class ErrorMappingInterceptor extends Interceptor {
   const new();
+
+  // Associate timing with the request lifetime without mutating headers,
+  // payloads or extra (which adapters may forward or copy).
+  static final _timers = Expando<Stopwatch>();
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    _timers[options] = Stopwatch()..start();
+    handler.next(options);
+  }
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
@@ -33,12 +45,28 @@ class ErrorMappingInterceptor extends Interceptor {
       ),
       DioExceptionType.badResponse => _mapBadResponse(err),
       DioExceptionType.cancel => ApiCanceled(details: details),
-      // Only known transport failures above establish an offline condition.
+      // Dart's HTTP client can deliver a socket loss as an unknown Dio
+      // failure. Keep parser errors and unknown messages actionable.
+      DioExceptionType.unknown
+          when err.response == null && _connectionLost(err.error) =>
+        ApiNetworkError('connection_lost', details: details),
       // Adapter and certificate failures remain actionable with their cause.
       DioExceptionType.badCertificate || DioExceptionType.unknown =>
         ApiServerError(err.message ?? 'server_error', details: details),
     };
   }
+
+  static bool _connectionLost(Object? cause) =>
+      cause is HttpException &&
+      const {
+        'Software caused connection abort',
+        'Connection reset by peer',
+        'Connection closed before response was received',
+        'Connection closed before full header was received',
+        'Connection closed before full body was received',
+        'Connection closed while receiving data',
+        'Socket closed before request was sent',
+      }.contains(cause.message);
 
   ApiException _mapBadResponse(DioException err) {
     final status = err.response?.statusCode ?? 0;
@@ -89,6 +117,7 @@ class ErrorMappingInterceptor extends Interceptor {
     );
     return ApiFailureDetails(
       transportFailure: err.type.name,
+      requestElapsedMs: _timers[err.requestOptions]?.elapsedMilliseconds,
       retryAfterSeconds:
           statusCode == 429 &&
               retryAfter != null &&

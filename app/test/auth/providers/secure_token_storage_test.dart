@@ -6,16 +6,22 @@ import 'package:craftsky_app/auth/providers/secure_token_storage.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_details.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
+import 'package:craftsky_app/shared/observability/sentry_sanitizer.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
 class _MemoryBackend implements SessionRegistryStorageBackend {
   final values = <String, String>{};
   bool failWrites = false;
+  Exception? readFailure;
   Object? writeCause;
 
   @override
-  Future<String?> read(String key) async => values[key];
+  Future<String?> read(String key) async {
+    if (readFailure case final failure?) throw failure;
+    return values[key];
+  }
 
   @override
   Future<void> write(String key, String value) async {
@@ -28,6 +34,7 @@ class _MemoryBackend implements SessionRegistryStorageBackend {
 
 class _StorageReporter implements ErrorReporter {
   final errors = <Object>[];
+  final contexts = <ReportContext>[];
   @override
   bool get enabled => true;
 
@@ -37,12 +44,38 @@ class _StorageReporter implements ErrorReporter {
     required ReportContext context,
     StackTrace? stackTrace,
   }) async {
+    contexts.add(context);
     errors.add(error);
     return null;
   }
 }
 
 void main() {
+  testWidgets('native storage failure keeps lifecycle and fails closed', (
+    tester,
+  ) async {
+    final reporter = _StorageReporter();
+    final backend = _MemoryBackend()
+      ..readFailure = PlatformException(
+        code: 'Unexpected security result code',
+        details: -25308,
+        message: 'PRIVATE_CANARY',
+      );
+    final storage = SecureSessionRegistryStorage.withBackend(
+      backend,
+      reporter: reporter,
+    );
+    expect((await storage.read()).sessions, isEmpty);
+    await tester.pump();
+    expect(reporter.errors.single, same(backend.readFailure));
+    final facts = SentrySanitizer.sanitizeContext(
+      reporter.contexts.single.safeDiagnostics,
+    );
+    expect(facts['failureStage'], 'storage_read');
+    expect(facts['readStartLifecycle'], tester.binding.lifecycleState?.name);
+    expect(facts.toString(), isNot(contains('PRIVATE_CANARY')));
+  });
+
   for (final (version, field) in [
     (3, 'billingOwner'),
     (4, 'billingCustomers'),
@@ -105,6 +138,10 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(reporter.errors, hasLength(1));
       expect(reporter.errors.single, isA<FormatException>());
+      expect(
+        reporter.contexts.single.safeDiagnostics['failureStage'],
+        'storage_decode',
+      );
     },
   );
 

@@ -152,6 +152,37 @@ void main() {
   });
 
   group('SearchApiClient.searchProfiles', () {
+    test('blocked shells do not discard the rest of the page', () async {
+      final dio = buildDio();
+      DioAdapter(dio: dio).onGet(
+        '/v1/search/profiles',
+        (server) => server.reply(200, {
+          'items': [
+            for (final flag in ['blocking', 'blockedBy'])
+              {
+                'did': 'did:plc:alice',
+                'handle': 'alice.test',
+                'isCraftskyProfile': true,
+                flag: true,
+              },
+            {
+              'did': 'did:plc:bob',
+              'handle': 'bob.test',
+              'isCraftskyProfile': true,
+              'viewerIsFollowing': true,
+            },
+          ],
+        }),
+        queryParameters: {'q': 'test'},
+      );
+      final page = await SearchApiClient(dio).searchProfiles(q: 'test');
+      expect(page.items.map((item) => item.viewerIsFollowing), [
+        false,
+        false,
+        true,
+      ]);
+    });
+
     test(
       'IT-003 sends q/limit/cursor and decodes follow state without sort',
       () async {

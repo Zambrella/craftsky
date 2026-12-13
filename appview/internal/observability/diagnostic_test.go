@@ -365,12 +365,12 @@ func TestDiagnosticRequestCorrelationWithoutSampling(t *testing.T) {
 			transport := &sentry.MockTransport{}
 			logger := slog.New(NewDiagnosticHandler(slog.NewJSONHandler(&local, nil)))
 			observer := New(Config{Env: "test", Release: "test-release", SentryDSN: dsn, SentryTransport: transport, LogsEnabled: true, TracingEnabled: false, Logger: logger})
-			ctx := ctxkeys.WithRunID(context.Background(), id)
+			ctx := WithCaptureMarker(ctxkeys.WithRunID(context.Background(), id))
 			input := DiagnosticInput{Error: errors.New("opaque private failure"), Context: EventContext{"operation": "post.read"}}
 			LogDiagnostic(ctx, logger, input)
 			observer.CaptureDiagnostic(ctx, input)
 			observer.Flush(time.Second)
-			if !strings.Contains(local.String(), id) {
+			if !strings.Contains(local.String(), id) || !strings.Contains(local.String(), `"duration"`) || strings.Contains(local.String(), "opaque private failure") {
 				t.Fatalf("local correlation lost: %s", local.String())
 			}
 			for _, event := range transport.Events() {
@@ -382,6 +382,9 @@ func TestDiagnosticRequestCorrelationWithoutSampling(t *testing.T) {
 				}
 				if event.Contexts["correlation"]["run_id"] != id {
 					t.Fatalf("issue correlation lost: %#v", event.Contexts)
+				}
+				if _, err := time.ParseDuration(fmt.Sprint(event.Contexts["correlation"]["duration"])); err != nil || event.Tags["duration"] != "" {
+					t.Fatalf("missing elapsed time or high cardinality tag: %v", event.Contexts)
 				}
 				if _, exists := event.Tags["run_id"]; exists {
 					t.Fatal("request id became generic issue tag")
