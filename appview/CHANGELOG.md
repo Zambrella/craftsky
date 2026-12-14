@@ -1,5 +1,9 @@
 # AppView Changelog
 
+## 1.10.1 - 2026-12-14
+
+- fix(images): accept verified Bluesky public blob redirects
+
 ## 1.10.0 - 2026-12-14
 
 - feat(chat): add replies, reactions, and richer messaging
