@@ -187,6 +187,13 @@ for (const width of [402, 1376]) {
 		await summary.click();
 		const menu = page.locator('.chat-message.own details[open] .menu-items');
 		await expect(menu).toBeVisible();
+		await expect(menu.locator('button,a')).toHaveText([
+			'Copy',
+			'Reply',
+			'React',
+			'Delete for me'
+		]);
+		await expect(menu.locator('.menu-divider')).toHaveCount(1);
 		const box = (await menu.boundingBox())!;
 		expect(box.x).toBeGreaterThanOrEqual(0);
 		expect(box.y).toBeGreaterThanOrEqual(0);
@@ -218,13 +225,33 @@ for (const width of [402, 1376]) {
 	});
 }
 
-test('sends a quoted reply, toggles a custom reaction, and masks a deleted quoted message', async ({
+test('sends a quoted reply, toggles a quick reaction, and masks a deleted quoted message', async ({
 	page
 }) => {
 	await page.goto('/messages/conversations/visual-accepted');
 	const original = page.locator('#chat-message-visual-message-1');
 	const actions = original.getByLabel('Message actions', { exact: true });
 	await actions.click();
+	const menu = original.locator('.menu-items');
+	await expect(menu.locator('button,a')).toHaveText([
+		'Copy',
+		'Reply',
+		'React',
+		'Delete for me',
+		'Report message'
+	]);
+	await expect(menu.locator('.destructive')).toHaveText([
+		'Delete for me',
+		'Report message'
+	]);
+	await expect(menu.locator('.menu-divider')).toHaveCount(2);
+	const paths = ['copy', 'arrowBendUpLeft', 'smiley', 'trash', 'flag'];
+	for (const [index, icon] of paths.entries()) {
+		await expect(menu.locator('svg path').nth(index)).toHaveAttribute(
+			'd',
+			nativeIconPaths[icon].regular
+		);
+	}
 	await original.getByRole('button', { name: 'Reply', exact: true }).click();
 	const composer = page.getByRole('textbox', { name: 'Message', exact: true });
 	await expect(composer).toBeFocused();
@@ -250,16 +277,22 @@ test('sends a quoted reply, toggles a custom reaction, and masks a deleted quote
 	await actions.click();
 	await original.getByRole('button', { name: 'React', exact: true }).click();
 	const picker = page.getByRole('dialog', { name: 'Add a reaction' });
-	const emoji = picker.getByRole('textbox', { name: 'Or enter an emoji' });
-	await emoji.fill('🧶👍');
-	await expect(
-		picker.getByRole('button', { name: 'Add reaction', exact: true })
-	).toBeDisabled();
-	await emoji.fill('🧶');
-	await picker
-		.getByRole('button', { name: 'Add reaction', exact: true })
-		.click();
-	const applied = original.getByRole('button', { name: '🧶 You' });
+	await expect(picker.getByRole('textbox')).toHaveCount(0);
+	await expect(picker.getByRole('button')).toHaveText([
+		'❤️',
+		'😂',
+		'😮',
+		'😢',
+		'👍',
+		'🎉'
+	]);
+	await page.keyboard.press('Escape');
+	await expect(picker).toBeHidden();
+	await actions.click();
+	await original.getByRole('button', { name: 'React', exact: true }).click();
+	await picker.getByRole('button', { name: '🎉' }).click();
+	await expect(picker).toBeHidden();
+	const applied = original.getByRole('button', { name: '🎉 You' });
 	await expect(applied).toHaveAttribute('aria-pressed', 'true');
 	await applied.click();
 	await expect(applied).toHaveCount(0);

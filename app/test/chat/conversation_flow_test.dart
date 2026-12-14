@@ -44,6 +44,32 @@ import '../profile/fakes/fake_profile_repository.dart';
 import '../test_support/post_fixtures.dart';
 
 void main() {
+  for (final own in [true, false]) {
+    testWidgets('Wide message menu stays beside the bubble (own: $own)', (
+      tester,
+    ) async {
+      final repository = _Repository()
+        ..accepted = true
+        ..seedMessage = true
+        ..ownMessage = own;
+      await _pumpRequest(tester, repository, onClose: () {});
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.binding.setSurfaceSize(null);
+      await tester.pumpAndSettle();
+      final message = find.text('private-peer');
+      final bubble = tester.getRect(message);
+      await tester.longPress(message);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      final copy = tester.getRect(find.text('Copy'));
+      expect((copy.center.dx - bubble.center.dx).abs(), lessThan(200));
+      expect(copy.bottom <= bubble.top || copy.top >= bubble.bottom, isTrue);
+    });
+  }
+
   testWidgets('Replies keep the target through composition and submission', (
     tester,
   ) async {
@@ -101,12 +127,23 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('A direct reply'), findsOneWidget);
-    expect(find.text('Reply to peer.test'), findsOneWidget);
+    final bubble = find.ancestor(
+      of: find.text('A direct reply'),
+      matching: find.byType(ui.SimpleTextMessage),
+    );
+    expect(
+      find.descendant(of: bubble, matching: find.text('peer.test')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: bubble, matching: find.text('private-peer')),
+      findsOneWidget,
+    );
     expect(find.byTooltip('Cancel reply'), findsNothing);
   });
 
   testWidgets(
-    'Reaction picker rejects text and adds and removes a custom emoji',
+    'Reaction picker offers six one-tap reactions and chips remove them',
     (
       tester,
     ) async {
@@ -118,31 +155,50 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('React'));
       await tester.pumpAndSettle();
-      final pickerField = find.byKey(const Key('chat-reaction-input'));
-      await tester.ensureVisible(pickerField);
-      final submit = find.widgetWithText(ChunkyButton, 'React');
-      await tester.enterText(pickerField, 'A');
+      for (final emoji in ['❤️', '😂', '😮', '😢', '👍', '🎉']) {
+        expect(find.text(emoji), findsOneWidget);
+      }
+      expect(find.byKey(const Key('chat-reaction-input')), findsNothing);
+      await tester.tap(find.text('🎉'));
       await tester.pumpAndSettle();
-      expect(find.text('Enter a single emoji.'), findsOneWidget);
-      expect(tester.widget<ChunkyButton>(submit).onPressed, isNull);
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(repository.reactionChanges, isEmpty);
-      expect(pickerField, findsOneWidget);
-
-      await tester.enterText(pickerField, '👍🏽');
-      await tester.pumpAndSettle();
-      await tester.tap(submit);
-      await tester.pumpAndSettle();
-      expect(repository.reactionChanges, [('👍🏽', true)]);
-      final selected = find.widgetWithText(ChoiceChip, '👍🏽 1');
-      expect(tester.widget<ChoiceChip>(selected).selected, isTrue);
+      expect(find.text('❤️'), findsNothing);
+      expect(repository.reactionChanges, [('🎉', true)]);
+      final selected = find.widgetWithText(ChoiceChip, '🎉');
+      final chip = tester.widget<ChoiceChip>(selected);
+      final colors = Theme.of(tester.element(selected)).colorScheme;
+      expect(chip.selected, isTrue);
+      expect(chip.side, BorderSide(color: colors.primary));
+      expect(
+        chip.color?.resolve({WidgetState.selected}),
+        colors.primaryContainer,
+      );
+      expect(find.text('🎉 1'), findsNothing);
       await tester.tap(selected);
       await tester.pumpAndSettle();
-      expect(repository.reactionChanges, [('👍🏽', true), ('👍🏽', false)]);
+      expect(repository.reactionChanges, [('🎉', true), ('🎉', false)]);
       expect(selected, findsNothing);
     },
   );
+
+  testWidgets('Shared reactions show a count until one person removes theirs', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..accepted = true
+      ..seedMessage = true
+      ..peerReaction = '❤️';
+    await _pumpRequest(tester, repository, onClose: () {});
+    final single = find.widgetWithText(ChoiceChip, '❤️');
+    expect(tester.widget<ChoiceChip>(single).selected, isFalse);
+    await tester.tap(single);
+    await tester.pumpAndSettle();
+    final shared = find.widgetWithText(ChoiceChip, '❤️ 2');
+    expect(tester.widget<ChoiceChip>(shared).selected, isTrue);
+    await tester.tap(shared);
+    await tester.pumpAndSettle();
+    expect(shared, findsNothing);
+    expect(tester.widget<ChoiceChip>(single).selected, isFalse);
+  });
 
   for (final outcome in [
     'confirmed',
@@ -1346,6 +1402,7 @@ class _Repository implements ChatRepository {
   bool muted = false;
   int leaves = 0;
   bool seedMessage = false;
+  bool ownMessage = false;
   String seedText = 'private-peer';
   @override
   Future<ChatConversation> setMuted(
@@ -1447,13 +1504,22 @@ class _Repository implements ChatRepository {
     return await result.future;
   }
 
+  String? peerReaction;
   Map<String, Object> get _message => {
+    if (peerReaction != null) 'reactions': [_peerReaction],
+
     'id': 'peer-message',
     'revision': 'r',
     'kind': 'text',
     'text': seedText,
-    'senderDid': 'did:plc:peer',
+    'senderDid': ownMessage ? 'did:plc:owner' : 'did:plc:peer',
     'sentAt': '2026-10-19T12:00:00Z',
+  };
+
+  Map<String, Object?> get _peerReaction => {
+    'value': peerReaction,
+    'senderDid': 'did:plc:peer',
+    'createdAt': '2026-10-19T12:00:30Z',
   };
 
   @override
@@ -1469,6 +1535,7 @@ class _Repository implements ChatRepository {
       ..._message,
       if (active)
         'reactions': [
+          if (peerReaction != null) _peerReaction,
           {
             'value': value,
             'senderDid': 'did:plc:owner',

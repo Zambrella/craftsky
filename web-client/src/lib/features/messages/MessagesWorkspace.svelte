@@ -99,7 +99,6 @@
 	let reactionDialog: HTMLDialogElement;
 	let composerNode = $state<HTMLTextAreaElement>();
 	let reactionTarget = $state<string>();
-	let reactionInput = $state('');
 	let reactionError = $state('');
 	let ignoreRequest = $state(false);
 	let clipboardNotice = $state('');
@@ -437,7 +436,6 @@
 	}
 	function openReaction(messageId: string) {
 		reactionTarget = messageId;
-		reactionInput = '';
 		reactionError = '';
 		reactionDialog.showModal();
 	}
@@ -1165,30 +1163,43 @@
 							>{#if message.kind === 'text'}<details use:contextMenu>
 									<summary aria-label="Message actions">•••</summary>
 									<div class="menu-items">
+										{#if message.text || embed}
+											<button
+												onclick={() => copyMessage(message.text || embed || '')}
+												><Icon name="messageCopy" />Copy</button
+											>
+										{/if}
 										{#if canParticipate}
 											<button
 												disabled={!canInteract || !!viewState.draft.pending}
 												onclick={() => selectReply(message.id)}
-												><Icon name="reply" />Reply</button
+												><Icon name="messageReply" />Reply</button
 											>
 											<button
 												disabled={!canInteract}
-												onclick={() => openReaction(message.id)}>React</button
+												onclick={() => openReaction(message.id)}
+												><Icon name="reaction" />React</button
 											>
 										{/if}
+										{#if message.text || embed || canParticipate}
+											<div class="menu-divider"></div>
+										{/if}
 										<button
+											class="destructive"
 											disabled={viewState.busy || viewState.confirming}
-											onclick={() => openDelete(message)}>Delete for me</button
-										>{#if message.senderDid !== session.did && viewState.status?.capabilities.canReport}<a
+											onclick={() => openDelete(message)}
+											><Icon name="trash" />Delete for me</button
+										>
+										{#if message.senderDid !== session.did && viewState.status?.capabilities.canReport}
+											<div class="menu-divider"></div>
+											<a
+												class="destructive"
 												href={conversationURL(viewState.id) +
 													'/report/' +
 													encodeURIComponent(message.id)}
 												><Icon name="flag" />Report message</a
-											>{/if}
-										{#if message.text || embed}<button
-												onclick={() => copyMessage(message.text || embed || '')}
-												>{message.text ? 'Copy text' : 'Copy link'}</button
-											>{/if}
+											>
+										{/if}
 									</div>
 								</details>{/if}
 						</div>
@@ -1391,8 +1402,9 @@
 
 <dialog
 	bind:this={reactionDialog}
-	class="chat-dialog"
-	aria-labelledby="message-reaction-title"
+	class="reaction-picker"
+	closedby="any"
+	aria-label="Add a reaction"
 	onclose={() => {
 		const target = reactionTarget;
 		reactionTarget = undefined;
@@ -1403,7 +1415,6 @@
 				?.focus();
 	}}
 >
-	<h2 id="message-reaction-title">Add a reaction</h2>
 	<div class="quick-reactions">
 		{#each quickReactions as reaction (reaction)}
 			<button
@@ -1413,43 +1424,7 @@
 			>
 		{/each}
 	</div>
-	<form
-		class="reaction-form"
-		onsubmit={(event) => {
-			event.preventDefault();
-			void addReaction(reactionInput.trim());
-		}}
-	>
-		<label for="custom-reaction">Or enter an emoji</label>
-		<input
-			id="custom-reaction"
-			type="text"
-			bind:value={reactionInput}
-			maxlength="64"
-			autocomplete="off"
-			spellcheck="false"
-			aria-invalid={!!reactionInput.trim() &&
-				!validEmojiReaction(reactionInput.trim())}
-			aria-describedby={reactionInput.trim() &&
-			!validEmojiReaction(reactionInput.trim())
-				? 'invalid-reaction'
-				: undefined}
-		/>
-		{#if reactionInput.trim() && !validEmojiReaction(reactionInput.trim())}
-			<small id="invalid-reaction">Enter one emoji.</small>
-		{/if}
-		{#if reactionError}<p class="error" role="alert">{reactionError}</p>{/if}
-		<div class="action-row">
-			<button type="button" onclick={() => reactionDialog.close()}
-				>Cancel</button
-			>
-			<button
-				type="submit"
-				disabled={!canInteract || !validEmojiReaction(reactionInput.trim())}
-				>Add reaction</button
-			>
-		</div>
-	</form>
+	{#if reactionError}<p class="error" role="alert">{reactionError}</p>{/if}
 </dialog>
 
 <dialog
@@ -2066,6 +2041,20 @@
 	.reply-quote {
 		width: 100%;
 		margin-bottom: 6px;
+		background: transparent;
+		color: inherit;
+		border: 1px solid var(--ink-4);
+		border-radius: 12px;
+		padding: 7px 10px;
+		font-size: 0.9375em;
+		line-height: 1.3;
+	}
+	.reply-quote strong {
+		font-size: 0.9em;
+		font-weight: 500;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	button.reply-quote {
 		cursor: pointer;
@@ -2125,27 +2114,32 @@
 		border-color: var(--primary);
 		background: var(--primary-soft);
 	}
+	.reaction-picker {
+		border: 0;
+		padding: 6px;
+		max-width: calc(100vw - 16px);
+		border-radius: 30px;
+		background: var(--paper);
+		color: var(--ink);
+		box-shadow: 0 4px 20px #0002;
+	}
+	.reaction-picker::backdrop {
+		background: #0003;
+	}
+	.reaction-picker .error {
+		padding: 8px 16px;
+		max-width: 18rem;
+	}
 	.quick-reactions {
-		margin: 14px 0;
+		justify-content: center;
+		gap: 0;
 	}
 	.quick-reactions button {
-		font-size: 20px;
-		min-height: 36px;
-	}
-	.reaction-form {
-		display: grid;
-		gap: 8px;
-	}
-	.reaction-form input {
-		border: 1px solid var(--ink-3);
-		border-radius: 8px;
-		padding: 8px 10px;
-		font: inherit;
-		color: var(--ink);
-		background: var(--surface);
-	}
-	.reaction-form small {
-		color: var(--red-ink);
+		font-size: 24px;
+		border: 0;
+		padding: 0;
+		width: 48px;
+		height: 48px;
 	}
 	.message-meta {
 		opacity: 0;
@@ -2173,6 +2167,9 @@
 	}
 	.message-meta details {
 		position: relative;
+	}
+	.message-meta .menu-items .menu-divider {
+		border-color: var(--ink-4);
 	}
 	.message-meta summary {
 		cursor: pointer;

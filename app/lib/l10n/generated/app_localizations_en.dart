@@ -5765,12 +5765,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatReactAction => 'React';
 
   @override
-  String get chatReactionInput => 'Enter an emoji';
-
-  @override
-  String get chatReactionInvalid => 'Enter a single emoji.';
-
-  @override
   String chatAddReaction(String emoji) {
     return 'Add $emoji reaction';
   }

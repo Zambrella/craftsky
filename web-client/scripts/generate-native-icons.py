@@ -46,6 +46,7 @@ aliases = {
     "feedback": "chatTeardropText", "switch": "userSwitch", "subscription": "sparkle",
     "system": "sunDim", "light": "sun", "dark": "moon", "delete": "trash",
     "like": "heart", "follow": "userPlus", "reply": "chatCircle", "mention": "at",
+    "messageCopy": "copy", "messageReply": "arrowBendUpLeft", "reaction": "smiley",
     "quote": "quotes", "document": "fileText", "cache": "broom",
     "currency": "currencyDollar", "pattern": "bookOpen", "book": "bookOpen",
     "palette": "palette", "adjustments": "slidersHorizontal",
