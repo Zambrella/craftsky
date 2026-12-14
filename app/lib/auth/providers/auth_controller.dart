@@ -11,6 +11,7 @@ import 'package:craftsky_app/auth/providers/pending_auth_provider.dart';
 import 'package:craftsky_app/auth/providers/secure_token_storage.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart'
     hide SessionRegistry;
+import 'package:craftsky_app/projects/providers/project_bluesky_consent_provider.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/api/models/login_response.dart';
 import 'package:craftsky_app/shared/device/device_id_provider.dart';
@@ -189,9 +190,13 @@ class AuthController extends _$AuthController {
       }
 
       if (!ref.mounted) return;
+      if (handoff.purpose == HandoffPurpose.blueskyCrossPost &&
+          !await _isCurrentBlueskyAttempt(handoff, registry.activeLease)) {
+        throw const SignInTimedOut();
+      }
       try {
         await ref.read(sessionRegistryProvider.notifier).stageHandoff(handoff);
-      } on ChatHandoffSourceUnavailable {
+      } on CapabilityHandoffSourceUnavailable {
         throw const SignInTimedOut();
       } on SessionRegistryStorageException catch (error, stackTrace) {
         _log.warning(
@@ -202,7 +207,7 @@ class AuthController extends _$AuthController {
               operation: 'auth.handoff',
               classification: 'storage.unavailable',
               safeDiagnostics: const {'failureStage': 'handoff_stage_storage'},
-              workflow: handoff.purpose == HandoffPurpose.chat
+              workflow: handoff.purpose.isCapability
                   ? PrivateOperationalFailureContext(
                       accountDid: handoff.did.value,
                     )
@@ -224,7 +229,7 @@ class AuthController extends _$AuthController {
               operation: 'auth.handoff',
               classification: 'storage.unavailable',
               safeDiagnostics: const {'failureStage': 'handoff_stage_mutation'},
-              workflow: handoff.purpose == HandoffPurpose.chat
+              workflow: handoff.purpose.isCapability
                   ? PrivateOperationalFailureContext(
                       accountDid: handoff.did.value,
                     )
@@ -284,13 +289,21 @@ class AuthController extends _$AuthController {
   }
 
   Future<void> _runHandoffConfirmation(PendingHandoff handoff) async {
-    if (handoff.purpose == HandoffPurpose.chat) {
+    final sourceLease = ref
+        .read(sessionRegistryProvider)
+        .requireValue
+        .activeLease;
+    if (handoff.purpose.isCapability) {
       try {
         ref
             .read(sessionRegistryProvider)
             .requireValue
             .handoffForConfirmation(handoff.receiptId);
-      } on ChatHandoffSourceUnavailable {
+        if (handoff.purpose == HandoffPurpose.blueskyCrossPost &&
+            !await _isCurrentBlueskyAttempt(handoff, sourceLease)) {
+          throw const CapabilityHandoffSourceUnavailable();
+        }
+      } on CapabilityHandoffSourceUnavailable {
         await ref
             .read(sessionRegistryProvider.notifier)
             .discardHandoff(handoff.receiptId);
@@ -316,11 +329,18 @@ class AuthController extends _$AuthController {
     if (!ref.mounted) return;
 
     try {
+      final isBlueskyConsent =
+          handoff.purpose == HandoffPurpose.blueskyCrossPost;
+      if (isBlueskyConsent &&
+          !await _isCurrentBlueskyAttempt(handoff, sourceLease)) {
+        throw const CapabilityHandoffSourceUnavailable();
+      }
       final current = ref.read(sessionRegistryProvider).requireValue;
       await ref
           .read(sessionRegistryProvider.notifier)
           .confirmHandoff(
             handoff.receiptId,
+            expectedActiveLease: isBlueskyConsent ? sourceLease : null,
             beforePublish:
                 current.sessions.isEmpty ||
                     (handoff.purpose == HandoffPurpose.chat &&
@@ -328,15 +348,27 @@ class AuthController extends _$AuthController {
                 ? null
                 : ref.read(accountStateInvalidatorProvider),
           );
-      if (ref.mounted && handoff.purpose == HandoffPurpose.chat) {
+      if (ref.mounted && handoff.purpose.isCapability) {
         final confirmed = ref.read(sessionRegistryProvider).requireValue;
         final lease = confirmed.activeLease;
-        if (lease?.session.account.did == handoff.did &&
+        if (lease != null &&
+            lease.session.account.did == handoff.did &&
             confirmed.sessions[handoff.did]?.token == handoff.token) {
-          _completedChatLease = lease;
+          if (handoff.purpose == HandoffPurpose.chat) {
+            _completedChatLease = lease;
+          } else {
+            await ref
+                .read(projectBlueskyConsentProvider.notifier)
+                .finish(
+                  source: sourceLease,
+                  current: lease,
+                  attemptId: handoff.attemptId,
+                  authorized: true,
+                );
+          }
         }
       }
-    } on ChatHandoffSourceUnavailable {
+    } on CapabilityHandoffSourceUnavailable {
       await ref
           .read(sessionRegistryProvider.notifier)
           .discardHandoff(handoff.receiptId);
@@ -350,7 +382,7 @@ class AuthController extends _$AuthController {
             operation: 'auth.handoff',
             classification: 'storage.unavailable',
             safeDiagnostics: const {'failureStage': 'handoff_confirm_storage'},
-            workflow: handoff.purpose == HandoffPurpose.chat
+            workflow: handoff.purpose.isCapability
                 ? PrivateOperationalFailureContext(
                     accountDid: handoff.did.value,
                   )
@@ -372,7 +404,7 @@ class AuthController extends _$AuthController {
             operation: 'auth.handoff',
             classification: 'storage.unavailable',
             safeDiagnostics: const {'failureStage': 'handoff_confirm_mutation'},
-            workflow: handoff.purpose == HandoffPurpose.chat
+            workflow: handoff.purpose.isCapability
                 ? PrivateOperationalFailureContext(
                     accountDid: handoff.did.value,
                   )
@@ -384,6 +416,19 @@ class AuthController extends _$AuthController {
       );
       throw StorageFailure(error, stackTrace: stackTrace);
     }
+  }
+
+  Future<bool> _isCurrentBlueskyAttempt(
+    PendingHandoff handoff,
+    ActiveAccountLease? source,
+  ) async {
+    if (source?.session.account.did != handoff.did) return false;
+    final matches = await ref
+        .read(projectBlueskyConsentProvider.notifier)
+        .matches(source, handoff.attemptId);
+    return matches &&
+        ref.mounted &&
+        ref.read(sessionRegistryProvider).value?.activeLease == source;
   }
 
   Future<SignOutResult?> signOut() async {

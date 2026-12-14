@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	ChatServiceAudience = "did:web:api.bsky.chat#bsky_chat"
-	ChatReportAudience  = "did:plc:ar7c4by46qjdydhdevvrndac#atproto_labeler"
+	ChatServiceAudience    = "did:web:api.bsky.chat#bsky_chat"
+	ChatReportAudience     = "did:plc:ar7c4by46qjdydhdevvrndac#atproto_labeler"
+	BlueskyPostCreateScope = "repo:app.bsky.feed.post?action=create"
 )
 
 // OptionalChatScopes contains only implemented v1 operations. Consumer login
@@ -25,14 +26,24 @@ func OptionalChatScopes() []string {
 //go:embed optional_chat_scopes.txt
 var optionalChatScopes string
 
-func advertisedConsumerScopes(base []string) []string {
-	advertised := slices.Clone(base)
+func consumerSignInScopes(base []string) []string {
+	scopes := slices.Clone(base)
 	for _, optional := range OptionalChatScopes() {
-		if !slices.Contains(advertised, optional) {
-			advertised = append(advertised, optional)
-		}
+		scopes = appendMissingScope(scopes, optional)
 	}
-	return advertised
+	return scopes
+}
+
+// Consumer metadata includes optional capabilities that ordinary sign-in never requests.
+func consumerMetadataScopes(base []string) []string {
+	return appendMissingScope(consumerSignInScopes(base), BlueskyPostCreateScope)
+}
+
+func appendMissingScope(scopes []string, scope string) []string {
+	if slices.Contains(scopes, scope) {
+		return scopes
+	}
+	return append(scopes, scope)
 }
 
 // DefaultScopes grants only the collections and media operations CraftSky uses.

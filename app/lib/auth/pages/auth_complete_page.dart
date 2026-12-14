@@ -7,6 +7,7 @@ import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/auth/providers/pending_auth_provider.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/projects/providers/project_bluesky_consent_provider.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/shared/browsing/guest_session.dart';
 import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
@@ -16,19 +17,30 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AuthCompletePage extends ConsumerStatefulWidget {
-  const new({this.code, this.error, super.key});
+  const new({this.code, this.error, this.attemptId, super.key});
 
   final String? code;
   final String? error;
+  final String? attemptId;
 
   @override
   ConsumerState<AuthCompletePage> createState() => _AuthCompletePageState();
 }
 
 class _AuthCompletePageState extends ConsumerState<AuthCompletePage> {
+  bool get _isBlueskyError =>
+      widget.error == 'bluesky_consent_denied' ||
+      widget.error == 'bluesky_consent_unavailable';
+
   @override
   void initState() {
     super.initState();
+    if (_isBlueskyError) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_returnAfterBlueskyFailure());
+      });
+      return;
+    }
     if (widget.error != null) {
       if (RegistrationFailure.fromCallback(widget.error) != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -65,6 +77,21 @@ class _AuthCompletePageState extends ConsumerState<AuthCompletePage> {
     }
   }
 
+  Future<void> _returnAfterBlueskyFailure() async {
+    final registry = await ref.read(sessionRegistryProvider.future);
+    if (!mounted) return;
+    final active = registry.activeLease;
+    await ref
+        .read(projectBlueskyConsentProvider.notifier)
+        .finish(
+          source: active,
+          current: active,
+          attemptId: widget.attemptId,
+          authorized: false,
+        );
+    if (mounted) context.go(ref.read(guestSessionProvider).returnTo);
+  }
+
   void _startFreshRegistration() {
     unawaited(ref.read(authControllerProvider.notifier).startRegistration());
   }
@@ -76,11 +103,10 @@ class _AuthCompletePageState extends ConsumerState<AuthCompletePage> {
           widget.code?.isNotEmpty == true &&
           previous is AsyncLoading<void> &&
           next is AsyncData<void>) {
-        final chatLease = ref
-            .read(authControllerProvider.notifier)
-            .completedChatLease;
-        if (chatLease != null &&
-            ref.read(sessionRegistryProvider).value?.activeLease == chatLease) {
+        final controller = ref.read(authControllerProvider.notifier);
+        final chatLease = controller.completedChatLease;
+        final active = ref.read(sessionRegistryProvider).value?.activeLease;
+        if (chatLease != null && active == chatLease) {
           const ChatInboxRoute().go(context);
         } else {
           context.go(ref.read(guestSessionProvider).returnTo);
@@ -88,6 +114,10 @@ class _AuthCompletePageState extends ConsumerState<AuthCompletePage> {
       }
     });
     final state = ref.watch(authControllerProvider);
+
+    if (_isBlueskyError) {
+      return const Scaffold(body: Center(child: StitchProgressIndicator()));
+    }
 
     if (widget.error == 'account_deletion_pending') {
       return Scaffold(

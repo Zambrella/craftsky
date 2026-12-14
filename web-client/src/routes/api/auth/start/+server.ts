@@ -8,6 +8,8 @@ import {
 	options,
 	returnPath,
 	credentials,
+	consentPurpose,
+	blueskyReturnPath,
 	type Intent
 } from '#lib/server/auth/session.ts';
 import {
@@ -26,24 +28,37 @@ export const POST: RequestHandler = async ({ request, url, cookies }) => {
 		if (!exactQuery(url, [])) throw new UpstreamError(400, 'invalid_request');
 		const value = await input(request, ['handle', 'kind', 'returnTo']);
 		if (
-			!['login', 'register', 'chat'].includes(String(value.kind)) ||
+			!(
+				value.kind === 'login' ||
+				value.kind === 'register' ||
+				consentPurpose(value.kind)
+			) ||
 			(value.returnTo !== undefined && typeof value.returnTo !== 'string') ||
 			(value.kind === 'login' &&
 				(typeof value.handle !== 'string' || value.handle.length > 253))
 		)
 			throw new UpstreamError(400, 'invalid_request');
 		const kind = value.kind as Intent['kind'];
+		const purpose = consentPurpose(kind);
+		const destination = returnPath(value.returnTo);
+		if (kind === 'blueskyCrossPost' && !blueskyReturnPath(destination))
+			throw new UpstreamError(400, 'invalid_request');
+		const active = selected(cookies, url)?.id || '';
 		const explicit = request.headers.get('X-Craftsky-Account-Id');
 		const account = selected(
 			cookies,
 			url,
 			explicit === null ? undefined : explicit
 		);
-		if ((explicit !== null && !account) || (kind === 'chat' && !account))
+		if (
+			(explicit !== null && !account) ||
+			(purpose && !account) ||
+			(kind === 'blueskyCrossPost' && account?.id !== active)
+		)
 			throw new UpstreamError(401, 'authentication_required');
 		const list = credentials(cookies, url);
 		if (
-			kind !== 'chat' &&
+			!purpose &&
 			list.length >= 8 &&
 			!list.some((item) => item.handle === String(value.handle).trim())
 		)
@@ -53,13 +68,12 @@ export const POST: RequestHandler = async ({ request, url, cookies }) => {
 		callback.searchParams.set('state', state);
 		const intent: Intent = {
 			state,
-			active: selected(cookies, url)?.id || '',
+			active: purpose ? account!.id : active,
 			kind,
-			returnTo: returnPath(value.returnTo),
+			returnTo: destination,
 			expiresAt: Date.now() + 600000,
-			...(kind === 'chat' ? { source: account!.id } : {})
+			...(purpose ? { source: account!.id } : {})
 		};
-		if (kind === 'chat') intent.active = account!.id;
 		const body = {
 			handoffMode: 'browser',
 			browserRedirectUri: callback.href,
@@ -68,12 +82,14 @@ export const POST: RequestHandler = async ({ request, url, cookies }) => {
 		const result = (await upstream(
 			kind === 'chat'
 				? '/v1/chat/authorization'
-				: kind === 'register'
-					? '/v1/auth/registrations'
-					: '/v1/auth/login',
+				: kind === 'blueskyCrossPost'
+					? '/v1/projects/bluesky/authorization'
+					: kind === 'register'
+						? '/v1/auth/registrations'
+						: '/v1/auth/login',
 			device(cookies, url),
 			body,
-			kind === 'chat' ? account?.token : undefined
+			purpose ? account?.token : undefined
 		)) as { authUrl?: unknown };
 		const authUrl = authorizationURL(result?.authUrl, url.protocol === 'http:');
 		cookies.set(prefix(url) + 'intent', encode(intent), options(url, 600));

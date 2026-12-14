@@ -92,6 +92,7 @@ type PostCreateRequest struct {
 	Images              []PostImage                   `json:"images,omitempty"`
 	Project             *Project                      `json:"project,omitempty"`
 	ProjectUpdateSource *ProjectUpdateSource          `json:"projectUpdateSource,omitempty"`
+	BlueskyCrossPost    *BlueskyCrossPostIntent       `json:"blueskyCrossPost,omitempty"`
 	Langs               []string                      `json:"langs,omitempty"`
 	Crafts              []*craftskylex.FeedPost_Craft `json:"crafts,omitempty"`
 }
@@ -160,6 +161,14 @@ func DecodePostCreate(body io.Reader) (PostCreateRequest, error) {
 			Fields: map[string]string{"_": err.Error()},
 		}
 	}
+	if rawShare, present := rawMap["blueskyCrossPost"]; present {
+		var share struct{ Text *string }
+		if !utf8.Valid(rawShare) || json.Unmarshal(rawShare, &share) != nil || share.Text == nil {
+			return PostCreateRequest{}, &FieldError{Code: "validation_failed", Fields: map[string]string{
+				"blueskyCrossPost.text": "must be an explicit UTF-8 string",
+			}}
+		}
+	}
 	if err := rejectClientProjectUpdate(out.Project); err != nil {
 		return PostCreateRequest{}, err
 	}
@@ -193,6 +202,7 @@ func validatePostCreateWithLimits(req PostCreateRequest, limits MediaLimits, req
 	limits = normalizeMediaLimits(limits)
 	fields := map[string]string{}
 	validateInstagramPostImport(req, fields)
+	validateBlueskyCrossPost(fields, req)
 	if source := req.ProjectUpdateSource; source != nil && (req.Project == nil || source.MakeURI == "" || source.PreviousURI == "") {
 		fields["projectUpdateSource"] = "must identify an earlier post for this project"
 	}

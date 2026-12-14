@@ -4,12 +4,16 @@ import 'package:craftsky_app/app_dependencies.dart';
 import 'package:craftsky_app/auth/models/account_switcher_state.dart';
 import 'package:craftsky_app/auth/providers/account_activation_coordinator.dart';
 import 'package:craftsky_app/auth/providers/account_boundary_provider.dart';
+import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
 import 'package:craftsky_app/auth/providers/active_account_identity_provider.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
 import 'package:craftsky_app/auth/providers/unsaved_work_guard_provider.dart';
 import 'package:craftsky_app/auth/widgets/account_avatar.dart';
 import 'package:craftsky_app/auth/widgets/account_switcher_launcher.dart';
 import 'package:craftsky_app/chat/widgets/chat_unread_icon.dart';
+import 'package:craftsky_app/drafts/composer/draft_composer_hydrator.dart';
+import 'package:craftsky_app/drafts/models/local_post_draft.dart';
+import 'package:craftsky_app/drafts/providers/local_post_draft_repository_provider.dart';
 import 'package:craftsky_app/feed/providers/feed_reselect_provider.dart';
 import 'package:craftsky_app/feed/providers/profile_pins_provider.dart';
 import 'package:craftsky_app/feed/widgets/post_composer_sheet.dart';
@@ -21,6 +25,7 @@ import 'package:craftsky_app/profile/models/profile_customisation.dart';
 import 'package:craftsky_app/profile/providers/follower_growth_provider.dart';
 import 'package:craftsky_app/profile/providers/profile_reselect_provider.dart';
 import 'package:craftsky_app/profile/providers/user_profile_provider.dart';
+import 'package:craftsky_app/projects/providers/project_bluesky_consent_provider.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
 import 'package:craftsky_app/router/app_shell_drawer.dart';
 import 'package:craftsky_app/router/route_locations.dart';
@@ -174,6 +179,15 @@ class _AuthenticatedShellState extends ConsumerState<AuthenticatedShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(projectBlueskyConsentProvider) case final ready?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ref.read(projectBlueskyConsentProvider) != ready) {
+          return;
+        }
+        ref.read(projectBlueskyConsentProvider.notifier).clearReturn();
+        unawaited(_resumeBlueskyProject(ready));
+      });
+    }
     if (!FormFactorWidget.of(context).isLarge) {
       return RootOverlayScope(
         overlayContext: context,
@@ -206,6 +220,52 @@ class _AuthenticatedShellState extends ConsumerState<AuthenticatedShell> {
         ),
       ),
     );
+  }
+
+  Future<void> _resumeBlueskyProject(ProjectBlueskyConsentReturn ready) async {
+    final operation = ActiveAccountOperation.fromWidget(ref, ready.lease);
+    if (!operation.isCurrent) return;
+    try {
+      final owner = ready.lease.session.account;
+      final repository = await operation.step(
+        () => ref.read(accountLocalPostDraftRepositoryProvider(owner).future),
+      );
+      final draft = await operation.step(() => repository.get(ready.draftId));
+      if (draft.owner != owner ||
+          draft.kind != LocalPostDraftKind.project ||
+          draft.revision != ready.revision) {
+        return;
+      }
+      final seed = await operation.step(
+        () => const DraftComposerHydrator().hydrate(
+          repository: repository,
+          draft: draft,
+        ),
+      );
+      if (!operation.isCurrent) return;
+      final modalContext =
+          widget.navigatorKey?.currentContext ?? _composerContext ?? context;
+      if (!modalContext.mounted) return;
+      if (!ready.authorized) {
+        modalContext.showInfo(
+          AppLocalizations.of(modalContext).projectBlueskyConsentUnavailable,
+        );
+      }
+      await showProjectComposerSheet(
+        modalContext,
+        draftSeed: seed,
+        draftOwner: ready.lease,
+        resumeBlueskySelection: ready.authorized,
+      );
+    } on AccountOperationDiscarded {
+      return;
+    } on Object {
+      if (mounted && operation.isCurrent) {
+        context.showError(
+          AppLocalizations.of(context).projectBlueskyConsentRestoreFailed,
+        );
+      }
+    }
   }
 
   void _goDestination(BuildContext context, int index) {

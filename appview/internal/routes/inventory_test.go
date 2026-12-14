@@ -63,6 +63,8 @@ func TestRouteInventoryAndV1PoliciesStayExact(t *testing.T) {
 		"PUT /v1/chat/push-preferences",
 		"POST /v1/chat/sync",
 		"GET /v1/chat/notification-opens/{reference}",
+		"GET /v1/projects/bluesky/status",
+		"POST /v1/projects/bluesky/authorization",
 		"GET /v1/admin/auth/csrf",
 		"POST /v1/admin/auth/login",
 		"POST /v1/admin/auth/logout",

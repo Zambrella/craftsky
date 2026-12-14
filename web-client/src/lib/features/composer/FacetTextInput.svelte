@@ -12,7 +12,7 @@
 	import Icon from '../shell/Icon.svelte';
 	import FieldCounter from './FieldCounter.svelte';
 	import { limitText, recordTextLimit } from './text-limit';
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import type { CraftskyAPI } from '#lib/api/client.ts';
 	import {
 		activeFacetToken,
@@ -30,6 +30,9 @@
 		allowed = ['mention', 'hashtag'],
 		className = '',
 		hint = '',
+		describedby,
+		invalid,
+		betweenLabelAndField,
 		precedingHashtags = [],
 		maximum,
 		maximumBytes,
@@ -49,6 +52,9 @@
 		allowed?: ActiveFacetToken['kind'][];
 		className?: string;
 		hint?: string;
+		describedby?: string;
+		invalid?: boolean;
+		betweenLabelAndField?: Snippet;
 		precedingHashtags?: string[];
 		maximum?: number;
 		maximumBytes?: number;
@@ -409,6 +415,7 @@
 				aria-hidden="true">{hint}</span
 			>{/if}</label
 	>
+	{@render betweenLabelAndField?.()}
 	<textarea
 		id={uid}
 		name={className === 'post-text' ? 'text' : undefined}
@@ -431,7 +438,10 @@
 		wrap={rows === 1 ? 'off' : 'soft'}
 		{placeholder}
 		{disabled}
-		aria-describedby={hint ? uid + '-hint' : undefined}
+		aria-describedby={[hint ? uid + '-hint' : undefined, describedby]
+			.filter(Boolean)
+			.join(' ') || undefined}
+		aria-invalid={invalid}
 		aria-autocomplete="list"
 		aria-controls={open ? `${uid}-suggestions` : undefined}
 		aria-activedescendant={open && choiceCount

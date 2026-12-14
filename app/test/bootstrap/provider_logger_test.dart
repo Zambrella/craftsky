@@ -17,23 +17,36 @@ import 'package:logging/logging.dart';
 
 void main() {
   group('ProviderLogger', () {
-    for (final error in <Object>[
-      AccountOperationCanceled(),
-      const ApiCanceled(),
-      AppErrorMapper.map(AccountOperationCanceled()),
-      AppErrorMapper.map(const ApiCanceled()),
-      DioException(
-        requestOptions: RequestOptions(path: '/private-path-canary'),
-        type: DioExceptionType.cancel,
+    for (final (error, level) in <(Object, Level)>[
+      (AccountOperationCanceled(), Level.FINE),
+      (const ApiCanceled(), Level.FINE),
+      (AppErrorMapper.map(AccountOperationCanceled()), Level.FINE),
+      (AppErrorMapper.map(const ApiCanceled()), Level.FINE),
+      (
+        DioException(
+          requestOptions: RequestOptions(path: '/private-path-canary'),
+          type: DioExceptionType.cancel,
+        ),
+        Level.FINE,
       ),
-      DioException(
-        requestOptions: RequestOptions(path: '/private-path-canary'),
-        error: const ApiCanceled(),
+      (
+        DioException(
+          requestOptions: RequestOptions(path: '/private-path-canary'),
+          error: const ApiCanceled(),
+        ),
+        Level.FINE,
       ),
-      const ApiNetworkError('private-offline-canary'),
+      (const ApiBadRequest('not_found'), Level.FINE),
+      (
+        const ApiBadRequest(
+          'post_not_found',
+          details: ApiFailureDetails(statusCode: 404),
+        ),
+        Level.WARNING,
+      ),
+      (const ApiNetworkError('private-offline-canary'), Level.WARNING),
     ]) {
-      test('logs ${error.runtimeType} at the appropriate level', () async {
-        final cancellation = error is! ApiNetworkError;
+      test('logs ${error.runtimeType} at ${level.name}', () async {
         final reporter = _RecordingReporter();
         final records = <LogRecord>[];
         final previousLevel = Logger.root.level;
@@ -62,20 +75,20 @@ void main() {
         final failure = records.singleWhere(
           (record) => record.object is DiagnosticMessage,
         );
-        expect(failure.level, cancellation ? Level.FINE : Level.WARNING);
+        expect(failure.level, level);
         expect(failure.error, same(error));
         expect(reporter.errors, isEmpty);
 
         final normal = <String>[];
         DiagnosticEmitter(platformSink: normal.add).emitLocal(failure);
-        expect(normal, cancellation ? isEmpty : hasLength(1));
+        expect(normal, level == Level.FINE ? isEmpty : hasLength(1));
         final debug = <String>[];
         DiagnosticEmitter(
           platformSink: debug.add,
           debugLogs: true,
         ).emitLocal(failure);
         final serialized = jsonDecode(debug.single) as Map<String, Object?>;
-        expect(serialized['severity'], cancellation ? 'FINE' : 'WARNING');
+        expect(serialized['severity'], level.name);
         expect(serialized['feature'], 'accountLoad');
         expect(
           (serialized['cause']! as Map<String, Object?>)['type'],

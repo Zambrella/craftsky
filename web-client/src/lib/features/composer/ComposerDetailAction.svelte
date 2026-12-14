@@ -1,6 +1,15 @@
 <script lang="ts">
-	let { ondone, disabled = false }: { ondone: () => void; disabled?: boolean } =
-		$props();
+	let {
+		ondone,
+		disabled = false,
+		disablePrimary = false,
+		label = 'Done'
+	}: {
+		ondone: () => void;
+		disabled?: boolean;
+		disablePrimary?: boolean;
+		label?: string;
+	} = $props();
 
 	let keyboardVisible = $state(false);
 
@@ -49,11 +58,11 @@
 	inputmode="none"
 	class="detail-action"
 	class:compact={keyboardVisible}
-	{disabled}
+	disabled={disabled || (disablePrimary && !keyboardVisible)}
 	onpointerdown={(event) => {
 		if (keyboardVisible) event.preventDefault();
 	}}
-	onclick={done}>Done</button
+	onclick={done}>{keyboardVisible ? 'Done' : label}</button
 >
 
 <style>

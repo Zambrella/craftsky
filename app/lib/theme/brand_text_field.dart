@@ -24,6 +24,7 @@ class BrandTextField extends StatefulWidget {
     this.hintText,
     this.helperText,
     this.errorText,
+    this.counterText,
     this.labelLeading,
     this.labelTrailing,
     this.betweenLabelAndField,
@@ -65,6 +66,7 @@ class BrandTextField extends StatefulWidget {
   final String? hintText;
   final String? helperText;
   final String? errorText;
+  final String? counterText;
   final Widget? labelLeading;
   final Widget? labelTrailing;
   final Widget? betweenLabelAndField;
@@ -181,9 +183,11 @@ class _BrandTextFieldState extends State<BrandTextField> {
       focusNode: _focusNode,
       helperText: widget.helperText,
       errorText: widget.errorText,
-      counterText: widget.maxLength == null
-          ? null
-          : '$_currentLength/${widget.maxLength}',
+      counterText:
+          widget.counterText ??
+          (widget.maxLength == null
+              ? null
+              : '$_currentLength/${widget.maxLength}'),
       labelLeading: widget.labelLeading,
       labelTrailing: widget.labelTrailing,
       betweenLabelAndChild: widget.betweenLabelAndField,
@@ -194,7 +198,7 @@ class _BrandTextFieldState extends State<BrandTextField> {
       enabled: widget.enabled,
       required: widget.required,
       requiredLabel: widget.requiredLabel,
-      semanticHint: widget.hintText,
+      semanticHint: [widget.hintText, widget.counterText].nonNulls.join('. '),
       semanticValue: _controller?.text,
       textFieldSemantics: true,
       child: TextField(

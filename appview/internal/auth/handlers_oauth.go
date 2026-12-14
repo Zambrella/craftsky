@@ -151,7 +151,7 @@ func (h *HTTPHandlers) CallbackHandler() http.Handler {
 				deletionResult, err = callbacks.CompleteAttempt(callbackCtx, request, callbackResult.Attempt)
 				deletionFlow = err == nil
 				return err
-			case ChatOAuthPurpose:
+			case ChatOAuthPurpose, BlueskyCrossPostOAuthPurpose:
 				if h.Handoffs == nil {
 					return ErrOAuthFlowInvalid
 				}
@@ -190,6 +190,15 @@ func (h *HTTPHandlers) CallbackHandler() http.Handler {
 			var staged *profileInitStageError
 			if errors.As(err, &staged) {
 				failureStage = staged.stage
+			}
+			var blueskyFailure *blueskyConsentFailure
+			if errors.As(err, &blueskyFailure) && h.renderBlueskyConsentFailure(w, blueskyFailure) {
+				if h.Logger != nil && blueskyFailure.code != blueskyConsentDenied {
+					h.Logger.Warn("Bluesky OAuth callback failed",
+						append(authLogErrorAttrs(r.Context(), runID, "oauth.callback", blueskyFailure.code, err),
+							slog.String("failure_stage", failureStage), slog.String("failure_reason", callbackFailureReason(err)))...)
+				}
+				return
 			}
 			var trustedFailure *TrustedRegistrationFailure
 			if errors.As(err, &trustedFailure) && trustedFailure.Metadata.HandoffMode == HandoffBrowser {
@@ -280,6 +289,24 @@ func (h *HTTPHandlers) CallbackHandler() http.Handler {
 			h.Logger.Error("callback template", authLogErrorAttrs(r.Context(), runID, "oauth.callback", "template", err)...)
 		}
 	})
+}
+
+func (h *HTTPHandlers) renderBlueskyConsentFailure(w http.ResponseWriter, failure *blueskyConsentFailure) bool {
+	metadata := failure.metadata
+	if !validBlueskyFailureCode(failure.code) || metadata.Purpose != BlueskyCrossPostOAuthPurpose ||
+		!metadata.valid() || metadata.RequestState != AuthRequestReady || !time.Now().Before(metadata.ExpiresAt) {
+		return false
+	}
+	if metadata.HandoffMode == HandoffBrowser {
+		location, err := browserCompletionURL(metadata.LoopbackURI, h.WebAppOrigin, BrowserLoginCompletionPath, url.Values{"error": {failure.code}})
+		if err != nil {
+			return false
+		}
+		renderBrowserCompletion(w, location)
+		return true
+	}
+	data, err := callbackFailureDestination(callbackPageData{BlueskyFailure: failure.code, BlueskyAttemptID: failure.attemptID}, metadata, h.LoginCompleteURL, h.AllowDevScheme)
+	return err == nil && renderCallbackHTML(w, data) == nil
 }
 
 func verifiedCompletionURL(raw string, query url.Values) (string, error) {

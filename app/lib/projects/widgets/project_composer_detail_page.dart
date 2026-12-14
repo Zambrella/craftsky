@@ -53,27 +53,36 @@ class ProjectComposerDetailPage extends StatelessWidget {
     required this.title,
     required this.child,
     this.errorText,
+    this.bottomAction,
     super.key,
   });
 
   final String title;
   final Widget child;
   final String? errorText;
+  final ({Key key, String label, VoidCallback? onPressed})? bottomAction;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final spacing = theme.extension<SpacingTheme>()!;
     final swatches = theme.extension<BrandSwatchTheme>()!;
+    final action =
+        bottomAction ??
+        (
+          key: const Key('composer-details-done'),
+          label: AppLocalizations.of(context).postComposeDone,
+          onPressed: () => Navigator.of(context).maybePop(),
+        );
     return FormKeyboardScope(
       child: Scaffold(
         backgroundColor: swatches.paper,
         appBar: AppBar(title: Text(title, style: theme.textTheme.titleLarge)),
         body: FormActionLayout(
           keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
-          label: AppLocalizations.of(context).postComposeDone,
-          actionKey: const Key('composer-details-done'),
-          onPressed: () => Navigator.of(context).maybePop(),
+          label: action.label,
+          actionKey: action.key,
+          onPressed: action.onPressed,
           contentBuilder: (_, clearance) => GestureDetector(
             behavior: HitTestBehavior.translucent,
             onTap: () => FocusManager.instance.primaryFocus?.unfocus(),

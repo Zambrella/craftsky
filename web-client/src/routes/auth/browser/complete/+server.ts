@@ -10,6 +10,9 @@ import {
 	readIntent,
 	handoffResult,
 	credentials,
+	selected,
+	consentPurpose,
+	blueskyReturnOutcome,
 	capability,
 	type Pending
 } from '#lib/server/auth/session.ts';
@@ -28,10 +31,25 @@ export const GET: RequestHandler = async ({ url, cookies, request }) => {
 		!sameState(intent.state, url.searchParams.get('state') || undefined)
 	)
 		redirect(303, '/sign-in?error=invalid_intent');
+	const bluesky = intent.kind === 'blueskyCrossPost';
+	if (bluesky && selected(cookies, url)?.id !== intent.source) {
+		cookies.delete(prefix(url) + 'intent', { path: '/' });
+		redirect(303, '/sign-in?error=source_unavailable');
+	}
 	if (url.searchParams.has('error')) {
 		if (url.searchParams.has('code'))
 			redirect(303, '/sign-in?error=invalid_handoff');
 		cookies.delete(prefix(url) + 'intent', { path: '/' });
+		if (bluesky)
+			redirect(
+				303,
+				blueskyReturnOutcome(
+					intent.returnTo,
+					url.searchParams.get('error') === 'bluesky_consent_denied'
+						? 'denied'
+						: 'unavailable'
+				)
+			);
 		redirect(303, '/sign-in?error=authorization_canceled');
 	}
 	const code = url.searchParams.get('code');
@@ -44,17 +62,16 @@ export const GET: RequestHandler = async ({ url, cookies, request }) => {
 		);
 		if (
 			!result ||
-			(intent.kind === 'chat' && result.purpose !== 'chat') ||
-			(intent.kind !== 'chat' && result.purpose !== undefined)
+			result.purpose !== (consentPurpose(intent.kind) ? intent.kind : undefined)
 		)
 			throw new Error('Invalid handoff');
 		if (
-			intent.kind === 'chat' &&
+			consentPurpose(intent.kind) &&
 			!credentials(cookies, url).some(
 				(account) => account.id === intent.source && account.did === result.did
 			)
 		)
-			throw new Error('Messaging source unavailable');
+			throw new Error('Consent source unavailable');
 		const pending: Pending = {
 			...result,
 			active: intent.active,
@@ -73,6 +90,10 @@ export const GET: RequestHandler = async ({ url, cookies, request }) => {
 				? { status: error.status, code: error.code, requestId: error.requestId }
 				: {}
 		);
+		if (bluesky) {
+			cookies.delete(prefix(url) + 'intent', { path: '/' });
+			redirect(303, blueskyReturnOutcome(intent.returnTo, 'unavailable'));
+		}
 		redirect(303, '/sign-in?error=handoff_unavailable');
 	}
 	// The pending cookie must survive its own response before activation is confirmed.

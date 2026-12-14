@@ -52,6 +52,14 @@ func TestChatAuthorizationRouteRequiresAuthenticationAndDevice(t *testing.T) {
 	assertPrivateChatRouteCredentials(t, "POST", "/v1/chat/authorization")
 }
 
+func TestBlueskyConsentRoutesRequireAuthenticationAndDevice(t *testing.T) {
+	assertPrivateChatRouteCredentials(t, "GET", "/v1/projects/bluesky/status")
+	assertPrivateChatRouteCredentials(t, "POST", "/v1/projects/bluesky/authorization")
+	if !mustPolicy("GET", "/v1/projects/bluesky/status").NoActivity {
+		t.Fatal("Bluesky consent status records user activity")
+	}
+}
+
 func TestChatSendRouteRequiresAuthenticationAndDevice(t *testing.T) {
 	assertPrivateChatRouteCredentials(t, "POST", "/v1/chat/conversations/direct-1/messages")
 }

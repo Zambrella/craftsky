@@ -994,3 +994,117 @@ it('UT-005 keeps the public reading destination after a member session expires',
 	expect(target.searchParams.get('error')).toBe('session_expired');
 	expect(jar.cookies.get('__Host-craftsky_account_' + A.id)).toBeUndefined();
 });
+
+describe('Bluesky project consent', () => {
+	const compose = `/compose?draft=${jobID}&blueskyIntent=${receiptID}`;
+	const startBluesky = (jar: CookieJar, returnTo = compose) =>
+		call(
+			start,
+			event(
+				jar,
+				'/api/auth/start',
+				'POST',
+				{
+					kind: 'blueskyCrossPost',
+					returnTo
+				},
+				{ 'X-Craftsky-Account-Id': A.id }
+			)
+		);
+
+	it('starts for the active owner and returns a denial to the prepared draft', async () => {
+		const jar = new CookieJar().add(A).active(A.id);
+		fetcher.mockResolvedValueOnce(
+			response({ authUrl: 'https://provider.example.test/authorize' })
+		);
+		expect((await startBluesky(jar)).status).toBe(200);
+		expect(String(fetcher.mock.calls[0][0])).toContain(
+			'/v1/projects/bluesky/authorization'
+		);
+		expect(
+			new Headers(fetcher.mock.calls[0][1]?.headers).get('authorization')
+		).toBe('Bearer ' + A.token);
+		const started = readIntent(jar.values.get('__Host-craftsky_intent'));
+		expect(started?.source).toBe(A.id);
+		expect(
+			await location(
+				complete,
+				event(
+					jar,
+					`/auth/browser/complete?state=${started?.state}&error=bluesky_consent_denied`
+				)
+			)
+		).toBe(compose + '&blueskyConsent=denied');
+		expect(fetcher).toHaveBeenCalledTimes(1);
+	});
+
+	it('rotates the same credential after confirmation and returns to the draft', async () => {
+		const jar = new CookieJar().add(A).active(A.id);
+		jar.values.set(
+			'__Host-craftsky_intent',
+			encode({
+				...intent(),
+				kind: 'blueskyCrossPost',
+				returnTo: compose,
+				source: A.id
+			})
+		);
+		const sourceTokenHash = Buffer.from(
+			await crypto.subtle.digest('SHA-256', new TextEncoder().encode(A.token))
+		).toString('base64url');
+		fetcher
+			.mockResolvedValueOnce(
+				response({ ...handoff(), purpose: 'blueskyCrossPost', sourceTokenHash })
+			)
+			.mockResolvedValueOnce(response(undefined, 204))
+			.mockResolvedValueOnce(response({ did: A.did, handle: A.handle }));
+		expect(
+			await location(
+				complete,
+				event(
+					jar,
+					`/auth/browser/complete?state=${capabilities}&code=${token(9)}`
+				)
+			)
+		).toBe('/auth/browser/confirm');
+		expect(await location(confirm, event(jar, '/auth/browser/confirm'))).toBe(
+			compose + '&blueskyConsent=approved'
+		);
+		expect(credentials(jar.cookies, new URL(origin))[0]).toMatchObject({
+			id: A.id,
+			token: token(4)
+		});
+	});
+
+	it('will not exchange a Bluesky callback after the active account switches', async () => {
+		const jar = new CookieJar().add(A).add(B).active(B.id);
+		jar.values.set(
+			'__Host-craftsky_intent',
+			encode({
+				...intent(),
+				kind: 'blueskyCrossPost',
+				returnTo: compose,
+				source: A.id
+			})
+		);
+		expect(
+			await location(
+				complete,
+				event(
+					jar,
+					`/auth/browser/complete?state=${capabilities}&code=${token(9)}`
+				)
+			)
+		).toContain('source_unavailable');
+		expect(fetcher).not.toHaveBeenCalled();
+		expect(jar.values.has('__Host-craftsky_pending')).toBe(false);
+	});
+
+	it('rejects an unrelated destination or a captured account after a switch before authorization', async () => {
+		const jar = new CookieJar().add(A).add(B).active(A.id);
+		expect((await startBluesky(jar, '/messages')).status).toBe(400);
+		jar.active(B.id);
+		expect((await startBluesky(jar)).status).toBe(401);
+		expect(fetcher).not.toHaveBeenCalled();
+	});
+});

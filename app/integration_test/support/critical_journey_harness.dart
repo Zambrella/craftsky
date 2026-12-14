@@ -237,6 +237,8 @@ final class LoopbackAppView {
   final HttpServer _server;
   final requests = <RecordedRequest>[];
   final createBodies = <Map<String, dynamic>>[];
+  Map<String, dynamic>? _acceptedSharedProject;
+  bool sharedProjectIndexed = false;
   Future<void>? createGate;
   final editBodies = <Map<String, dynamic>>[];
   bool conflictNextEdit = false;
@@ -289,6 +291,16 @@ final class LoopbackAppView {
     if (request.method == 'POST' && request.uri.path == '/v1/posts') {
       await createGate;
     }
+    if (request.method == 'GET' &&
+        request.uri.path == '/v1/posts/did:plc:alice/alice-created/comments' &&
+        !sharedProjectIndexed) {
+      request.response
+        ..statusCode = HttpStatus.notFound
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode({'error': 'post_not_found'}));
+      await request.response.close();
+      return;
+    }
     if (request.method == 'PATCH' &&
         request.uri.path == '/v1/posts/did:plc:alice/alice-read' &&
         conflictNextEdit) {
@@ -314,8 +326,36 @@ final class LoopbackAppView {
       ('POST', '/v1/posts') => _createPost(body!, authorization),
       ('GET', '/v1/posts/did:plc:alice/alice-read/edit') => _editSeed(),
       ('GET', '/v1/posts/did:plc:alice/alice-read') => _alicePost(),
+      ('GET', '/v1/posts/did:plc:alice/alice-created/comments') => {
+        'post': _acceptedSharedProject,
+        'comments': {'items': <dynamic>[]},
+        'sort': 'oldest',
+      },
       ('PATCH', '/v1/posts/did:plc:alice/alice-read') => _editPost(body!),
       ('GET', '/v1/profiles/me') => _profileForToken(authorization),
+      ('GET', '/v1/projects/bluesky/status') => {'authorized': true},
+      ('GET', '/v1/facets/mentions')
+          when request.uri.queryParameters['q'] == 'bob' =>
+        {
+          'items': [
+            {
+              'did': 'did:plc:bob',
+              'handle': 'bob.test',
+              'displayName': 'Bob the knitter',
+              'avatar': null,
+            },
+          ],
+        },
+      ('GET', '/v1/facets/mentions/resolve')
+          when request.uri.queryParameters['handle'] == 'bob.test' =>
+        {'did': 'did:plc:bob'},
+      ('GET', '/v1/facets/hashtags')
+          when request.uri.queryParameters['q'] == 'sock' =>
+        {
+          'items': [
+            {'tag': 'SockKnitting', 'postCount': 12},
+          ],
+        },
       ('GET', '/v1/profiles/me/project-suggestions') => <String, dynamic>{
         'items': [_socksTarget()],
       },
@@ -451,13 +491,29 @@ final class LoopbackAppView {
   ) {
     createBodies.add(body);
     final account = authorization == 'Bearer bob-token' ? 'bob' : 'alice';
-    return _post(
+    final post = _post(
       did: 'did:plc:$account',
       handle: '$account.test',
       rkey: '$account-created',
       text: body['text']! as String,
       langs: (body['langs']! as List<dynamic>).cast<String>(),
     );
+    if (body['project'] case final Map<String, dynamic> project) {
+      post['project'] = project;
+    }
+    if (body.containsKey('blueskyCrossPost')) {
+      final project = post['project'] as Map<String, dynamic>;
+      final common = project['common'] as Map<String, dynamic>;
+      _acceptedSharedProject = {
+        ...post,
+        'project': {
+          ...project,
+          'common': {...common, 'title': 'Indexed Birch socks'},
+        },
+      };
+      post['blueskyCrossPost'] = {'status': 'posted'};
+    }
+    return post;
   }
 
   Map<String, dynamic> _profileForToken(String? authorization) {

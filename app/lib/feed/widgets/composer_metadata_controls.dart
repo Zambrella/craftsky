@@ -12,6 +12,7 @@ import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderException;
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 // An open composer can rebuild while the router is leaving an expired session.
@@ -38,6 +39,9 @@ class ComposerMetadataControls extends StatelessWidget {
     this.onScheduleAccessRetry,
     this.showSponsored = true,
     this.showSchedule = true,
+    this.showBluesky = false,
+    this.blueskySelected = false,
+    this.onBlueskyPressed,
     this.onLinkProject,
     super.key,
   });
@@ -52,6 +56,9 @@ class ComposerMetadataControls extends StatelessWidget {
   final VoidCallback? onScheduleAccessRetry;
   final bool showSponsored;
   final bool showSchedule;
+  final bool showBluesky;
+  final bool blueskySelected;
+  final VoidCallback? onBlueskyPressed;
   final VoidCallback? onLinkProject;
 
   @override
@@ -173,6 +180,61 @@ class ComposerMetadataControls extends StatelessWidget {
                   child: control,
                 );
               },
+            ),
+          if (showBluesky)
+            Semantics(
+              label: l10n.projectBlueskyShare,
+              button: true,
+              selected: blueskySelected,
+              enabled: onBlueskyPressed != null,
+              onTap: onBlueskyPressed,
+              excludeSemantics: true,
+              child: IconButton(
+                key: const Key('composer-bluesky-control'),
+                tooltip: l10n.projectBlueskyShare,
+                onPressed: onBlueskyPressed,
+                style: blueskySelected
+                    ? IconButton.styleFrom(
+                        backgroundColor: colors.primaryContainer,
+                        side: BorderSide(color: colors.primary),
+                      )
+                    : null,
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    SvgPicture.asset(
+                      'assets/atmosphere/bluesky-outline.svg',
+                      width: 22,
+                      height: 22,
+                      colorFilter: ColorFilter.mode(
+                        blueskySelected
+                            ? colors.onPrimaryContainer
+                            : colors.onSurface,
+                        BlendMode.srcIn,
+                      ),
+                    ),
+                    if (blueskySelected)
+                      PositionedDirectional(
+                        top: -7,
+                        end: -7,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(2),
+                            child: Icon(
+                              CraftskyIconsBold.check,
+                              size: 12,
+                              color: colors.onPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
         ],
       ),

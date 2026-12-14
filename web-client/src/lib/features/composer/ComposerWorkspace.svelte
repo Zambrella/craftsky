@@ -23,7 +23,7 @@
 	} from '#lib/field-validation.ts';
 	import { getContext, onDestroy, onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { beforeNavigate } from '$app/navigation';
+	import { beforeNavigate, pushState, replaceState } from '$app/navigation';
 	import {
 		APIError,
 		MutationOutcomeUnknownError,
@@ -91,6 +91,18 @@
 	import LanguagePicker from './LanguagePicker.svelte';
 	import ComposerTarget from './ComposerTarget.svelte';
 	import SchedulePicker from './SchedulePicker.svelte';
+	import BlueskyCardPreview from './BlueskyCardPreview.svelte';
+	import ComposerDetailAction from './ComposerDetailAction.svelte';
+	import ComposerDetailPage from './ComposerDetailPage.svelte';
+	import {
+		blueskyCaptionError,
+		blueskyCaptionLimit,
+		blueskyCaptionText,
+		blueskySponsorship,
+		buildBlueskyFacets,
+		canCrossPostProject,
+		seedBlueskyCaption
+	} from './bluesky';
 	import SponsoredPicker from './SponsoredPicker.svelte';
 	import ComposerLinkPreview from './ComposerLinkPreview.svelte';
 	import {
@@ -110,6 +122,10 @@
 	const postPrompt = "Share what you're making, learning, or thinking...";
 	const postFormattingHelp =
 		'You can @mention people, use #hashtags or add https://links.com.';
+	const blueskyConsentUnavailable =
+		'Bluesky permission wasn’t granted. You can still publish to CraftSky.';
+	const blueskyAuthorizationStartFailed =
+		'Could not open Bluesky authorization. Try again or keep CraftSky only.';
 	function fitResponseViewport(node: HTMLElement) {
 		const viewport = window.visualViewport;
 		if (!viewport) return;
@@ -217,6 +233,28 @@
 	let closeTarget = $state('/feed');
 	let approvedNavigation = false;
 	let context = $state<Post>();
+	const blueskyEditorId = $props.id();
+	let blueskyTrigger = $state<HTMLButtonElement>();
+	let wasInBlueskyEditor = false;
+	const blueskyEditorMarker = $derived(
+		JSON.stringify([blueskyEditorId, session.id, session.did, draft.id])
+	);
+	const inBlueskyEditor = $derived(
+		page.state.projectDetail === blueskyEditorMarker
+	);
+	let blueskySelected = $state(false);
+	let blueskyReviewedSponsored = false;
+	let blueskyText = $state('');
+	let blueskyNeedsGrant = $state(false);
+	let blueskyBusy = $state(false);
+	let blueskyMessage = $state('');
+	let blueskyLeaving = false;
+	const finalBlueskyText = $derived(
+		blueskyCaptionText(blueskyText, draft.sponsored)
+	);
+	const blueskyError = $derived(
+		blueskyCaptionError(blueskyText, draft.sponsored)
+	);
 	let scheduleAt = $state('');
 	let showSchedule = $state(false);
 	let scheduleFull = $state(false);
@@ -285,6 +323,9 @@
 	const canSchedule = $derived(
 		canChooseSchedule && (!!draft.scheduleId || premium.allowed())
 	);
+	const canCrossPost = $derived(
+		canCrossPostProject(draft, showSchedule) && !draft.pending
+	);
 	const composingResponse = $derived(!!draft.reply && !draft.edit);
 	const linkingProjects = $derived(
 		draft.kind === 'standard' && !draft.reply && !draft.pending
@@ -352,7 +393,7 @@
 		const route = path.join('/');
 		const query = page.url.search;
 		const key = JSON.stringify([session.id, identity, route, query]);
-		if (mounted && key !== initializedRoute) {
+		if (mounted && !blueskyLeaving && key !== initializedRoute) {
 			initializedRoute = key;
 			untrack(() => {
 				void initialize(identity, route, new URLSearchParams(query));
@@ -373,8 +414,23 @@
 		)
 			untrack(() => previews?.update(text, suppressed, dismissed));
 	});
+	$effect(() => {
+		const open = inBlueskyEditor;
+		if (!open && wasInBlueskyEditor) {
+			void tick().then(() => {
+				if (!inBlueskyEditor && !blueskyLeaving)
+					blueskyTrigger?.focus({ preventScroll: true });
+			});
+		}
+		wasInBlueskyEditor = open;
+	});
 	onMount(() => {
 		mounted = true;
+		function restoreFromBrowserBack(event: PageTransitionEvent) {
+			if (event.persisted && blueskyLeaving) window.location.reload();
+		}
+		window.addEventListener('pageshow', restoreFromBrowserBack);
+		return () => window.removeEventListener('pageshow', restoreFromBrowserBack);
 	});
 	beforeNavigate((nav) => {
 		if (approvedNavigation || !initialized || nav.willUnload) return;
@@ -466,6 +522,10 @@
 		};
 		recovery = undefined;
 		closeDialog?.close();
+		blueskySelected = false;
+		blueskyNeedsGrant = false;
+		blueskyBusy = false;
+		blueskyMessage = '';
 		closing = false;
 		const seq = ++generation;
 		const ownedApi = api;
@@ -844,6 +904,7 @@
 			showSchedule =
 				!!next.scheduleId || next.scheduleLater === true || !!next.scheduledAt;
 			scheduleAt = next.scheduledAt ? localDate(next.scheduledAt) : '';
+			selectionAfterBlueskyConsent(next, query);
 		} catch (e) {
 			if (seq === generation && !destroyed && !presentFieldErrors(e))
 				error = message(e, 'composer.initialize');
@@ -1093,10 +1154,195 @@
 		staleProject = undefined;
 	}
 	function changeSchedule(later: boolean, date: string) {
+		if (later) blueskySelected = false;
 		showSchedule = later;
 		scheduleAt = date;
 		draft.scheduleLater = later;
 		draft.scheduledAt = later ? scheduledUTCDate(date) : undefined;
+	}
+	function openBluesky() {
+		if (
+			!canCrossPost ||
+			locked ||
+			mediaEdits.length ||
+			blueskyBusy ||
+			inBlueskyEditor
+		)
+			return;
+		blueskyText =
+			draft.blueskyCaption ?? seedBlueskyCaption(draft.text, draft.sponsored);
+		blueskyNeedsGrant = false;
+		blueskyMessage = '';
+		pushState('', { ...page.state, projectDetail: blueskyEditorMarker });
+	}
+	function closeBluesky() {
+		if (inBlueskyEditor) history.back();
+	}
+	function removeBluesky() {
+		if (!blueskyError) draft.blueskyCaption = blueskyText;
+		keepOnCraftSky();
+	}
+	function keepOnCraftSky() {
+		blueskySelected = false;
+		closeBluesky();
+	}
+	async function confirmBluesky() {
+		if (blueskyBusy || blueskyError || !canCrossPost || !inBlueskyEditor)
+			return;
+		const seq = generation;
+		draft.blueskyCaption = blueskyText;
+		if (blueskySelected) {
+			blueskyReviewedSponsored = draft.sponsored;
+			closeBluesky();
+			return;
+		}
+		blueskyBusy = true;
+		blueskyMessage = '';
+		try {
+			const status = await api.posts.blueskyStatus(controller.signal);
+			if (seq !== generation || destroyed || !inBlueskyEditor) return;
+			if (status.authorized === true) {
+				blueskySelected = true;
+				blueskyReviewedSponsored = draft.sponsored;
+				closeBluesky();
+			} else {
+				blueskyNeedsGrant = true;
+			}
+		} catch (cause) {
+			if (seq !== generation || destroyed || !inBlueskyEditor) return;
+			void reportFailure(cause, 'composer.bluesky.authorization');
+			blueskyMessage = blueskyConsentUnavailable;
+		} finally {
+			if (seq === generation && !destroyed) blueskyBusy = false;
+		}
+	}
+	function blueskyContinuationKey(intent: string) {
+		return `craftsky-bluesky-consent:${intent}`;
+	}
+	function blueskyContinuationBinding(
+		value: Draft,
+		revision: string | undefined
+	) {
+		return JSON.stringify([session.id, value.owner, value.id, revision]);
+	}
+	function selectionAfterBlueskyConsent(value: Draft, query: URLSearchParams) {
+		const intent = query.get('blueskyIntent');
+		const outcome = query.get('blueskyConsent');
+		if (
+			!intent ||
+			!outcome ||
+			!canCrossPost ||
+			value.blueskyCaption === undefined
+		)
+			return;
+		const key = blueskyContinuationKey(intent);
+		try {
+			if (
+				sessionStorage.getItem(key) !==
+				blueskyContinuationBinding(value, value.revision)
+			)
+				return;
+			sessionStorage.removeItem(key);
+		} catch {
+			return;
+		}
+		if (outcome === 'approved') {
+			if (blueskyCaptionError(value.blueskyCaption, value.sponsored)) {
+				openBluesky();
+				return;
+			}
+			blueskySelected = true;
+			blueskyReviewedSponsored = value.sponsored;
+			notice =
+				'Bluesky permission granted. Review your project and choose Post when ready.';
+		} else {
+			notice = blueskyConsentUnavailable;
+		}
+	}
+	async function startBlueskyConsent() {
+		if (blueskyBusy || blueskyError || !canCrossPost || !inBlueskyEditor)
+			return;
+		const seq = generation;
+		const account = session.id;
+		const intent = crypto.randomUUID();
+		const key = blueskyContinuationKey(intent);
+		blueskyBusy = true;
+		blueskyMessage = '';
+		draft.blueskyCaption = blueskyText;
+		try {
+			const snapshot = $state.snapshot(draft as unknown) as Draft;
+			const revision = await checkpoint(snapshot.owner, snapshot);
+			if (
+				seq !== generation ||
+				destroyed ||
+				account !== session.id ||
+				!inBlueskyEditor
+			)
+				return;
+			const returnTo = `/compose?draft=${snapshot.id}&blueskyIntent=${intent}`;
+			const response = await fetch('/api/auth/start', {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					'X-Craftsky-Account-Id': account
+				},
+				body: JSON.stringify({ kind: 'blueskyCrossPost', returnTo }),
+				signal: controller.signal
+			});
+			if (!response.ok) throw new Error('Bluesky consent unavailable');
+			const result = (await response.json()) as { authUrl: string };
+			const target = new URL(result.authUrl);
+			if (
+				target.protocol !== 'https:' &&
+				!(
+					target.protocol === 'http:' &&
+					['127.0.0.1', 'localhost'].includes(target.hostname)
+				)
+			)
+				throw new Error('Invalid authorization target');
+			if (
+				seq !== generation ||
+				destroyed ||
+				account !== session.id ||
+				!inBlueskyEditor
+			)
+				return;
+			try {
+				sessionStorage.setItem(
+					key,
+					blueskyContinuationBinding(snapshot, revision)
+				);
+			} catch (cause) {
+				throw new UserFacingError(
+					'This browser could not save the authorization return. Check your browser storage and try again.',
+					{ cause }
+				);
+			}
+			// Browser Back before a provider callback should reopen the saved editor too.
+			blueskyLeaving = true;
+			const state = { ...page.state };
+			delete state.projectDetail;
+			replaceState(returnTo + '&blueskyConsent=denied', state);
+			window.location.assign(target.href);
+		} catch (cause) {
+			if (
+				seq !== generation ||
+				destroyed ||
+				(!inBlueskyEditor && !blueskyLeaving)
+			)
+				return;
+			const failure =
+				cause instanceof UserFacingError
+					? cause.message
+					: blueskyAuthorizationStartFailed;
+			if (blueskyLeaving) notice = failure;
+			blueskyLeaving = false;
+			void reportFailure(cause, 'composer.bluesky.authorization');
+			blueskyMessage = failure;
+		} finally {
+			if (seq === generation && !destroyed && !blueskyLeaving)
+				blueskyBusy = false;
+		}
 	}
 	function message(e: unknown, operation: DiagnosticOperation) {
 		void reportFailure(e, operation);
@@ -1272,6 +1518,16 @@
 	) {
 		if (busy || closing || mediaTasks.length || mediaEdits.length || loading)
 			return;
+		if (
+			action === 'publish' &&
+			canCrossPost &&
+			blueskySelected &&
+			(blueskyReviewedSponsored !== draft.sponsored ||
+				blueskyCaptionError(draft.blueskyCaption ?? '', draft.sponsored))
+		) {
+			openBluesky();
+			return;
+		}
 		if (draft.pending) {
 			await retry();
 			return;
@@ -1281,6 +1537,7 @@
 			return;
 		}
 		const owner = session.did,
+			ownedApi = api,
 			seq = generation;
 		if (draft.projectUpdateSource) {
 			busy = true;
@@ -1294,6 +1551,8 @@
 			controller.signal,
 			publicationController.signal
 		]);
+		const resolveMention = async (handle: string) =>
+			(await ownedApi.search.resolveMention(handle, signal)).did;
 		const working = $state.snapshot(draft as unknown) as Draft;
 		const savedCaption = working.edit?.editable ?? working.scheduleBaseline;
 		if (working.text !== savedCaption?.text) {
@@ -1372,10 +1631,7 @@
 				}
 				throw new InputError(remaining.join(' '));
 			}
-			const facets = await buildDraftFacets(
-				working,
-				async (handle) => (await api.search.resolveMention(handle, signal)).did
-			);
+			const facets = await buildDraftFacets(working, resolveMention);
 			if (working.kind === 'standard' && !working.reply) {
 				const addresses = projectFacetTargets(working.text, facets);
 				if (
@@ -1437,8 +1693,7 @@
 					working.project = await projectFacets(
 						working.project,
 						before ? record(before.project) : undefined,
-						async (handle) =>
-							(await api.search.resolveMention(handle, signal)).did,
+						resolveMention,
 						facetHashtags(
 							working.text,
 							before?.text === working.text ? before.facets : facets
@@ -1479,6 +1734,25 @@
 					}
 				} else {
 					const payload = postPayload(working, facets);
+					if (
+						action === 'publish' &&
+						blueskySelected &&
+						canCrossPostProject(working, false)
+					) {
+						const text = blueskyCaptionText(
+							working.blueskyCaption ?? '',
+							working.sponsored
+						);
+						const captionFacets = await buildBlueskyFacets(
+							text,
+							resolveMention
+						);
+						signal.throwIfAborted();
+						payload.blueskyCrossPost = {
+							text,
+							...(captionFacets.length ? { facets: captionFacets } : {})
+						};
+					}
 					if (working.video)
 						payload.embed = await uploadVideo(
 							api,
@@ -1580,7 +1854,12 @@
 			// Historical imports converge through indexed profile/search reads. The
 			// ordinary publication overlay prepends to home feeds and profile lists.
 			if (result.post && !draft.instagramImport)
-				publications?.accept(result.post, context, draft.projectUpdateSource);
+				publications?.accept(
+					result.post,
+					context,
+					draft.projectUpdateSource,
+					!!pending.body.blueskyCrossPost
+				);
 			if (result.edit)
 				publications?.watchEdit(pending.rkey!, result.edit, () =>
 					api.posts.get(pending.did!, pending.rkey!)
@@ -1590,7 +1869,9 @@
 					? result.destination!
 					: draft.instagramImport
 						? instagramImportDestination
-						: origin || result.destination || closeDestination;
+						: pending.body.blueskyCrossPost
+							? result.destination || closeDestination
+							: origin || result.destination || closeDestination;
 			// An accepted public write stays accepted even if local cleanup fails.
 			// A retained pending draft can only recheck the original idempotent action.
 			await (lifecycle?.complete() ?? Promise.resolve()).catch((error) => {
@@ -1669,6 +1950,8 @@
 		}
 	}
 	function beforeLeave(event: BeforeUnloadEvent) {
+		// The Bluesky provider opens only after the exact draft is checkpointed.
+		if (blueskyLeaving) return;
 		if ((changed || mediaEdits.length) && !draft.pending) {
 			event.preventDefault();
 			event.returnValue = '';
@@ -2016,7 +2299,28 @@
 								full={scheduleFull}
 								onchange={changeSchedule}
 							/>{/if}
+						{#if canCrossPost}<button
+								bind:this={blueskyTrigger}
+								type="button"
+								class="project-link-control bluesky-control"
+								aria-label="Share to Bluesky"
+								aria-controls={blueskyEditorId + '-page'}
+								aria-pressed={blueskySelected}
+								title={blueskySelected
+									? 'Sharing to Bluesky'
+									: 'Share to Bluesky'}
+								onclick={openBluesky}
+								disabled={locked || blueskyBusy || mediaEdits.length > 0}
+							>
+								<span class="bluesky-mark" aria-hidden="true"></span>
+								{#if blueskySelected}
+									<span class="bluesky-selection-badge" aria-hidden="true">
+										<Icon name="check" size={12} bold />
+									</span>
+								{/if}
+							</button>{/if}
 					</div>
+					{#if inBlueskyEditor && canCrossPost}{@render blueskyPage()}{/if}
 					{#if canChooseSchedule && scheduleFull}<p class="schedule-warning">
 							You can't schedule another post because you already have 3
 							scheduled posts. <a href="/scheduled">Manage scheduled posts</a>
@@ -2097,7 +2401,157 @@
 	</div>
 </dialog>
 
+{#snippet blueskyPage()}
+	<ComposerDetailPage
+		id={blueskyEditorId}
+		title={blueskyNeedsGrant
+			? 'Allow CraftSky to post to Bluesky?'
+			: 'Share to Bluesky'}
+		onback={closeBluesky}
+		focusTitle={blueskyNeedsGrant}
+		describedby={blueskyNeedsGrant ? 'bluesky-consent-description' : undefined}
+	>
+		{#if blueskyNeedsGrant}
+			<div class="bluesky-consent">
+				<p id="bluesky-consent-description">
+					Approve permission to create a Bluesky post from this account. You’ll
+					return here to publish your project.
+				</p>
+				{#if blueskyMessage}<p role="alert">{blueskyMessage}</p>{/if}
+			</div>
+		{:else}
+			<div class="bluesky-editor">
+				<div class="bluesky-caption-field">
+					<FacetTextInput
+						{api}
+						label="Bluesky caption"
+						rows={3}
+						value={blueskyText}
+						onchange={(value) => (blueskyText = value)}
+						describedby={blueskyError
+							? 'bluesky-caption-count bluesky-caption-error'
+							: 'bluesky-caption-count'}
+						invalid={!!blueskyError}
+						disabled={blueskyBusy}
+					>
+						{#snippet betweenLabelAndField()}
+							{#if draft.sponsored}<p>{blueskySponsorship}</p>{/if}
+						{/snippet}
+					</FacetTextInput>
+					<p id="bluesky-caption-count" class="bluesky-count" role="status">
+						{textLength(finalBlueskyText)} of {blueskyCaptionLimit} characters
+					</p>
+					{#if blueskyError}<p role="alert" id="bluesky-caption-error">
+							{blueskyError}
+						</p>{/if}
+				</div>
+				<BlueskyCardPreview
+					title={str(record(draft.project?.common).title)}
+					description={draft.text}
+					cover={draft.images[0]}
+				/>
+				{#if blueskySelected}
+					<div class="composer-close-actions bluesky-remove">
+						<button type="button" onclick={removeBluesky}>Remove Bluesky</button
+						>
+					</div>
+				{/if}
+				{#if blueskyMessage}<p role="status">{blueskyMessage}</p>{/if}
+			</div>
+		{/if}
+		{#snippet actions()}
+			{#if blueskyNeedsGrant}
+				<div class="composer-close-actions bluesky-consent-actions">
+					<button type="button" onclick={keepOnCraftSky}
+						>Keep CraftSky only</button
+					>
+					<button
+						type="button"
+						class="primary"
+						disabled={blueskyBusy}
+						onclick={startBlueskyConsent}
+						>{blueskyBusy ? 'Working…' : 'Continue to authorization'}</button
+					>
+				</div>
+			{:else}
+				<ComposerDetailAction
+					label={blueskyBusy ? 'Working…' : 'Use this caption'}
+					disabled={blueskyBusy}
+					disablePrimary={!!blueskyError}
+					ondone={() => void confirmBluesky()}
+				/>
+			{/if}
+		{/snippet}
+	</ComposerDetailPage>
+{/snippet}
+
 <style>
+	.bluesky-control {
+		position: relative;
+		color: var(--ink);
+	}
+	.bluesky-control[aria-pressed='true'] {
+		background: var(--primary-soft);
+		box-shadow: inset 0 0 0 1px var(--primary);
+	}
+	.bluesky-mark {
+		width: 22px;
+		height: 22px;
+		background: currentColor;
+		mask: url('/atmosphere/bluesky-outline.svg') center / contain no-repeat;
+	}
+	.bluesky-selection-badge {
+		position: absolute;
+		inset-block-start: 4px;
+		inset-inline-end: 4px;
+		width: 16px;
+		height: 16px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		background: var(--primary);
+		color: var(--on-primary);
+		pointer-events: none;
+	}
+	.bluesky-selection-badge :global(svg) {
+		width: 12px;
+		height: 12px;
+	}
+	.bluesky-editor {
+		display: grid;
+		gap: 16px;
+	}
+	.bluesky-caption-field {
+		display: grid;
+		gap: 8px;
+	}
+	.bluesky-caption-field :global(textarea) {
+		min-height: 104px;
+	}
+	.bluesky-editor p,
+	.bluesky-consent p {
+		margin: 0;
+	}
+	.bluesky-count {
+		justify-self: end;
+		color: var(--ink-2);
+		font-size: 14px;
+	}
+	#bluesky-caption-error {
+		color: var(--red-ink);
+		font-size: 13px;
+	}
+	.bluesky-remove {
+		justify-content: flex-start;
+	}
+	.bluesky-consent p + p {
+		margin-top: 12px;
+	}
+	.bluesky-consent-actions {
+		position: absolute;
+		inset-inline: 16px;
+		bottom: calc(16px + env(safe-area-inset-bottom));
+	}
 	.project-link-control {
 		display: grid;
 		place-items: center;

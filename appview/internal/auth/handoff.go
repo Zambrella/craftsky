@@ -78,6 +78,7 @@ type HandoffExchangeResult struct {
 	ConfirmBy       time.Time
 	Purpose         OAuthPurpose
 	SourceTokenHash string
+	AttemptID       string
 }
 
 func NewHandoffService(options HandoffServiceOptions) (*HandoffService, error) {
@@ -274,19 +275,23 @@ func (service *HandoffService) Exchange(ctx context.Context, code, deviceID stri
 			}
 			var purpose OAuthPurpose
 			var source []byte
-			err := tx.QueryRow(authCtx, `SELECT purpose,chat_child_token_hash FROM oauth_auth_requests WHERE state=$1 FOR UPDATE`, discovery.OAuthSessionID).Scan(&purpose, &source)
+			err := tx.QueryRow(authCtx, `SELECT purpose,COALESCE(bluesky_child_token_hash,chat_child_token_hash)
+				FROM oauth_auth_requests WHERE state=$1 FOR UPDATE`, discovery.OAuthSessionID).Scan(&purpose, &source)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrHandoffInvalid
 			}
 			if err != nil {
 				return err
 			}
-			var sourceHash string
-			if purpose == ChatOAuthPurpose {
+			var sourceHash, attemptID string
+			if purpose.isOptionalConsent() {
 				if len(source) != sha256.Size {
 					return ErrHandoffInvalid
 				}
 				sourceHash = base64.RawURLEncoding.EncodeToString(source)
+				if purpose == BlueskyCrossPostOAuthPurpose {
+					attemptID = blueskyConsentAttemptID(discovery.OAuthSessionID)
+				}
 			} else {
 				if purpose != LoginOAuthPurpose && purpose != RegistrationOAuthPurpose {
 					return ErrHandoffInvalid
@@ -328,7 +333,7 @@ func (service *HandoffService) Exchange(ctx context.Context, code, deviceID stri
 				result = HandoffExchangeResult{
 					Token: token, DID: discovery.Owner, Handle: handle,
 					ReceiptID: receiptID, ConfirmBy: confirmBy,
-					Purpose: purpose, SourceTokenHash: sourceHash,
+					Purpose: purpose, SourceTokenHash: sourceHash, AttemptID: attemptID,
 				}
 				return nil
 			case "redeemed":
@@ -357,7 +362,7 @@ func (service *HandoffService) Exchange(ctx context.Context, code, deviceID stri
 				result = HandoffExchangeResult{
 					Token: string(plaintext), DID: discovery.Owner, Handle: handle,
 					ReceiptID: receiptID, ConfirmBy: confirmBy.UTC(),
-					Purpose: purpose, SourceTokenHash: sourceHash,
+					Purpose: purpose, SourceTokenHash: sourceHash, AttemptID: attemptID,
 				}
 				return nil
 			default:
@@ -450,7 +455,7 @@ func (service *HandoffService) Confirm(
 				parentState != "pending_handoff" || childState != "pending_confirmation" || !now.Before(confirmBy) {
 				return ErrHandoffInvalid
 			}
-			chatConsent, err := confirmChatConsentTx(authCtx, tx, discovery.Owner, discovery.OAuthSessionID)
+			optionalConsent, err := confirmOptionalConsentTx(authCtx, tx, discovery.Owner, discovery.OAuthSessionID)
 			if err != nil {
 				return err
 			}
@@ -480,7 +485,7 @@ func (service *HandoffService) Confirm(
 			`, receiptID, now); err != nil {
 				return err
 			}
-			if chatConsent {
+			if optionalConsent {
 				return nil
 			}
 			var hasPriorParent bool

@@ -10,8 +10,10 @@ import 'package:craftsky_app/auth/providers/secure_token_storage.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart'
     show sessionRegistryProvider;
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/projects/providers/project_bluesky_consent_provider.dart';
 import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -48,6 +50,8 @@ Future<GoRouter> _pumpCompletionRouter(
   required Future<void> Function(String code) onComplete,
   required bool signedIn,
   String? code = 'code-123',
+  String? error,
+  String? attemptId,
   SessionRegistry? registry,
   ActiveAccountLease? completedChatLease,
 }) async {
@@ -56,7 +60,11 @@ Future<GoRouter> _pumpCompletionRouter(
     routes: [
       GoRoute(
         path: '/auth/complete',
-        builder: (context, state) => AuthCompletePage(code: code),
+        builder: (context, state) => AuthCompletePage(
+          code: code,
+          error: error,
+          attemptId: attemptId,
+        ),
       ),
       GoRoute(
         path: '/messages',
@@ -100,6 +108,48 @@ Future<GoRouter> _pumpCompletionRouter(
 }
 
 void main() {
+  testWidgets('AT-005 returns from declined Bluesky consent with sharing off', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const attemptId = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    final registry = SessionRegistry.empty().upsertAndActivate(
+      token: 'synthetic',
+      did: 'did:plc:test',
+      handle: 'test.test',
+    );
+    final active = registry.activeLease!;
+    final beforeBrowser = ProviderContainer();
+    await beforeBrowser
+        .read(projectBlueskyConsentProvider.notifier)
+        .begin(
+          draftId: 'saved-project',
+          revision: 3,
+          source: active,
+          attemptId: attemptId,
+        );
+    beforeBrowser.dispose();
+
+    final router = await _pumpCompletionRouter(
+      tester,
+      signedIn: true,
+      registry: registry,
+      code: null,
+      error: 'bluesky_consent_denied',
+      attemptId: attemptId,
+      onComplete: (_) async => fail('Denial cannot exchange a code'),
+    );
+    addTearDown(router.dispose);
+    await tester.pumpAndSettle();
+
+    final resumed = ProviderScope.containerOf(tester.element(find.text('Feed')))
+        .read(projectBlueskyConsentProvider);
+    expect(resumed?.draftId, 'saved-project');
+    expect(resumed?.revision, 3);
+    expect(resumed?.lease, active);
+    expect(resumed?.authorized, isFalse);
+  });
+
   for (final stale in [false, true]) {
     testWidgets(
       'IT-015 consent returns only the exact active chat owner stale=$stale',

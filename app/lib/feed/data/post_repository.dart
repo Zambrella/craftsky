@@ -1,3 +1,4 @@
+import 'package:craftsky_app/feed/models/bluesky_cross_post.dart';
 import 'package:craftsky_app/feed/models/create_post_external.dart';
 import 'package:craftsky_app/feed/models/create_post_image.dart';
 import 'package:craftsky_app/feed/models/create_post_video.dart';
@@ -38,6 +39,8 @@ abstract interface class PostRepository {
     CreatePostVideo? video,
     List<Map<String, dynamic>>? facets,
     InstagramPostImportSource? instagramImport,
+    BlueskyCrossPostRequest? blueskyCrossPost,
+    void Function(BlueskyCrossPostOutcome)? onBlueskyOutcome,
   });
 
   Future<Post> publishPreparedInstagramImport(

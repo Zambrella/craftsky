@@ -1177,6 +1177,77 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectComposerTitle => 'Project post';
 
   @override
+  String get projectBlueskyShare => 'Share to Bluesky';
+
+  @override
+  String get projectBlueskyCaption => 'Bluesky caption';
+
+  @override
+  String get projectBlueskyUseCaption => 'Use this caption';
+
+  @override
+  String get projectBlueskyRemove => 'Remove Bluesky';
+
+  @override
+  String projectBlueskyCount(int count, int limit) {
+    return '$count of $limit characters';
+  }
+
+  @override
+  String get projectBlueskyCaptionTooLong =>
+      'Use at most 300 characters and 3,000 UTF-8 bytes.';
+
+  @override
+  String get projectBlueskyCardPreview => 'Project card preview';
+
+  @override
+  String get projectBlueskyCardTitleFallback => 'CraftSky project';
+
+  @override
+  String get projectBlueskyConsentTitle => 'Allow CraftSky to post to Bluesky?';
+
+  @override
+  String get projectBlueskyConsentMessage =>
+      'Approve permission to create a Bluesky post from this account. You’ll return here to publish your project.';
+
+  @override
+  String get projectBlueskyAuthorize => 'Continue to authorization';
+
+  @override
+  String get projectBlueskyConsentCancel => 'Keep CraftSky only';
+
+  @override
+  String get projectBlueskyConsentUnavailable =>
+      'Bluesky permission wasn’t granted. You can still publish to CraftSky.';
+
+  @override
+  String get projectBlueskyConsentGranted =>
+      'Bluesky permission granted. Review your project and choose Post when ready.';
+
+  @override
+  String get projectBlueskyConsentRestoreFailed =>
+      'Couldn’t reopen the project. You can find it in Drafts.';
+
+  @override
+  String get projectBlueskyPosted => 'Posted to CraftSky and Bluesky.';
+
+  @override
+  String get projectBlueskyFailed =>
+      'Posted to CraftSky. The Bluesky post failed.';
+
+  @override
+  String get projectBlueskyPermissionRequired =>
+      'Posted to CraftSky. The Bluesky post failed because permission is unavailable.';
+
+  @override
+  String get projectBlueskyProjectRestricted =>
+      'Posted to CraftSky. The Bluesky post failed because this project cannot be shared publicly.';
+
+  @override
+  String get projectBlueskyUnconfirmed =>
+      'Posted to CraftSky. The Bluesky post couldn’t be confirmed.';
+
+  @override
   String get projectComposerNextAction => 'Next';
 
   @override

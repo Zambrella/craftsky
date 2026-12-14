@@ -223,7 +223,7 @@ func (s *PostgresAuthStore) MarkCallbackCredentialForCleanup(
 func ownerCallbackPurpose(ctx context.Context, state string, attemptID uuid.UUID) OAuthPurpose {
 	if attempt, ok := callbackAttemptFromContext(ctx); ok && attempt.State == state && attempt.AttemptID == attemptID {
 		switch attempt.Purpose {
-		case ChatOAuthPurpose, AccountDeletionOAuthPurpose:
+		case ChatOAuthPurpose, BlueskyCrossPostOAuthPurpose, AccountDeletionOAuthPurpose:
 			return attempt.Purpose
 		}
 	}
@@ -991,11 +991,11 @@ func (s *PostgresAuthStore) SaveAuthRequestInfo(ctx context.Context, info oauth.
 		if state == "terminal" || generation != metadata.OwnerGeneration || epoch != metadata.AuthEpoch {
 			return ErrAuthRequestMetadataInvalid
 		}
-		if metadata.Purpose == ChatOAuthPurpose {
+		if metadata.Purpose.isOptionalConsent() {
 			if info.AccountDID == nil || *info.AccountDID != metadata.Owner {
 				return ErrAuthRequestMetadataInvalid
 			}
-			if err := validateChatConsentTx(ctx, tx, metadata); err != nil {
+			if err := validateOptionalConsentTx(ctx, tx, metadata); err != nil {
 				return err
 			}
 		}
@@ -1133,12 +1133,14 @@ func insertAuthRequest(
 			handoff_mode,loopback_redirect_uri,device_id,
 			resource_server_origin,authorization_server_issuer,
 			registration_provider_origin,registration_issuer,
-			chat_parent_session_id,chat_child_token_hash,chat_generation,chat_push_enabled
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'ready',$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+			chat_parent_session_id,chat_child_token_hash,chat_generation,chat_push_enabled,
+			bluesky_parent_session_id,bluesky_child_token_hash
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'ready',$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
 	`, info.State, data, metadata.Purpose, deletionOwner, deletionJob,
 		owner, generation, epoch, info.RequestURI,
 		metadata.HandoffMode, nullableString(metadata.LoopbackURI), metadata.DeviceID,
-		resource, authIssuer, provider, issuer, nullableString(metadata.ChatParentSessionID), metadata.ChatChildTokenHash, nullableChatGeneration(metadata.ChatGeneration), metadata.ChatPushEnabled)
+		resource, authIssuer, provider, issuer, nullableString(metadata.ChatParentSessionID), metadata.ChatChildTokenHash, nullableChatGeneration(metadata.ChatGeneration), metadata.ChatPushEnabled,
+		nullableString(metadata.BlueskyParentSessionID), metadata.BlueskyChildTokenHash)
 	return err
 }
 
@@ -1216,12 +1218,14 @@ func (s *PostgresAuthStore) LoadAuthRequestMetadata(ctx context.Context, state s
 	var authorizationIssuer *string
 	var chatParent *string
 	var chatGeneration *int64
+	var blueskyParent *string
 	err := s.pool.QueryRow(ctx, `
 		SELECT purpose,owner_did,owner_generation,auth_epoch,account_deletion_job_id,
 		       handoff_mode,loopback_redirect_uri,device_id,request_state,exchange_attempt_id,
 		       resource_server_origin,authorization_server_issuer,
 		       registration_provider_origin,registration_issuer,created_at,
-		       chat_parent_session_id,chat_child_token_hash,chat_generation,chat_push_enabled
+		       chat_parent_session_id,chat_child_token_hash,chat_generation,chat_push_enabled,
+		       bluesky_parent_session_id,bluesky_child_token_hash
 		FROM oauth_auth_requests WHERE state=$1
 	`, state).Scan(
 		&metadata.Purpose, &owner, &ownerGeneration, &authEpoch,
@@ -1229,6 +1233,7 @@ func (s *PostgresAuthStore) LoadAuthRequestMetadata(ctx context.Context, state s
 		&metadata.RequestState, &attemptID, &resourceOrigin, &authorizationIssuer,
 		&registrationProvider, &registrationIssuer, &createdAt,
 		&chatParent, &metadata.ChatChildTokenHash, &chatGeneration, &metadata.ChatPushEnabled,
+		&blueskyParent, &metadata.BlueskyChildTokenHash,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AuthRequestMetadata{}, ErrOAuthSessionNotFound
@@ -1271,6 +1276,9 @@ func (s *PostgresAuthStore) LoadAuthRequestMetadata(ctx context.Context, state s
 	}
 	if chatGeneration != nil {
 		metadata.ChatGeneration = *chatGeneration
+	}
+	if blueskyParent != nil {
+		metadata.BlueskyParentSessionID = *blueskyParent
 	}
 	metadata.ExpiresAt = createdAt.Add(s.cfg.AuthRequestExpiry)
 	return metadata, nil
@@ -1488,7 +1496,10 @@ func (s *PostgresAuthStore) SweepAuthRequests(ctx context.Context, batch int) (A
 				WHERE (request_state='ready' AND created_at<$1)
 				   OR (request_state='exchange_failed' AND exchange_finished_at<$2)
 				   OR (purpose='registration' AND request_state='exchange_ambiguous' AND exchange_finished_at<$2)
-				   OR (request_state IN ('consumed','revoked') AND consumed_at<$2)
+				   OR (request_state IN ('consumed','revoked') AND consumed_at<$2
+				       AND (purpose<>'blueskyCrossPost' OR NOT EXISTS (
+				           SELECT 1 FROM oauth_unverified_credentials credential
+				           WHERE credential.request_state=oauth_auth_requests.state)))
 				ORDER BY created_at,state
 				LIMIT $3
 				FOR UPDATE SKIP LOCKED

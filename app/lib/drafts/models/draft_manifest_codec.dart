@@ -145,6 +145,7 @@ abstract final class DraftManifestCodec {
           :final projectUpdateSource,
           :final updateProjectSnapshot,
           :final sponsored,
+          :final blueskyCaption,
         ) =>
           {
             'type': 'project',
@@ -154,6 +155,7 @@ abstract final class DraftManifestCodec {
             'projectUpdateSource': ?projectUpdateSource?.toMap(),
             'updateProjectSnapshot': ?updateProjectSnapshot?.toMap(),
             'sponsored': sponsored,
+            'blueskyCaption': ?blueskyCaption,
           },
       };
 
@@ -187,6 +189,7 @@ abstract final class DraftManifestCodec {
           _ => null,
         },
         sponsored: content['sponsored'] == true,
+        blueskyCaption: content['blueskyCaption'] as String?,
       ),
       _ => throw const FormatException('Draft manifest is unavailable'),
     };

@@ -32,6 +32,7 @@ CHAT_SCOPES = [f'rpc:{method}?aud=did:web:api.bsky.chat%23bsky_chat' for method 
     'rpc:com.atproto.moderation.createReport?aud=did:plc:ar7c4by46qjdydhdevvrndac%23atproto_labeler',
     'repo:chat.bsky.actor.declaration?action=create&action=update',
 ]
+BLUESKY_CREATE_SCOPE = 'repo:app.bsky.feed.post?action=create'
 
 
 class PermissionVerificationTests(unittest.TestCase):
@@ -39,7 +40,7 @@ class PermissionVerificationTests(unittest.TestCase):
         self.expected = json.loads(module.source('lexicon/social/craftsky/authFull.json', None))
         self.scopes = module.production_scopes()
         self.record = {'value': {'$type': 'com.atproto.lexicon.schema', **self.expected}}
-        self.advertised_scopes = self.scopes.split() + CHAT_SCOPES
+        self.advertised_scopes = self.scopes.split() + CHAT_SCOPES + [BLUESKY_CREATE_SCOPE]
         self.metadata = {'client_id': 'https://appview.craftsky.social/oauth-client-metadata.json', 'scope': ' '.join(self.advertised_scopes)}
         self.dns = {'Answer': [{'type': 16, 'data': '"did=' + module.DID + '"'}]}
         self.identity = {'id': module.DID, 'alsoKnownAs': ['at://craftsky.social'], 'service': [{'id': '#atproto_pds', 'serviceEndpoint': 'https://pds.example'}]}
@@ -78,7 +79,8 @@ class PermissionVerificationTests(unittest.TestCase):
                 self.metadata['scope'] = ' '.join(scope for scope in self.advertised_scopes if scope != missing)
                 with self.assertRaisesRegex(ValueError, 'scopes'):
                     self.verify()
-        for extra in ['atproto', CHAT_SCOPES[0], 'rpc:chat.bsky.convo.sendMessage?aud=*']:
+        for extra in ['atproto', CHAT_SCOPES[0], 'rpc:chat.bsky.convo.sendMessage?aud=*',
+                      'repo:app.bsky.feed.post?action=delete']:
             with self.subTest(extra=extra):
                 self.metadata['scope'] = ' '.join(self.advertised_scopes + [extra])
                 with self.assertRaisesRegex(ValueError, 'scopes'):
@@ -97,17 +99,38 @@ class PermissionVerificationTests(unittest.TestCase):
         original_source = module.source
         scope_path = 'appview/internal/auth/optional_chat_scopes.txt'
         tagged_scope = 'rpc:chat.bsky.convo.getMessages?aud=did:web:tagged.example%23bsky_chat'
-        self.metadata['scope'] = self.scopes + ' ' + tagged_scope
+        bluesky_scope_path = 'appview/internal/auth/scopes.go'
+        tagged_bluesky_scope = 'repo:app.bsky.feed.post?action=update'
+        self.metadata['scope'] = ' '.join([self.scopes, tagged_scope, tagged_bluesky_scope])
 
         def tagged_source(path, release):
             self.assertEqual(release, 'abc123')
             if path == scope_path:
                 return tagged_scope
+            if path == bluesky_scope_path:
+                return f'const (\n    BlueskyPostCreateScope = "{tagged_bluesky_scope}"\n)'
             return original_source(path, None)
 
         with patch.object(module, 'source', side_effect=tagged_source) as read_source:
             self.verify(release='abc123')
             read_source.assert_any_call(scope_path, 'abc123')
+            read_source.assert_any_call(bluesky_scope_path, 'abc123')
+
+    def test_past_release_without_bluesky_consent_matches_its_metadata(self):
+        original_source = module.source
+        self.metadata['scope'] = ' '.join(self.scopes.split() + CHAT_SCOPES)
+
+        def tagged_source(path, release):
+            self.assertEqual(release, 'pre-feature')
+            if path == 'appview/internal/auth/scopes.go':
+                return 'package auth\n'
+            return original_source(path, None)
+
+        with patch.object(module, 'source', side_effect=tagged_source):
+            self.verify(release='pre-feature')
+            self.metadata['scope'] += ' ' + BLUESKY_CREATE_SCOPE
+            with self.assertRaisesRegex(ValueError, 'scopes do not match'):
+                self.verify(release='pre-feature')
 
     def test_wrong_client_id_blocks(self):
         self.metadata['client_id'] = 'https://appview.craftsky.social/oauth/client-metadata.json'

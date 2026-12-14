@@ -5,6 +5,9 @@ import {
 	device,
 	prefix,
 	credentials,
+	selected,
+	consentPurpose,
+	blueskyReturnOutcome,
 	store,
 	readPending,
 	sameState,
@@ -25,8 +28,9 @@ export const GET: RequestHandler = async ({ url, cookies, request }) => {
 			request.headers.get('sec-fetch-mode') !== 'navigate')
 	)
 		redirect(303, '/sign-in?error=invalid_handoff');
+	const bluesky = pending.kind === 'blueskyCrossPost';
 	try {
-		if (pending.kind === 'chat') {
+		if (consentPurpose(pending.kind)) {
 			const source = credentials(cookies, url).find(
 				(item) => item.id === pending.source
 			);
@@ -40,6 +44,7 @@ export const GET: RequestHandler = async ({ url, cookies, request }) => {
 				: '';
 			if (
 				!source ||
+				(bluesky && selected(cookies, url)?.id !== source.id) ||
 				source.did !== pending.did ||
 				!sameState(hash, pending.sourceTokenHash)
 			) {
@@ -67,6 +72,8 @@ export const GET: RequestHandler = async ({ url, cookies, request }) => {
 			identity.handle.length > 253
 		) {
 			cookies.delete(prefix(url) + 'pending', { path: '/' });
+			if (bluesky)
+				redirect(303, blueskyReturnOutcome(pending.returnTo, 'unavailable'));
 			redirect(303, '/sign-in?error=identity_unavailable');
 		}
 		pending.handle = identity.handle;
@@ -84,9 +91,17 @@ export const GET: RequestHandler = async ({ url, cookies, request }) => {
 		if (
 			error instanceof UpstreamError &&
 			[400, 401, 403, 410].includes(error.status)
-		)
+		) {
 			cookies.delete(prefix(url) + 'pending', { path: '/' });
+			if (bluesky)
+				redirect(303, blueskyReturnOutcome(pending.returnTo, 'unavailable'));
+		}
 		redirect(303, '/sign-in?error=confirmation_pending');
 	}
-	redirect(303, returnPath(pending.returnTo));
+	redirect(
+		303,
+		bluesky
+			? blueskyReturnOutcome(pending.returnTo, 'approved')
+			: returnPath(pending.returnTo)
+	);
 };

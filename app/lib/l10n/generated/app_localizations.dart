@@ -2098,6 +2098,126 @@ abstract class AppLocalizations {
   /// **'Project post'**
   String get projectComposerTitle;
 
+  /// No description provided for @projectBlueskyShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share to Bluesky'**
+  String get projectBlueskyShare;
+
+  /// No description provided for @projectBlueskyCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluesky caption'**
+  String get projectBlueskyCaption;
+
+  /// No description provided for @projectBlueskyUseCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this caption'**
+  String get projectBlueskyUseCaption;
+
+  /// No description provided for @projectBlueskyRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Bluesky'**
+  String get projectBlueskyRemove;
+
+  /// No description provided for @projectBlueskyCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {limit} characters'**
+  String projectBlueskyCount(int count, int limit);
+
+  /// No description provided for @projectBlueskyCaptionTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at most 300 characters and 3,000 UTF-8 bytes.'**
+  String get projectBlueskyCaptionTooLong;
+
+  /// No description provided for @projectBlueskyCardPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Project card preview'**
+  String get projectBlueskyCardPreview;
+
+  /// No description provided for @projectBlueskyCardTitleFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'CraftSky project'**
+  String get projectBlueskyCardTitleFallback;
+
+  /// No description provided for @projectBlueskyConsentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow CraftSky to post to Bluesky?'**
+  String get projectBlueskyConsentTitle;
+
+  /// No description provided for @projectBlueskyConsentMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve permission to create a Bluesky post from this account. You’ll return here to publish your project.'**
+  String get projectBlueskyConsentMessage;
+
+  /// No description provided for @projectBlueskyAuthorize.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue to authorization'**
+  String get projectBlueskyAuthorize;
+
+  /// No description provided for @projectBlueskyConsentCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep CraftSky only'**
+  String get projectBlueskyConsentCancel;
+
+  /// No description provided for @projectBlueskyConsentUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluesky permission wasn’t granted. You can still publish to CraftSky.'**
+  String get projectBlueskyConsentUnavailable;
+
+  /// No description provided for @projectBlueskyConsentGranted.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluesky permission granted. Review your project and choose Post when ready.'**
+  String get projectBlueskyConsentGranted;
+
+  /// No description provided for @projectBlueskyConsentRestoreFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t reopen the project. You can find it in Drafts.'**
+  String get projectBlueskyConsentRestoreFailed;
+
+  /// No description provided for @projectBlueskyPosted.
+  ///
+  /// In en, this message translates to:
+  /// **'Posted to CraftSky and Bluesky.'**
+  String get projectBlueskyPosted;
+
+  /// No description provided for @projectBlueskyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Posted to CraftSky. The Bluesky post failed.'**
+  String get projectBlueskyFailed;
+
+  /// No description provided for @projectBlueskyPermissionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Posted to CraftSky. The Bluesky post failed because permission is unavailable.'**
+  String get projectBlueskyPermissionRequired;
+
+  /// No description provided for @projectBlueskyProjectRestricted.
+  ///
+  /// In en, this message translates to:
+  /// **'Posted to CraftSky. The Bluesky post failed because this project cannot be shared publicly.'**
+  String get projectBlueskyProjectRestricted;
+
+  /// No description provided for @projectBlueskyUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Posted to CraftSky. The Bluesky post couldn’t be confirmed.'**
+  String get projectBlueskyUnconfirmed;
+
   /// Button label for advancing to the next project composer page.
   ///
   /// In en, this message translates to:

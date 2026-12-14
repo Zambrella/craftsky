@@ -1,4 +1,5 @@
 import { withDeadline } from '#lib/async.ts';
+import { projectPostPath } from '#lib/project-links.ts';
 import {
 	MutationOutcomeUnknownError,
 	type CraftskyAPI,
@@ -9,6 +10,7 @@ import {
 } from '#lib/api/client.ts';
 import type { PendingWrite } from '../drafts/store';
 import { record, str } from './model';
+import { blueskyPublicationNotice } from './bluesky';
 export type PublicationResult = {
 	notice: string;
 	destination?: string;
@@ -73,15 +75,27 @@ export async function executePublication(
 						destination: `/posts/${encodeURIComponent(pending.did!)}/${encodeURIComponent(pending.rkey!)}`,
 						notice: 'Your changes have been saved.'
 					};
-				default:
+				default: {
+					const { blueskyCrossPost, ...post } = await api.posts.create(
+						pending.body as unknown as PostPayload,
+						pending.key,
+						signal
+					);
 					return {
-						post: await api.posts.create(
-							pending.body as unknown as PostPayload,
-							pending.key,
-							signal
-						),
-						notice: 'Your post has been published.'
+						post,
+						...(pending.body.blueskyCrossPost
+							? {
+									destination: projectPostPath({
+										did: post.author.did,
+										rkey: post.rkey
+									})
+								}
+							: {}),
+						notice: pending.body.blueskyCrossPost
+							? blueskyPublicationNotice(blueskyCrossPost)
+							: 'Your post has been published.'
 					};
+				}
 			}
 		});
 	} catch (error) {

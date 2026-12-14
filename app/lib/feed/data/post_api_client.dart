@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:craftsky_app/feed/data/video_service_client.dart';
+import 'package:craftsky_app/feed/models/bluesky_cross_post.dart';
 import 'package:craftsky_app/feed/models/create_post_external.dart';
 import 'package:craftsky_app/feed/models/create_post_image.dart';
 import 'package:craftsky_app/feed/models/create_post_video.dart';
@@ -191,6 +192,8 @@ class PostApiClient {
     CreatePostVideo? video,
     List<Map<String, dynamic>>? facets,
     InstagramPostImportSource? instagramImport,
+    BlueskyCrossPostRequest? blueskyCrossPost,
+    void Function(BlueskyCrossPostOutcome)? onBlueskyOutcome,
   }) async {
     assertProjectCreateIsTopLevel(project: project, reply: reply);
     assert(
@@ -234,7 +237,9 @@ class PostApiClient {
         images: images,
         facets: facets,
         instagramImport: instagramImport,
+        blueskyCrossPost: blueskyCrossPost,
       ),
+      onBlueskyOutcome: blueskyCrossPost == null ? null : onBlueskyOutcome,
     );
   }
 
@@ -252,6 +257,7 @@ class PostApiClient {
     CreatePostVideo? video,
     List<Map<String, dynamic>>? facets,
     InstagramPostImportSource? instagramImport,
+    BlueskyCrossPostRequest? blueskyCrossPost,
   }) => {
     'text': text,
     'langs': langs,
@@ -271,6 +277,7 @@ class PostApiClient {
     'images': ?images?.map((image) => image.toMap()).toList(),
     'facets': ?facets,
     'instagramImport': ?instagramImport?.toMap(),
+    'blueskyCrossPost': ?blueskyCrossPost?.toMap(),
   };
 
   Future<Post> publishPreparedInstagramImport(
@@ -279,8 +286,9 @@ class PostApiClient {
 
   Future<Post> _sendPostCreate(
     String operationKey,
-    Map<String, Object?> body,
-  ) => unwrapPdsMutationApi(() async {
+    Map<String, Object?> body, {
+    void Function(BlueskyCrossPostOutcome)? onBlueskyOutcome,
+  }) => unwrapPdsMutationApi(() async {
     final res = await _dio.post<Object?>(
       '/v1/posts',
       data: body,
@@ -292,9 +300,14 @@ class PostApiClient {
     );
     return await parsePdsMutationResponse(
       res,
-      accepted: (data) => PostMapper.fromMap(
-        Map<String, dynamic>.from(data! as Map),
-      ),
+      accepted: (data) {
+        final body = Map<String, dynamic>.from(data! as Map);
+        final post = PostMapper.fromMap(body);
+        onBlueskyOutcome?.call(
+          BlueskyCrossPostOutcome.fromResponse(body['blueskyCrossPost']),
+        );
+        return post;
+      },
     );
   });
 

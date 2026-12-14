@@ -162,6 +162,31 @@ describe('confirmed publications', () => {
 			vi.restoreAllMocks();
 		}
 	});
+	it('offers only the accepted owner project detail until it expires or an authoritative read arrives', () => {
+		const state = new Publications(owner);
+		const accepted = post('accepted', {
+			project: { common: { craftType: 'knitting' } }
+		});
+		state.accept(post('regular'), undefined, undefined, true);
+		state.accept(post('ordinary-project', { project: accepted.project }));
+		state.accept(accepted, undefined, undefined, true);
+		expect(state.acceptedProjectDetail(owner, 'accepted')).toEqual(accepted);
+		expect(
+			state.acceptedProjectDetail('did:plc:bob', 'accepted')
+		).toBeUndefined();
+		expect(state.acceptedProjectDetail(owner, 'regular')).toBeUndefined();
+		expect(
+			state.acceptedProjectDetail(owner, 'ordinary-project')
+		).toBeUndefined();
+		vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 300001);
+		try {
+			expect(state.acceptedProjectDetail(owner, 'accepted')).toBeUndefined();
+		} finally {
+			vi.restoreAllMocks();
+		}
+		state.observe([accepted]);
+		expect(state.acceptedProjectDetail(owner, 'accepted')).toBeUndefined();
+	});
 	it('does not resurrect deleted confirmed records from a stale list', () => {
 		const state = new Publications(owner),
 			accepted = post();

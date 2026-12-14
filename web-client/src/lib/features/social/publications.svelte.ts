@@ -74,6 +74,7 @@ export class Publications {
 		};
 	}
 	private acceptedAt = new Map<string, number>();
+	private projectDetails = new Set<string>();
 	private projectUpdates = $state<Record<string, ProjectUpdateSource>>({});
 	private edits = $state<Record<string, Post>>({});
 	private editChecks = new Map<string, () => void>();
@@ -139,7 +140,20 @@ export class Publications {
 			(post) => Date.now() - (this.acceptedAt.get(post.uri) || 0) < 300000
 		);
 	}
+	acceptedProjectDetail(did: string, rkey: string): Post | undefined {
+		if (did !== this.did) return;
+		return this.recent().find(
+			(post) => post.rkey === rkey && this.projectDetails.has(post.uri)
+		);
+	}
+	forgetAcceptedProjectDetail(did: string, rkey: string) {
+		const accepted = this.acceptedProjectDetail(did, rkey);
+		if (accepted) this.projectDetails.delete(accepted.uri);
+	}
 	observe(values: PostPresentation[]) {
+		for (const value of values) {
+			if (value.uri) this.projectDetails.delete(value.uri);
+		}
 		const latest = new Map(
 			values.filter(visible).map((post) => [post.uri, post])
 		);
@@ -172,7 +186,8 @@ export class Publications {
 	accept(
 		post: Post,
 		context?: Post,
-		projectUpdateSource?: ProjectUpdateSource
+		projectUpdateSource?: ProjectUpdateSource,
+		openProjectDetail = false
 	) {
 		if (
 			post.author.did !== this.did ||
@@ -182,11 +197,13 @@ export class Publications {
 		this.acceptProfileStats(post, !!projectUpdateSource);
 		if (projectUpdateSource)
 			this.projectUpdates[post.uri] = projectUpdateSource;
+		if (openProjectDetail && post.project) this.projectDetails.add(post.uri);
 		this.acceptedAt.set(post.uri, Date.now());
 		this.posts = [post, ...this.posts].slice(0, 50);
 		for (const uri of this.acceptedAt.keys())
 			if (!this.posts.some((post) => post.uri === uri)) {
 				this.acceptedAt.delete(uri);
+				this.projectDetails.delete(uri);
 				delete this.projectUpdates[uri];
 			}
 		if (
@@ -215,6 +232,7 @@ export class Publications {
 		this.editChecks.delete(uri);
 		delete this.edits[uri];
 		this.acceptedAt.delete(uri);
+		this.projectDetails.delete(uri);
 		delete this.projectUpdates[uri];
 		this.posts = this.posts.filter((item) => item.uri !== uri);
 		this.removed = [...this.removed, uri].slice(-100);

@@ -64,6 +64,7 @@ type postRouteBundle struct {
 	handleResolver     api.HandleResolver
 	pdsCommands        api.SetCommandExecutor
 	appendCommands     api.AppendCommandExecutor
+	projectBluesky     api.ProjectBlueskyCrossPoster
 	instagramAccounts  *instagram.AccountStore
 	instagramImports   *instagram.PostImportStore
 	addressedCommands  api.AddressedCommandExecutor
@@ -81,7 +82,7 @@ type postRouteBundle struct {
 }
 
 func registerPostRoutes(routes postRouteBundle) {
-	routes.mux.Handle("POST /v1/posts", routes.middleware.wrap(mustPolicy("POST", "/v1/posts"), api.CreatePostHandler(routes.postStore, nil, routes.handleResolver, routes.mediaLimits, routes.logger, api.CreatePostHandlerOptions{VideoCompletionVerifier: routes.videoVerifier, DisableVideo: !routes.videoEnabled, Commands: routes.appendCommands, InstagramAccounts: routes.instagramAccounts, InstagramImports: routes.instagramImports})))
+	routes.mux.Handle("POST /v1/posts", routes.middleware.wrap(mustPolicy("POST", "/v1/posts"), api.CreatePostHandler(routes.postStore, nil, routes.handleResolver, routes.mediaLimits, routes.logger, api.CreatePostHandlerOptions{VideoCompletionVerifier: routes.videoVerifier, DisableVideo: !routes.videoEnabled, Commands: routes.appendCommands, InstagramAccounts: routes.instagramAccounts, InstagramImports: routes.instagramImports, Bluesky: routes.projectBluesky})))
 	routes.mux.Handle("GET /v1/posts/{did}/{rkey}", routes.middleware.wrap(mustPolicy("GET", "/v1/posts/{did}/{rkey}"), api.GetPostHandler(routes.postStore, routes.handleResolver, routes.logger, routes.languages)))
 	routes.mux.Handle("GET /v1/posts/{did}/{rkey}/project-history", routes.middleware.wrap(mustPolicy("GET", "/v1/posts/{did}/{rkey}/project-history"), api.ProjectHistoryHandler(routes.postStore, routes.handleResolver, routes.languages)))
 	routes.mux.Handle("GET /v1/posts/{did}/{rkey}/project-link-target", routes.middleware.wrap(mustPolicy("GET", "/v1/posts/{did}/{rkey}/project-link-target"), api.ProjectLinkTargetHandler(routes.postStore)))

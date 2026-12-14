@@ -10,6 +10,7 @@ import 'package:craftsky_app/feed/providers/delete_post_provider.dart';
 import 'package:craftsky_app/feed/providers/like_post_overlay.dart';
 import 'package:craftsky_app/feed/providers/post_comment_section_provider.dart'
     hide PostCommentSection;
+import 'package:craftsky_app/feed/providers/post_record_overlay.dart';
 import 'package:craftsky_app/feed/providers/post_repository_provider.dart';
 import 'package:craftsky_app/feed/providers/toggle_like_post_provider.dart';
 import 'package:craftsky_app/feed/providers/toggle_repost_post_provider.dart';
@@ -22,6 +23,7 @@ import 'package:craftsky_app/profile/models/profile_handle.dart';
 import 'package:craftsky_app/projects/widgets/project_card.dart';
 import 'package:craftsky_app/projects/widgets/project_history.dart';
 import 'package:craftsky_app/router/router.dart';
+import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/shared/browsing/browsing_context.dart';
 import 'package:craftsky_app/shared/browsing/browsing_provider.dart';
@@ -71,11 +73,13 @@ class _PostThreadPageState extends ConsumerState<PostThreadPage> {
   PostCommentSection? _lastSection;
   AtUri? _createdTargetUri;
   AtUri? _consumedInitialCreatedPostUri;
+  bool _awaitingAcceptedProject = true;
 
   @override
   Widget build(BuildContext context) {
     final audience = ref.watch(browsingContextProvider);
     if (_audience != audience) {
+      if (_audience is MemberBrowsingContext) _awaitingAcceptedProject = false;
       _audience = audience;
       _lastSection = null;
     }
@@ -104,13 +108,21 @@ class _PostThreadPageState extends ConsumerState<PostThreadPage> {
     );
     final formFactor = FormFactorWidget.of(context);
     final destinationError = sectionAsync.error;
+    if (sectionAsync.hasValue ||
+        destinationError is ApiUnauthorized ||
+        destinationError is ApiBadRequest &&
+            destinationError.details.statusCode == 403) {
+      _awaitingAcceptedProject = false;
+    }
+    final acceptedSection = _acceptedProjectSection(audience, destinationError);
     final isPermanentError =
+        acceptedSection == null &&
         destinationError != null &&
         classifyNotificationDestinationError(destinationError) ==
             NotificationDestinationErrorKind.permanentUnavailable;
     final retainedSection = isPermanentError
         ? null
-        : sectionAsync.value ?? _lastSection;
+        : sectionAsync.value ?? _lastSection ?? acceptedSection;
     final visibleSection = retainedSection == null
         ? null
         : ref.watch(postCommentSectionPresentationProvider(retainedSection));
@@ -173,7 +185,7 @@ class _PostThreadPageState extends ConsumerState<PostThreadPage> {
           : switch ((sectionAsync, visibleSection)) {
               (_, final section?) => Column(
                 children: [
-                  if (destinationError != null)
+                  if (destinationError != null && acceptedSection == null)
                     _ThreadError(
                       error: destinationError,
                       onRetry: () => ref.invalidate(
@@ -267,6 +279,50 @@ class _PostThreadPageState extends ConsumerState<PostThreadPage> {
           ),
         _ => null,
       },
+    );
+  }
+
+  PostCommentSection? _acceptedProjectSection(
+    BrowsingContext audience,
+    Object? error,
+  ) {
+    final accepted = widget.initialCreatedPost;
+    if (!_awaitingAcceptedProject ||
+        widget.focus != null ||
+        audience is! MemberBrowsingContext ||
+        audience.viewerDid != widget.did.value ||
+        accepted == null ||
+        accepted.author.did != widget.did ||
+        accepted.rkey != widget.rkey ||
+        accepted.project == null ||
+        accepted.isProtected ||
+        error is! ApiBadRequest ||
+        error.details.statusCode != 404 ||
+        error.code != 'post_not_found') {
+      return null;
+    }
+    // The current account's accepted-write overlay expires on its usual
+    // schedule and is cleared by an authoritative observation.
+    final overlay = ref
+        .read(pdsRecordOperationControllerProvider)
+        .overlayFor(
+          postRecordMutationScopeForLease(
+            audience.lease.session,
+            accepted.uri.value,
+          ),
+        );
+    final post = switch (overlay?.optimisticValue) {
+      final craftsky_post.Post post => post,
+      ProjectUpdateOverlay(:final post) => post,
+      _ => null,
+    };
+    if (post == null || post.uri != accepted.uri || post.cid != accepted.cid) {
+      return null;
+    }
+    return PostCommentSection(
+      post: post,
+      comments: const CommentPage(items: []),
+      sort: _sort,
     );
   }
 

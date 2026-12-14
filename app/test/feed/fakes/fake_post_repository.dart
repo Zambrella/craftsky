@@ -1,4 +1,5 @@
 import 'package:craftsky_app/feed/data/post_repository.dart';
+import 'package:craftsky_app/feed/models/bluesky_cross_post.dart';
 import 'package:craftsky_app/feed/models/create_post_external.dart';
 import 'package:craftsky_app/feed/models/create_post_image.dart';
 import 'package:craftsky_app/feed/models/create_post_video.dart';
@@ -209,6 +210,8 @@ class FakePostRepository implements PostRepository {
   List<String>? lastCreateLangs;
   bool? lastCreateSponsored;
   InstagramPostImportSource? lastCreateInstagramImport;
+  BlueskyCrossPostRequest? lastCreateBlueskyCrossPost;
+  BlueskyCrossPostOutcome? createBlueskyOutcome;
   String? lastCreateOperationKey;
   String? lastDeleteOperationKey;
   String? lastDeleteExpectedCid;
@@ -240,6 +243,8 @@ class FakePostRepository implements PostRepository {
     CreatePostVideo? video,
     List<Map<String, dynamic>>? facets,
     InstagramPostImportSource? instagramImport,
+    BlueskyCrossPostRequest? blueskyCrossPost,
+    void Function(BlueskyCrossPostOutcome)? onBlueskyOutcome,
   }) {
     lastCreateOperationKey = operationKey;
     createOperationKeys.add(operationKey);
@@ -250,6 +255,10 @@ class FakePostRepository implements PostRepository {
     lastCreateLangs = List.unmodifiable(langs);
     lastCreateSponsored = sponsored;
     lastCreateInstagramImport = instagramImport;
+    lastCreateBlueskyCrossPost = blueskyCrossPost;
+    if (createBlueskyOutcome case final outcome?) {
+      onBlueskyOutcome?.call(outcome);
+    }
     return onCreateWithFacets?.call(
           text: text,
           reply: reply,

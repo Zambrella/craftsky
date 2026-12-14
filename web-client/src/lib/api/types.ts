@@ -273,6 +273,13 @@ export interface CreatePostImage {
 	alt: string;
 	aspectRatio?: { width: number; height: number };
 }
+export interface BlueskyCrossPostOutcome {
+	status: 'posted' | 'failed' | 'unconfirmed';
+	reason?: string;
+}
+export type PostCreateResult = Post & {
+	blueskyCrossPost?: BlueskyCrossPostOutcome;
+};
 export interface PostPayload {
 	text: string;
 	langs: string[];
@@ -283,6 +290,7 @@ export interface PostPayload {
 	facets?: Facet[];
 	project?: Project;
 	projectUpdateSource?: ProjectUpdateSource;
+	blueskyCrossPost?: { text: string; facets?: Facet[] };
 	reply?: { root: StrongRef; parent: StrongRef };
 	embed?:
 		| { quote: StrongRef; imageCid?: CID }

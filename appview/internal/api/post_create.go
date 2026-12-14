@@ -96,6 +96,7 @@ type CreatePostHandlerOptions struct {
 	Commands                AppendCommandExecutor
 	InstagramAccounts       InstagramPostImportAccounts
 	InstagramImports        InstagramPostImportLookup
+	Bluesky                 ProjectBlueskyCrossPoster
 }
 
 type AppendCommandExecutor interface {
@@ -117,12 +118,14 @@ func CreatePostHandler(
 	var commands AppendCommandExecutor
 	var instagramAccounts InstagramPostImportAccounts
 	var instagramImports InstagramPostImportLookup
+	var bluesky ProjectBlueskyCrossPoster
 	if len(options) > 0 {
 		videoVerifier = options[0].VideoCompletionVerifier
 		disableVideo = options[0].DisableVideo
 		commands = options[0].Commands
 		instagramAccounts = options[0].InstagramAccounts
 		instagramImports = options[0].InstagramImports
+		bluesky = options[0].Bluesky
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		runID := middleware.GetRunID(r.Context())
@@ -351,6 +354,7 @@ func CreatePostHandler(
 					"internal_error", "could not prepare post", runID, nil)
 				return
 			}
+			var shareReservation BlueskyCrossPostReservation
 			result, err := commands.Execute(r.Context(), pdscommands.AppendCommandRequest{
 				Owner: did, OwnerGeneration: ownerGeneration, Targets: effectTargets,
 				SessionID: sessionID, OperationKind: "post.create", OperationKey: operationKey,
@@ -367,7 +371,7 @@ func CreatePostHandler(
 				Accepted: func(record pdscommands.AuthoritativeRecord) (pdscommands.TerminalResult, error) {
 					return acceptedPostCreateResult(r, store, resolver, did, req, verifiedVideo, record)
 				},
-				FinalizeAccepted: func(ctx context.Context, tx pgx.Tx, _ pdscommands.PreparedCommand, record pdscommands.AuthoritativeRecord) error {
+				FinalizeAccepted: func(ctx context.Context, tx pgx.Tx, command pdscommands.PreparedCommand, record pdscommands.AuthoritativeRecord) error {
 					if err := postpublication.SeedAcceptedCreate(ctx, tx, record.URI, record.Record); err != nil {
 						return err
 					}
@@ -377,6 +381,9 @@ func CreatePostHandler(
 							kind = "project"
 						}
 						return instagram.FinalizePostImport(ctx, tx, did, instagram.PostImport{SourceKey: req.InstagramImport.SourceKey, URI: record.URI, Kind: kind, OperationKey: operationKey})
+					}
+					if req.BlueskyCrossPost != nil && bluesky != nil {
+						shareReservation = reserveProjectBluesky(ctx, tx, bluesky, command, record)
 					}
 					return nil
 				},
@@ -417,6 +424,12 @@ func CreatePostHandler(
 				logger.Warn("post append command failed", slog.Any("error", err))
 				WriteCommandError(w, runID, err, r.Context())
 				return
+			}
+			if req.BlueskyCrossPost != nil && result.State == pdscommands.CommandAccepted {
+				result = projectBlueskyCommandResult(r.Context(), result, bluesky, BlueskyCrossPostAttempt{
+					Owner: did, OwnerGeneration: ownerGeneration, SessionID: sessionID, OperationKey: operationKey,
+					Reservation: shareReservation, Intent: *req.BlueskyCrossPost,
+				})
 			}
 			WriteCommandResponse(w, CommandResultFromStored(result))
 			return

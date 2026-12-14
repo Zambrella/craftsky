@@ -111,6 +111,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final schedule = find.byKey(const Key('composer-schedule-control'));
+      expect(find.byKey(const Key('composer-bluesky-control')), findsOneWidget);
       await tester.ensureVisible(schedule);
       await tester.pumpAndSettle();
       await tester.tap(find.byType(PlusFeatureLock));
@@ -1479,6 +1480,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Save draft'), findsNothing);
+    expect(find.byKey(const Key('composer-bluesky-control')), findsNothing);
     expect(find.byKey(const Key('composer-edit-images')), findsOneWidget);
     final patternDetails = find.byKey(
       const Key('project-composer-pattern-details-action'),

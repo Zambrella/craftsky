@@ -20,6 +20,7 @@ import 'package:craftsky_app/auth/providers/session_registry_provider.dart'
     show sessionRegistryProvider;
 import 'package:craftsky_app/auth/services/session_validation_coordinator.dart';
 import 'package:craftsky_app/bootstrap.dart';
+import 'package:craftsky_app/projects/providers/project_bluesky_consent_provider.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/api/models/login_response.dart';
 import 'package:craftsky_app/shared/api/models/whoami.dart';
@@ -1123,6 +1124,92 @@ void main() {
     expect(storage.value.pendingHandoff, isNull);
     expect(storage.value.activeDid, 'did:plc:restart');
   });
+
+  for (final (afterRestart, matches) in [
+    (true, true),
+    (true, false),
+    (false, true),
+    (false, false),
+  ]) {
+    test(
+      'checks the Bluesky attempt before confirmation '
+      '(restart=$afterRestart, match=$matches)',
+      () async {
+        FlutterSecureStorage.setMockInitialValues({});
+        const attemptId = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+        const staleAttemptId = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA';
+        final original = SessionRegistry.empty().upsertAndActivate(
+          token: 'alice-token',
+          did: 'did:plc:alice',
+          handle: 'alice.test',
+        );
+        final originalContainer = ProviderContainer();
+        await originalContainer
+            .read(projectBlueskyConsentProvider.notifier)
+            .begin(
+              draftId: 'prepared-project',
+              revision: 4,
+              source: original.activeLease!,
+              attemptId: attemptId,
+            );
+        originalContainer.dispose();
+        final pending = PendingHandoff.fromMap({
+          'token': 'granted-token',
+          'did': 'did:plc:alice',
+          'handle': 'alice.test',
+          'receiptId': 'bluesky-receipt',
+          'confirmBy': '2026-12-13T01:00:00Z',
+          'purpose': 'blueskyCrossPost',
+          'sourceTokenHash': base64Url
+              .encode(
+                sha256.convert(utf8.encode('alice-token')).bytes,
+              )
+              .replaceAll('=', ''),
+          'attemptId': matches ? attemptId : staleAttemptId,
+        });
+        final storage = _FakeRegistryStorage(
+          afterRestart ? original.stageHandoff(pending) : original,
+        );
+        final handoff = _FakeHandoffApi(onExchange: (_) async => pending);
+        final container = _container(
+          handoff: handoff,
+          registryStorage: storage,
+        );
+
+        final controller = container.read(authControllerProvider.notifier);
+        if (afterRestart) {
+          await controller.resumePendingHandoff();
+        } else {
+          await controller.completeFromDeepLink('authorization-code');
+        }
+
+        expect(
+          handoff.exchangedCodes,
+          afterRestart ? <String>[] : ['authorization-code'],
+        );
+        expect(handoff.confirmations, hasLength(matches ? 1 : 0));
+        expect(storage.value.pendingHandoff, isNull);
+        expect(
+          storage.value.sessions['did:plc:alice']!.token,
+          matches ? 'granted-token' : 'alice-token',
+        );
+        final returned = container.read(projectBlueskyConsentProvider);
+        if (matches) {
+          expect(returned?.draftId, 'prepared-project');
+          expect(returned?.revision, 4);
+          expect(returned?.authorized, isTrue);
+          expect(returned?.lease, storage.value.activeLease);
+        } else {
+          if (!afterRestart) expect(storage.writeCount, 0);
+          expect(returned, isNull);
+          expect(
+            container.read(authControllerProvider).error,
+            isA<SignInTimedOut>(),
+          );
+        }
+      },
+    );
+  }
 
   test(
     'server-invalid stored receipt is discarded without activation',

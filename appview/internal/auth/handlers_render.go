@@ -36,6 +36,8 @@ var errorPageTmpl = template.Must(template.New("err").Parse(`<!doctype html>
 type callbackPageData struct {
 	Code             string
 	Failure          RegistrationFailureCode
+	BlueskyFailure   string
+	BlueskyAttemptID string
 	DeepLinkURL      string
 	VerifiedLinkURL  string
 	AndroidIntentURL string
@@ -43,8 +45,18 @@ type callbackPageData struct {
 	Nonce            string
 }
 
+func (data callbackPageData) FailureCode() string {
+	if data.BlueskyFailure != "" {
+		return data.BlueskyFailure
+	}
+	return string(data.Failure)
+}
+
 func renderCallbackHTML(w http.ResponseWriter, data callbackPageData) error {
 	if data.Failure != "" && (!data.Failure.valid() || data.Code != "") {
+		return ErrOAuthFlowInvalid
+	}
+	if data.BlueskyFailure != "" && (!validBlueskyFailureCode(data.BlueskyFailure) || data.BlueskyAttemptID == "" || data.Code != "" || data.Failure != "") {
 		return ErrOAuthFlowInvalid
 	}
 	if data.DeepLinkURL != "" && data.LoopbackURI != "" {
@@ -107,11 +119,18 @@ func trustedRegistrationFailurePageData(
 		metadata.RequestState != AuthRequestReady || metadata.ExpiresAt.IsZero() || !now.Before(metadata.ExpiresAt) {
 		return callbackPageData{}, ErrOAuthFlowInvalid
 	}
-	data := callbackPageData{Failure: code}
+	return callbackFailureDestination(callbackPageData{Failure: code}, metadata, verifiedURL, allowDev)
+}
+
+func callbackFailureDestination(data callbackPageData, metadata AuthRequestMetadata, verifiedURL string, allowDev bool) (callbackPageData, error) {
+	values := url.Values{"error": {data.FailureCode()}}
+	if data.BlueskyFailure != "" {
+		values.Set("attemptId", data.BlueskyAttemptID)
+	}
 	var err error
 	switch metadata.HandoffMode {
 	case HandoffVerifiedLink:
-		data.DeepLinkURL, err = verifiedCompletionURL(verifiedURL, url.Values{"error": {string(code)}})
+		data.DeepLinkURL, err = verifiedCompletionURL(verifiedURL, values)
 	case HandoffLoopback:
 		if !loopbackRedirectPattern.MatchString(metadata.LoopbackURI) {
 			return callbackPageData{}, ErrOAuthFlowInvalid
@@ -121,7 +140,7 @@ func trustedRegistrationFailurePageData(
 		if !allowDev {
 			return callbackPageData{}, ErrOAuthFlowInvalid
 		}
-		data.DeepLinkURL, err = devSchemeCompletionURL("/auth/complete", url.Values{"error": {string(code)}})
+		data.DeepLinkURL, err = devSchemeCompletionURL("/auth/complete", values)
 	default:
 		err = ErrOAuthFlowInvalid
 	}
@@ -188,7 +207,7 @@ var callbackTmpl = template.Must(template.New("cb").Funcs(template.FuncMap{
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f5efe4">
-<title>CraftSky — {{if .Failure}}return to the app{{else}}signed in{{end}}</title>
+<title>CraftSky — {{if .FailureCode}}return to the app{{else}}signed in{{end}}</title>
 <style nonce="{{.Nonce}}">
 :root {
     color-scheme: light;
@@ -296,9 +315,9 @@ h1 {
 <main>
 <section class="card" aria-labelledby="page-title">
 <div class="brand"><img class="brand-mark" src="{{brandLogo}}" alt="" width="40" height="40"><span>CraftSky</span></div>
-<p class="eyebrow">{{if .Failure}}One more step{{else}}All stitched up{{end}}</p>
-<h1 id="page-title">{{if .Failure}}Return to CraftSky.{{else}}You're signed in.{{end}}</h1>
-<p class="message">{{if .Failure}}Registration did not finish. Open CraftSky to continue.{{else if .VerifiedLinkURL}}Your session is ready. Open the app to continue.{{else if .DeepLinkURL}}Returning you to the app.{{else}}Authentication is complete. You can close this tab.{{end}}</p>
+<p class="eyebrow">{{if .FailureCode}}One more step{{else}}All stitched up{{end}}</p>
+<h1 id="page-title">{{if .FailureCode}}Return to CraftSky.{{else}}You're signed in.{{end}}</h1>
+<p class="message">{{if .BlueskyFailure}}Bluesky authorization did not finish. Open CraftSky to continue.{{else if .Failure}}Registration did not finish. Open CraftSky to continue.{{else if .VerifiedLinkURL}}Your session is ready. Open the app to continue.{{else if .DeepLinkURL}}Returning you to the app.{{else}}Authentication is complete. You can close this tab.{{end}}</p>
 {{if .VerifiedLinkURL}}<a class="cta" href="{{.VerifiedLinkURL}}"{{if .AndroidIntentURL}} data-android-intent="{{.AndroidIntentURL}}"{{end}}>Open CraftSky</a>{{end}}
 {{if .VerifiedLinkURL}}<p class="note">You can close this tab after CraftSky opens.</p>{{end}}
 {{if .AndroidIntentURL}}<details class="note">
@@ -322,7 +341,7 @@ window.location.replace({{.DeepLinkURL}});
 fetch({{.LoopbackURI}}, {
     method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({{if .Failure}}{error: {{.Failure}}}{{else}}{code: {{.Code}}}{{end}})
+    body: JSON.stringify({{if .FailureCode}}{error: {{.FailureCode}}{{if .BlueskyAttemptID}}, attemptId: {{.BlueskyAttemptID}}{{end}}}{{else}}{code: {{.Code}}}{{end}})
 }).finally(function(){ document.body.insertAdjacentHTML("beforeend", "<p>Done.</p>"); });
 {{end}}
 </script>

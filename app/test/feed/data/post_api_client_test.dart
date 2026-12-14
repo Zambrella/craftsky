@@ -1,6 +1,7 @@
 import 'package:craftsky_app/bootstrap.dart';
 import 'package:craftsky_app/feed/data/api_post_repository.dart';
 import 'package:craftsky_app/feed/data/post_api_client.dart';
+import 'package:craftsky_app/feed/models/bluesky_cross_post.dart';
 import 'package:craftsky_app/feed/models/create_post_image.dart';
 import 'package:craftsky_app/feed/models/instagram_post_import_source.dart';
 import 'package:craftsky_app/feed/models/post.dart';
@@ -124,6 +125,66 @@ void main() {
   );
 
   group('PostApiClient.createPost', () {
+    test('only known failure reasons change the Bluesky outcome', () {
+      for (final (status, reason, expected) in [
+        (
+          'failed',
+          'permission_required',
+          BlueskyCrossPostOutcome.permissionRequired,
+        ),
+        (
+          'failed',
+          'project_restricted',
+          BlueskyCrossPostOutcome.projectRestricted,
+        ),
+        ('failed', 'unknown', BlueskyCrossPostOutcome.failed),
+        (
+          'unconfirmed',
+          'project_restricted',
+          BlueskyCrossPostOutcome.unconfirmed,
+        ),
+      ]) {
+        expect(
+          BlueskyCrossPostOutcome.fromResponse({
+            'status': status,
+            'reason': reason,
+          }),
+          expected,
+        );
+      }
+    });
+
+    test('accepts CraftSky and decodes a separate Bluesky failure', () async {
+      final dio = buildDio();
+      final project = commonOnlyProject();
+      DioAdapter(dio: dio).onPost(
+        '/v1/posts',
+        (server) => server.reply(201, {
+          ...samplePost(),
+          'blueskyCrossPost': {'status': 'failed'},
+        }),
+        data: {
+          'text': 'hello',
+          'langs': createLangs,
+          'sponsored': false,
+          'project': project.toCreateMap(),
+          'blueskyCrossPost': {'text': ''},
+        },
+      );
+      BlueskyCrossPostOutcome? outcome;
+      final post = await PostApiClient(dio).createPost(
+        text: 'hello',
+        langs: createLangs,
+        sponsored: false,
+        operationKey: createOperationKey,
+        project: project,
+        blueskyCrossPost: const BlueskyCrossPostRequest(text: ''),
+        onBlueskyOutcome: (value) => outcome = value,
+      );
+      expect(post.text, 'hello');
+      expect(outcome, BlueskyCrossPostOutcome.failed);
+    });
+
     test('keeps an undecodable accepted create response unresolved', () async {
       final dio = buildDio();
       DioAdapter(dio: dio).onPost(

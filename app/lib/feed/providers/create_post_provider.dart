@@ -5,6 +5,7 @@ import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
 import 'package:craftsky_app/feed/data/post_api_client.dart';
 import 'package:craftsky_app/feed/data/post_repository.dart';
+import 'package:craftsky_app/feed/models/bluesky_cross_post.dart';
 import 'package:craftsky_app/feed/models/create_post_external.dart';
 import 'package:craftsky_app/feed/models/create_post_image.dart';
 import 'package:craftsky_app/feed/models/create_post_video.dart';
@@ -71,6 +72,8 @@ class CreatePost extends _$CreatePost {
     CreatePostVideo? video,
     List<Map<String, dynamic>>? facets,
     InstagramPostImportSource? instagramImport,
+    BlueskyCrossPostRequest? blueskyCrossPost,
+    void Function(BlueskyCrossPostOutcome)? onBlueskyOutcome,
     ActiveAccountLease? ownership,
     bool allowVideoBlobRecovery = false,
     InstagramPublicationCheckpoint? checkpointInstagramPublication,
@@ -84,6 +87,17 @@ class CreatePost extends _$CreatePost {
         : (jsonDecode(jsonEncode(facets)) as List)
               .map((item) => Map<String, dynamic>.from(item as Map))
               .toList(growable: false);
+    final blueskyFacets = blueskyCrossPost?.facets;
+    final frozenBluesky = blueskyCrossPost == null
+        ? null
+        : BlueskyCrossPostRequest(
+            text: blueskyCrossPost.text,
+            facets: blueskyFacets == null
+                ? null
+                : (jsonDecode(jsonEncode(blueskyFacets)) as List)
+                      .map((item) => Map<String, dynamic>.from(item as Map))
+                      .toList(growable: false),
+          );
     final request = PostApiClient.createRequestBody(
       text: text,
       langs: frozenLangs,
@@ -98,8 +112,10 @@ class CreatePost extends _$CreatePost {
       video: video,
       facets: frozenFacets,
       instagramImport: instagramImport,
+      blueskyCrossPost: frozenBluesky,
     );
     InstagramImportPublication? frozenImport;
+    var blueskyOutcome = BlueskyCrossPostOutcome.unconfirmed;
     return await _publish(
       ownership: ownership,
       instagramImport: instagramImport,
@@ -134,6 +150,8 @@ class CreatePost extends _$CreatePost {
           video: video,
           facets: frozenFacets,
           instagramImport: instagramImport,
+          blueskyCrossPost: frozenBluesky,
+          onBlueskyOutcome: (outcome) => blueskyOutcome = outcome,
         );
       },
       beforeSend: checkpointInstagramPublication == null
@@ -154,6 +172,9 @@ class CreatePost extends _$CreatePost {
       project: project,
       langs: frozenLangs,
       allowVideoBlobRecovery: allowVideoBlobRecovery,
+      onAccepted: frozenBluesky == null
+          ? null
+          : () => onBlueskyOutcome?.call(blueskyOutcome),
     );
   }
 
@@ -184,6 +205,7 @@ class CreatePost extends _$CreatePost {
     List<String>? langs,
     bool allowVideoBlobRecovery = false,
     bool isProjectUpdate = false,
+    void Function()? onAccepted,
   }) async {
     final reporter = GuardedErrorReporter(ref.read(errorReporterProvider));
     final operationOwnership = ownership ?? captureActiveAccountOperation(ref);
@@ -364,6 +386,7 @@ class CreatePost extends _$CreatePost {
         // ordinary publication overlay would show them as new home feed posts.
         _invalidatePostMutationReads(ref, post);
       }
+      onAccepted?.call();
       state = AsyncData<Post?>(post);
       return post;
     }

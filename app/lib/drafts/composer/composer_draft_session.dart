@@ -21,6 +21,8 @@ final class ComposerDraftSession {
 
   LocalPostDraft? get draft => _origin.draft;
 
+  void acceptSnapshot(LocalPostDraft saved) => _origin.acceptSnapshot(saved);
+
   Future<void> setInstagramPublication({
     required InstagramPublicationDraftRepository repository,
     required InstagramImportPublication? publication,
