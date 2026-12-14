@@ -110,6 +110,10 @@ test.describe('without JavaScript', () => {
   test('the platform and Instagram links work without JavaScript', async ({ page }) => {
     await page.route('https://www.youtube-nocookie.com/**', route => route.abort());
     await page.goto('/');
+    const help = page.getByRole('contentinfo').getByRole('link', { name: 'Help Centre' });
+    await expect(help).toBeVisible();
+    await expect(help).toHaveAttribute('href', 'https://lichen.wiki/@craftsky.social/craft-sky');
+    await expect(help).toHaveAttribute('target', '_blank');
     const article = page.locator('#how-it-works').getByRole('link', { name: 'Moving from Instagram to CraftSky?' });
     await expect(article).toHaveAttribute('href', 'https://leaflet.pub/p/did:plc:lmmx63zcns6gewgxqfdt4kof/3n35tu6qyxc2i');
     const faq = page.locator('#faq');

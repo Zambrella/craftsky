@@ -37,6 +37,7 @@ export const settingsGroups = [
 	{
 		title: 'General',
 		items: [
+			['help', 'Help Centre'],
 			['safety', 'Safety and support'],
 			['moderation', 'Account standing'],
 			['account', 'Account'],
@@ -95,6 +96,7 @@ export function visibleSettingsGroups(restricted: boolean, business: boolean) {
 				([slug]) =>
 					(!restricted ||
 						[
+							'help',
 							'safety',
 							'moderation',
 							'account',

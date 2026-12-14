@@ -3027,6 +3027,8 @@
   "@mutualFollowersEmptySubtitle": { "description": "Explanation for a stale-empty mutual-follower list." },
   "settingsAccount": "Account",
   "@settingsAccount": { "description": "Settings row opening account settings." },
+  "settingsHelpCentre": "Help Centre",
+  "@settingsHelpCentre": { "description": "Settings link to CraftSky’s help guides." },
   "settingsAbout": "About",
   "@settingsAbout": { "description": "Settings row opening About." },
   "settingsTerms": "Terms",

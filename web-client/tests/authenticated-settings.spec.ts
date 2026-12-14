@@ -310,6 +310,22 @@ test('notification changes patch only the chosen category and field', async ({
 	await expect(moderation.getByRole('combobox')).toHaveCount(0);
 	expect(requests.every((row) => row.owner === alice.did)).toBe(true);
 });
+test('Help Centre opens the public CraftSky guides in a new tab', async ({
+	page
+}) => {
+	await page.goto('/settings');
+	const help = page
+		.getByRole('navigation', { name: 'General' })
+		.getByRole('link', { name: 'Help Centre' });
+	await expect(help).toBeVisible();
+	await expect(help).toHaveAttribute(
+		'href',
+		'https://lichen.wiki/@craftsky.social/craft-sky'
+	);
+	await expect(help).toHaveAttribute('target', '_blank');
+	await expect(help).toHaveAttribute('rel', 'noopener noreferrer');
+});
+
 test('business details saves with the latest CID and preserves products and unknown catalog values', async ({
 	page
 }) => {

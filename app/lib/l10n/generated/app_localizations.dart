@@ -6997,6 +6997,12 @@ abstract class AppLocalizations {
   /// **'Account'**
   String get settingsAccount;
 
+  /// Settings link to CraftSky’s help guides.
+  ///
+  /// In en, this message translates to:
+  /// **'Help Centre'**
+  String get settingsHelpCentre;
+
   /// Settings row opening About.
   ///
   /// In en, this message translates to:

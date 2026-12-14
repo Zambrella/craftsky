@@ -295,6 +295,15 @@ class SettingsPage extends ConsumerWidget {
           _SectionLabel(l10n.settingsSectionGeneral),
           SettingsRowTile(
             descriptor: const SettingsRowDescriptor(
+              id: SettingsRowId.helpCentre,
+              kind: SettingsRowKind.externalLink,
+            ),
+            label: l10n.settingsHelpCentre,
+            leading: CraftskyIcons.help,
+            onTap: () => unawaited(_openLink(context, settingsHelpCentreUri)),
+          ),
+          SettingsRowTile(
+            descriptor: const SettingsRowDescriptor(
               id: SettingsRowId.safety,
               kind: SettingsRowKind.disclosure,
             ),
@@ -336,7 +345,7 @@ class SettingsPage extends ConsumerWidget {
             ),
             label: l10n.navigationFeedback,
             leading: CraftskyIcons.comment,
-            onTap: () => unawaited(_openFeedback(context)),
+            onTap: () => unawaited(_openLink(context, settingsSupportUri)),
           ),
           const Divider(),
           const SignOutTile(),
@@ -346,11 +355,8 @@ class SettingsPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _openFeedback(BuildContext context) async {
-    final opened = await tryLaunchSettingsLink(
-      settingsSupportUri,
-      launchExternalLink,
-    );
+  Future<void> _openLink(BuildContext context, Uri uri) async {
+    final opened = await tryLaunchSettingsLink(uri, launchExternalLink);
     if (!opened && context.mounted) {
       context.showError(AppLocalizations.of(context).navigationLinkOpenError);
     }

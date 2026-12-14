@@ -2,7 +2,11 @@ import 'package:craftsky_app/settings/settings_links.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('legal destinations are canonical HTTPS URLs', () {
+  test('settings destinations are canonical HTTPS URLs', () {
+    expect(
+      settingsHelpCentreUri.toString(),
+      'https://lichen.wiki/@craftsky.social/craft-sky',
+    );
     expect(settingsTermsUri, Uri.https('craftsky.social', '/terms'));
     expect(settingsPrivacyUri, Uri.https('craftsky.social', '/privacy'));
     expect(

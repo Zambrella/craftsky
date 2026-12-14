@@ -4030,6 +4030,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAccount => 'Account';
 
   @override
+  String get settingsHelpCentre => 'Help Centre';
+
+  @override
   String get settingsAbout => 'About';
 
   @override

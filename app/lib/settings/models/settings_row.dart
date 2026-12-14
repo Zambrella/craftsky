@@ -10,6 +10,7 @@ enum SettingsSectionId {
 }
 
 enum SettingsRowId {
+  helpCentre,
   safety,
   switchAccount,
   appearance,
@@ -146,6 +147,10 @@ const settingsSections = <SettingsSectionDescriptor>[
   SettingsSectionDescriptor(
     id: SettingsSectionId.general,
     rows: [
+      SettingsRowDescriptor(
+        id: SettingsRowId.helpCentre,
+        kind: SettingsRowKind.externalLink,
+      ),
       SettingsRowDescriptor(
         id: SettingsRowId.safety,
         kind: SettingsRowKind.disclosure,

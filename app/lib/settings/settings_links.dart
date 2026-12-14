@@ -1,5 +1,8 @@
 import 'package:craftsky_app/shared/link/external_link.dart';
 
+final Uri settingsHelpCentreUri = Uri.parse(
+  'https://lichen.wiki/@craftsky.social/craft-sky',
+);
 final settingsTermsUri = Uri.https('craftsky.social', '/terms');
 final settingsPrivacyUri = Uri.https('craftsky.social', '/privacy');
 final Uri communityGuidelinesUri = Uri.parse(

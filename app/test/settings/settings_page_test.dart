@@ -563,6 +563,7 @@ const _regularSettingsRows = <SettingsRowId>[
   SettingsRowId.mutedAccounts,
   SettingsRowId.blockedAccounts,
   SettingsRowId.findPeopleFromInstagram,
+  SettingsRowId.helpCentre,
   SettingsRowId.safety,
   SettingsRowId.accountStanding,
   SettingsRowId.account,

@@ -37,6 +37,11 @@
 	);
 	let section = $derived(parts[0] || '');
 	let instagramView = $derived(section === 'instagram' ? parts[1] : undefined);
+	const externalLinks: Partial<Record<string, string>> = {
+		help: 'https://lichen.wiki/@craftsky.social/craft-sky',
+		feedback:
+			'https://userinput.app/s/did:plc:lmmx63zcns6gewgxqfdt4kof/3mpr5izppvt2k?lang=en'
+	};
 	const menu = new Work('settings.SettingsWorkspace.action');
 	let restricted = $state(false),
 		profile = $state<Profile>();
@@ -191,7 +196,7 @@
 						<h2 class="section-label">{group.title}</h2>
 						<nav class="nav-list" aria-label={group.title}>
 							{#each group.items as [slug, label]}{@const external =
-									slug === 'feedback'}<a
+									externalLinks[slug]}<a
 									class="settings-tile"
 									class:coming-soon={!subscriptionsEnabled() &&
 										slug === 'growth'}
@@ -204,15 +209,14 @@
 											void premium.require(label);
 										}
 									}}
-									href={external
-										? 'https://userinput.app/s/did:plc:lmmx63zcns6gewgxqfdt4kof/3mpr5izppvt2k?lang=en'
-										: slug === 'safety'
+									href={external ??
+										(slug === 'safety'
 											? '/safety'
 											: slug === 'notifications'
 												? '/notifications/settings'
 												: slug === 'manage-feeds'
 													? '/feed/manage?from=settings'
-													: `/settings/${slug}`}
+													: `/settings/${slug}`)}
 									target={external ? '_blank' : undefined}
 									rel={external ? 'noopener noreferrer' : undefined}
 									><span class="tile-leading"
