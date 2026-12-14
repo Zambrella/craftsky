@@ -1,5 +1,20 @@
 # Web Client Changelog
 
+## 1.18.0 - 2026-12-14
+
+- feat(chat): add replies, reactions, and richer messaging
+- fix(ci): update AppView Go security pins
+- feat(web-client): add mobile app store links
+- feat(home): add customizable home feeds
+- fix(web-client): preserve craft URLs when changing filters
+- feat(projects): add cross-stitch as a project craft
+- fix: report project publish validation failures
+- fix(observability): improve production issue diagnostics
+- fix(web): enable spellcheck on text fields
+- feat(projects): add Bluesky cross-posting for project updates
+- feat(settings): add Help Centre links across clients
+- fix(chat): improve message actions and reactions
+
 ## 1.17.1 - 2026-12-11
 
 - docs(safety): welcome political and social expression
