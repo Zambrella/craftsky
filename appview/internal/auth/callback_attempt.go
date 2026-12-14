@@ -38,7 +38,11 @@ func (attempt CallbackAttempt) validFor(owner syntax.DID, sessionID string) bool
 }
 
 func (attempt CallbackAttempt) permitsConsumerHandoff() bool {
-	return attempt.permitsOrdinaryOnboarding() || attempt.Purpose == ChatOAuthPurpose
+	return attempt.permitsOrdinaryOnboarding() || attempt.Purpose.isOptionalConsent()
+}
+
+func (purpose OAuthPurpose) isOptionalConsent() bool {
+	return purpose == ChatOAuthPurpose || purpose == BlueskyCrossPostOAuthPurpose
 }
 
 func (attempt CallbackAttempt) permitsOrdinaryOnboarding() bool {

@@ -36,14 +36,10 @@ func ChatAuthorizationHandlerWithBrowser(starter ChatAuthorizationStarter, allow
 			return
 		}
 		var request struct {
-			HandoffMode HandoffMode `json:"handoffMode"`
-			Loopback    string      `json:"loopbackRedirectUri,omitempty"`
-			PushEnabled *bool       `json:"pushEnabled,omitempty"`
-			Browser     string      `json:"browserRedirectUri,omitempty"`
+			ownerConsentHandoff
+			PushEnabled *bool `json:"pushEnabled,omitempty"`
 		}
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&request); err != nil {
+		if err := decodeOwnerConsentRequest(w, r, &request); err != nil {
 			var large *http.MaxBytesError
 			if errors.As(err, &large) {
 				fail(413, "body_too_large", "messaging request too large")
@@ -52,40 +48,13 @@ func ChatAuthorizationHandlerWithBrowser(starter ChatAuthorizationStarter, allow
 			}
 			return
 		}
-		if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-			fail(400, "invalid_request", "invalid messaging authorization")
+		target, err := request.destination(allowDev, webAppOrigin)
+		if err != nil {
+			fail(400, "invalid_handoff_mode", err.Error())
 			return
 		}
-		if request.HandoffMode != HandoffVerifiedLink && request.HandoffMode != HandoffLoopback && request.HandoffMode != HandoffBrowser && !(request.HandoffMode == HandoffDevScheme && allowDev) {
-			fail(400, "invalid_handoff_mode", "handoff mode unavailable")
-			return
-		}
-
-		if request.HandoffMode == HandoffBrowser {
-			if request.Loopback != "" || ValidateBrowserCompletionURI(request.Browser, webAppOrigin, BrowserLoginCompletionPath) != nil {
-				fail(400, "invalid_handoff_mode", "invalid browser handoff")
-				return
-			}
-			request.Loopback = request.Browser
-		} else if request.Browser != "" {
-			fail(400, "invalid_handoff_mode", "unexpected browser handoff")
-			return
-		}
-		if request.HandoffMode == HandoffLoopback {
-			if _, err := exactLoopbackOrigin(request.Loopback); err != nil {
-				fail(400, "invalid_handoff_mode", "invalid loopback handoff")
-				return
-			}
-		} else if request.HandoffMode != HandoffBrowser && request.Loopback != "" {
-			fail(400, "invalid_handoff_mode", "unexpected loopback handoff")
-			return
-		}
-		owner, ownerOK := ctxkeys.GetDID(r.Context())
-		parent, parentOK := ctxkeys.GetOAuthSessionID(r.Context())
-		device, deviceOK := ctxkeys.GetDeviceID(r.Context())
-		hash, hashOK := ctxkeys.GetChildTokenHash(r.Context())
-		bearer := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-		if !ownerOK || !parentOK || !deviceOK || !hashOK || bearer == "" || sha256.Sum256([]byte(bearer)) != hash {
+		info, bearer, device, ok := ownerConsentSession(r)
+		if !ok {
 			fail(401, "unauthorized", "authentication required")
 			return
 		}
@@ -93,7 +62,7 @@ func ChatAuthorizationHandlerWithBrowser(starter ChatAuthorizationStarter, allow
 			fail(503, "chat_unavailable", "messaging authorization unavailable")
 			return
 		}
-		redirect, err := starter.StartChatAuthorization(r.Context(), AuthInfo{DID: owner, SessionID: parent, ChildTokenHash: hash}, bearer, request.HandoffMode, request.Loopback, device, request.PushEnabled)
+		redirect, err := starter.StartChatAuthorization(r.Context(), info, bearer, request.HandoffMode, target, device, request.PushEnabled)
 		if err != nil {
 			if errors.Is(err, ErrOAuthFlowInvalid) {
 				fail(401, "unauthorized", "messaging authorization expired")
@@ -103,10 +72,65 @@ func ChatAuthorizationHandlerWithBrowser(starter ChatAuthorizationStarter, allow
 			fail(503, "chat_unavailable", "messaging authorization unavailable")
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(struct {
+		writeConsentJSON(w, struct {
 			AuthURL string `json:"authUrl"`
 		}{redirect})
 	})
+}
+
+type ownerConsentHandoff struct {
+	HandoffMode HandoffMode `json:"handoffMode"`
+	Loopback    string      `json:"loopbackRedirectUri,omitempty"`
+	Browser     string      `json:"browserRedirectUri,omitempty"`
+}
+
+func (request ownerConsentHandoff) destination(allowDev bool, webAppOrigin string) (string, error) {
+	switch request.HandoffMode {
+	case HandoffBrowser:
+		if request.Loopback != "" || ValidateBrowserCompletionURI(request.Browser, webAppOrigin, BrowserLoginCompletionPath) != nil {
+			return "", errors.New("invalid browser handoff")
+		}
+		return request.Browser, nil
+	case HandoffLoopback, HandoffVerifiedLink, HandoffDevScheme:
+		if request.HandoffMode == HandoffDevScheme && !allowDev {
+			return "", errors.New("handoff mode unavailable")
+		}
+		if request.Browser != "" {
+			return "", errors.New("unexpected browser handoff")
+		}
+		if request.HandoffMode == HandoffLoopback {
+			if _, err := exactLoopbackOrigin(request.Loopback); err != nil {
+				return "", errors.New("invalid loopback handoff")
+			}
+			return request.Loopback, nil
+		}
+		if request.Loopback != "" {
+			return "", errors.New("unexpected loopback handoff")
+		}
+		return "", nil
+	default:
+		return "", errors.New("handoff mode unavailable")
+	}
+}
+
+func decodeOwnerConsentRequest(w http.ResponseWriter, r *http.Request, request any) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(request); err != nil {
+		return err
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("unexpected authorization request data")
+	}
+	return nil
+}
+
+func ownerConsentSession(r *http.Request) (AuthInfo, string, string, bool) {
+	owner, ownerOK := ctxkeys.GetDID(r.Context())
+	parent, parentOK := ctxkeys.GetOAuthSessionID(r.Context())
+	device, deviceOK := ctxkeys.GetDeviceID(r.Context())
+	hash, hashOK := ctxkeys.GetChildTokenHash(r.Context())
+	bearer := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	ok := ownerOK && parentOK && deviceOK && hashOK && bearer != "" && sha256.Sum256([]byte(bearer)) == hash
+	return AuthInfo{DID: owner, SessionID: parent, ChildTokenHash: hash}, bearer, device, ok
 }

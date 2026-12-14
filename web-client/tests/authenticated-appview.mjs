@@ -545,6 +545,8 @@ createServer(async (req, res) => {
 			const deletion = deletions.get(flow.jobId);
 			callback.searchParams.set('job-id', flow.jobId);
 			callback.searchParams.set('proof', deletion.proof);
+		} else if (flow.kind === 'blueskyCrossPost' && control.blueskyDenial) {
+			callback.searchParams.set('error', 'bluesky_consent_denied');
 		} else callback.searchParams.set('code', flow.code);
 		authEvents.push({ stage: 'provider', name: flow.name });
 		res.writeHead(303, {
@@ -557,23 +559,30 @@ createServer(async (req, res) => {
 		[
 			'/v1/auth/login',
 			'/v1/auth/registrations',
-			'/v1/chat/authorization'
+			'/v1/chat/authorization',
+			'/v1/projects/bluesky/authorization'
 		].includes(pathname) &&
 		method === 'POST'
 	) {
 		const body = await fixtureJSON(req),
 			source = req.headers.authorization?.replace('Bearer ', ''),
-			name = pathname.includes('/chat/')
-				? authSessions.get(source)
-				: body.handle === 'bob.test'
-					? 'bob'
-					: 'alice';
+			kind = pathname.includes('/chat/')
+				? 'chat'
+				: pathname.includes('/bluesky/')
+					? 'blueskyCrossPost'
+					: 'login',
+			name =
+				kind !== 'login'
+					? authSessions.get(source)
+					: body.handle === 'bob.test'
+						? 'bob'
+						: 'alice';
 		if (!name) return send(401, { error: 'unauthorized' });
 		const flow = oauthFlow(
 			name,
 			body.browserRedirectUri,
 			req.headers['x-craftsky-device-id'],
-			pathname.includes('/chat/') ? 'chat' : 'login',
+			kind,
 			source
 		);
 		authEvents.push({ stage: 'start', name });
@@ -603,9 +612,9 @@ createServer(async (req, res) => {
 			accountType: 'personal',
 			crafts: ['social.craftsky.feed.defs#sewing'],
 			customisation: { colour: 'cobalt', profileBackground: 'none' },
-			...(flow.kind === 'chat'
+			...(flow.kind === 'chat' || flow.kind === 'blueskyCrossPost'
 				? {
-						purpose: 'chat',
+						purpose: flow.kind,
 						sourceTokenHash: createHash('sha256')
 							.update(flow.sourceToken)
 							.digest('base64url')
@@ -627,6 +636,7 @@ createServer(async (req, res) => {
 			return send(503, { error: 'handoff_unavailable' });
 		}
 		flow.state = 'confirmed';
+		if (flow.kind === 'blueskyCrossPost') control.blueskyGranted = true;
 		authSessions.set(flow.token, flow.name);
 		return send(204);
 	}
@@ -1568,6 +1578,8 @@ createServer(async (req, res) => {
 				.filter((value) => value.author.did === owner)
 				.map((value) => ({ itemKey: value.uri, post: value }))
 		});
+	if (pathname === '/v1/projects/bluesky/status')
+		return send(200, { authorized: control.blueskyGranted === true });
 	if (pathname === '/v1/posts' && method === 'POST') {
 		const key = req.headers['idempotency-key'];
 		if (!key)
@@ -1581,10 +1593,19 @@ createServer(async (req, res) => {
 		const rkey = `created-${[...posts.values()].filter((value) => value.author.did === owner).length}`;
 		const value = post(owner, rkey, body);
 		posts.set(`${owner}/${rkey}`, value);
-		mutations.set(`${owner}/${key}`, { body: JSON.stringify(body), value });
+		const result = body.blueskyCrossPost
+			? {
+					...value,
+					blueskyCrossPost: control.blueskyOutcome || { status: 'posted' }
+				}
+			: value;
+		mutations.set(`${owner}/${key}`, {
+			body: JSON.stringify(body),
+			value: result
+		});
 		if (body.text.startsWith('Ambiguous'))
 			return send(202, { status: 'ambiguous' }, { 'retry-after': '1' });
-		return send(201, value);
+		return send(201, result);
 	}
 	const target = pathname.match(
 		/^\/v1\/posts\/(did:[^/]+)\/([^/]+)(?:\/(.*))?$/

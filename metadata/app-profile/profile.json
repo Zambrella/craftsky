@@ -87,6 +87,7 @@
       "social.craftsky.business.event",
       "app.bsky.actor.profile",
       "app.bsky.actor.link",
+      "app.bsky.feed.post",
       "app.bsky.graph.follow",
       "app.bsky.graph.block",
       "chat.bsky.actor.declaration"

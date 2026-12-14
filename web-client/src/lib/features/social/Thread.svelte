@@ -8,6 +8,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
+		APIError,
 		CraftskyAPI,
 		type PostPresentation,
 		type CommentItem,
@@ -68,6 +69,7 @@
 	);
 	let ancestors = $state<{ state: string; post?: PostPresentation }[]>([]);
 	let focusMessage = $state('');
+	let showingAcceptedProject = false;
 	let collapsed = $state<string[]>(historyView?.value?.collapsed || []);
 	$effect(() => {
 		historyView?.save({ pages: loadedPages, sort, collapsed: [...collapsed] });
@@ -113,10 +115,41 @@
 			async () => {
 				loadingMore = more;
 				try {
-					const root =
-						more || (!loadedPages && snapshot)
-							? post
-							: await api.posts.get(did, rkey);
+					let root = post;
+					if (!more && (loadedPages || !snapshot)) {
+						try {
+							root = await api.posts.get(did, rkey);
+						} catch (error) {
+							if (
+								!guest &&
+								!section &&
+								session?.did === did &&
+								error instanceof APIError &&
+								error.status === 404 &&
+								error.code === 'post_not_found'
+							) {
+								const accepted = publications?.acceptedProjectDetail(did, rkey);
+								if (accepted)
+									return { kind: 'accepted-project' as const, root: accepted };
+							}
+							if (
+								error instanceof APIError &&
+								[401, 403].includes(error.status)
+							)
+								publications?.forgetAcceptedProjectDetail(did, rkey);
+							if (showingAcceptedProject) {
+								post = undefined;
+								showingAcceptedProject = false;
+							}
+							throw error;
+						}
+						if (showingAcceptedProject) {
+							// The indexed read replaces the transient owner view before loading comments.
+							post = root;
+							showingAcceptedProject = false;
+							publications?.observe([root]);
+						}
+					}
 					if (!guest && !section && root && visible(root) && root.reply) {
 						const address = postAddress(root.reply.root.uri);
 						if (address)
@@ -153,6 +186,11 @@
 			(result) => {
 				if (result.kind === 'redirect') {
 					void goto(result.href, { replaceState: true });
+					return;
+				}
+				if (result.kind === 'accepted-project') {
+					post = result.root;
+					showingAcceptedProject = true;
 					return;
 				}
 				loadedPages = more ? loadedPages + 1 : 1;

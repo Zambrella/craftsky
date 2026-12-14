@@ -1,4 +1,4 @@
-import 'dart:ui' show Tristate;
+import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:craftsky_app/auth/models/session_registry.dart';
 import 'package:craftsky_app/auth/providers/secure_token_storage.dart';
@@ -15,13 +15,65 @@ import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:craftsky_app/subscriptions/subscription_build_config.dart';
 import 'package:craftsky_app/subscriptions/widgets/plus_feature_lock.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
+import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../test_support/session_registry_storage.dart';
 
 void main() {
+  testWidgets('Bluesky shows and announces selection without resizing', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    var presses = 0;
+    Widget appWithSelection({bool selected = false}) => _app(
+      ComposerMetadataControls(
+        languages: PostLanguageSelection.fromPrimary('en'),
+        onLanguagesChanged: (_) {},
+        sponsored: false,
+        onSponsoredChanged: (_) {},
+        scheduledAtLocal: null,
+        onSchedulePressed: (_) {},
+        showBluesky: true,
+        blueskySelected: selected,
+        onBlueskyPressed: () => presses++,
+      ),
+    );
+    final control = find.byKey(const Key('composer-bluesky-control'));
+    final check = find.descendant(
+      of: control,
+      matching: find.byIcon(CraftskyIconsBold.check),
+    );
+    await tester.pumpWidget(appWithSelection());
+    final inactiveSize = tester.getSize(control);
+    expect(check, findsNothing);
+
+    await tester.pumpWidget(appWithSelection(selected: true));
+    final bluesky = tester.getSemantics(
+      find.bySemanticsLabel('Share to Bluesky'),
+    );
+    final icon = tester.widget<SvgPicture>(
+      find.descendant(of: control, matching: find.byType(SvgPicture)),
+    );
+    expect(
+      (icon.bytesLoader as SvgAssetLoader).assetName,
+      'assets/atmosphere/bluesky-outline.svg',
+    );
+    expect(check, findsOneWidget);
+    expect(tester.getSize(control), inactiveSize);
+    expect(bluesky.flagsCollection.isSelected, Tristate.isTrue);
+    expect(bluesky.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    bluesky.owner!.performAction(bluesky.id, SemanticsAction.tap);
+    expect(presses, 1);
+
+    await tester.pumpWidget(appWithSelection());
+    expect(check, findsNothing);
+    semantics.dispose();
+  });
+
   testWidgets(
     'AT-007 Free composer schedule prompts for Plus and stays locked',
     (tester) async {

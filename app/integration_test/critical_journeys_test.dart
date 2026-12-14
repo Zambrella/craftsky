@@ -2,17 +2,21 @@ import 'dart:async';
 
 import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
+import 'package:craftsky_app/feed/pages/post_thread_page.dart';
 import 'package:craftsky_app/feed/providers/composer_image_state.dart';
 import 'package:craftsky_app/feed/providers/composer_images_provider.dart';
+import 'package:craftsky_app/feed/providers/post_comment_section_provider.dart';
 import 'package:craftsky_app/feed/widgets/composer_image_attachment_section.dart';
 import 'package:craftsky_app/feed/widgets/post_composer_sheet.dart';
 import 'package:craftsky_app/notifications/models/notification_open_event.dart';
 import 'package:craftsky_app/notifications/providers/notification_runtime_provider.dart';
 import 'package:craftsky_app/profile/pages/profile_page.dart';
+import 'package:craftsky_app/projects/widgets/project_composer_detail_page.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/service_status/data/announcement_dismissal_store.dart';
 import 'package:craftsky_app/service_status/providers/service_status_controller.dart';
+import 'package:craftsky_app/theme/brand_text_field.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -443,70 +447,191 @@ void main() {
     );
   });
 
-  _criticalJourney('project update prefills details and publishes its source', (
-    tester,
-    harness,
-  ) async {
-    await harness.loadPlatformDependencies();
-    await _mountApp(tester, harness);
-    await _pumpUntilFound(tester, find.text('Alice timeline'));
-    await tester.tap(find.byIcon(CraftskyIconsBold.add).hitTestable().first);
-    await _pumpUntilFound(tester, find.text('Project update'));
-    await tester.tap(find.text('Project update'));
-    await _pumpUntilFound(tester, find.text('Birch socks'));
-    await tester.tap(find.text('Birch socks').hitTestable().first);
-    await _pumpUntilFound(tester, find.byType(ProjectComposerSheet));
-    final title = find.byKey(const Key('project-title-input'));
-    expect(tester.widget<TextField>(title).controller!.text, 'Birch socks');
-    final images = tester.widget<ComposerImageAttachmentSection>(
-      find.byType(ComposerImageAttachmentSection),
-    );
-    expect(images.imagesState.images, isEmpty);
-    final body = find.descendant(
-      of: find.byKey(const Key('project-composer-body-editor')),
-      matching: find.byType(TextField),
-    );
-    expect(tester.widget<TextField>(body).controller!.text, isEmpty);
-    await tester.ensureVisible(body);
-    await tester.enterText(body, 'I finished the heel.');
-    FocusManager.instance.primaryFocus?.unfocus();
-    // The transport fixture does not implement PDS blob uploads. Seed the
-    // newly uploaded photo at that boundary and exercise the real post write.
-    final provider = images.imagesProvider! as ComposerImagesProvider;
-    harness.container.read(provider.notifier).seedScheduledImages(const [
-      ComposerImageDraft(
-        id: 'new-photo',
-        fileName: 'heel.jpg',
-        mimeType: 'image/jpeg',
-        altText: 'The sock heel',
-        phase: ImageUploaded(
-          UploadedDraftImage(
-            cid: 'bafy-new-photo',
-            mime: 'image/jpeg',
-            size: 100,
+  for (final shareToBluesky in [false, true]) {
+    _criticalJourney(
+      'project update prefills details and publishes its source'
+      '${shareToBluesky ? ' with a Bluesky share' : ''}',
+      (tester, harness) async {
+        await harness.loadPlatformDependencies();
+        await _mountApp(tester, harness);
+        await _pumpUntilFound(tester, find.text('Alice timeline'));
+        await tester.tap(
+          find.byIcon(CraftskyIconsBold.add).hitTestable().first,
+        );
+        await _pumpUntilFound(tester, find.text('Project update'));
+        await tester.tap(find.text('Project update'));
+        await _pumpUntilFound(tester, find.text('Birch socks'));
+        await tester.tap(find.text('Birch socks').hitTestable().first);
+        await _pumpUntilFound(tester, find.byType(ProjectComposerSheet));
+        final title = find.byKey(const Key('project-title-input'));
+        expect(tester.widget<TextField>(title).controller!.text, 'Birch socks');
+        final images = tester.widget<ComposerImageAttachmentSection>(
+          find.byType(ComposerImageAttachmentSection),
+        );
+        expect(images.imagesState.images, isEmpty);
+        final body = find.descendant(
+          of: find.byKey(const Key('project-composer-body-editor')),
+          matching: find.byType(TextField),
+        );
+        expect(tester.widget<TextField>(body).controller!.text, isEmpty);
+        await tester.ensureVisible(body);
+        await tester.enterText(body, 'I finished the heel.');
+        FocusManager.instance.primaryFocus?.unfocus();
+        if (shareToBluesky) {
+          await tester.pumpAndSettle();
+          final share = find.byKey(const Key('composer-bluesky-control'));
+          await tester.ensureVisible(share);
+          await _pumpUntilFound(tester, share.hitTestable());
+          await tester.tap(share.hitTestable());
+          final caption = find.byKey(const Key('project-bluesky-caption'));
+          await _pumpUntilFound(tester, caption);
+          final route = ModalRoute.of(tester.element(caption));
+          expect(
+            route,
+            isA<MaterialPageRoute<Object?>>().having(
+              (route) => route.fullscreenDialog,
+              'fullscreenDialog',
+              isFalse,
+            ),
+          );
+          expect(
+            find.ancestor(
+              of: caption,
+              matching: find.byType(ProjectComposerDetailPage),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.ancestor(of: caption, matching: find.byType(BrandTextField)),
+            findsOneWidget,
+          );
+          await tester.pumpAndSettle();
+          await tester.pageBack();
+          await _pumpUntilAbsent(tester, caption);
+          await _pumpUntilFound(tester, share.hitTestable());
+          expect(
+            tester.widget<TextField>(body).controller!.text,
+            'I finished the heel.',
+          );
+          await tester.tap(share.hitTestable());
+          await _pumpUntilFound(tester, caption);
+          expect(
+            tester.widget<TextField>(caption).controller!.text,
+            'I finished the heel.',
+          );
+          expect(find.text('Project card preview'), findsOneWidget);
+          await tester.enterText(caption, '  🧶 @bob');
+          final mention = find.text('Bob the knitter').hitTestable();
+          await _pumpUntilFound(tester, mention);
+          await tester.tap(mention);
+          expect(
+            tester.widget<TextField>(caption).controller!.text,
+            '  🧶 @bob.test ',
+          );
+          await tester.enterText(caption, '  🧶 @bob.test #sock');
+          final hashtag = find.text('#SockKnitting').hitTestable();
+          await _pumpUntilFound(tester, hashtag);
+          await tester.tap(hashtag);
+          expect(
+            tester.widget<TextField>(caption).controller!.text,
+            '  🧶 @bob.test #SockKnitting ',
+          );
+          await tester.pumpAndSettle();
+          final keyboardDone = find.byKey(const Key('form-keyboard-done'));
+          if (keyboardDone.hitTestable().evaluate().isNotEmpty) {
+            await tester.tap(keyboardDone.hitTestable());
+          }
+          final confirm = find.byKey(const Key('project-bluesky-confirm'));
+          await _pumpUntilFound(tester, confirm.hitTestable());
+          await tester.tap(confirm.hitTestable());
+          await _pumpUntil(tester, () => caption.evaluate().isEmpty);
+          expect(harness.server.createBodies, isEmpty);
+        }
+        // Seed the uploaded photo at the PDS fixture boundary and exercise the
+        // real post write.
+        final provider = images.imagesProvider! as ComposerImagesProvider;
+        harness.container.read(provider.notifier).seedScheduledImages(const [
+          ComposerImageDraft(
+            id: 'new-photo',
+            fileName: 'heel.jpg',
+            mimeType: 'image/jpeg',
+            altText: 'The sock heel',
+            phase: ImageUploaded(
+              UploadedDraftImage(
+                cid: 'bafy-new-photo',
+                mime: 'image/jpeg',
+                size: 100,
+              ),
+            ),
           ),
-        ),
-      ),
-    ]);
-    await tester.pumpAndSettle();
-    final publish = find.byKey(const Key('project-composer-primary-action'));
-    await tester.tap(publish.hitTestable());
-    await _pumpUntil(tester, () => harness.server.createBodies.isNotEmpty);
-    final post = harness.server.createBodies.single;
-    expect(post['text'], 'I finished the heel.');
-    expect(post['project'], {
-      'common': {
-        'title': 'Birch socks',
-        'craftType': 'social.craftsky.feed.defs#knitting',
-        'status': 'social.craftsky.feed.defs#finished',
+        ]);
+        await tester.pumpAndSettle();
+        final publish = find.byKey(
+          const Key('project-composer-primary-action'),
+        );
+        await tester.tap(publish.hitTestable());
+        await _pumpUntil(tester, () => harness.server.createBodies.isNotEmpty);
+        final post = harness.server.createBodies.single;
+        expect(post['text'], 'I finished the heel.');
+        expect(post['project'], {
+          'common': {
+            'title': 'Birch socks',
+            'craftType': 'social.craftsky.feed.defs#knitting',
+            'status': 'social.craftsky.feed.defs#finished',
+          },
+        });
+        expect(post['projectUpdateSource'], {
+          'makeUri': 'at://did:plc:alice/social.craftsky.feed.post/socks-root',
+          'previousUri':
+              'at://did:plc:alice/social.craftsky.feed.post/socks-update',
+        });
+        if (shareToBluesky) {
+          expect(post['blueskyCrossPost'], {
+            'text': '🧶 @bob.test #SockKnitting',
+            'facets': [
+              {
+                'index': {'byteStart': 5, 'byteEnd': 14},
+                'features': [
+                  {
+                    r'$type': 'app.bsky.richtext.facet#mention',
+                    'did': 'did:plc:bob',
+                  },
+                ],
+              },
+              {
+                'index': {'byteStart': 15, 'byteEnd': 28},
+                'features': [
+                  {
+                    r'$type': 'app.bsky.richtext.facet#tag',
+                    'tag': 'SockKnitting',
+                  },
+                ],
+              },
+            ],
+          });
+          await _pumpUntilFound(
+            tester,
+            find.text('Posted to CraftSky and Bluesky.'),
+          );
+          final detail = find.byType(PostThreadPage);
+          await _pumpUntilFound(tester, detail);
+          expect(
+            tester.widget<PostThreadPage>(detail).rkey.value,
+            'alice-created',
+          );
+          await _pumpUntilFound(
+            tester,
+            find.descendant(of: detail, matching: find.text('Birch socks')),
+          );
+          harness.server.sharedProjectIndexed = true;
+          harness.container.invalidate(postCommentSectionProvider);
+          await _pumpUntilFound(tester, find.text('Indexed Birch socks'));
+        } else {
+          expect(post, isNot(contains('blueskyCrossPost')));
+        }
       },
-    });
-    expect(post['projectUpdateSource'], {
-      'makeUri': 'at://did:plc:alice/social.craftsky.feed.post/socks-root',
-      'previousUri':
-          'at://did:plc:alice/social.craftsky.feed.post/socks-update',
-    });
-  });
+    );
+  }
 }
 
 // Keep socket creation, provider disposal, and awaited server shutdown inside

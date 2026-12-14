@@ -55,9 +55,12 @@ func BuildClientArtifacts(input ClientConfigInput) (ClientArtifacts, error) {
 	if err := ValidateClientScopes(input.Scopes); err != nil {
 		return ClientArtifacts{}, err
 	}
+	if HasEffectiveScopes(input.Scopes, []string{BlueskyPostCreateScope}) {
+		return ClientArtifacts{}, errors.New("optional consent is required for Bluesky post creation")
+	}
 	advertised := append([]string(nil), input.Scopes...)
 	if input.Purpose != ClientPurposeOperator {
-		advertised = advertisedConsumerScopes(input.Scopes)
+		advertised = consumerMetadataScopes(input.Scopes)
 	}
 	var cfg oauth.ClientConfig
 	switch input.Mode {
@@ -68,8 +71,7 @@ func BuildClientArtifacts(input ClientConfigInput) (ClientArtifacts, error) {
 		if input.ClientSecretKey != "" || input.ClientKeyID != "" || input.ClientID.String() != "" || input.JWKSURL.String() != "" {
 			return ClientArtifacts{}, errors.New("localhost OAuth mode cannot configure confidential-client fields")
 		}
-		// Localhost metadata is encoded in the client ID. Its advertised union
-		// must match discovery and consumer PAR; Config.Scopes stays the required base.
+		// Localhost metadata is encoded in the client ID. Config.Scopes stays the required base.
 		cfg = oauth.NewLocalhostConfig(input.CallbackURL.String(), advertised)
 		cfg.Scopes = append([]string(nil), input.Scopes...)
 	case ClientModeConfidential:

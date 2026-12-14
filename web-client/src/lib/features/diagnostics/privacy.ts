@@ -101,6 +101,7 @@ const operationNames = [
 	'settings.SettingsWorkspace.profile',
 	'settings.SettingsWorkspace.access',
 	'composer.languages',
+	'composer.bluesky.authorization',
 	'composer.profile',
 	'composer.capacity',
 	'composer.suggestions',

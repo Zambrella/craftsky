@@ -12,6 +12,7 @@ import 'package:craftsky_app/drafts/models/draft_media_descriptor.dart';
 import 'package:craftsky_app/drafts/models/local_post_draft.dart';
 import 'package:craftsky_app/drafts/providers/local_post_draft_repository_provider.dart';
 import 'package:craftsky_app/feed/data/post_api_client.dart';
+import 'package:craftsky_app/feed/models/bluesky_cross_post.dart';
 import 'package:craftsky_app/feed/models/create_post_image.dart';
 import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/feed/providers/composer_image_state.dart';
@@ -22,16 +23,26 @@ import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
 import 'package:craftsky_app/projects/composer/project_composer_fields.dart';
+import 'package:craftsky_app/projects/data/project_bluesky_api.dart';
 import 'package:craftsky_app/projects/data/project_relationships_api.dart';
 import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
+import 'package:craftsky_app/projects/widgets/project_bluesky_editor.dart';
+import 'package:craftsky_app/projects/widgets/project_composer_detail_page.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
 import 'package:craftsky_app/projects/widgets/project_pattern_editor.dart';
 import 'package:craftsky_app/shared/media/uploaded_image_blob.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
+import 'package:craftsky_app/shared/rich_text/data/facet_suggestion_repository.dart';
+import 'package:craftsky_app/shared/rich_text/data/mock_facet_suggestion_repository.dart';
+import 'package:craftsky_app/shared/rich_text/providers/facet_suggestion_providers.dart';
+import 'package:craftsky_app/shared/rich_text/widgets/facet_autocomplete_editor.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
+import 'package:craftsky_app/theme/brand_text_field.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
+import 'package:craftsky_app/theme/craftsky_icons.dart';
+import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,6 +54,327 @@ import '../../fakes/recording_messenger.dart';
 import '../../feed/fakes/fake_post_repository.dart';
 
 void main() {
+  testWidgets(
+    'AT-003, AT-006 and AT-008 publish the reviewed Bluesky caption',
+    (
+      tester,
+    ) async {
+      final registry = SessionRegistry.empty().upsertAndActivate(
+        token: 'alice-token',
+        did: 'did:plc:alice',
+        handle: 'alice.test',
+      );
+      final messenger = RecordingMessenger();
+      final repo = FakePostRepository(
+        onCreateWithFacets: ({
+          required text,
+          reply,
+          project,
+          images,
+          facets,
+        }) async => _post(text: text, project: project),
+      )..createBlueskyOutcome = BlueskyCrossPostOutcome.projectRestricted;
+      final dio = Dio();
+      addTearDown(dio.close);
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            expect(options.path, '/v1/projects/bluesky/status');
+            handler.resolve(
+              Response<Map<String, dynamic>>(
+                requestOptions: options,
+                data: {'authorized': true},
+              ),
+            );
+          },
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureSessionRegistryStorageProvider.overrideWithValue(
+              _RegistryStorage(registry),
+            ),
+            activeLanguagePreferencesProvider.overrideWith(
+              (ref) => const LanguagePreferences(
+                primaryLanguage: 'en',
+                contentLanguages: ['en'],
+              ),
+            ),
+            facetAutocompleteDebounceProvider.overrideWithValue(Duration.zero),
+            accountSuggestionRepositoryProvider.overrideWithValue(
+              const MockAccountSuggestionRepository(
+                accounts: [
+                  AccountSuggestion(
+                    did: 'did:plc:bob',
+                    handle: 'bob.craftsky.social',
+                    displayName: 'Bob',
+                    avatar: null,
+                    isCraftskyProfile: true,
+                  ),
+                ],
+              ),
+            ),
+            hashtagSuggestionRepositoryProvider.overrideWithValue(
+              const MockHashtagSuggestionRepository(
+                hashtags: [HashtagSuggestion(tag: 'Knitting', postCount: 7)],
+              ),
+            ),
+            projectBlueskyApiProvider.overrideWithValue(ProjectBlueskyApi(dio)),
+            composerImagesProvider('bluesky-composer').overrideWithValue(
+              ComposerImagesState(
+                images: [
+                  ComposerImageDraft(
+                    id: 'image-1',
+                    fileName: 'hoop.jpg',
+                    mimeType: 'image/jpeg',
+                    altText: 'Finished embroidery hoop',
+                    previewBytes: img.encodeJpg(img.Image(width: 1, height: 1)),
+                    phase: const ImageUploaded(
+                      UploadedDraftImage(
+                        cid: 'bafkimage',
+                        mime: 'image/jpeg',
+                        size: 123,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            postRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: MessengerScope(
+            messenger: messenger,
+            child: MaterialApp(
+              theme: AppTheme.lightThemeData,
+              localizationsDelegates: appLocalizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const ProjectComposerSheet(composerId: 'bluesky-composer'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _selectCraft(tester, 'Embroidery');
+      await _goNext(tester);
+      await tester.enterText(_bodyTextField(), 'Finished my hoop');
+      final share = find.byKey(const Key('composer-bluesky-control'));
+      final sharingCheck = find.descendant(
+        of: share,
+        matching: find.byIcon(CraftskyIconsBold.check),
+      );
+      expect(sharingCheck, findsNothing);
+      await tester.ensureVisible(share);
+      await tester.tap(share);
+      await tester.pumpAndSettle();
+
+      final caption = find.byKey(const Key('project-bluesky-caption'));
+      final detail = find.byType(ProjectComposerDetailPage);
+      expect(
+        ModalRoute.of(tester.element(detail)),
+        isA<MaterialPageRoute<ProjectBlueskyEdit>>(),
+      );
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(
+        find.ancestor(of: caption, matching: find.byType(BrandTextField)),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<TextField>(caption).controller!.text,
+        'Finished my hoop',
+      );
+      expect(find.text('Project card preview'), findsOneWidget);
+      expect(find.text('16 of 300 characters'), findsOneWidget);
+      final cover = find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.semanticLabel == 'Finished embroidery hoop',
+      );
+      expect(cover, findsOneWidget);
+      expect(
+        tester
+            .widget<AspectRatio>(
+              find
+                  .ancestor(of: cover, matching: find.byType(AspectRatio))
+                  .first,
+            )
+            .aspectRatio,
+        2,
+      );
+      await tester.enterText(caption, '  A 🧶 @bo');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('@bob.craftsky.social'));
+      await tester.pumpAndSettle();
+      final controller =
+          tester.widget<TextField>(caption).controller!
+              as FacetTextEditingController;
+      expect(controller.text, '  A 🧶 @bob.craftsky.social ');
+
+      await tester.enterText(caption, '${controller.text}#knit');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('#Knitting'));
+      await tester.pumpAndSettle();
+      expect(controller.text, '  A 🧶 @bob.craftsky.social #Knitting ');
+      final captionContext = tester.element(caption);
+      final theme = Theme.of(captionContext);
+      final spans = controller.buildTextSpan(
+        context: captionContext,
+        withComposing: false,
+        style: theme.textTheme.bodyLarge,
+      );
+      expect(
+        spans.children!
+            .whereType<TextSpan>()
+            .where((span) => span.style?.color == theme.colorScheme.primary)
+            .map((span) => span.text),
+        ['@bob.craftsky.social', '#Knitting'],
+      );
+
+      const blueskyCaption =
+          'A 🧶 @bob.craftsky.social #Knitting https://a.test/%ZZ https://b.test';
+      await tester.enterText(
+        caption,
+        '${controller.text}https://a.test/%ZZ https://b.test  ',
+      );
+      await tester.tap(find.byKey(const Key('project-bluesky-confirm')));
+      await tester.pumpAndSettle();
+      await _pumpUntilPostEnabled(tester);
+      expect(sharingCheck, findsOneWidget);
+      final sponsor = find.byKey(const Key('composer-sponsored-control'));
+      await tester.ensureVisible(sponsor);
+      await tester.tap(sponsor);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sponsored'));
+      await tester.pumpAndSettle();
+      expect(caption, findsNothing);
+
+      final postButton = find.widgetWithText(ChunkyButton, 'Post');
+      await tester.tap(postButton);
+      await tester.pumpAndSettle();
+      expect(repo.lastCreateBlueskyCrossPost, isNull);
+      expect(
+        tester.widget<TextField>(caption).controller!.text,
+        '  $blueskyCaption  ',
+      );
+      expect(find.text('Sponsored'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('project-bluesky-confirm')));
+      await tester.pumpAndSettle();
+      await _pumpUntilPostEnabled(tester);
+      await tester.tap(postButton);
+      await tester.pumpAndSettle();
+
+      expect(
+        repo.lastCreateBlueskyCrossPost?.text,
+        'Sponsored\n\n$blueskyCaption',
+      );
+      final facets = repo.lastCreateBlueskyCrossPost!.facets!;
+      expect(facets, [
+        {
+          'index': {'byteStart': 18, 'byteEnd': 38},
+          'features': [
+            {r'$type': 'app.bsky.richtext.facet#mention', 'did': 'did:plc:bob'},
+          ],
+        },
+        {
+          'index': {'byteStart': 39, 'byteEnd': 48},
+          'features': [
+            {r'$type': 'app.bsky.richtext.facet#tag', 'tag': 'Knitting'},
+          ],
+        },
+        {
+          'index': {'byteStart': 68, 'byteEnd': 82},
+          'features': [
+            {r'$type': 'app.bsky.richtext.facet#link', 'uri': 'https://b.test'},
+          ],
+        },
+      ]);
+      expect(
+        messenger.calls,
+        contains((
+          'info',
+          'Posted to CraftSky. The Bluesky post failed because this project '
+              'cannot be shared publicly.',
+          null,
+        )),
+      );
+    },
+  );
+
+  testWidgets('Bluesky detail keeps the count and keyboard Done visible', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.lightThemeData,
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ProjectBlueskyEditor(
+            caption: '  Hello  ',
+            selected: false,
+            sponsored: true,
+            title: 'Woven scarf',
+            description: 'My first weaving project',
+          ),
+        ),
+      ),
+    );
+    expect(find.text('16 of 300 characters'), findsOneWidget);
+    final field = find.byKey(const Key('project-bluesky-caption'));
+    expect(
+      tester.widget<TextField>(field).textInputAction,
+      TextInputAction.newline,
+    );
+
+    final preview = find.byType(Card);
+    expect(
+      find.descendant(of: preview, matching: find.byType(Image)),
+      findsNothing,
+    );
+    final card = tester.widget<Card>(preview);
+    final swatches = Theme.of(tester.element(preview))
+        .extension<BrandSwatchTheme>()!;
+    expect(card.margin, EdgeInsets.zero);
+    expect(card.color, swatches.paper2);
+    expect(
+      card.shape,
+      RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: swatches.borderHair),
+      ),
+    );
+
+    addTearDown(tester.view.resetViewInsets);
+    await tester.enterText(field, 'x' * 300);
+    tester.view.viewInsets = FakeViewPadding(
+      bottom: 300 * tester.view.devicePixelRatio,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('311 of 300 characters'), findsOneWidget);
+    expect(
+      find.text('Use at most 300 characters and 3,000 UTF-8 bytes.'),
+      findsOneWidget,
+    );
+    final done = find.byKey(const Key('form-keyboard-done'));
+    final confirm = find.byKey(const Key('project-bluesky-confirm'));
+    expect(done.hitTestable(), findsOneWidget);
+    expect(confirm, findsNothing);
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isFalse);
+
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ChunkyButton>(
+            find.descendant(of: confirm, matching: find.byType(ChunkyButton)),
+          )
+          .onPressed,
+      isNull,
+    );
+  });
+
   testWidgets('AT-012 saves and reopens refreshed project details and source', (
     tester,
   ) async {

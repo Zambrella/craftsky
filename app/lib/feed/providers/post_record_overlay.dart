@@ -160,8 +160,13 @@ PdsMutationScope postRecordMutationScopeForUri(
         account: AccountKey(ownerDid),
         sessionGeneration: 0,
       );
-  return PdsMutationScope(lease: lease, identity: 'post:$uri');
+  return postRecordMutationScopeForLease(lease, uri);
 }
+
+PdsMutationScope postRecordMutationScopeForLease(
+  AccountSessionLease lease,
+  String uri,
+) => PdsMutationScope(lease: lease, identity: 'post:$uri');
 
 PdsMutationScope postCreateOperationScope(
   ActiveAccountLease? ownership, {

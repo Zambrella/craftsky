@@ -51,6 +51,7 @@ export class ComposerRecovery {
 			text: value.text,
 			langs: value.langs,
 			sponsored: value.sponsored,
+			blueskyCaption: value.blueskyCaption,
 			kind: value.kind,
 			project: value.project,
 			projectUpdateSource: value.projectUpdateSource,
@@ -80,12 +81,15 @@ export class ComposerRecovery {
 		if (value.id !== this.id)
 			throw new UserFacingError('This editor belongs to another draft.');
 	}
-	private enqueue(action: () => Promise<void>): Promise<void> {
+	private enqueue<T>(action: () => Promise<T>): Promise<T> {
 		const result = this.tail.then(action, action);
-		this.tail = result.catch(() => {});
+		this.tail = result.then(
+			() => {},
+			() => {}
+		);
 		return result;
 	}
-	checkpoint(value: Draft): Promise<void> {
+	checkpoint(value: Draft): Promise<string> {
 		this.assert(value);
 		if (!this.active)
 			return Promise.reject(
@@ -96,6 +100,7 @@ export class ComposerRecovery {
 			this.revision = await this.store.save(this.owner, frozen, this.revision);
 			if (!frozen.pending)
 				this.original = { ...frozen, revision: this.revision };
+			return this.revision;
 		});
 	}
 	/** Unsaved edits live only in memory. Discard must never restore a stale row. */

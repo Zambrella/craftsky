@@ -93,6 +93,8 @@ type Config struct {
 // Dependencies is the route-composition boundary. AddRoutes is the only
 // consumer of the complete set; capability registrars receive smaller bundles.
 type Dependencies struct {
+	BlueskyAuthorization     auth.BlueskyAuthorizationStarter
+	BlueskyCapability        auth.BlueskyCapabilityChecker
 	ChatStatus               api.ChatStatusReader
 	ChatSender               api.ChatSender
 	ChatConsumer             api.ChatConsumer
@@ -174,6 +176,7 @@ type Dependencies struct {
 	NewBlobEffects            api.BlobEffectFactory
 	PDSCommands               api.SetCommandExecutor
 	PDSAppendCommands         api.AppendCommandExecutor
+	ProjectBluesky            api.ProjectBlueskyCrossPoster
 	PDSAddressedCommands      api.AddressedCommandExecutor
 	PostEditRecords           api.PostEditRecordReader
 	PDSCompoundCommands       api.CompoundPutCommandExecutor

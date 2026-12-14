@@ -1,0 +1,1 @@
+DROP TABLE bluesky_cross_post_receipts;

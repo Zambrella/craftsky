@@ -53,6 +53,7 @@ import 'package:craftsky_app/search/models/search_sort.dart';
 import 'package:craftsky_app/search/models/search_suggestions.dart';
 import 'package:craftsky_app/search/models/top_hashtags.dart';
 import 'package:craftsky_app/service_status/providers/service_status_controller.dart';
+import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/api/models/login_response.dart';
 import 'package:craftsky_app/shared/api/models/whoami.dart';
 import 'package:craftsky_app/shared/api/providers/dio_provider.dart';
@@ -147,13 +148,21 @@ final class ProviderLogger extends ProviderObserver {
           },
           workflow: workflow,
         );
+    final expected = isExpectedDiagnostic(error, diagnosticContext);
+    // The post overlay hides stale copies of locally deleted posts.
+    final localNotFound =
+        error is ApiBadRequest &&
+        error.code == 'not_found' &&
+        error.details.statusCode == null;
     _log.log(
-      isCanceledDiagnostic(error) ? Level.FINE : Level.WARNING,
+      isCanceledDiagnostic(error) || (expected && localNotFound)
+          ? Level.FINE
+          : Level.WARNING,
       DiagnosticMessage('provider failed', context: diagnosticContext),
       error,
       stackTrace,
     );
-    if (isExpectedDiagnostic(error, diagnosticContext)) {
+    if (expected) {
       return;
     }
 

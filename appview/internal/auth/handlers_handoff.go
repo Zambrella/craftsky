@@ -32,6 +32,7 @@ type handoffExchangeResponse struct {
 	ConfirmBy       string       `json:"confirmBy"`
 	Purpose         OAuthPurpose `json:"purpose,omitempty"`
 	SourceTokenHash string       `json:"sourceTokenHash,omitempty"`
+	AttemptID       string       `json:"attemptId,omitempty"`
 }
 
 type handoffConfirmRequest struct {
@@ -72,7 +73,7 @@ func (h *HTTPHandlers) HandoffExchangeHandler() http.Handler {
 		_ = json.NewEncoder(w).Encode(handoffExchangeResponse{
 			Token: result.Token, DID: result.DID.String(), Handle: result.Handle.String(),
 			ReceiptID: result.ReceiptID, ConfirmBy: result.ConfirmBy.UTC().Format("2006-01-02T15:04:05.999999999Z07:00"),
-			Purpose: result.Purpose, SourceTokenHash: result.SourceTokenHash,
+			Purpose: result.Purpose, SourceTokenHash: result.SourceTokenHash, AttemptID: result.AttemptID,
 		})
 	})
 }

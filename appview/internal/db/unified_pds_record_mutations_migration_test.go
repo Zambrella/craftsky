@@ -316,6 +316,9 @@ func TestUnifiedPDSRecordMutationsMigrationSeparatesCommandPersistenceBoundaries
 func TestUnifiedPDSRecordMutationsMigrationUpDownUp(t *testing.T) {
 	pool := testdb.WithMigratedSchema(t)
 	ctx := context.Background()
+	if err := testdb.ApplyMigrations(ctx, pool, "000146_bluesky_cross_post_receipts.down.sql"); err != nil {
+		t.Fatalf("roll back the receipt dependency: %v", err)
+	}
 	legacyDown, err := testdb.ReadMigration("000075_retire_legacy_set_projections.down.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -371,6 +374,9 @@ func TestUnifiedPDSRecordMutationsMigrationUpDownUp(t *testing.T) {
 		if tableExists(t, pool, table) {
 			t.Errorf("reapplied migration 75 retained %s", table)
 		}
+	}
+	if err := testdb.ApplyMigrations(ctx, pool, "000146_bluesky_cross_post_receipts.up.sql"); err != nil {
+		t.Fatalf("restore the receipt dependency: %v", err)
 	}
 }
 

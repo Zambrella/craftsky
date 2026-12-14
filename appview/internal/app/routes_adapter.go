@@ -30,7 +30,10 @@ func RouteDependencies(deps *Deps) *routes.Dependencies {
 	if deps.Chat.OperationsAvailable() {
 		chatAuthorization, _ = deps.OAuthFlow.(auth.ChatAuthorizationStarter)
 	}
+	blueskyAuthorization, _ := deps.OAuthFlow.(auth.BlueskyAuthorizationStarter)
 	return &routes.Dependencies{
+		BlueskyAuthorization:   blueskyAuthorization,
+		BlueskyCapability:      deps.BlueskyCapability,
 		ChatAuthorization:      chatAuthorization,
 		ChatStatus:             chatStatus,
 		ChatSender:             chatSender,
@@ -142,6 +145,7 @@ func RouteDependencies(deps *Deps) *routes.Dependencies {
 		NewBlobEffects:              deps.NewBlobEffects,
 		PDSCommands:                 deps.PDSCommands,
 		PDSAppendCommands:           deps.PDSAppendCommands,
+		ProjectBluesky:              deps.ProjectBluesky,
 		PDSAddressedCommands:        deps.PDSAddressedCommands,
 		PostEditRecords:             deps.PostEditRecords,
 		PDSCompoundCommands:         deps.PDSCompoundCommands,

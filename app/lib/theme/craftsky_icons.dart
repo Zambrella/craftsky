@@ -156,6 +156,7 @@ abstract final class CraftskyIconsBold {
   static const IconData back = PhosphorIconsBold.arrowLeft;
   static const IconData block = PhosphorIconsBold.prohibit;
   static const IconData camera = PhosphorIconsBold.camera;
+  static const IconData check = PhosphorIconsBold.check;
   static const IconData chooseImage = PhosphorIconsBold.imageSquare;
   static const IconData clear = PhosphorIconsBold.xCircle;
   static const IconData clearCache = PhosphorIconsBold.broom;

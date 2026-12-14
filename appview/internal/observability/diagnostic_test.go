@@ -31,6 +31,38 @@ import (
 	lexiconschema "social.craftsky/appview/internal/lexicon/schema"
 )
 
+func TestExpectedRequestDiagnosticLeavesIssueOwnership(t *testing.T) {
+	var local bytes.Buffer
+	transport := &sentry.MockTransport{}
+	observer := New(Config{
+		SentryDSN: "https://public@example.invalid/1", SentryTransport: transport,
+		Logger: slog.New(slog.NewJSONHandler(&local, nil)),
+	})
+	ctx := WithDiagnosticOccurrence(WithRequestObserver(t.Context(), observer))
+	ReportRequestDiagnostic(ctx, DiagnosticInput{
+		Error: errors.New("private-denial-canary"),
+		Context: EventContext{"component": "api", "operation": "project.bluesky_cross_post",
+			"failure_stage": "permission", "result": "expected"},
+	})
+	ReportRequestFailure(ctx, errors.New("private-receipt-canary"), "project.bluesky_cross_post", "receipt_finalize")
+	if !observer.Flush(time.Second) {
+		t.Fatal("flush returned false")
+	}
+	events := transport.Events()
+	if len(events) != 1 {
+		t.Fatalf("captured %d issues, want the receipt failure only", len(events))
+	}
+	issue, err := json.Marshal(events[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(issue, []byte("receipt_finalize")) ||
+		!strings.Contains(local.String(), `"failure_stage":"permission"`) ||
+		bytes.Contains(issue, []byte("-canary")) || strings.Contains(local.String(), "-canary") {
+		t.Fatal("serialized diagnostics lost the bounded stages or exposed private cause prose")
+	}
+}
+
 // UT-003 / FR-001, RULE-003 / AC-021: SQL detail is arbitrary private prose.
 func TestDiagnosticUnknownPrivateMessage(t *testing.T) {
 	transport := &sentry.MockTransport{}

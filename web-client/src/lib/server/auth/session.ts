@@ -7,10 +7,14 @@ export type Credential = BrowserAccount & {
 	token: string;
 	generation?: string;
 };
+type ConsentPurpose = 'chat' | 'blueskyCrossPost';
+export function consentPurpose(value: unknown): value is ConsentPurpose {
+	return value === 'chat' || value === 'blueskyCrossPost';
+}
 export type Intent = {
 	state: string;
 	active: string;
-	kind: 'login' | 'register' | 'chat';
+	kind: 'login' | 'register' | ConsentPurpose;
 	returnTo: string;
 	source?: string;
 	expiresAt: number;
@@ -21,7 +25,7 @@ export type Pending = {
 	handle: string;
 	receiptId: string;
 	confirmBy: string;
-	purpose?: 'chat';
+	purpose?: ConsentPurpose;
 	sourceTokenHash?: string;
 	active: string;
 	returnTo: string;
@@ -120,6 +124,23 @@ export function returnPath(raw: unknown): string {
 		return '/feed';
 	}
 }
+export function blueskyReturnPath(raw: string): boolean {
+	if (returnPath(raw) !== raw) return false;
+	const url = new URL(raw, 'https://app.craftsky.social');
+	return (
+		url.pathname === '/compose' &&
+		!url.hash &&
+		[...url.searchParams.keys()].length === 2 &&
+		accountID(url.searchParams.get('draft')) &&
+		accountID(url.searchParams.get('blueskyIntent'))
+	);
+}
+export function blueskyReturnOutcome(
+	raw: string,
+	outcome: 'approved' | 'denied' | 'unavailable'
+) {
+	return raw + '&blueskyConsent=' + outcome;
+}
 export function readIntent(value: string | undefined): Intent | undefined {
 	const item = decode<Record<string, unknown>>(value);
 	if (
@@ -134,14 +155,19 @@ export function readIntent(value: string | undefined): Intent | undefined {
 		]) ||
 		!capability(item.state) ||
 		!validChoice(item.active) ||
-		!['login', 'register', 'chat'].includes(String(item.kind)) ||
+		!(
+			item.kind === 'login' ||
+			item.kind === 'register' ||
+			consentPurpose(item.kind)
+		) ||
 		typeof item.returnTo !== 'string' ||
 		returnPath(item.returnTo) !== item.returnTo ||
+		(item.kind === 'blueskyCrossPost' && !blueskyReturnPath(item.returnTo)) ||
 		!unexpired(item.expiresAt)
 	)
 		return;
 	if (
-		item.kind === 'chat'
+		consentPurpose(item.kind)
 			? !accountID(item.source) || item.active !== item.source
 			: item.source !== undefined
 	)
@@ -171,7 +197,7 @@ export function handoffResult(
 	)
 		return;
 	if (
-		value.purpose === 'chat'
+		consentPurpose(value.purpose)
 			? !capability(value.sourceTokenHash)
 			: (value.purpose !== undefined && value.purpose !== '') ||
 				value.sourceTokenHash !== undefined
@@ -183,8 +209,11 @@ export function handoffResult(
 		handle: value.handle,
 		receiptId: value.receiptId,
 		confirmBy: value.confirmBy,
-		...(value.purpose === 'chat'
-			? { purpose: 'chat', sourceTokenHash: value.sourceTokenHash as string }
+		...(consentPurpose(value.purpose)
+			? {
+					purpose: value.purpose,
+					sourceTokenHash: value.sourceTokenHash as string
+				}
 			: {})
 	};
 }
@@ -214,12 +243,13 @@ export function readPending(value: string | undefined): Pending | undefined {
 		!validChoice(active) ||
 		typeof returnTo !== 'string' ||
 		returnPath(returnTo) !== returnTo ||
-		!['login', 'register', 'chat'].includes(String(kind))
+		!(kind === 'login' || kind === 'register' || consentPurpose(kind)) ||
+		(kind === 'blueskyCrossPost' && !blueskyReturnPath(returnTo))
 	)
 		return;
 	if (
-		kind === 'chat'
-			? !accountID(source) || active !== source || result.purpose !== 'chat'
+		consentPurpose(kind)
+			? !accountID(source) || active !== source || result.purpose !== kind
 			: source !== undefined || result.purpose !== undefined
 	)
 		return;
@@ -320,10 +350,10 @@ export function store(cookies: Cookies, url: URL, pending: Pending) {
 		throw new Error('Invalid pending browser session');
 	const list = credentials(cookies, url);
 	let existing = list.find((item) => item.did === pending.did);
-	if (pending.kind === 'chat') {
+	if (consentPurpose(pending.kind)) {
 		existing = list.find((item) => item.id === pending.source);
 		if (!existing || existing.did !== pending.did)
-			throw new Error('Messaging source account unavailable');
+			throw new Error('Consent source account unavailable');
 	}
 	if (!existing && list.length >= 8) throw new Error('Account limit reached');
 	// Every credential activation gets a distinct cookie name. A late response for
@@ -339,7 +369,10 @@ export function store(cookies: Cookies, url: URL, pending: Pending) {
 	const current = selected(cookies, url)?.id || '';
 	if (existing) remove(cookies, url, existing.id);
 	cookies.set(credentialCookie(url, value), encode(value), options(url));
-	if (!current || current === pending.active || current === existing?.id)
+	if (
+		pending.kind !== 'blueskyCrossPost' &&
+		(!current || current === pending.active || current === existing?.id)
+	)
 		cookies.set(prefix(url) + 'active', id, options(url));
 	cookies.delete(prefix(url) + 'pending', { path: '/' });
 	return value;

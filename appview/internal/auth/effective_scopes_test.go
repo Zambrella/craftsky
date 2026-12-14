@@ -68,6 +68,29 @@ func TestChatOptionalScopesPreserveBaseSession(t *testing.T) {
 	}
 }
 
+// IT-003 / FR-004, RULE-003 / AC-007: metadata advertises the new capability
+// while ordinary authorization requests and session requirements omit it.
+func TestBlueskyConsentScopeIsAdvertisedButNotRequestedAtLogin(t *testing.T) {
+	const scope = "repo:app.bsky.feed.post?action=create"
+	callback, err := url.Parse("http://127.0.0.1:18350/oauth/callback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := DefaultScopes()
+	artifacts, err := BuildClientArtifacts(ClientConfigInput{
+		Mode: ClientModeLocalhost, CallbackURL: *callback, Scopes: base,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(strings.Fields(artifacts.Metadata.Scope), scope) {
+		t.Fatal("consumer metadata does not advertise Bluesky create authority")
+	}
+	if slices.Contains(consumerSignInScopes(base), scope) || slices.Contains(artifacts.Config.Scopes, scope) {
+		t.Fatal("ordinary authorization requests the optional Bluesky grant")
+	}
+}
+
 // UT-001 / RULE-004, NFR-001 / AC-019.
 func TestChatCapabilityNormalizesRPCScopes(t *testing.T) {
 	const method = "chat.bsky.convo.sendMessage"

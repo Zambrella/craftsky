@@ -21,10 +21,11 @@ var (
 type OAuthPurpose string
 
 const (
-	LoginOAuthPurpose           OAuthPurpose = "login"
-	AccountDeletionOAuthPurpose OAuthPurpose = "accountDeletion"
-	RegistrationOAuthPurpose    OAuthPurpose = "registration"
-	ChatOAuthPurpose            OAuthPurpose = "chat"
+	LoginOAuthPurpose            OAuthPurpose = "login"
+	AccountDeletionOAuthPurpose  OAuthPurpose = "accountDeletion"
+	RegistrationOAuthPurpose     OAuthPurpose = "registration"
+	ChatOAuthPurpose             OAuthPurpose = "chat"
+	BlueskyCrossPostOAuthPurpose OAuthPurpose = "blueskyCrossPost"
 )
 
 type HandoffMode string
@@ -68,6 +69,8 @@ type AuthRequestMetadata struct {
 	ChatChildTokenHash         []byte
 	ChatGeneration             int64
 	ChatPushEnabled            *bool
+	BlueskyParentSessionID     string
+	BlueskyChildTokenHash      []byte
 }
 
 type authRequestMetadataContextKey struct{}
@@ -169,8 +172,11 @@ func (metadata AuthRequestMetadata) valid() bool {
 		return false
 	}
 	switch metadata.Purpose {
-	case LoginOAuthPurpose, ChatOAuthPurpose:
+	case LoginOAuthPurpose, ChatOAuthPurpose, BlueskyCrossPostOAuthPurpose:
 		if metadata.Purpose == ChatOAuthPurpose && (metadata.ChatParentSessionID == "" || len(metadata.ChatChildTokenHash) != 32 || metadata.ChatGeneration <= 0) {
+			return false
+		}
+		if metadata.Purpose == BlueskyCrossPostOAuthPurpose && (metadata.BlueskyParentSessionID == "" || len(metadata.BlueskyChildTokenHash) != 32) {
 			return false
 		}
 		return metadata.JobID == uuid.Nil && metadata.hasOwnerAuthority() &&

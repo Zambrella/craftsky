@@ -5,6 +5,12 @@ media and video-service scopes. The canonical client ID is
 `https://appview.craftsky.social/oauth-client-metadata.json`.
 See [ADR 017](../adr/017-granular-oauth-consent.md).
 
+The canonical client metadata also advertises
+`repo:app.bsky.feed.post?action=create`. CraftSky requests that scope when a
+project author opts into Bluesky sharing. The optional authorization preserves
+the initiating account and its existing grants. The release verifier checks
+that the scope is advertised alongside the permissions used during sign-in.
+
 ## Publish before activating
 
 From the reviewed checkout, use the official publishing account and verify:

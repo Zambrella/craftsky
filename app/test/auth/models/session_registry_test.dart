@@ -11,6 +11,50 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('AT-005 Bluesky handoff is bound to the active source account', () {
+    final alice = SessionRegistry.empty().upsertAndActivate(
+      token: 'alice-token',
+      did: 'did:plc:alice',
+      handle: 'alice.test',
+    );
+    final aliceLease = alice.activeLease!;
+    final sourceHash = base64Url
+        .encode(sha256.convert(utf8.encode('alice-token')).bytes)
+        .replaceAll('=', '');
+    final receipt = PendingHandoff.fromMap({
+      'token': 'bluesky-child-token',
+      'did': 'did:plc:alice',
+      'handle': 'alice.test',
+      'receiptId': 'bluesky-receipt',
+      'confirmBy': '2026-12-12T20:00:00Z',
+      'purpose': 'blueskyCrossPost',
+      'sourceTokenHash': sourceHash,
+      'attemptId': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    });
+    final staged = SessionRegistry.fromJson(
+      alice.stageHandoff(receipt).toJson(),
+    );
+    expect(staged.pendingHandoff?.attemptId, receipt.attemptId);
+    final confirmed = staged.confirmHandoff(receipt.receiptId);
+    expect(confirmed.activeLease!.session.account, aliceLease.session.account);
+    expect(confirmed.activeLease, isNot(aliceLease));
+    expect(confirmed.pendingHandoff, isNull);
+
+    final switched = staged.upsertAndActivate(
+      token: 'bob-token',
+      did: 'did:plc:bob',
+      handle: 'bob.test',
+    );
+    expect(
+      () => switched.confirmHandoff(receipt.receiptId),
+      throwsA(isA<CapabilityHandoffSourceUnavailable>()),
+    );
+    expect(
+      () => switched.discardHandoff(receipt.receiptId).stageHandoff(receipt),
+      throwsA(isA<CapabilityHandoffSourceUnavailable>()),
+    );
+  });
+
   test(
     'IT-015 chat handoff replaces only bound retained session after restart',
     () {
@@ -54,7 +98,7 @@ void main() {
       final removed = registry.remove(a.did.value);
       expect(
         () => removed.confirmHandoff(pending.receiptId),
-        throwsA(isA<ChatHandoffSourceUnavailable>()),
+        throwsA(isA<CapabilityHandoffSourceUnavailable>()),
       );
       final replaced = registry.upsertAndActivate(
         token: 'newer-token',
@@ -63,11 +107,11 @@ void main() {
       );
       expect(
         () => replaced.confirmHandoff(pending.receiptId),
-        throwsA(isA<ChatHandoffSourceUnavailable>()),
+        throwsA(isA<CapabilityHandoffSourceUnavailable>()),
       );
       expect(
         () => SessionRegistry.empty().stageHandoff(pending),
-        throwsA(isA<ChatHandoffSourceUnavailable>()),
+        throwsA(isA<CapabilityHandoffSourceUnavailable>()),
       );
       expect('$pending', isNot(contains(source)));
     },

@@ -11,6 +11,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"social.craftsky/appview/internal/api"
 	"social.craftsky/appview/internal/middleware"
@@ -119,3 +120,76 @@ func (commands *recordingAppendCommands) Execute(
 }
 
 var _ api.AppendCommandExecutor = (*recordingAppendCommands)(nil)
+
+func TestCreateProjectBlueskyRejection(t *testing.T) {
+	const projectURI = "at://did:plc:alice/social.craftsky.feed.post/3frozenpost"
+	commands := &recordingAppendCommands{}
+	commands.execute = func(request pdscommands.AppendCommandRequest) (pdscommands.CommandResult, error) {
+		record, err := request.BuildRecord(time.Now().UTC())
+		if err != nil {
+			return pdscommands.CommandResult{}, err
+		}
+		terminal, err := request.Accepted(pdscommands.AuthoritativeRecord{
+			URI: projectURI, CID: "bafy-frozen-post", Record: record,
+		})
+		return pdscommands.CommandResult{TerminalResult: terminal}, err
+	}
+	shares := &recordingProjectBluesky{}
+	handler := api.CreatePostHandler(&fakePostStore{}, nil, fakeResolver{handleFor: "alice.example"},
+		api.DefaultMediaLimits(), nilLogger(), api.CreatePostHandlerOptions{Commands: commands, Bluesky: shares})
+	const body = `{
+		"text":"Finished shawl","sponsored":false,
+		"project":{"common":{"craftType":"social.craftsky.feed.defs#knitting","title":"Shawl"}},
+		"blueskyCrossPost":{"text":"My shawl"}
+	}`
+	ctx := middleware.WithDID(t.Context(), syntax.DID("did:plc:alice"))
+	ctx = middleware.WithOwnerGeneration(ctx, 1)
+	ctx = middleware.WithOAuthSessionID(ctx, "session-alice")
+	submit := func() *httptest.ResponseRecorder {
+		request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/posts", strings.NewReader(body))
+		request.Header.Set("Idempotency-Key", "018f4d5c-7a61-7d40-a1a2-777777777777")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+	response := submit()
+
+	var result struct {
+		URI              syntax.ATURI `json:"uri"`
+		BlueskyCrossPost struct {
+			Status string `json:"status"`
+		} `json:"blueskyCrossPost"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusCreated || result.URI != projectURI || result.BlueskyCrossPost.Status != "failed" {
+		t.Fatalf("expected created project with failed share, got %d %s", response.Code, response.Body.String())
+	}
+	if shares.calls != 1 || shares.attempt.Intent.Text != "My shawl" || shares.attempt.SessionID != "session-alice" ||
+		!strings.Contains(string(commands.request.Intent), `"blueskyCrossPost"`) {
+		t.Fatalf("optional dispatch lost the immutable intent: %+v", shares.attempt)
+	}
+	commands.execute = nil
+	commands.result = pdscommands.CommandResult{TerminalResult: pdscommands.TerminalResult{
+		State: pdscommands.CommandRejected, HTTPStatus: http.StatusBadGateway, ResponseBody: json.RawMessage(`{"error":"pds_write_rejected"}`),
+	}}
+	if rejected := submit(); rejected.Code != http.StatusBadGateway || shares.calls != 1 || strings.Contains(rejected.Body.String(), "blueskyCrossPost") {
+		t.Fatalf("primary rejection dispatched a share: %d %s", rejected.Code, rejected.Body.String())
+	}
+}
+
+type recordingProjectBluesky struct {
+	calls   int
+	attempt api.BlueskyCrossPostAttempt
+}
+
+func (*recordingProjectBluesky) Reserve(context.Context, pgx.Tx, uuid.UUID, pdscommands.AuthoritativeRecord) (api.BlueskyCrossPostReservation, error) {
+	return api.BlueskyCrossPostReservation{}, nil
+}
+
+func (f *recordingProjectBluesky) Publish(_ context.Context, attempt api.BlueskyCrossPostAttempt) api.BlueskyCrossPostResult {
+	f.calls++
+	f.attempt = attempt
+	return api.BlueskyCrossPostResult{Status: "failed", Reason: "provider_rejected"}
+}

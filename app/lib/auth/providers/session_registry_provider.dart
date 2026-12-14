@@ -45,8 +45,15 @@ class SessionRegistry extends _$SessionRegistry {
   Future<void> confirmHandoff(
     String receiptId, {
     Future<void> Function()? beforePublish,
+    ActiveAccountLease? expectedActiveLease,
   }) => _mutate(
-    (current) => current.confirmHandoff(receiptId),
+    (current) {
+      if (expectedActiveLease != null &&
+          current.activeLease != expectedActiveLease) {
+        throw const CapabilityHandoffSourceUnavailable();
+      }
+      return current.confirmHandoff(receiptId);
+    },
     beforePublish: beforePublish,
   );
 

@@ -49,6 +49,8 @@ export interface Draft {
 	text: string;
 	langs: string[];
 	sponsored: boolean;
+	/** Prepared caption only. Consent and destination selection are editor state. */
+	blueskyCaption?: string;
 	/** Local import handoff and durable recovery; never a public source identifier. */
 	instagramImport?: { sourceKey: string; createdAt: string };
 	project?: JsonObject;
@@ -356,6 +358,8 @@ export function decodeDraft(value: unknown, owner: string): Draft {
 		typeof draft.text !== 'string' ||
 		!['standard', 'project'].includes(draft.kind) ||
 		typeof draft.sponsored !== 'boolean' ||
+		(draft.blueskyCaption !== undefined &&
+			typeof draft.blueskyCaption !== 'string') ||
 		!Array.isArray(draft.langs) ||
 		!draft.langs.every((v) => typeof v === 'string') ||
 		!Array.isArray(draft.images) ||

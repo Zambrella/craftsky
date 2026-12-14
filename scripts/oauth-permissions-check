@@ -2,6 +2,7 @@
 """Verify published consent and deployed metadata against an exact release."""
 import argparse
 import json
+import re
 import subprocess
 import sys
 import urllib.parse
@@ -57,10 +58,16 @@ def check(origin, release=None, publication_only=False):
     if [answer['data'].strip('"') for answer in answers if answer['type'] == 16] != ['did=' + DID]:
         raise ValueError('Permission-set DNS authority does not match CraftSky')
     if not publication_only:
-        # Consumer metadata advertises the configured base plus optional chat
-        # authority. Read the same embedded list from the exact release.
+        # Read the scope definitions consumed by Go from the exact release.
+        scope_source = source('appview/internal/auth/scopes.go', release)
+        bluesky_create = re.search(r'^\s*BlueskyPostCreateScope\s*=\s*"([^"]+)"\s*$',
+                                  scope_source, re.MULTILINE)
+        if bluesky_create is None and (not release or 'BlueskyPostCreateScope' in scope_source):
+            raise ValueError('Release is missing its optional Bluesky create scope')
         advertised_scopes = set(scopes) | set(source(
             'appview/internal/auth/optional_chat_scopes.txt', release).split())
+        if bluesky_create is not None:
+            advertised_scopes.add(bluesky_create[1])
         metadata = read_json(origin.rstrip('/') + '/oauth-client-metadata.json')
         if metadata.get('client_id') != origin.rstrip('/') + '/oauth-client-metadata.json':
             raise ValueError('Deployed OAuth client ID does not match canonical metadata URL')

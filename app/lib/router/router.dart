@@ -1123,8 +1123,11 @@ class AuthCompleteRoute extends GoRouteData with $AuthCompleteRoute {
   final String? error;
 
   @override
-  Widget build(BuildContext context, GoRouterState state) =>
-      AuthCompletePage(code: code, error: error);
+  Widget build(BuildContext context, GoRouterState state) => AuthCompletePage(
+    code: code,
+    error: error,
+    attemptId: state.uri.queryParameters['attemptId'],
+  );
 }
 
 @TypedGoRoute<OnboardingRoute>(

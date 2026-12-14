@@ -169,7 +169,7 @@ func (service *OAuthFlowService) StartRegistration(
 	if err != nil {
 		return "", err
 	}
-	requestInfo, err := service.registrationOAuth.SendAuthorizationRequest(ctx, metadata, advertisedConsumerScopes(service.app.Config.Scopes))
+	requestInfo, err := service.registrationOAuth.SendAuthorizationRequest(ctx, metadata, consumerSignInScopes(service.app.Config.Scopes))
 	if err != nil {
 		return "", err
 	}
@@ -227,7 +227,7 @@ func (service *OAuthFlowService) StartLogin(
 			return loginDiagnostic("provider_metadata", err)
 		}
 		requestInfo, err := service.app.SendAuthRequest(
-			authCtx, serverMetadata, advertisedConsumerScopes(service.app.Config.Scopes), identity.DID.String(),
+			authCtx, serverMetadata, consumerSignInScopes(service.app.Config.Scopes), identity.DID.String(),
 		)
 		if err != nil {
 			return loginDiagnostic("authorization_request", err)
@@ -360,16 +360,19 @@ func (service *OAuthFlowService) CompleteCallback(
 		if authority.Generation != metadata.OwnerGeneration || authority.AuthEpoch != metadata.AuthEpoch {
 			return callbackDiagnostic("callback_owner_generation_changed", ErrOAuthFlowInvalid)
 		}
-		if metadata.Purpose == ChatOAuthPurpose {
+		if metadata.Purpose.isOptionalConsent() {
 			if !time.Now().Before(metadata.ExpiresAt) {
 				return ErrOAuthFlowInvalid
 			}
 			if authority.State != ownerlifecycle.StateActive {
 				return ErrOAuthFlowInvalid
 			}
-			if err := service.owners.WithAuthTransaction(authCtx, func(tx pgx.Tx) error { return validateChatConsentTx(authCtx, tx, metadata) }); err != nil {
+			if err := service.owners.WithAuthTransaction(authCtx, func(tx pgx.Tx) error { return validateOptionalConsentTx(authCtx, tx, metadata) }); err != nil {
 				return err
 			}
+		}
+		if metadata.Purpose == BlueskyCrossPostOAuthPurpose && !validBlueskyCallbackParameters(params, metadata.AuthorizationServerIssuer) {
+			return callbackDiagnostic("callback_issuer_or_code_invalid", ErrOAuthFlowInvalid)
 		}
 		attemptID, err := service.store.BeginExchange(authCtx, state)
 		if err != nil {
@@ -383,9 +386,16 @@ func (service *OAuthFlowService) CompleteCallback(
 		callbackCtx := WithCallbackAttempt(authCtx, attempt)
 		result, err := service.processInitialCallback(callbackCtx, params, metadata, attempt)
 		if err != nil {
+			if metadata.Purpose == BlueskyCrossPostOAuthPurpose {
+				return newBlueskyConsentFailure(metadata, state, params.Get("error"), err)
+			}
 			return err
 		}
-		return service.finalizeOnboardingCallback(callbackCtx, result, finalize)
+		err = service.finalizeOnboardingCallback(callbackCtx, result, finalize)
+		if err != nil && metadata.Purpose == BlueskyCrossPostOAuthPurpose {
+			return newBlueskyConsentFailure(metadata, state, "", err)
+		}
+		return err
 	})
 }
 
@@ -711,8 +721,8 @@ func (service *OAuthFlowService) processInitialCallback(
 		return OAuthCallbackResult{}, callbackDiagnostic("credential_quarantine_failed", fmt.Errorf("quarantine initial OAuth credential: %w", err))
 	}
 	requiredScopes := service.app.Config.Scopes
-	if metadata.Purpose == ChatOAuthPurpose {
-		requiredScopes = advertisedConsumerScopes(requiredScopes)
+	if metadata.Purpose.isOptionalConsent() {
+		requiredScopes = optionalConsentRequiredScopes(metadata.Purpose, requiredScopes, info.Scopes)
 	}
 	if !validRegistrationTokenScopes(tokenResponse.Scope, requiredScopes) {
 		service.markCallbackCredentialForCleanup(ctx, attempt.State, attempt.AttemptID)

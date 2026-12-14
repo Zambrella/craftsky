@@ -81,6 +81,7 @@ type Deps struct {
 	OAuthArtifacts           auth.ClientArtifacts
 	OAuthStore               *auth.PostgresAuthStore
 	OAuthFlow                auth.OAuthFlowCoordinator
+	BlueskyCapability        auth.BlueskyCapabilityChecker
 	HandoffCoordinator       auth.HandoffCoordinator
 	SessionLifecycle         *auth.SessionLifecycleService
 	OAuthRevocation          *auth.OAuthRevocationProcessor
@@ -169,6 +170,7 @@ type Deps struct {
 	NewBlobEffects       api.BlobEffectFactory
 	PDSCommands          *pdscommands.SetCommandService
 	PDSAppendCommands    *pdscommands.AppendCommandService
+	ProjectBluesky       api.ProjectBlueskyCrossPoster
 	PDSAddressedCommands *pdscommands.AddressedCommandService
 	PostEditRecords      api.PostEditRecordReader
 	PDSCompoundCommands  *pdscommands.CompoundCommandService
@@ -419,6 +421,7 @@ func newDeps(ctx context.Context, cfg Config, level slog.Level) (
 		OperatorConsole:             operatorConsole,
 		OAuthStore:                  oauthStore,
 		OAuthFlow:                   oauthFlow,
+		BlueskyCapability:           authCapability.sessionCoordinator,
 		HandoffCoordinator:          handoffs,
 		SessionLifecycle:            sessionLifecycle,
 		OAuthRevocation:             oauthRevocation,
@@ -435,6 +438,7 @@ func newDeps(ctx context.Context, cfg Config, level slog.Level) (
 		NewBlobEffects:              pdsEffects.blobs,
 		PDSCommands:                 pdsEffects.commands,
 		PDSAppendCommands:           pdsEffects.append,
+		ProjectBluesky:              pdsEffects.bluesky,
 		PDSAddressedCommands:        pdsEffects.addressed,
 		PostEditRecords:             pdsEffects.postEdits,
 		PDSCompoundCommands:         pdsEffects.compound,

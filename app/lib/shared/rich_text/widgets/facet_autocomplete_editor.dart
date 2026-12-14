@@ -243,6 +243,7 @@ class FacetAutocompleteEditor extends ConsumerStatefulWidget {
     required this.label,
     required this.controller,
     super.key,
+    this.textFieldKey,
     this.focusNode,
     this.hintText,
     this.minLines,
@@ -252,6 +253,7 @@ class FacetAutocompleteEditor extends ConsumerStatefulWidget {
     this.enabled = true,
     this.errorText,
     this.helperText,
+    this.counterText,
     this.betweenLabelAndField,
     this.helperAlignment = AlignmentDirectional.centerStart,
     this.suffixIcon,
@@ -272,6 +274,9 @@ class FacetAutocompleteEditor extends ConsumerStatefulWidget {
 
   /// Text controller owned by the parent surface.
   final FacetTextEditingController controller;
+
+  /// Optional key for the inner text field.
+  final Key? textFieldKey;
 
   /// Optional focus node owned by the parent surface.
   final FocusNode? focusNode;
@@ -296,6 +301,9 @@ class FacetAutocompleteEditor extends ConsumerStatefulWidget {
 
   /// Optional helper text below the field.
   final String? helperText;
+
+  /// Optional display counter computed from the submitted text.
+  final String? counterText;
 
   /// Optional content rendered between the label and the text field.
   final Widget? betweenLabelAndField;
@@ -345,7 +353,6 @@ class _FacetAutocompleteEditorState
   static const _suggestionOverlayBaseWidth = 300.0;
   static const _maxDisplayedSuggestions = 5;
 
-  final GlobalKey _textFieldKey = GlobalKey();
   FocusNode? _internalFocusNode;
   late FocusNode _focusNode;
   Timer? _debounceTimer;
@@ -794,7 +801,7 @@ class _FacetAutocompleteEditorState
 
   _SuggestionOverlayGeometry? _computeSuggestionOverlayGeometry() {
     final token = _activeToken;
-    final textFieldContext = _textFieldKey.currentContext;
+    final textFieldContext = _focusNode.context;
     final overlayBox = Overlay.of(context).context.findRenderObject();
     final textFieldBox = textFieldContext?.findRenderObject();
     if (token == null ||
@@ -944,7 +951,7 @@ class _FacetAutocompleteEditorState
             onKeyEvent: _projectKeys,
             child: BrandTextField(
               label: widget.label,
-              textFieldKey: _textFieldKey,
+              textFieldKey: widget.textFieldKey,
               controller: widget.controller,
               focusNode: _focusNode,
               hintText: widget.hintText,
@@ -955,6 +962,7 @@ class _FacetAutocompleteEditorState
               enabled: widget.enabled,
               errorText: widget.errorText,
               helperText: widget.helperText,
+              counterText: widget.counterText,
               betweenLabelAndField: widget.betweenLabelAndField,
               helperAlignment: widget.helperAlignment,
               suffixIcon: widget.suffixIcon,

@@ -29,6 +29,7 @@ type pdsEffectDependencies struct {
 	guarded    pdseffects.GuardedCapabilityCoordinatorFactory
 	commands   *pdscommands.SetCommandService
 	append     *pdscommands.AppendCommandService
+	bluesky    *api.ProjectBlueskyService
 	addressed  *pdscommands.AddressedCommandService
 	compound   *pdscommands.CompoundCommandService
 	compaction *pdscommands.CompactionProcessor
@@ -116,6 +117,15 @@ func newPDSEffectDependencies(
 	if err != nil {
 		return nil, fmt.Errorf("PDS append command service: %w", err)
 	}
+	blueskyProfile := cfg.FederatedHTTP.PDSJSON
+	blueskyProfile.TotalTimeout = min(blueskyProfile.TotalTimeout, cfg.PDSEffectTimeout)
+	blueskyProfile.ResponseLimit = min(blueskyProfile.ResponseLimit, 64<<10)
+	blueskyProfile.MaxRedirects = 0
+	blueskyClient, err := federated.boundary.Client(blueskyProfile)
+	if err != nil {
+		return nil, fmt.Errorf("initialize Bluesky cross-post PDS client: %w", err)
+	}
+	bluesky := api.NewProjectBlueskyService(pool, owners.lifecycles, authCapability.sessionCoordinator, blueskyClient, cfg.PDSEffectTimeout)
 	addressedCommands, err := pdscommands.NewAddressedCommandService(pdscommands.AddressedCommandServiceConfig{
 		Store: commandStore, Lifecycles: owners.lifecycles,
 		NewBoundary: newCommandBoundary,
@@ -147,6 +157,6 @@ func newPDSEffectDependencies(
 		return federated.newPendingPDSClient(ctx, authCapability.app.Config, stored.Data)
 	}
 	return &pdsEffectDependencies{
-		pending: pending, postEdits: api.NewPostEditRecordReader(ordinary), onboarding: onboardingCommands, blobs: blobs, guarded: guarded, commands: commands, append: appendCommands, addressed: addressedCommands, compound: compoundCommands, compaction: commandCompaction,
+		pending: pending, postEdits: api.NewPostEditRecordReader(ordinary), onboarding: onboardingCommands, blobs: blobs, guarded: guarded, commands: commands, append: appendCommands, bluesky: bluesky, addressed: addressedCommands, compound: compoundCommands, compaction: commandCompaction,
 	}, nil
 }

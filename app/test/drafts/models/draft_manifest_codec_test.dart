@@ -19,6 +19,7 @@ void main() {
       content: ProjectDraftContent(
         body: 'The current working draft',
         languages: const ['en'],
+        blueskyCaption: '',
         knownProjectFieldValues: const {'title': 'Working name'},
         projectUpdateSource: ProjectUpdateSource.fromMap(const {
           'makeUri': 'at://did:plc:alice/social.craftsky.feed.post/root',
@@ -42,6 +43,7 @@ void main() {
     expect(restored.projectUpdateSource!.previousPost.rkey.value, 'earlier');
     expect(restored.projectUpdateSource!.makeUri.value, endsWith('/root'));
     expect(restored.knownProjectFieldValues['title'], 'Working name');
+    expect(restored.blueskyCaption, '');
     expect(restored.updateProjectSnapshot!.common.title, 'Original name');
     expect(restored.updateProjectSnapshot!.common.extraFields, {
       'futureOption': 'kept',

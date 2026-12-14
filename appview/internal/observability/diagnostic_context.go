@@ -165,14 +165,23 @@ func (t TapEventFailureContext) diagnosticFields() EventContext {
 // ReportRequestFailure is the cause-bearing owner for handlers without a
 // feature logger. It leaves the public envelope and business result unchanged.
 func ReportRequestFailure(ctx context.Context, err error, operation, stage string) {
-	if err == nil {
+	ReportRequestDiagnostic(ctx, DiagnosticInput{
+		Error: err, Context: EventContext{"component": "api", "operation": operation, "failure_stage": stage, "result": "error"},
+	})
+}
+
+// ReportRequestDiagnostic routes a classified HTTP failure through the
+// protected logger. An expected result leaves issue ownership available.
+func ReportRequestDiagnostic(ctx context.Context, input DiagnosticInput) {
+	if input.Error == nil {
 		return
 	}
-	input := DiagnosticInput{Error: err, Context: EventContext{"component": "api", "operation": operation, "failure_stage": stage, "result": "error"}, Workflow: RequestFailureWorkflow(ctx, err)}
 	logger := slog.Default()
 	if observer, ok := ctx.Value(requestObserverKey{}).(*Observer); ok {
 		logger = observer.logger
-		observer.CaptureDiagnostic(ctx, input)
+		if input.Context["result"] != "expected" {
+			observer.CaptureDiagnostic(ctx, input)
+		}
 	}
 	LogDiagnostic(ctx, logger, input)
 }

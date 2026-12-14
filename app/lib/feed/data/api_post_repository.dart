@@ -1,5 +1,6 @@
 import 'package:craftsky_app/feed/data/post_api_client.dart';
 import 'package:craftsky_app/feed/data/post_repository.dart';
+import 'package:craftsky_app/feed/models/bluesky_cross_post.dart';
 import 'package:craftsky_app/feed/models/create_post_external.dart';
 import 'package:craftsky_app/feed/models/create_post_image.dart';
 import 'package:craftsky_app/feed/models/create_post_video.dart';
@@ -60,6 +61,8 @@ class ApiPostRepository implements PostRepository {
     CreatePostVideo? video,
     List<Map<String, dynamic>>? facets,
     InstagramPostImportSource? instagramImport,
+    BlueskyCrossPostRequest? blueskyCrossPost,
+    void Function(BlueskyCrossPostOutcome)? onBlueskyOutcome,
   }) {
     assert(
       project == null || reply == null,
@@ -88,6 +91,8 @@ class ApiPostRepository implements PostRepository {
       video: video,
       facets: facets,
       instagramImport: instagramImport,
+      blueskyCrossPost: blueskyCrossPost,
+      onBlueskyOutcome: onBlueskyOutcome,
     );
   }
 

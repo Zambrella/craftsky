@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:craftsky_app/auth/data/oauth_handoff_mode.dart';
 import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
+import 'package:craftsky_app/auth/providers/auth_controller.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
 import 'package:craftsky_app/auth/providers/unsaved_work_guard_provider.dart';
 import 'package:craftsky_app/drafts/composer/composer_draft_session.dart';
@@ -28,6 +30,7 @@ import 'package:craftsky_app/feed/composer/published_post_embed_edit.dart';
 import 'package:craftsky_app/feed/composer/submission_screen_awake.dart';
 import 'package:craftsky_app/feed/composer/video_failure_message.dart';
 import 'package:craftsky_app/feed/composer/video_publication_coordinator.dart';
+import 'package:craftsky_app/feed/models/bluesky_cross_post.dart';
 import 'package:craftsky_app/feed/models/create_post_video.dart';
 import 'package:craftsky_app/feed/models/instagram_post_import_source.dart';
 import 'package:craftsky_app/feed/models/post.dart';
@@ -50,6 +53,7 @@ import 'package:craftsky_app/feed/widgets/submission_blocking_overlay.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/post_language_selection.dart';
 import 'package:craftsky_app/projects/composer/legacy_cross_stitch.dart';
+import 'package:craftsky_app/projects/composer/project_bluesky_caption.dart';
 import 'package:craftsky_app/projects/composer/project_composer_draft_state.dart';
 import 'package:craftsky_app/projects/composer/project_composer_fields.dart';
 import 'package:craftsky_app/projects/composer/project_composer_hydrator.dart';
@@ -57,6 +61,7 @@ import 'package:craftsky_app/projects/composer/project_composer_payload.dart';
 import 'package:craftsky_app/projects/composer/project_composer_submit_adapter.dart';
 import 'package:craftsky_app/projects/composer/project_draft_snapshot_adapter.dart';
 import 'package:craftsky_app/projects/composer/project_validation_message.dart';
+import 'package:craftsky_app/projects/data/project_bluesky_api.dart';
 import 'package:craftsky_app/projects/data/project_relationships_api.dart';
 import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/models/project_relationships.dart';
@@ -64,6 +69,8 @@ import 'package:craftsky_app/projects/options/project_detail_fields.dart';
 import 'package:craftsky_app/projects/options/project_option.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/providers/preferred_project_crafts_provider.dart';
+import 'package:craftsky_app/projects/providers/project_bluesky_consent_provider.dart';
+import 'package:craftsky_app/projects/widgets/project_bluesky_editor.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_detail_page.dart';
 import 'package:craftsky_app/projects/widgets/project_craft_fields.dart';
 import 'package:craftsky_app/projects/widgets/project_facet_field.dart';
@@ -108,6 +115,7 @@ import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
@@ -121,8 +129,10 @@ Future<Post?> showProjectComposerSheet(
   ActiveAccountLease? draftOwner,
   ProjectUpdateSeed? updateSeed,
   ActiveAccountLease? updateOwner,
-}) {
-  return responsiveModalNavigator(context).push<Post?>(
+  bool resumeBlueskySelection = false,
+}) async {
+  ActiveAccountLease? blueskyPublisher;
+  final published = await responsiveModalNavigator(context).push<Post?>(
     FullscreenModalRoute<Post?>(
       builder: (_) => ProjectComposerSheet(
         scheduledPost: scheduledPost,
@@ -132,9 +142,29 @@ Future<Post?> showProjectComposerSheet(
         draftOwner: draftOwner,
         updateSeed: updateSeed,
         updateOwner: updateOwner,
+        resumeBlueskySelection: resumeBlueskySelection,
+        onBlueskyPublished: (owner) => blueskyPublisher = owner,
       ),
     ),
   );
+  final owner = blueskyPublisher;
+  if (!context.mounted || published == null || owner == null) return published;
+  final sessions = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(sessionRegistryProvider).value;
+  if ((sessions?.isCurrent(owner) ?? false) &&
+      published.author.did.value == owner.session.account.did &&
+      GoRouter.maybeOf(context) != null) {
+    unawaited(
+      PostThreadRoute(
+        did: published.author.did.value,
+        rkey: published.rkey.value,
+        $extra: published,
+      ).push<void>(context),
+    );
+  }
+  return published;
 }
 
 String _projectOffsetLabel(Duration offset) {
@@ -157,6 +187,8 @@ class ProjectComposerSheet extends ConsumerStatefulWidget {
     this.updateOwner,
     this.videoController,
     this.prepareVideoProof,
+    this.resumeBlueskySelection = false,
+    this.onBlueskyPublished,
   }) : assert(
          publishedEdit == null || (scheduledPost == null && draftSeed == null),
          'Published, scheduled and draft origins are mutually exclusive',
@@ -184,6 +216,8 @@ class ProjectComposerSheet extends ConsumerStatefulWidget {
   final ActiveAccountLease? draftOwner;
   final ProjectUpdateSeed? updateSeed;
   final ActiveAccountLease? updateOwner;
+  final bool resumeBlueskySelection;
+  final ValueChanged<ActiveAccountLease>? onBlueskyPublished;
   final ComposerVideoController? videoController;
   final Future<CreatePostVideo> Function(LocalVideoSelection video)?
   prepareVideoProof;
@@ -273,9 +307,25 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
   bool _isSavingDraft = false;
   bool _sponsored = false;
   bool _initialSponsored = false;
+  String? _blueskyCaption;
+  String? _initialBlueskyCaption;
+  bool _blueskySelected = false;
+  bool? _blueskyReviewedSponsored;
+  bool _isCheckingBluesky = false;
+  ActiveAccountLease? _blueskyDraftOwner;
+  ActiveAccountLease? _blueskyCaptionOwner;
+  ActiveAccountLease? _blueskySelectionOwner;
+  BlueskyCrossPostOutcome? _blueskyOutcome;
   bool _submissionSucceeded = false;
   Post? _pendingPublishedDraftPost;
-  late final ComposerDraftSession _origin;
+  late ComposerDraftSession _origin;
+  ActiveAccountLease? get _draftOwner =>
+      _blueskyDraftOwner ?? widget.draftOwner;
+  bool get _canShareToBluesky =>
+      widget.publishedEdit == null &&
+      widget.scheduledPost == null &&
+      _instagramImport == null &&
+      _scheduleChoice == ScheduleChoice.now;
   InstagramPostImportSource? get _instagramImport =>
       _origin.draft?.instagramImport;
   late final PublishedPostEmbedEdit? _publishedEmbed;
@@ -427,6 +477,8 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         _initialLanguages = List.of(draftContent.languages);
       }
       _sponsored = draftContent.sponsored;
+      _blueskyCaption = _initialBlueskyCaption = draftContent.blueskyCaption;
+      if (_blueskyCaption != null) _blueskyCaptionOwner = widget.draftOwner;
       final restored = restoreDraftSchedule(
         widget.draftSeed!.draft.schedule,
         now: DateTime.now(),
@@ -438,12 +490,27 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           : null;
       _initialScheduleChoice = _scheduleChoice;
       _initialScheduledAtLocal = _scheduledAtLocal;
+      if (widget.resumeBlueskySelection &&
+          _canShareToBluesky &&
+          _blueskyCaption != null &&
+          widget.draftOwner != null) {
+        _blueskySelected = true;
+        _blueskyReviewedSponsored = _sponsored;
+        _blueskySelectionOwner = widget.draftOwner;
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           ref
               .read(composerImagesProvider(_composerId).notifier)
               .seedLocalDraft(widget.draftSeed!);
           unawaited(_restoreDraftVideo(widget.draftSeed!));
+          if (_blueskySelectionOwner case final owner?
+              when ref.read(sessionRegistryProvider).value?.activeLease ==
+                  owner) {
+            context.showInfo(
+              AppLocalizations.of(context).projectBlueskyConsentGranted,
+            );
+          }
         }
       });
     }
@@ -534,8 +601,12 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         activeLease != _videoPublicationOwner) {
       _videoPublication?.cancel();
     }
-    final authoringOwner = widget.updateOwner ?? widget.draftOwner;
+    final authoringOwner =
+        widget.updateOwner ?? _draftOwner ?? _blueskyCaptionOwner;
     if ((widget.updateOwner != null ||
+            _blueskyDraftOwner != null ||
+            _blueskyCaptionOwner != null ||
+            widget.resumeBlueskySelection ||
             _instagramImport != null ||
             _projectUpdateSource != null && authoringOwner != null) &&
         registry.hasValue &&
@@ -595,6 +666,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
     );
     final controlsEnabled =
         !_restoringDraftVideo &&
+        !_isCheckingBluesky &&
         !editUnresolved &&
         !_isSavingDraft &&
         !createState.isLoading &&
@@ -606,6 +678,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
     final tooLong = !RecordTextLimits.post.accepts(_bodyText);
     final canSubmit =
         !_restoringDraftVideo &&
+        !_isCheckingBluesky &&
         !editUnresolved &&
         !editUnavailable &&
         (widget.publishedEdit == null ||
@@ -650,7 +723,8 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         !listEquals(_languages?.values, _initialLanguages) ||
         _scheduleChoice != _initialScheduleChoice ||
         _scheduledAtLocal != _initialScheduledAtLocal ||
-        _sponsored != _initialSponsored;
+        _sponsored != _initialSponsored ||
+        _blueskyCaption != _initialBlueskyCaption;
     final canSaveDraft = _canSaveDraft(imagesState, hasDraft: hasDraft);
     _ensureUnsavedWorkRegistration();
     ref
@@ -658,12 +732,28 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         if (recoveringPublication) return;
         switch ((previous, next)) {
           case (AsyncLoading(), AsyncData(:final value?)):
+            final notice = switch (_blueskyOutcome) {
+              BlueskyCrossPostOutcome.posted => l10n.projectBlueskyPosted,
+              BlueskyCrossPostOutcome.failed => l10n.projectBlueskyFailed,
+              BlueskyCrossPostOutcome.permissionRequired =>
+                l10n.projectBlueskyPermissionRequired,
+              BlueskyCrossPostOutcome.projectRestricted =>
+                l10n.projectBlueskyProjectRestricted,
+              BlueskyCrossPostOutcome.unconfirmed =>
+                l10n.projectBlueskyUnconfirmed,
+              null => l10n.postCreateSuccess,
+            };
+            if (_blueskySelectionOwner case final owner?
+                when _blueskyOutcome != null) {
+              widget.onBlueskyPublished?.call(owner);
+            }
+            _blueskyOutcome = null;
             if (_origin.draft != null) {
               _pendingPublishedDraftPost = value;
             } else if (Navigator.of(context).canPop()) {
               Navigator.of(context).pop(value);
             }
-            context.showInfo(l10n.postCreateSuccess);
+            context.showInfo(notice);
             ref.read(createPostProvider.notifier).reset();
           case (AsyncLoading(), AsyncError(:final error)):
             if (_origin.draft?.instagramPublication != null &&
@@ -882,6 +972,14 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                                           scheduleEnabled:
                                               capacity.scheduleEnabled,
                                         )
+                                      : null,
+                                  showBluesky: _canShareToBluesky,
+                                  blueskySelected:
+                                      _blueskySelected &&
+                                      _blueskySelectionOwner == activeLease,
+                                  onBlueskyPressed:
+                                      controlsEnabled && activeLease != null
+                                      ? () => _editBluesky(activeLease)
                                       : null,
                                 ),
                                 if (capacity.showCapacityWarning)
@@ -1173,8 +1271,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       return;
     }
     final active = ref.read(sessionRegistryProvider).value?.activeLease;
-    if (active == null ||
-        (widget.draftOwner != null && active != widget.draftOwner)) {
+    if (active == null || (_draftOwner != null && active != _draftOwner)) {
       return;
     }
     _formKey.currentState?.save();
@@ -1199,6 +1296,152 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
     }
   }
 
+  Future<void> _editBluesky(ActiveAccountLease owner) async {
+    final operation = ActiveAccountOperation.fromWidget(ref, owner);
+    if (!_canShareToBluesky || _isCheckingBluesky || !operation.isCurrent) {
+      return;
+    }
+    final selected = _blueskySelected && _blueskySelectionOwner == owner;
+    final l10n = AppLocalizations.of(context);
+    final formValues = _combinedFormValues();
+    final title = projectBlueskyCardTitle(
+      formValues[ProjectComposerFields.title] as String? ?? '',
+    );
+    final first = ref
+        .read(composerImagesProvider(_composerId))
+        .images
+        .firstOrNull;
+    final cover = switch (first?.phase) {
+      ImageReady(:final bytes, :final mimeType)
+          when _eligibleBlueskyCover(bytes.length, mimeType) =>
+        first!.previewBytes ?? bytes,
+      ImageUploaded(:final uploaded)
+          when _eligibleBlueskyCover(uploaded.size, uploaded.mime) =>
+        first!.previewBytes,
+      _ => null,
+    };
+    _blueskyCaptionOwner ??= owner;
+    final edit = await showProjectBlueskyEditor(
+      context,
+      owner: owner,
+      caption:
+          _blueskyCaption ??
+          seedProjectBlueskyCaption(_bodyText, sponsored: _sponsored),
+      selected: selected,
+      sponsored: _sponsored,
+      title: title.isEmpty ? l10n.projectBlueskyCardTitleFallback : title,
+      description: projectBlueskyCardDescription(_bodyText),
+      cover: cover,
+      coverAlt: first?.altText ?? '',
+    );
+    if (edit == null || !operation.isCurrent || !_canShareToBluesky) return;
+    final consent = ref.read(projectBlueskyConsentProvider.notifier);
+    await _abandonBlueskyConsent(owner);
+    if (!operation.isCurrent) return;
+    setState(() {
+      _blueskyCaption = edit.caption;
+      _blueskyCaptionOwner = owner;
+      _blueskySelected = edit.selected && selected;
+      _blueskySelectionOwner = _blueskySelected ? owner : null;
+      _blueskyReviewedSponsored = _sponsored;
+    });
+    if (!edit.selected || selected) return;
+
+    setState(() => _isCheckingBluesky = true);
+    try {
+      final api = ref.read(projectBlueskyApiProvider);
+      final authorized = await operation.step(api.isAuthorized);
+      if (!mounted || !operation.isCurrent) return;
+      if (authorized) {
+        setState(() {
+          _blueskySelected = true;
+          _blueskySelectionOwner = owner;
+        });
+        return;
+      }
+      final proceed = await showCraftskyConfirmDialog(
+        context,
+        title: l10n.projectBlueskyConsentTitle,
+        message: l10n.projectBlueskyConsentMessage,
+        confirmLabel: l10n.projectBlueskyAuthorize,
+        cancelLabel: l10n.projectBlueskyConsentCancel,
+      );
+      if (!proceed || !operation.isCurrent) return;
+      _formKey.currentState?.save();
+      final saved = await operation.step(
+        () => ref
+            .read(draftSaveControllerProvider(owner.session.account).notifier)
+            .save(
+              _projectDraftWriteRequest(
+                owner.session.account,
+                ref.read(composerImagesProvider(_composerId)),
+              ),
+            ),
+      );
+      if (saved == null || !operation.isCurrent) return;
+      setState(() {
+        if (_origin.draft == null) {
+          _origin = ComposerDraftSession(saved);
+        } else {
+          _origin.acceptSnapshot(saved);
+        }
+        _blueskyDraftOwner = owner;
+      });
+      final authorization = await operation.step(
+        () => api.authorize(oauthHandoffModeForCurrentBuild()),
+      );
+      if (!operation.isCurrent) return;
+      await operation.step(
+        () => consent.begin(
+          draftId: saved.id,
+          revision: saved.revision,
+          source: owner,
+          attemptId: authorization.attemptId,
+        ),
+      );
+      final launched = await operation.step(
+        () => ref.read(authUrlLauncherProvider)(authorization.url),
+      );
+      if (!launched) {
+        await _abandonBlueskyConsent(owner);
+        if (mounted && operation.isCurrent) {
+          context.showError(l10n.projectBlueskyConsentUnavailable);
+        }
+      }
+    } on AccountOperationDiscarded {
+      return;
+    } on Object {
+      if (mounted && operation.isCurrent) {
+        await _abandonBlueskyConsent(owner);
+        if (mounted && operation.isCurrent) {
+          context.showError(l10n.projectBlueskyConsentUnavailable);
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _isCheckingBluesky = false);
+    }
+  }
+
+  Future<void> _abandonBlueskyConsent(ActiveAccountLease owner) async {
+    final draft = _origin.draft;
+    if (draft != null && _blueskyCaption != null) {
+      await ref
+          .read(projectBlueskyConsentProvider.notifier)
+          .abandon(
+            owner,
+            draftId: draft.id,
+          );
+    }
+  }
+
+  bool _eligibleBlueskyCover(int size, String mimeType) =>
+      size > 0 &&
+      size <= 1000000 &&
+      switch (mimeType) {
+        'image/jpeg' || 'image/png' || 'image/webp' => true,
+        _ => false,
+      };
+
   DraftWriteRequest _projectDraftWriteRequest(
     AccountKey owner,
     ComposerImagesState imagesState,
@@ -1216,6 +1459,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       body: _bodyText,
       languages: _languages!.values,
       sponsored: _sponsored,
+      blueskyCaption: _blueskyCaption,
       schedule: schedule,
       formValues: _combinedFormValues(saved: true),
       images: imagesState.images,
@@ -1308,6 +1552,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         _scheduleChoice != _initialScheduleChoice ||
         _scheduledAtLocal != _initialScheduledAtLocal ||
         _sponsored != _initialSponsored ||
+        _blueskyCaption != _initialBlueskyCaption ||
         _draftVideoChanged();
   }
 
@@ -2279,9 +2524,15 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
   }
 
   Future<void> _submitProject({required String trimmedBody}) async {
+    final submissionOwner = ref
+        .read(sessionRegistryProvider)
+        .value
+        ?.activeLease;
+    final authoringOwner =
+        widget.updateOwner ?? _draftOwner ?? _blueskyCaptionOwner;
     if (_checkingSource ||
-        (widget.updateOwner != null &&
-            !_submissionOwnershipIsCurrent(widget.updateOwner))) {
+        _isCheckingBluesky ||
+        (authoringOwner != null && authoringOwner != submissionOwner)) {
       return;
     }
     if (widget.scheduledPost == null && _projectUpdateSource != null) {
@@ -2408,11 +2659,33 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       materializeImagesFromState: false,
       preserveSavedFacets: widget.scheduledPost != null,
     );
-    if (!mounted) return;
-    final submissionOwner = ref
-        .read(sessionRegistryProvider)
-        .value
-        ?.activeLease;
+    if (!mounted || !_submissionOwnershipIsCurrent(submissionOwner)) return;
+    final sponsored = _sponsored;
+    final crossPost =
+        _canShareToBluesky &&
+        _blueskySelected &&
+        submissionOwner != null &&
+        _blueskySelectionOwner == submissionOwner;
+    if (crossPost && _blueskyReviewedSponsored != sponsored) {
+      await _editBluesky(submissionOwner);
+      return;
+    }
+    final blueskyText = crossPost
+        ? finalProjectBlueskyCaption(_blueskyCaption!, sponsored: sponsored)
+        : null;
+    if (blueskyText != null &&
+        !projectBlueskyCaptionLimit.accepts(blueskyText)) {
+      await _editBluesky(submissionOwner!);
+      return;
+    }
+    if (submissionOwner != null &&
+        _origin.draft != null &&
+        _blueskyCaption != null) {
+      await _abandonBlueskyConsent(submissionOwner);
+      if (!mounted || !_submissionOwnershipIsCurrent(submissionOwner)) return;
+    }
+    final generateFacets = ref.read(facetGeneratorProvider).generate;
+    BlueskyCrossPostRequest? blueskyRequest;
     final needsUpload = imagesState.images.any(
       (image) => image.phase is ImageReady,
     );
@@ -2430,6 +2703,14 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         return;
       }
 
+      if (blueskyText != null && blueskyRequest == null) {
+        final facets = blueskyCaptionFacets(await generateFacets(blueskyText));
+        blueskyRequest = BlueskyCrossPostRequest(
+          text: blueskyText,
+          facets: facets.isEmpty ? null : facets,
+        );
+      }
+
       if (_videoController.selection case final selectedVideo?) {
         await _publishVideo(
           selectedVideo: selectedVideo,
@@ -2437,6 +2718,8 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           text: args.text,
           project: args.project,
           facets: args.facets,
+          sponsored: sponsored,
+          blueskyCrossPost: blueskyRequest,
         );
         return;
       }
@@ -2464,13 +2747,15 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
             ),
             text: args.text,
             langs: args.langs,
-            sponsored: _sponsored,
+            sponsored: sponsored,
             reply: args.reply,
             project: args.project,
             projectUpdateSource: _projectUpdateSource,
             images: images,
             facets: args.facets,
             ownership: submissionOwner,
+            blueskyCrossPost: blueskyRequest,
+            onBlueskyOutcome: (outcome) => _blueskyOutcome = outcome,
           );
       _submissionSucceeded = created != null;
     });
@@ -2542,6 +2827,8 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
     required String text,
     required Project project,
     required List<Map<String, dynamic>>? facets,
+    required bool sponsored,
+    required BlueskyCrossPostRequest? blueskyCrossPost,
   }) async {
     if (owner == null) {
       throw DiagnosticStateError('Video publication requires an owner');
@@ -2559,12 +2846,14 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
             ),
             text: text,
             langs: _languages!.values,
-            sponsored: _sponsored,
+            sponsored: sponsored,
             project: project,
             projectUpdateSource: _projectUpdateSource,
             video: video,
             facets: facets,
             ownership: owner,
+            blueskyCrossPost: blueskyCrossPost,
+            onBlueskyOutcome: (outcome) => _blueskyOutcome = outcome,
           );
       _submissionSucceeded = created != null;
       return;
@@ -2586,13 +2875,15 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
               ),
               text: text,
               langs: _languages!.values,
-              sponsored: _sponsored,
+              sponsored: sponsored,
               project: project,
               projectUpdateSource: _projectUpdateSource,
               video: video,
               facets: facets,
               ownership: owner,
               allowVideoBlobRecovery: allowBlobRecovery,
+              blueskyCrossPost: blueskyCrossPost,
+              onBlueskyOutcome: (outcome) => _blueskyOutcome = outcome,
             );
         if (created == null) throw const ComposerSubmissionFailure();
         _submissionSucceeded = true;
@@ -2736,7 +3027,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       (ref.read(sessionRegistryProvider).value?.isCurrent(owner) ?? false);
 
   Future<void> _saveOriginSnapshot() => _origin.saveOriginSnapshot(
-    expectedOwner: widget.draftOwner,
+    expectedOwner: _draftOwner,
     activeOwner: ref.read(sessionRegistryProvider).value?.activeLease,
     save: (owner) {
       _formKey.currentState?.save();
@@ -2839,9 +3130,14 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       return;
     }
     if (selected == null) return;
+    if (_blueskyCaptionOwner case final owner?) {
+      unawaited(_abandonBlueskyConsent(owner));
+    }
     setState(() {
       _scheduleChoice = ScheduleChoice.later;
       _scheduledAtLocal = selected;
+      _blueskySelected = false;
+      _blueskySelectionOwner = null;
     });
   }
 

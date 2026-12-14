@@ -627,3 +627,6 @@ web-client-verify ORIGIN:
 # Regenerate the narrowly scoped guest visibility storage queries.
 guest-visibility-sqlc:
     cd appview && go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate -f sqlc.guestvisibility.yaml
+
+bluesky-cross-post-sqlc:
+    cd appview && go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate -f sqlc.bluesky-cross-post.yaml

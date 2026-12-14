@@ -42,6 +42,7 @@ final class ProjectDraftContent extends LocalDraftContent {
     this.projectUpdateSource,
     this.updateProjectSnapshot,
     this.sponsored = false,
+    this.blueskyCaption,
   });
 
   final String body;
@@ -50,6 +51,7 @@ final class ProjectDraftContent extends LocalDraftContent {
   final ProjectUpdateSource? projectUpdateSource;
   final Project? updateProjectSnapshot;
   final bool sponsored;
+  final String? blueskyCaption;
 
   @override
   String toString() => 'ProjectDraftContent(<redacted>)';

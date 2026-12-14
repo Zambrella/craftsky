@@ -442,6 +442,10 @@ func AddRoutes(_ context.Context, mux Registrar, deps *Dependencies) {
 
 	registerAuthRoutes(authRouteBundle{mux: mux, middleware: v1mw, handlers: oauthHandlers})
 	registerChatRoutes(chatRouteBundle{mux: mux, middleware: v1mw, status: deps.ChatStatus, sender: deps.ChatSender, consumer: deps.ChatConsumer, authorization: deps.ChatAuthorization, webAppOrigin: deps.Config.WebAppOrigin, allowDevScheme: deps.Config.Env == EnvDev && deps.Config.EnableDevOAuthScheme, logger: deps.Logger})
+	registerBlueskyConsentRoutes(blueskyConsentRouteBundle{
+		mux: mux, middleware: v1mw, capability: deps.BlueskyCapability, authorization: deps.BlueskyAuthorization,
+		webAppOrigin: deps.Config.WebAppOrigin, allowDevScheme: deps.Config.Env == EnvDev && deps.Config.EnableDevOAuthScheme, logger: deps.Logger,
+	})
 	registerOperatorConsole(mux, v1mw, deps)
 	registerModerationRoutes(moderationRouteBundle{
 		db: deps.DB, mux: mux, middleware: v1mw, store: moderationCases,
@@ -558,6 +562,7 @@ func AddRoutes(_ context.Context, mux Registrar, deps *Dependencies) {
 		savedPostService: savedPostService, profilePinStore: profilePinStore,
 		handleResolver: deps.HandleResolver,
 		pdsCommands:    deps.PDSCommands, appendCommands: deps.PDSAppendCommands, addressedCommands: deps.PDSAddressedCommands,
+		projectBluesky:    deps.ProjectBluesky,
 		instagramAccounts: deps.InstagramAccount, instagramImports: deps.InstagramPostImports,
 		reportStore: deps.ReportStore, reportForwarder: deps.ReportForwarder,
 		moderationStore: deps.ModerationStore, languages: deps.LanguagePreferences,

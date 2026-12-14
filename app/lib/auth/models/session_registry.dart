@@ -326,13 +326,15 @@ class SessionRegistry {
   /// [activeDid] until [confirmHandoff] runs after server confirmation.
   SessionRegistry stageHandoff(PendingHandoff candidate) {
     var handoff = candidate;
-    if (handoff.purpose == HandoffPurpose.chat) {
+    if (handoff.purpose.isCapability) {
       final source = sessions[handoff.did];
       if (source == null ||
+          (handoff.purpose == HandoffPurpose.blueskyCrossPost &&
+              activeDid != handoff.did) ||
           !handoff.matchesSourceToken(source.token) ||
           (handoff.sourceSessionGeneration != null &&
               handoff.sourceSessionGeneration != source.sessionGeneration)) {
-        throw const ChatHandoffSourceUnavailable();
+        throw const CapabilityHandoffSourceUnavailable();
       }
       handoff = handoff.bindSource(source.sessionGeneration);
     }
@@ -352,7 +354,7 @@ class SessionRegistry {
   /// parent and child session active.
   SessionRegistry confirmHandoff(String receiptId) {
     final pending = handoffForConfirmation(receiptId);
-    if (pending.purpose == HandoffPurpose.chat) {
+    if (pending.purpose.isCapability) {
       final source = sessions[pending.did]!;
       final active = activeDid == pending.did;
       return _copyWith(
@@ -387,12 +389,14 @@ class SessionRegistry {
     if (pending == null || pending.receiptId != receiptId) {
       throw DiagnosticStateError('Pending handoff unavailable');
     }
-    if (pending.purpose == HandoffPurpose.chat) {
+    if (pending.purpose.isCapability) {
       final source = sessions[pending.did];
       if (source == null ||
+          (pending.purpose == HandoffPurpose.blueskyCrossPost &&
+              activeDid != pending.did) ||
           source.sessionGeneration != pending.sourceSessionGeneration ||
           !pending.matchesSourceToken(source.token)) {
-        throw const ChatHandoffSourceUnavailable();
+        throw const CapabilityHandoffSourceUnavailable();
       }
     }
     return pending;

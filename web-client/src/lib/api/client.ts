@@ -183,6 +183,12 @@ export class CraftskyAPI {
 			)
 	};
 	readonly posts = {
+		blueskyStatus: (signal?: AbortSignal) =>
+			this.transport.get<{ authorized: boolean }>(
+				'/v1/projects/bluesky/status',
+				undefined,
+				signal
+			),
 		timeline: (options: T.PageQuery = {}) =>
 			this.transport.page<T.TimelineItem>(
 				'/v1/feed/timeline',
@@ -226,7 +232,7 @@ export class CraftskyAPI {
 			operationKey: string,
 			signal?: AbortSignal
 		) =>
-			this.transport.request<T.Post>('POST', '/v1/posts', {
+			this.transport.request<T.PostCreateResult>('POST', '/v1/posts', {
 				body: payload,
 				operationKey,
 				signal,
