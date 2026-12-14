@@ -30,19 +30,16 @@ class ChatMessageQuotePreview extends StatelessWidget {
       ChatMessageKind.unsupported => l10n.chatMessageUnsupported,
       null => l10n.chatReplyUnavailable,
     };
+    final composing = onCancel != null;
     final preview = Container(
       constraints: const BoxConstraints(maxWidth: 560),
-      padding: EdgeInsetsDirectional.only(
-        start: spacing.sp3,
-        end: spacing.sp2,
-        top: spacing.sp1,
-        bottom: spacing.sp1,
+      padding: EdgeInsets.symmetric(
+        horizontal: spacing.sp3,
+        vertical: spacing.sp2,
       ),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        border: BorderDirectional(
-          start: BorderSide(color: colors.primary, width: 3),
-        ),
+        borderRadius: BorderRadius.circular(theme.extension<RadiusTheme>()!.r2),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -55,7 +52,9 @@ class ChatMessageQuotePreview extends StatelessWidget {
                 Text(
                   senderLabel == null
                       ? l10n.chatReplyContext
-                      : l10n.chatReplyContextSender(senderLabel!),
+                      : composing
+                      ? l10n.chatReplyContextSender(senderLabel!)
+                      : senderLabel!,
                   style: theme.textTheme.labelMedium,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -64,7 +63,9 @@ class ChatMessageQuotePreview extends StatelessWidget {
                   body,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
+                  style: composing
+                      ? theme.textTheme.bodySmall
+                      : theme.textTheme.bodyMedium,
                 ),
               ],
             ),

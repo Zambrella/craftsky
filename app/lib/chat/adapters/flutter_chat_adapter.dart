@@ -196,7 +196,7 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
   Widget _messageContent(
     BuildContext context,
     String id,
-    Widget bubble, {
+    Widget Function(Widget? quote) buildBubble, {
     required bool isSentByMe,
   }) {
     final message = _messages[id];
@@ -214,13 +214,22 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
         text != null &&
         onLink != null &&
         message.links.isNotEmpty;
-    if (!hasQuote && reactions.isEmpty && !showEmbed && !linked) return bubble;
+    if (!hasQuote && reactions.isEmpty && !showEmbed && !linked) {
+      return buildBubble(null);
+    }
 
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final spacing = theme.extension<SpacingTheme>()!;
     final radii = theme.extension<RadiusTheme>()!;
+    final embedButton = showEmbed
+        ? TextButton.icon(
+            onPressed: () => widget.onLink?.call(embedUrl),
+            icon: const Icon(CraftskyIcons.externalLink),
+            label: Text(l10n.chatOpenSharedRecord),
+          )
+        : null;
     final groups = <String, List<ChatMessageReaction>>{};
     for (final reaction in reactions) {
       if (widget.hidePeerReactions && reaction.senderDid != widget.owner) {
@@ -232,27 +241,31 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
     final parentId = reply?.kind == ChatMessageKind.text
         ? _packageIds[reply!.id]
         : null;
+    final quote = hasQuote
+        ? Padding(
+            padding: EdgeInsets.only(bottom: spacing.sp2),
+            child: ChatMessageQuotePreview(
+              quote: reply,
+              senderLabel: sender == null
+                  ? null
+                  : sender == widget.owner
+                  ? l10n.chatYou
+                  : widget.peerLabel,
+              onOpen: parentId == null || !_messages.containsKey(parentId)
+                  ? null
+                  : () => unawaited(
+                      _controller.scrollToMessage(parentId, alignment: 0.5),
+                    ),
+            ),
+          )
+        : null;
     return Column(
       crossAxisAlignment: isSentByMe
           ? CrossAxisAlignment.end
           : CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (hasQuote)
-          ChatMessageQuotePreview(
-            quote: reply,
-            senderLabel: sender == null
-                ? null
-                : sender == widget.owner
-                ? l10n.chatYou
-                : widget.peerLabel,
-            onOpen: parentId == null || !_messages.containsKey(parentId)
-                ? null
-                : () => unawaited(
-                    _controller.scrollToMessage(parentId, alignment: 0.5),
-                  ),
-          ),
-        if (linked)
+        if (linked || (hasQuote && text == null && showEmbed))
           Container(
             constraints: const BoxConstraints(maxWidth: 560),
             padding: EdgeInsets.all(spacing.sp3),
@@ -266,28 +279,27 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ChatLinkedText(
-                  text: text,
-                  links: message.links,
-                  onOpen: onLink,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: isSentByMe
-                        ? colors.onPrimaryContainer
-                        : colors.onSurface,
+                ?quote,
+                if (linked)
+                  ChatLinkedText(
+                    text: text,
+                    links: message.links,
+                    onOpen: onLink,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: isSentByMe
+                          ? colors.onPrimaryContainer
+                          : colors.onSurface,
+                    ),
                   ),
-                ),
-                ?widget.messageFooterBuilder?.call(message),
+                if (text == null) ?embedButton,
+                if (message != null)
+                  ?widget.messageFooterBuilder?.call(message),
               ],
             ),
           )
         else if (text != null || !showEmbed)
-          bubble,
-        if (showEmbed)
-          TextButton.icon(
-            onPressed: () => widget.onLink?.call(embedUrl),
-            icon: const Icon(CraftskyIcons.externalLink),
-            label: Text(l10n.chatOpenSharedRecord),
-          ),
+          buildBubble(quote),
+        if (text != null || !hasQuote) ?embedButton,
         if (message != null && groups.isNotEmpty)
           Wrap(
             spacing: 4,
@@ -310,12 +322,33 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
       (reaction) => reaction.senderDid == widget.owner,
     );
     final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Tooltip(
       message: ownReaction
           ? l10n.chatRemoveReaction(value)
           : l10n.chatAddReaction(value),
       child: ChoiceChip(
-        label: Text('$value ${reactions.length}'),
+        // Apple Color Emoji paints left and below the centre of its text box.
+        label: Transform.translate(
+          offset: theme.platform == TargetPlatform.iOS && reactions.length == 1
+              ? const Offset(1.5, -1.5)
+              : Offset.zero,
+          child: Text(
+            reactions.length == 1 ? value : '$value ${reactions.length}',
+          ),
+        ),
+        labelStyle: theme.textTheme.bodyMedium?.copyWith(
+          color: colors.onSurface,
+        ),
+        color: WidgetStatePropertyAll(
+          ownReaction ? colors.primaryContainer : theme.scaffoldBackgroundColor,
+        ),
+        side: BorderSide(
+          color: ownReaction ? colors.primary : colors.outlineVariant,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        visualDensity: const VisualDensity(vertical: -1),
         selected: ownReaction,
         showCheckmark: false,
         onSelected:
@@ -375,6 +408,9 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
   Future<void> _showMessageMenu(BuildContext context, String localId) async {
     final original = _messages[localId];
     if (_menuOpen || original?.kind != ChatMessageKind.text) return;
+    // Gesture and keyboard callbacks receive the full-width row context.
+    final bubble = _visibleKeys[localId]?.currentContext;
+    if (bubble == null) return;
     final owner = widget.owner;
     final generation = _generation;
     final route = ModalRoute.of(context);
@@ -402,7 +438,7 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
     try {
       await showCraftskyContextMenu(
         context,
-        position: craftskyContextMenuAnchorPosition(context),
+        position: craftskyContextMenuAnchorPosition(bubble),
         groups: [
           CraftskyContextMenuGroup(
             items: [
@@ -586,7 +622,8 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
                         }) => _messageContent(
                           context,
                           message.id,
-                          ui.SimpleTextMessage(
+                          (quote) => ui.SimpleTextMessage(
+                            topWidget: quote,
                             message: message,
                             index: index,
                             padding: EdgeInsets.all(spacing.sp3),

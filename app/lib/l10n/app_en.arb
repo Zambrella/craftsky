@@ -4005,8 +4005,6 @@
   "chatCancelReply": "Cancel reply",
   "chatJumpToReply": "Jump to original message",
   "chatReactAction": "React",
-  "chatReactionInput": "Enter an emoji",
-  "chatReactionInvalid": "Enter a single emoji.",
   "chatAddReaction": "Add {emoji} reaction",
   "@chatAddReaction": { "placeholders": { "emoji": { "type": "String" } } },
   "chatRemoveReaction": "Remove {emoji} reaction",

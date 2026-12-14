@@ -10045,18 +10045,6 @@ abstract class AppLocalizations {
   /// **'React'**
   String get chatReactAction;
 
-  /// No description provided for @chatReactionInput.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter an emoji'**
-  String get chatReactionInput;
-
-  /// No description provided for @chatReactionInvalid.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a single emoji.'**
-  String get chatReactionInvalid;
-
   /// No description provided for @chatAddReaction.
   ///
   /// In en, this message translates to:
