@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/ipfs/go-cid"
@@ -65,7 +66,17 @@ func (fetcher *PDSBlobFetcher) Fetch(ctx context.Context, source BlobSource) ([]
 		return nil, ErrBlobUnavailable
 	}
 	client := *fetcher.client
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client.Jar = nil
+	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) != 1 || next.Response == nil || next.Response.StatusCode != http.StatusTemporaryRedirect ||
+			!blueskyBlobRedirect(origin, next.URL, source.BlobCID.String()) {
+			return http.ErrUseLastResponse
+		}
+		// Keep the signed storage request anonymous, including no PDS Referer.
+		// The federated transport validates the new destination again at dial time.
+		next.Header = make(http.Header)
+		return nil
+	}
 	response, err := client.Do(request)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -98,6 +109,18 @@ func (fetcher *PDSBlobFetcher) Fetch(ctx context.Context, source BlobSource) ([]
 		return nil, ErrBlobUnavailable
 	}
 	return body, nil
+}
+
+// Bluesky redirects public getBlob reads to a bucket named after the PDS.
+// Pin the public storage account as well as the bucket and requested content.
+func blueskyBlobRedirect(origin, target *url.URL, blobCID string) bool {
+	const storageSuffix = "-public.8443bac20f1f475b04c034a0d98c7ed9.r2.cloudflarestorage.com"
+	if origin.Scheme != "https" || !strings.HasSuffix(origin.Host, ".host.bsky.network") ||
+		target.Scheme != "https" || target.User != nil || target.Fragment != "" {
+		return false
+	}
+	bucket := strings.ReplaceAll(origin.Host, ".", "-")
+	return target.Host == bucket+storageSuffix && strings.HasSuffix(target.Path, "/"+blobCID)
 }
 
 func allowedImageMIME(value string) bool {
