@@ -55,6 +55,24 @@ final class ApiChatRepository implements ChatRepository {
   );
 
   @override
+  Future<ChatNotificationPreferences> notificationPreferences() async =>
+      ChatNotificationPreferences.fromMap(
+        await _request('GET', '/v1/chat/notification-preferences'),
+      );
+
+  @override
+  Future<ChatNotificationPreferences> setNotificationPreferences({
+    ChatNotificationRule? chat,
+    ChatNotificationRule? chatRequest,
+  }) async => ChatNotificationPreferences.fromMap(
+    await _request(
+      'PUT',
+      '/v1/chat/notification-preferences',
+      data: {'chat': ?chat?.toMap(), 'chatRequest': ?chatRequest?.toMap()},
+    ),
+  );
+
+  @override
   Future<ChatPolicySetting> incomingPolicy() async => ChatPolicySetting.fromMap(
     await _request('GET', '/v1/chat/incoming-policy'),
   );
@@ -241,8 +259,9 @@ final class ApiChatRepository implements ChatRepository {
   Future<ChatSendResult> send(
     ChatConversationId id,
     ChatOperationId operation,
-    String text,
-  ) async {
+    String text, {
+    ChatMessageId? replyTo,
+  }) async {
     if (validateMessageText(text) != null) {
       throw ArgumentError('Invalid messaging text');
     }
@@ -250,11 +269,39 @@ final class ApiChatRepository implements ChatRepository {
       await _request(
         'POST',
         '${_conversationPath(id)}/messages',
-        data: {'operationId': operation.value, 'text': text},
+        data: {
+          'operationId': operation.value,
+          'text': text,
+          if (replyTo != null) 'replyTo': {'messageId': replyTo.value},
+        },
       ),
     );
     if (result.receipt.operationId != operation) {
       throw const FormatException('Invalid messaging receipt');
+    }
+    return result;
+  }
+
+  @override
+  Future<ChatMessage> setReaction(
+    ChatConversationId id,
+    ChatMessageId message, {
+    required String value,
+    required bool active,
+  }) async {
+    if (!isValidReaction(value)) {
+      throw ArgumentError('Invalid messaging reaction');
+    }
+    final messageId = Uri.encodeComponent(message.value);
+    final result = ChatMessage.fromMap(
+      await _request(
+        'PUT',
+        '${_conversationPath(id)}/messages/$messageId/reaction',
+        data: {'value': value, 'active': active},
+      ),
+    );
+    if (result.id != message) {
+      throw const FormatException('Invalid messaging reaction result');
     }
     return result;
   }
@@ -274,13 +321,33 @@ final class ApiChatRepository implements ChatRepository {
   Future<ChatConversation> updateRead(
     ChatConversationId id,
     ChatMessageId message,
+  ) => _updateRead(id, message);
+
+  @override
+  Future<ChatConversation> markConversationRead(ChatConversationId id) =>
+      _updateRead(id, null);
+
+  Future<ChatConversation> _updateRead(
+    ChatConversationId id,
+    ChatMessageId? message,
   ) async => ChatConversation.fromMap(
     await _request(
       'PUT',
       '${_conversationPath(id)}/read',
-      data: {'messageId': message.value},
+      data: {'messageId': ?message?.value},
     ),
   );
+
+  @override
+  Future<void> markAllRead(ChatBucket bucket) async {
+    final result = await _request(
+      'PUT',
+      '/v1/chat/read',
+      data: {'status': bucket.name},
+    );
+    if (result['marked'] case final int marked when marked >= 0) return;
+    throw const FormatException('Invalid messaging read result');
+  }
 
   @override
   Future<ChatConversation> accept(ChatConversationId id) async =>

@@ -122,7 +122,7 @@ func withRealFlowAuthSchema(t *testing.T) *pgxpool.Pool {
 		"000066_pds_migration_identity.up.sql",
 		"000111_direct_messaging.up.sql",
 		"000136_account_deletion_oauth_authority.up.sql",
-		"000142_bluesky_cross_post_consent.up.sql",
+		"000145_bluesky_cross_post_consent.up.sql",
 	} {
 		migration, err := testdb.ReadMigration(name)
 		if err != nil {

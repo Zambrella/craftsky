@@ -317,6 +317,7 @@ func expectedDiscoveryCrafts() []string {
 	}
 	if projectcatalog.Current.ReleasePhase >= 2 {
 		crafts = append(crafts,
+			"social.craftsky.feed.defs#crossStitch",
 			"social.craftsky.feed.defs#spinning",
 			"social.craftsky.feed.defs#dyeing",
 			"social.craftsky.feed.defs#punchNeedle",
@@ -335,6 +336,7 @@ func TestCanonicalCraftTypes(t *testing.T) {
 		sewing      = "social.craftsky.feed.defs#sewing"
 		embroidery  = "social.craftsky.feed.defs#embroidery"
 		quilting    = "social.craftsky.feed.defs#quilting"
+		crossStitch = "social.craftsky.feed.defs#crossStitch"
 		spinning    = "social.craftsky.feed.defs#spinning"
 		punchNeedle = "social.craftsky.feed.defs#punchNeedle"
 	)
@@ -351,6 +353,8 @@ func TestCanonicalCraftTypes(t *testing.T) {
 		{raw: "sewing", want: sewing},
 		{raw: "embroidery", want: embroidery},
 		{raw: "quilting", want: quilting},
+		{raw: "cross-stitch", want: crossStitch},
+		{raw: crossStitch, want: crossStitch},
 		{raw: "punch-needle", want: punchNeedle},
 		{raw: punchNeedle, want: punchNeedle},
 		{raw: "spinning", want: spinning},

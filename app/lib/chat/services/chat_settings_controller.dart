@@ -35,6 +35,8 @@ final class ChatSettingsController extends ChangeNotifier {
   final ErrorReporter _reporter;
   bool? pushEnabled;
   ChatPolicySetting? policy;
+  ChatNotificationPreferences? notificationPreferences;
+  bool notificationPreferencesFailed = false;
   bool loading = true;
   bool busy = false;
   bool failed = false;
@@ -86,6 +88,7 @@ final class ChatSettingsController extends ChangeNotifier {
         policy = incoming;
         failed = false;
       });
+      await _loadNotificationPreferences();
     } on AccountOperationDiscarded {
       return;
     } on Object catch (error, stack) {
@@ -136,6 +139,46 @@ final class ChatSettingsController extends ChangeNotifier {
     });
   }
 
+  Future<void> _loadNotificationPreferences() async {
+    if (!_current || !enabled || _status.state != ChatConnectionState.ready) {
+      return;
+    }
+    try {
+      final preferences = await _operation.step(
+        _repository.notificationPreferences,
+      );
+      _publish(() {
+        notificationPreferences = preferences;
+        notificationPreferencesFailed = false;
+      });
+    } on AccountOperationDiscarded {
+      return;
+    } on Object catch (error, stack) {
+      if (!_current) return;
+      _report(error, stack);
+      _publish(() => notificationPreferencesFailed = true);
+    }
+  }
+
+  Future<void> setNotificationRule(
+    ChatNotificationRule rule, {
+    required bool requests,
+  }) async {
+    if (notificationPreferences == null || !canRead) return;
+    await _effect(() async {
+      final saved = await _operation.step(
+        () => _repository.setNotificationPreferences(
+          chat: requests ? null : rule,
+          chatRequest: requests ? rule : null,
+        ),
+      );
+      _publish(() {
+        notificationPreferences = saved;
+        notificationPreferencesFailed = false;
+      });
+    });
+  }
+
   Future<void> setEnabled({required bool enabled}) async {
     if (!_current || busy || loading || enabled == this.enabled) return;
     _publish(() => busy = true);
@@ -155,6 +198,8 @@ final class ChatSettingsController extends ChangeNotifier {
         _status = status;
         pushEnabled = status.pushEnabled;
         policy = null;
+        notificationPreferences = null;
+        notificationPreferencesFailed = false;
         failed = false;
       });
       if (enabled) {
@@ -167,6 +212,7 @@ final class ChatSettingsController extends ChangeNotifier {
           pushEnabled = push;
           policy = incoming;
         });
+        await _loadNotificationPreferences();
       }
     } on AccountOperationDiscarded {
       return;
@@ -199,6 +245,7 @@ final class ChatSettingsController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     policy = null;
+    notificationPreferences = null;
     pushEnabled = null;
     super.dispose();
   }

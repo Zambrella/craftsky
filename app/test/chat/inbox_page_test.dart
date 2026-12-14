@@ -13,6 +13,8 @@ import 'package:craftsky_app/chat/pages/messaging_inbox_page.dart';
 import 'package:craftsky_app/chat/providers/chat_providers.dart';
 import 'package:craftsky_app/chat/widgets/chat_activity_scope.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/shared/api/api_exception.dart';
+import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/shared/time/relative_time_text.dart';
 import 'package:craftsky_app/shared/widgets/craftsky_empty_state.dart';
 import 'package:craftsky_app/shared/widgets/craftsky_skeleton.dart';
@@ -24,7 +26,66 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../fakes/recording_messenger.dart';
+
 void main() {
+  testWidgets(
+    'Partial mark-all refreshes rows and counts and reports failure',
+    (
+      tester,
+    ) async {
+      final account = AccountKey('did:plc:alice');
+      final registry = SessionRegistry.empty().upsertAndActivate(
+        token: 'synthetic-token',
+        did: account.did.value,
+        handle: 'alice.test',
+      );
+      final repository = _Repository();
+      final messenger = RecordingMessenger();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureSessionRegistryStorageProvider.overrideWithValue(
+              _Storage(registry),
+            ),
+            accountChatRepositoryProvider(account)
+                .overrideWith((ref) async => repository),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightThemeData,
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MessengerScope(
+              messenger: messenger,
+              child: MessagingInboxPage(
+                account: account,
+                onOpen: (_) => fail('Marking read should leave the inbox open'),
+                onNewMessage: () {},
+                onRequests: () {},
+                onSettings: () {},
+                onAuthorize: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final countsBefore = repository.countCalls;
+      expect(find.byTooltip('Mark as read'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Mark all as read'));
+      await tester.pumpAndSettle();
+
+      expect(repository.bulkReadCalls, 1);
+      expect(repository.countCalls, greaterThan(countsBefore));
+      expect(find.byTooltip('Mark as read'), findsNothing);
+      expect(find.text('Conversation preview'), findsOneWidget);
+      expect(messenger.calls, [
+        ('error', 'Couldn’t confirm all messages were marked as read.', null),
+      ]);
+    },
+  );
+
   for (final bucket in ChatBucket.values) {
     testWidgets(
       'IT-001/UT-010 ${bucket.name} fits large text and preserves account isolation',
@@ -241,6 +302,8 @@ class _Repository implements ChatRepository {
   bool empty = false;
   int listCalls = 0;
   int heartbeats = 0;
+  int countCalls = 0;
+  int bulkReadCalls = 0;
   @override
   Future<ChatSyncSnapshot> heartbeat(
     ChatView view, {
@@ -265,8 +328,23 @@ class _Repository implements ChatRepository {
     },
   });
   @override
-  Future<ChatUnreadCounts> unreadCounts() async =>
-      ChatUnreadCounts.fromMap(const {'accepted': 100, 'requests': 3});
+  Future<ChatUnreadCounts> unreadCounts() async {
+    countCalls++;
+    return ChatUnreadCounts.fromMap({
+      'accepted': 100 - bulkReadCalls,
+      'requests': 3,
+    });
+  }
+
+  @override
+  Future<void> markAllRead(ChatBucket bucket) async {
+    bulkReadCalls++;
+    throw const ApiServerError(
+      'Messaging unavailable',
+      details: ApiFailureDetails(fields: {'marked': '1'}),
+    );
+  }
+
   @override
   Future<ChatConversationPage> conversations({
     required ChatBucket bucket,
@@ -289,7 +367,7 @@ class _Repository implements ChatRepository {
           'revision': 'rev-1',
           'status': bucket.name,
           'muted': false,
-          'unreadCount': 1,
+          'unreadCount': bulkReadCalls == 0 ? 1 : 0,
           'canSend': bucket == ChatBucket.accepted,
           'lastMessage': const {
             'id': 'preview-message',

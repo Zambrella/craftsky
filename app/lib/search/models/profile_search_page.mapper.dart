@@ -107,6 +107,8 @@ class ProfileSearchResultMapper extends ClassMapperBase<ProfileSearchResult> {
     #customisation: _f$customisation,
   };
 
+  @override
+  final MappingHook hook = const ProfileSearchWireHook();
   static ProfileSearchResult _instantiate(DecodingData data) {
     return ProfileSearchResult(
       did: data.dec(_f$did),

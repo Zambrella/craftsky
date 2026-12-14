@@ -183,6 +183,53 @@ class MessagingSettingsView extends StatelessWidget {
                             )
                           else
                             Text(l10n.chatPolicyUnavailable),
+                          if (controller.notificationPreferences
+                              case final preferences?) ...[
+                            const SizedBox(height: 24),
+                            Text(
+                              l10n.chatSharedNotifications,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            Text(l10n.chatSharedNotificationsExplanation),
+                            const SizedBox(height: 12),
+                            _NotificationRule(
+                              title: l10n.chatInboxTitle,
+                              keyPrefix: 'chat-message-notifications',
+                              rule: preferences.chat,
+                              onChanged: controller.busy
+                                  ? null
+                                  : (rule) => unawaited(
+                                      controller.setNotificationRule(
+                                        rule,
+                                        requests: false,
+                                      ),
+                                    ),
+                            ),
+                            const SizedBox(height: 12),
+                            _NotificationRule(
+                              title: l10n.chatRequestsTab,
+                              keyPrefix: 'chat-request-notifications',
+                              rule: preferences.chatRequest,
+                              onChanged: controller.busy
+                                  ? null
+                                  : (rule) => unawaited(
+                                      controller.setNotificationRule(
+                                        rule,
+                                        requests: true,
+                                      ),
+                                    ),
+                            ),
+                          ],
+                          if (controller.notificationPreferencesFailed)
+                            ChatMessageEffect(
+                              severity: MessageSeverity.error,
+                              message: l10n.chatSharedNotificationsUnavailable,
+                              action: MessageAction(
+                                label: l10n.chatRefresh,
+                                onPressed: () => unawaited(controller.load()),
+                              ),
+                              actionEnabled: !controller.busy,
+                            ),
                         ],
                       ],
                     ),
@@ -190,6 +237,60 @@ class MessagingSettingsView extends StatelessWidget {
                 ),
               ),
             ),
+    );
+  }
+}
+
+class _NotificationRule extends StatelessWidget {
+  const new({
+    required this.title,
+    required this.keyPrefix,
+    required this.rule,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String keyPrefix;
+  final ChatNotificationRule rule;
+  final ValueChanged<ChatNotificationRule>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CraftskySingleSelectInput<ChatNotificationAudience>(
+          label: title,
+          keyPrefix: keyPrefix,
+          value: rule.include,
+          options: [
+            CraftskySelectOption(
+              value: ChatNotificationAudience.all,
+              label: l10n.chatIncomingEveryone,
+            ),
+            CraftskySelectOption(
+              value: ChatNotificationAudience.follows,
+              label: l10n.chatIncomingFollowing,
+            ),
+          ],
+          onChanged: onChanged == null
+              ? null
+              : (value) {
+                  if (value != null) {
+                    onChanged?.call(rule.copyWith(include: value));
+                  }
+                },
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.chatSharedPushFor(title)),
+          value: rule.push,
+          onChanged: onChanged == null
+              ? null
+              : (value) => onChanged?.call(rule.copyWith(push: value)),
+        ),
+      ],
     );
   }
 }

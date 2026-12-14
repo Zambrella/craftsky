@@ -1,7 +1,10 @@
 import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/auth/models/account_session_lease.dart';
+import 'package:craftsky_app/home/models/home_feed_preferences.dart';
+import 'package:craftsky_app/home/providers/home_feed_preferences_provider.dart';
 import 'package:craftsky_app/shared/browsing/browsing_context.dart';
 import 'package:craftsky_app/shared/browsing/browsing_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
 export 'package:craftsky_app/shared/browsing/browsing_provider.dart'
@@ -51,3 +54,9 @@ Override memberBrowsingOverrideFor(String did) =>
 const testGuestBrowsingAudience = GuestBrowsingContext(epoch: 0);
 final Override testGuestBrowsingOverride = browsingContextProvider
     .overrideWithBuild((ref, notifier) => testGuestBrowsingAudience);
+
+/// Keeps Home tests that stub their data away from account preference I/O.
+final Override testDefaultHomeFeedPreferencesOverride =
+    activeHomeFeedPreferencesProvider.overrideWithValue(
+      const AsyncData((preferences: HomeFeedPreferences(), saving: false)),
+    );

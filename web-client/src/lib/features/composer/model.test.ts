@@ -9,12 +9,14 @@ import {
 	scheduleWindow,
 	validScheduleDate,
 	defaultProject,
+	normalizeCrossStitchProject,
 	editChanges,
 	freezeWrite,
 	options,
 	postPayload,
 	projectFacets,
 	projectWrite,
+	projectValidationLabel,
 	validateDraft,
 	textLength
 } from './model.ts';
@@ -22,6 +24,20 @@ import { newDraft } from '../drafts/store.ts';
 import type { JsonObject, PostEditSeed } from '#lib/api/client.ts';
 
 describe('composer data contracts', () => {
+	it('uses readable labels for rejected project fields', () => {
+		expect(projectValidationLabel('project.common.title')).toBe('Project name');
+		expect(projectValidationLabel('project.common.patterns[1].name')).toBe(
+			'Pattern name'
+		);
+		expect(projectValidationLabel('project.details.projectSubtype')).toBe(
+			'Project subtype'
+		);
+		expect(projectValidationLabel('project.details')).toBe('Project details');
+		expect(projectValidationLabel('embed.external.uri')).toBe(
+			'embed.external.uri'
+		);
+	});
+
 	it('sends a facet-only edit when removing a named project link', async () => {
 		const draft = newDraft('did:plc:maker');
 		draft.text = 'Wool hat';
@@ -158,6 +174,75 @@ describe('composer data contracts', () => {
 			...project.details,
 			projectSubtype: 'Lampshade'
 		});
+	});
+	it('promotes a legacy cross-stitch draft and keeps the source embroidery metadata', () => {
+		const crossStitch = 'social.craftsky.feed.defs#crossStitch';
+		const knitting = { craftType: 'social.craftsky.feed.defs#knitting' };
+		const project = {
+			common: {
+				craftType: 'social.craftsky.feed.defs#embroidery',
+				title: 'Bookmark for a friend',
+				additionalCrafts: [knitting, { craftType: 'cross-stitch' }],
+				patterns: [{ name: 'Flowers' }]
+			},
+			details: {
+				$type: 'social.craftsky.project.embroidery#details',
+				projectType: 'social.craftsky.project.defs#accessory',
+				projectSubtype: 'social.craftsky.project.embroidery.defs#bookmark',
+				method: 'hand',
+				style: ' social.craftsky.project.embroidery.defs#crossStitch ',
+				methods: [{ method: 'machine', styles: [{ style: 'needlepoint' }] }],
+				futureField: { authorText: 'Retain this' }
+			}
+		};
+		const normalized = normalizeCrossStitchProject(project);
+		expect(normalized).toEqual({
+			common: {
+				...project.common,
+				craftType: crossStitch,
+				additionalCrafts: [knitting]
+			},
+			details: {
+				$type: 'social.craftsky.project.crossStitch#details',
+				projectType: project.details.projectType,
+				projectSubtype: project.details.projectSubtype,
+				legacyEmbroidery: project.details
+			}
+		});
+		expect(projectWrite(project)).toEqual(normalized);
+		expect(normalizeCrossStitchProject(normalized)).toBe(normalized);
+	});
+	it('keeps ambiguous legacy embroidery drafts for the maker', () => {
+		const common = { craftType: 'embroidery' };
+		const details = {
+			$type: 'social.craftsky.project.embroidery#details',
+			methods: [{ method: 'hand', styles: [{ style: 'Cross Stitch' }] }]
+		};
+		expect(normalizeCrossStitchProject({ common, details })).toMatchObject({
+			common: { craftType: 'social.craftsky.feed.defs#crossStitch' },
+			details: { legacyEmbroidery: details }
+		});
+		for (const project of [
+			{ common, details: { ...details, style: 'needlepoint' } },
+			{
+				common,
+				details: {
+					...details,
+					methods: [
+						...details.methods,
+						{ method: 'hand', styles: [{ style: 'sashiko' }] }
+					]
+				}
+			},
+			{
+				common: {
+					...common,
+					additionalCrafts: [{ craftType: 'cross-stitch', note: 'Retain this' }]
+				},
+				details
+			}
+		])
+			expect(normalizeCrossStitchProject(project)).toBe(project);
 	});
 	it('uses profile craft preference order and leaves unsupported or empty preferences unselected', () => {
 		expect(defaultProject(['unknown', 'sewing', 'knitting']).common).toEqual({

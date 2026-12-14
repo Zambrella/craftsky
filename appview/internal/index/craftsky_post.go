@@ -20,6 +20,7 @@ import (
 	craftskylex "social.craftsky/appview/internal/lexicon/craftsky"
 	"social.craftsky/appview/internal/notifications"
 	"social.craftsky/appview/internal/postutil"
+	"social.craftsky/appview/internal/projectcatalog"
 	"social.craftsky/appview/internal/tap"
 )
 
@@ -235,6 +236,7 @@ func (c *CraftskyPost) handleUpsert(ctx context.Context, ev tap.Event) error {
 			record_revision  = NULL,
 			indexed_at       = now()
 		WHERE craftsky_posts.cid IS DISTINCT FROM EXCLUDED.cid OR NOT craftsky_posts.project_projection_ready
+		   OR craftsky_posts.project_craft_type IS DISTINCT FROM EXCLUDED.project_craft_type
 	`
 	_, err = tx.Exec(ctx, q,
 		ev.URI, ev.DID, ev.Rkey, ev.CID,
@@ -540,6 +542,10 @@ func extractProjectForIndex(raw json.RawMessage) (*indexedProject, error) {
 	if common.CraftType == "" {
 		return nil, nil
 	}
+	if projectcatalog.IsLegacyEmbroideryCraft(common.CraftType) &&
+		projectcatalog.LegacyCrossStitch(root.Project) == projectcatalog.LegacyCrossStitchMatch {
+		common.CraftType = projectcatalog.CrossStitchCraft
+	}
 	out := &indexedProject{RawProject: append(json.RawMessage(nil), root.Project...), Common: common}
 	if len(payload.Details) > 0 && string(payload.Details) != "null" {
 		out.RawDetails = append(json.RawMessage(nil), payload.Details...)
@@ -646,7 +652,7 @@ func upsertProjectMaterialization(ctx context.Context, tx pgx.Tx, uri syntax.ATU
 			crochet_project_type, crochet_project_subtype, crochet_yarn_weight, crochet_hook_size_mm, crochet_gauge, crochet_finished_size,
 			quilting_project_type, quilting_project_subtype, quilting_piecing_technique, quilting_quilting_method, quilting_size,
 			sewing_project_type, sewing_project_subtype, sewing_size_made, sewing_fit_notes,
-			declared_make_uri, declared_previous_uri
+			declared_make_uri, declared_previous_uri, cross_stitch_projected_at
 		)
 		VALUES (
 			$1, $2, $3, $4, $5, $6,
@@ -655,7 +661,7 @@ func upsertProjectMaterialization(ctx context.Context, tx pgx.Tx, uri syntax.ATU
 			$22, $23, $24, $25, $26, $27,
 			$28, $29, $30, $31, $32, $33,
 			$34, $35, $36, $37, $38,
-			$39, $40, $41, $42, $43, $44
+			$39, $40, $41, $42, $43, $44, now()
 		)
 		ON CONFLICT (uri) DO UPDATE SET
 			raw_project = EXCLUDED.raw_project,
@@ -701,8 +707,12 @@ func upsertProjectMaterialization(ctx context.Context, tx pgx.Tx, uri syntax.ATU
 			sewing_fit_notes = EXCLUDED.sewing_fit_notes,
 			declared_make_uri = EXCLUDED.declared_make_uri,
 			declared_previous_uri = EXCLUDED.declared_previous_uri,
+			cross_stitch_projected_at = EXCLUDED.cross_stitch_projected_at,
 			indexed_at = now()
 		WHERE craftsky_project_posts.raw_project IS DISTINCT FROM EXCLUDED.raw_project
+		   OR craftsky_project_posts.common_craft_type IS DISTINCT FROM EXCLUDED.common_craft_type
+		   OR (craftsky_project_posts.details_type = 'social.craftsky.project.embroidery#details'
+		       AND craftsky_project_posts.cross_stitch_projected_at IS DISTINCT FROM craftsky_project_posts.indexed_at)
 		   OR craftsky_project_posts.project_tags IS DISTINCT FROM EXCLUDED.project_tags
 		   OR craftsky_project_posts.declared_make_uri IS DISTINCT FROM EXCLUDED.declared_make_uri
 		   OR craftsky_project_posts.declared_previous_uri IS DISTINCT FROM EXCLUDED.declared_previous_uri

@@ -26,12 +26,15 @@
     "patterns",
     "loom type",
     "embroidery method",
-    "felting method"
+    "felting method",
+    "Cross-stitch craft",
+    "Cross-stitch item suggestions"
   ],
   "summary": "Simplifies project authoring around browseable item types, searchable custom subtypes, multiple patterns, and a small set of craft-specific choices.",
   "currentDocs": [
     "docs/adr/020-project-evolution-search-and-multiple-crafts.md",
     "docs/adr/029-additive-project-craft-details.md",
+    "docs/adr/031-cross-stitch-project-craft.md",
     "docs/development/search-fields.md"
   ],
   "code": [
@@ -74,6 +77,8 @@
 # Project craft schema expansion
 
 The active [requirements](../2026-11-20-project-craft-schema/01-requirements.md#approved-simplification) and [item taxonomy](../2026-11-20-project-craft-schema/project-type-proposal.md) describe the simpler project composer, searchable custom subtypes, and retained legacy data. The [acceptance tests](../2026-11-20-project-craft-schema/02-acceptance-tests.md#acceptance-tests-for-the-approved-simplification) cover the changes across AppView and both clients.
+
+[ADR 031](../../adr/031-cross-stitch-project-craft.md) promotes Cross-stitch to a top-level craft and defines its picker and migration rules.
 
 ## Original expansion history
 

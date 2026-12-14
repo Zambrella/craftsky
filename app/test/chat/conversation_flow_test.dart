@@ -44,6 +44,106 @@ import '../profile/fakes/fake_profile_repository.dart';
 import '../test_support/post_fixtures.dart';
 
 void main() {
+  testWidgets('Replies keep the target through composition and submission', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..accepted = true
+      ..seedMessage = true;
+    final view = await _pumpRequest(tester, repository, onClose: () {});
+    final message = find.text('private-peer');
+    Future<void> reply() async {
+      await tester.longPress(message);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reply'));
+      await tester.pumpAndSettle();
+    }
+
+    await reply();
+    expect(find.text('Reply to peer.test'), findsOneWidget);
+    await tester.tap(find.byTooltip('Cancel reply'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reply to peer.test'), findsNothing);
+    await reply();
+    await tester.enterText(find.byType(TextField), 'A direct reply');
+    await tester.pumpAndSettle();
+    expect(view.controller.draft.composerReplyTo?.value, 'peer-message');
+    expect(view.controller.draft.text, 'A direct reply');
+    expect(_sendButton(tester).onPressed, isNotNull);
+    await tester.ensureVisible(_sendAction);
+    await tester.pumpAndSettle();
+    await tester.tap(_sendAction);
+    await tester.pump();
+    expect(repository.sentReplyTo?.value, 'peer-message');
+    expect(repository.sentText, 'A direct reply');
+    expect(view.controller.draft.pending?.replyTo?.value, 'peer-message');
+    repository.result.complete(
+      ChatSendResult.fromMap({
+        'operationId': repository.operation!.value,
+        'kind': 'send',
+        'state': 'confirmed',
+        'messageId': 'reply-message',
+        'message': const {
+          'id': 'reply-message',
+          'revision': 'r1',
+          'kind': 'text',
+          'sentAt': '2026-10-19T12:01:00Z',
+          'senderDid': 'did:plc:owner',
+          'text': 'A direct reply',
+          'replyTo': {
+            'id': 'peer-message',
+            'kind': 'text',
+            'senderDid': 'did:plc:peer',
+            'text': 'private-peer',
+          },
+        },
+      }),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('A direct reply'), findsOneWidget);
+    expect(find.text('Reply to peer.test'), findsOneWidget);
+    expect(find.byTooltip('Cancel reply'), findsNothing);
+  });
+
+  testWidgets(
+    'Reaction picker rejects text and adds and removes a custom emoji',
+    (
+      tester,
+    ) async {
+      final repository = _Repository()
+        ..accepted = true
+        ..seedMessage = true;
+      await _pumpRequest(tester, repository, onClose: () {});
+      await tester.longPress(find.text('private-peer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('React'));
+      await tester.pumpAndSettle();
+      final pickerField = find.byKey(const Key('chat-reaction-input'));
+      await tester.ensureVisible(pickerField);
+      final submit = find.widgetWithText(ChunkyButton, 'React');
+      await tester.enterText(pickerField, 'A');
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a single emoji.'), findsOneWidget);
+      expect(tester.widget<ChunkyButton>(submit).onPressed, isNull);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(repository.reactionChanges, isEmpty);
+      expect(pickerField, findsOneWidget);
+
+      await tester.enterText(pickerField, '👍🏽');
+      await tester.pumpAndSettle();
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(repository.reactionChanges, [('👍🏽', true)]);
+      final selected = find.widgetWithText(ChoiceChip, '👍🏽 1');
+      expect(tester.widget<ChoiceChip>(selected).selected, isTrue);
+      await tester.tap(selected);
+      await tester.pumpAndSettle();
+      expect(repository.reactionChanges, [('👍🏽', true), ('👍🏽', false)]);
+      expect(selected, findsNothing);
+    },
+  );
+
   for (final outcome in [
     'confirmed',
     'cancel',
@@ -58,7 +158,6 @@ void main() {
       final repository = _Repository()
         ..accepted = true
         ..seedMessage = true
-        ..seedSender = 'did:plc:owner'
         ..pendingDelete = pending.future;
       final view = await _pumpRequest(tester, repository, onClose: () {});
       view.controller.edit('Unsent draft');
@@ -1231,7 +1330,6 @@ _pumpRequest(
 class _Repository implements ChatRepository {
   Future<void>? pendingDelete;
   int deletes = 0;
-  String seedSender = 'did:plc:peer';
   @override
   Future<void> deleteMessage(
     ChatConversationId id,
@@ -1270,6 +1368,8 @@ class _Repository implements ChatRepository {
   String? sentText;
   int sendCalls = 0;
   ChatOperationId? operation;
+  ChatMessageId? sentReplyTo;
+  final reactionChanges = <(String, bool)>[];
   final result = Completer<ChatSendResult>();
   @override
   Future<ChatStatus> status() async => ChatStatus.fromMap({
@@ -1317,15 +1417,7 @@ class _Repository implements ChatRepository {
           Future.value(
             ChatMessagePage.fromMap({
               'items': [
-                if (seedMessage)
-                  {
-                    'id': 'peer-message',
-                    'revision': 'r',
-                    'kind': 'text',
-                    'text': seedText,
-                    'senderDid': seedSender,
-                    'sentAt': '2026-10-19T12:00:00Z',
-                  },
+                if (seedMessage) _message,
               ],
             }),
           ));
@@ -1345,12 +1437,45 @@ class _Repository implements ChatRepository {
   Future<ChatSendResult> send(
     ChatConversationId id,
     ChatOperationId operation,
-    String text,
-  ) async {
+    String text, {
+    ChatMessageId? replyTo,
+  }) async {
     sendCalls++;
     this.operation = operation;
     sentText = text;
+    sentReplyTo = replyTo;
     return await result.future;
+  }
+
+  Map<String, Object> get _message => {
+    'id': 'peer-message',
+    'revision': 'r',
+    'kind': 'text',
+    'text': seedText,
+    'senderDid': 'did:plc:peer',
+    'sentAt': '2026-10-19T12:00:00Z',
+  };
+
+  @override
+  Future<ChatMessage> setReaction(
+    ChatConversationId id,
+    ChatMessageId message, {
+    required String value,
+    required bool active,
+  }) async {
+    expect(message.value, 'peer-message');
+    reactionChanges.add((value, active));
+    return ChatMessage.fromMap({
+      ..._message,
+      if (active)
+        'reactions': [
+          {
+            'value': value,
+            'senderDid': 'did:plc:owner',
+            'createdAt': '2026-10-19T12:01:00Z',
+          },
+        ],
+    });
   }
 
   @override

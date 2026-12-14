@@ -66,9 +66,8 @@
           "maxLength": 100,
           "maxGraphemes": 100,
           "minLength": 1,
-          "description": "Primary embroidery style. This choice is independent of the method. Suggested values are Cross-stitch and Needlepoint.",
+          "description": "Primary embroidery style, independent of the method. Needlepoint is suggested. Older records may use the legacy Cross-stitch style token. New Cross-stitch projects use the Cross-stitch craft.",
           "knownValues": [
-            "social.craftsky.project.embroidery.defs#crossStitch",
             "social.craftsky.project.embroidery.defs#needlepoint"
           ]
         },
@@ -104,7 +103,7 @@
         "styles": {
           "type": "array",
           "maxLength": 10,
-          "description": "Styles used with this method. Suggest Cross-stitch and Needlepoint for Hand embroidery. Existing styles remain readable for either method.",
+          "description": "Styles originally saved with this method. Historical values include Cross-stitch and Needlepoint.",
           "items": {
             "type": "ref",
             "ref": "#styleSelection"
@@ -123,7 +122,7 @@
           "type": "string",
           "maxLength": 100,
           "maxGraphemes": 100,
-          "description": "The style worked with this method. Cross-stitch and Needlepoint are suggested for Hand embroidery.",
+          "description": "The style originally saved with this method. Historical values include Cross-stitch and Needlepoint.",
           "minLength": 1,
           "knownValues": [
             "social.craftsky.project.embroidery.defs#crossStitch",

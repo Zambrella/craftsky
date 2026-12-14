@@ -123,7 +123,7 @@ func newPDSEffectDependencies(
 	blueskyProfile.MaxRedirects = 0
 	blueskyClient, err := federated.boundary.Client(blueskyProfile)
 	if err != nil {
-		return nil, fmt.Errorf("Bluesky cross-post PDS client: %w", err)
+		return nil, fmt.Errorf("initialize Bluesky cross-post PDS client: %w", err)
 	}
 	bluesky := api.NewProjectBlueskyService(pool, owners.lifecycles, authCapability.sessionCoordinator, blueskyClient, cfg.PDSEffectTimeout)
 	addressedCommands, err := pdscommands.NewAddressedCommandService(pdscommands.AddressedCommandServiceConfig{

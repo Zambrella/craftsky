@@ -311,6 +311,7 @@ func (o *Observer) captureExceptions(ctx context.Context, message string, except
 type captureMarkerKey struct{}
 
 type captureMarker struct {
+	started  time.Time
 	captured atomic.Bool
 	panicked atomic.Bool
 }
@@ -331,14 +332,14 @@ func WithCaptureMarker(ctx context.Context) context.Context {
 	if _, ok := ctx.Value(captureMarkerKey{}).(*captureMarker); ok {
 		return ctx
 	}
-	return context.WithValue(ctx, captureMarkerKey{}, &captureMarker{})
+	return context.WithValue(ctx, captureMarkerKey{}, &captureMarker{started: time.Now()})
 }
 
 // WithDiagnosticOccurrence starts an independent worker job/attempt. Unlike the
 // idempotent HTTP marker, it isolates sibling jobs even within the same batch.
 // Lower dependency and consuming job boundaries still share this one marker.
 func WithDiagnosticOccurrence(ctx context.Context) context.Context {
-	ctx = context.WithValue(ctx, captureMarkerKey{}, &captureMarker{})
+	ctx = context.WithValue(ctx, captureMarkerKey{}, &captureMarker{started: time.Now()})
 	if hub := sentry.GetHubFromContext(ctx); hub != nil {
 		jobHub := hub.Clone()
 		jobHub.Scope().ClearBreadcrumbs()

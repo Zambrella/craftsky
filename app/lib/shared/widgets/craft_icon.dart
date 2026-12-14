@@ -27,6 +27,7 @@ class CraftIcon extends StatelessWidget {
       'crochet' => '$_assetPrefix/crochet.svg',
       'sewing' => '$_assetPrefix/sewing.svg',
       'embroidery' => '$_assetPrefix/embroidery.svg',
+      'crossstitch' || 'cross-stitch' => '$_assetPrefix/cross-stitch.svg',
       'quilting' => '$_assetPrefix/quilting.svg',
       'spinning' => '$_assetPrefix/spinning.svg',
       'dyeing' => '$_assetPrefix/dyeing.svg',

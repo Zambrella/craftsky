@@ -758,6 +758,117 @@ test('saves a woven item and its loom separately', async ({ page }) => {
 	});
 });
 
+test('restores a legacy embroidery draft as a Cross-stitch project', async ({
+	page
+}) => {
+	const embroidery = 'social.craftsky.project.embroidery';
+	const details = {
+		$type: `${embroidery}#details`,
+		projectType: 'social.craftsky.project.defs#decorativePiece',
+		projectSubtype: `${embroidery}.defs#sampler`,
+		method: `${embroidery}.defs#hand`,
+		style: `${embroidery}.defs#crossStitch`
+	};
+	await seed(
+		page,
+		{ craftType: 'social.craftsky.feed.defs#embroidery' },
+		details
+	);
+	await expect(
+		page.getByRole('combobox', { name: 'Primary craft required' })
+	).toHaveValue('Cross-stitch');
+	await page
+		.getByRole('button', { name: 'Cross-stitch details', exact: true })
+		.click();
+	await expect(
+		page.getByRole('combobox', { name: 'Project type', exact: true })
+	).toHaveValue('Decorative piece · Sampler');
+	await page.getByRole('button', { name: 'Back to project' }).click();
+	await page
+		.getByRole('textbox', { name: 'Project name', exact: true })
+		.fill('First sampler');
+	await save(page);
+	expect(await storedProject(page)).toMatchObject({
+		common: {
+			craftType: 'social.craftsky.feed.defs#crossStitch',
+			title: 'First sampler'
+		},
+		details: {
+			$type: 'social.craftsky.project.crossStitch#details',
+			projectType: details.projectType,
+			projectSubtype: details.projectSubtype,
+			legacyEmbroidery: details
+		}
+	});
+});
+
+test('keeps a retired Cross-stitch item when editing a saved project draft', async ({
+	page
+}) => {
+	const details = {
+		$type: 'social.craftsky.project.crossStitch#details',
+		projectType: 'social.craftsky.project.defs#toyHobby',
+		projectSubtype: 'social.craftsky.project.embroidery.defs#puppet'
+	};
+	await seed(
+		page,
+		{ craftType: 'social.craftsky.feed.defs#crossStitch' },
+		details
+	);
+	await page
+		.getByRole('button', { name: 'Cross-stitch details', exact: true })
+		.click();
+	const type = page.getByRole('combobox', {
+		name: 'Project type',
+		exact: true
+	});
+	await expect(type).toHaveValue('Toy or hobby · Puppet');
+	await type.fill('bell pull');
+	await expect(
+		page.getByRole('option', { name: 'Wall hanging or banner', exact: true })
+	).toBeVisible();
+	await type.fill('Christmas stocking');
+	await expect(
+		page
+			.getByRole('listbox', { name: 'Project type options' })
+			.getByText('No results')
+	).toBeVisible();
+	await type.press('Escape');
+	await expect(type).toHaveValue('Toy or hobby · Puppet');
+	await page.getByRole('button', { name: 'Back to project' }).click();
+	await page
+		.getByRole('textbox', { name: 'Project name', exact: true })
+		.fill('Puppet for my niece');
+	await save(page);
+	expect(await storedProject(page)).toMatchObject({ details });
+});
+
+test('retains saved data from an additional Cross-stitch entry in a draft', async ({
+	page
+}) => {
+	const crossStitch = 'social.craftsky.feed.defs#crossStitch';
+	const annotation = { craftType: crossStitch, note: 'Stitched over two' };
+	await seed(
+		page,
+		{
+			craftType: 'social.craftsky.feed.defs#embroidery',
+			additionalCrafts: [annotation]
+		},
+		{
+			$type: 'social.craftsky.project.embroidery#details',
+			style: 'social.craftsky.project.embroidery.defs#crossStitch'
+		}
+	);
+	const craft = page.getByRole('combobox', { name: 'Primary craft required' });
+	await expect(craft).toHaveValue('Embroidery');
+	await craft.click();
+	await page.getByRole('option', { name: 'Cross-stitch', exact: true }).click();
+	await save(page);
+	expect(await storedProject(page)).toMatchObject({
+		common: { craftType: crossStitch, additionalCrafts: [annotation] }
+	});
+});
+
 test('searchable project selections retain unknown values and existing craft metadata while excluding the new primary craft', async ({
 	page
 }) => {
@@ -846,7 +957,10 @@ test('primary craft choices follow the same preference and catalogue order as Ho
 	await page.route('**/api/appview/v1/profiles/me', async (route) => {
 		const response = await route.fetch();
 		await route.fulfill({
-			json: { ...(await response.json()), crafts: ['weaving', 'sewing'] }
+			json: {
+				...(await response.json()),
+				crafts: ['weaving', 'cross-stitch', 'sewing']
+			}
 		});
 	});
 	await page.goto('/feed');
@@ -855,8 +969,8 @@ test('primary craft choices follow the same preference and catalogue order as Ho
 		.locator('a[href*="?craft="]');
 	await expect(crafts.first()).toHaveText('Weaving');
 	const homeOrder = (await crafts.allTextContents()).map((name) => name.trim());
-	expect(homeOrder).toHaveLength(11);
-	expect(homeOrder.slice(0, 2)).toEqual(['Weaving', 'Sewing']);
+	expect(homeOrder).toHaveLength(12);
+	expect(homeOrder.slice(0, 3)).toEqual(['Weaving', 'Cross-stitch', 'Sewing']);
 	await seed(page, {});
 	await page.getByRole('combobox', { name: 'Primary craft required' }).click();
 	const choices = page

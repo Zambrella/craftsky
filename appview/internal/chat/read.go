@@ -2,10 +2,11 @@ package chat
 
 import (
 	"context"
+	"time"
+
 	upstream "github.com/bluesky-social/indigo/api/chat"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"social.craftsky/appview/internal/auth"
-	"time"
 )
 
 type UnreadCounts struct {
@@ -41,7 +42,15 @@ func (service *Service) countConversations(ctx context.Context, transport *Trans
 	seenCursors, seenIDs := map[string]bool{}, map[string]bool{}
 	for range 20 {
 		seenCursors[cursor] = true
-		views, next, err := syncListPage(ctx, transport, bucket, cursor)
+		var views []*upstream.ConvoDefs_ConvoView
+		var next string
+		var err error
+		if bucket == "accepted" {
+			views, next, err = unreadDirectPage(ctx, transport, bucket, cursor)
+		} else {
+			// The request badge counts pending requests even after they are read.
+			views, next, err = syncListPage(ctx, transport, bucket, cursor)
+		}
 		if err != nil {
 			return 0, err
 		}
@@ -100,24 +109,129 @@ func inactiveUnreadMember(view *upstream.ConvoDefs_ConvoView) bool {
 
 func (service *Service) UpdateRead(ctx context.Context, info auth.AuthInfo, id ConversationID, message MessageID) (Conversation, error) {
 	var result Conversation
-	if !validOpaqueID(string(id)) || !validOpaqueID(string(message)) {
+	if !validOpaqueID(string(id)) || (message != "" && !validOpaqueID(string(message))) {
 		return result, ErrInvalidIdentifier
 	}
 	err := service.withRPC(ctx, info, []syntax.NSID{"chat.bsky.convo.getConvo", "chat.bsky.convo.updateRead"}, func(ctx context.Context, transport *Transport) error {
 		if _, err := service.supportedConversation(ctx, transport, info.DID, id); err != nil {
 			return err
 		}
-		watermark := string(message)
-		var response upstream.ConvoUpdateRead_Output
-		if err := transport.Procedure(ctx, "chat.bsky.convo.updateRead", upstream.ConvoUpdateRead_Input{ConvoId: string(id), MessageId: &watermark}, &response); err != nil {
-			return err
-		}
-		if response.Convo == nil || response.Convo.Id != string(id) {
-			return ErrProviderResponse
-		}
 		var err error
-		result, err = conversationFromView(info.DID, response.Convo)
+		result, err = updateRead(ctx, transport, info.DID, id, message)
 		return err
 	})
 	return result, err
+}
+
+func updateRead(ctx context.Context, transport *Transport, owner syntax.DID, id ConversationID, message MessageID) (Conversation, error) {
+	input := upstream.ConvoUpdateRead_Input{ConvoId: string(id)}
+	if message != "" {
+		watermark := string(message)
+		input.MessageId = &watermark
+	}
+	var response upstream.ConvoUpdateRead_Output
+	if err := transport.Procedure(ctx, "chat.bsky.convo.updateRead", input, &response); err != nil {
+		return Conversation{}, err
+	}
+	if response.Convo == nil || response.Convo.Id != string(id) {
+		return Conversation{}, ErrProviderResponse
+	}
+	return conversationFromView(owner, response.Convo)
+}
+
+type ReadResult struct {
+	Marked int `json:"marked"`
+}
+
+type PartialReadError struct {
+	Marked int
+	Cause  error
+}
+
+func (*PartialReadError) Error() string     { return "only some conversations were marked as read" }
+func (err *PartialReadError) Unwrap() error { return err.Cause }
+
+// MarkAllRead uses only direct conversations visible in CraftSky. The
+// provider's bulk procedure also marks groups and cannot be scoped to direct.
+func (service *Service) MarkAllRead(ctx context.Context, info auth.AuthInfo, bucket string) (ReadResult, error) {
+	if bucket != "accepted" && bucket != "request" {
+		return ReadResult{}, ErrInvalidIdentifier
+	}
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	var result ReadResult
+	err := service.withRPC(ctx, info, []syntax.NSID{"chat.bsky.convo.listConvos", "chat.bsky.convo.updateRead"}, func(ctx context.Context, transport *Transport) error {
+		// Finish listing before changing read state, which can move conversations
+		// out of the provider's unread pagination.
+		ids, err := service.unreadConversationIDs(ctx, transport, info.DID, bucket)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if _, err := updateRead(ctx, transport, info.DID, id, ""); err != nil {
+				if invalidConversation(err) {
+					continue
+				}
+				return err
+			}
+			result.Marked++
+		}
+		return nil
+	})
+	if err != nil && result.Marked > 0 {
+		err = &PartialReadError{Marked: result.Marked, Cause: err}
+	}
+	return result, err
+}
+
+func (service *Service) unreadConversationIDs(ctx context.Context, transport *Transport, owner syntax.DID, bucket string) ([]ConversationID, error) {
+	var ids []ConversationID
+	cursor := ""
+	seenIDs, seenCursors := map[string]bool{}, map[string]bool{}
+	for ctx.Err() == nil {
+		seenCursors[cursor] = true
+		views, next, err := unreadDirectPage(ctx, transport, bucket, cursor)
+		if err != nil {
+			return nil, err
+		}
+		views, err = service.profileConversations(ctx, owner, views)
+		if err != nil {
+			return nil, err
+		}
+		for _, view := range views {
+			if *view.Status == bucket && view.UnreadCount > 0 && !seenIDs[view.Id] {
+				seenIDs[view.Id] = true
+				ids = append(ids, ConversationID(view.Id))
+			}
+		}
+		if next == "" {
+			return ids, nil
+		}
+		if seenCursors[next] {
+			return nil, ErrProviderResponse
+		}
+		cursor = next
+	}
+	return nil, ctx.Err()
+}
+
+func unreadDirectPage(ctx context.Context, transport *Transport, bucket, cursor string) ([]*upstream.ConvoDefs_ConvoView, string, error) {
+	params := map[string]any{"limit": int64(100), "kind": "direct", "status": bucket, "readState": "unread"}
+	if cursor != "" {
+		params["cursor"] = cursor
+	}
+	var page upstream.ConvoListConvos_Output
+	if err := transport.Query(ctx, "chat.bsky.convo.listConvos", params, &page); err != nil {
+		return nil, "", err
+	}
+	if page.Convos == nil || len(page.Convos) > 100 {
+		return nil, "", ErrProviderResponse
+	}
+	if page.Cursor == nil {
+		return page.Convos, "", nil
+	}
+	if len(*page.Cursor) > 8192 {
+		return nil, "", ErrProviderResponse
+	}
+	return page.Convos, *page.Cursor, nil
 }

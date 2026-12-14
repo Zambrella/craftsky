@@ -101,6 +101,15 @@ RouteBase get $authenticatedShellRoute => ShellRouteData.$route(
               name: 'feed',
               hasOverriddenOnExit: false,
               factory: $FeedRoute._fromState,
+              routes: [
+                GoRouteData.$route(
+                  path: 'manage',
+                  name: 'manage-feeds',
+                  hasOverriddenOnExit: false,
+                  parentNavigatorKey: ManageFeedsRoute.$parentNavigatorKey,
+                  factory: $ManageFeedsRoute._fromState,
+                ),
+              ],
             ),
             GoRouteData.$route(
               path: '/projects',
@@ -488,6 +497,37 @@ mixin $FeedRoute on GoRouteData {
   @override
   String get location => GoRouteData.$location(
     '/feed',
+    queryParams: {
+      if (_self.craft != null) 'craft': _self.craft,
+      if (_self.source != null) 'source': _self.source,
+    },
+  );
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
+mixin $ManageFeedsRoute on GoRouteData {
+  static ManageFeedsRoute _fromState(GoRouterState state) => ManageFeedsRoute(
+    craft: state.uri.queryParameters['craft'],
+    source: state.uri.queryParameters['source'],
+  );
+
+  ManageFeedsRoute get _self => this as ManageFeedsRoute;
+
+  @override
+  String get location => GoRouteData.$location(
+    '/feed/manage',
     queryParams: {
       if (_self.craft != null) 'craft': _self.craft,
       if (_self.source != null) 'source': _self.source,

@@ -2,13 +2,21 @@
 	import { getContext, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { label } from '#lib/public.ts';
+	import { craftKey } from './craft-feeds';
 	import { craftIconMask } from './craft-icons';
 	import Filters from './Filters.svelte';
 	import Icon from '../shell/Icon.svelte';
 	const returnTo =
 		getContext<(destination: string) => Promise<void>>('craftsky-return');
-	const craft = page.url.searchParams.get('craft') || '';
-	const icon = craftIconMask(craft);
+	let { craft: selectedCraft }: { craft?: string } = $props();
+	const requestedCraft = $derived(page.url.searchParams.get('craft'));
+	const craft = $derived(selectedCraft ?? requestedCraft ?? '');
+	const craftParam = $derived(
+		requestedCraft && craftKey(requestedCraft) === craftKey(craft)
+			? requestedCraft
+			: craft
+	);
+	const icon = $derived(craftIconMask(craft));
 	const origin = '/feed' + page.url.search;
 	let filterFields = $state<{ clearAll: () => void }>(null!);
 	let backButton: HTMLButtonElement;
@@ -17,7 +25,7 @@
 	async function clearAll() {
 		filterFields.clearAll();
 		const params = new URLSearchParams({
-			craft,
+			craft: craftParam,
 			sort: page.url.searchParams.get('sort') || 'chronological'
 		});
 		await close();
@@ -64,7 +72,7 @@
 				Filter {label(craft)} projects
 			</h1>
 		</header>
-		<input type="hidden" name="craft" value={craft} /><input
+		<input type="hidden" name="craft" value={craftParam} /><input
 			type="hidden"
 			name="sort"
 			value={page.url.searchParams.get('sort') || 'chronological'}

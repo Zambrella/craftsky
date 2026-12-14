@@ -72,6 +72,9 @@ test('welcomes guests over the home feed and keeps a sign-in banner after Explor
 	await expect(
 		page.getByRole('link', { name: 'Extended network', exact: true })
 	).toHaveCount(0);
+	await expect(
+		page.getByRole('link', { name: 'Manage feeds', exact: true })
+	).toHaveCount(0);
 	const banner = page.getByRole('region', { name: 'Join CraftSky' });
 	await expect(banner).toBeVisible();
 	await expect(page.locator('main.app-main')).toBeVisible();

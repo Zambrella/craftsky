@@ -3,6 +3,8 @@ import 'package:craftsky_app/feed/providers/composer_images_provider.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
+import 'package:craftsky_app/projects/composer/project_composer_fields.dart';
+import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
@@ -173,6 +175,33 @@ void main() {
     expect(find.text('Bag'), findsOneWidget);
     expect(find.text('Dress'), findsNothing);
   });
+
+  testWidgets(
+    'Cross-stitch item search finds needlebook and bell pull aliases',
+    (
+      tester,
+    ) async {
+      await _openDetailsForCraft(tester, 'Cross-stitch');
+      final fieldName = ProjectComposerFields.projectTypeFor(
+        ProjectOptionCatalogs.crossStitchCraftToken,
+      );
+      for (final (query, parent, label) in const [
+        ('needlebook', 'Accessory', 'Needle case or scissor keep'),
+        ('bell pull', 'Decorative piece', 'Wall hanging or banner'),
+      ]) {
+        await _openOptions(tester, fieldName: fieldName, query: '');
+        await tester.enterText(
+          find.byKey(Key('$fieldName-search-input')),
+          query,
+        );
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(ListTile, parent), findsOneWidget);
+        await tester.tap(find.widgetWithText(ListTile, label));
+        await tester.pumpAndSettle();
+        expect(find.text('$parent · $label'), findsOneWidget);
+      }
+    },
+  );
 
   testWidgets('project type choices put Other last and allow a name', (
     tester,

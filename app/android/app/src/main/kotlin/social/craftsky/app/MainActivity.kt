@@ -37,7 +37,7 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 val appUserId = call.argument<String>("appUserId")
                 if (appUserId.isNullOrBlank()) {
-                    result.success(mapOf("status" to "unverified"))
+                    result.success(mapOf("status" to "unverified", "reason" to "missingAccount"))
                     return@setMethodCallHandler
                 }
                 checkStoreOwnership(appUserId, result)
@@ -173,10 +173,10 @@ class MainActivity : FlutterFragmentActivity() {
             if (!completed) {
                 completed = true
                 client.endConnection()
-                result.success(mapOf("status" to "unverified"))
+                result.success(mapOf("status" to "unverified", "reason" to "timeout"))
             }
         }
-        fun finish(status: String, ownerHash: String? = null, hasActiveSubscription: Boolean? = null) {
+        fun finish(status: String, ownerHash: String? = null, hasActiveSubscription: Boolean? = null, reason: String? = null) {
             main.post {
                 if (!completed) {
                     completed = true
@@ -184,6 +184,7 @@ class MainActivity : FlutterFragmentActivity() {
                     client.endConnection()
                     result.success(mapOf(
                         "status" to status,
+                        "reason" to reason,
                         "ownerHash" to ownerHash,
                         "hasActiveSubscription" to hasActiveSubscription
                     ))
@@ -196,10 +197,10 @@ class MainActivity : FlutterFragmentActivity() {
             .build()
         main.postDelayed(timeout, 12_000)
         client.startConnection(object : BillingClientStateListener {
-            override fun onBillingServiceDisconnected() = finish("unverified")
+            override fun onBillingServiceDisconnected() = finish("unverified", reason = "disconnected")
             override fun onBillingSetupFinished(billingResult: BillingResult) {
                 if (billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
-                    finish("unverified")
+                    finish("unverified", reason = "setup")
                     return
                 }
                 client.queryPurchasesAsync(
@@ -209,12 +210,12 @@ class MainActivity : FlutterFragmentActivity() {
                         .build()
                 ) { queryResult, purchases ->
                     if (queryResult.responseCode != BillingClient.BillingResponseCode.OK) {
-                        finish("unverified")
+                        finish("unverified", reason = "query")
                     } else if (purchases.any { it.purchaseState != Purchase.PurchaseState.PURCHASED }) {
                         // A pending payment must resolve before another plan can be bought.
-                        finish("unverified")
+                        finish("unverified", reason = "pending")
                     } else if (purchases.any { it.accountIdentifiers?.obfuscatedAccountId.isNullOrBlank() }) {
-                        finish("unverified")
+                        finish("unverified", reason = "missingIdentity")
                     } else if (purchases.any { it.accountIdentifiers?.obfuscatedAccountId != expected }) {
                         finish("conflict", purchases.first { it.accountIdentifiers?.obfuscatedAccountId != expected }.accountIdentifiers?.obfuscatedAccountId)
                     } else {

@@ -6,10 +6,52 @@ import 'package:craftsky_app/chat/data/chat_repository.dart';
 import 'package:craftsky_app/chat/models/chat_conversation.dart';
 import 'package:craftsky_app/chat/models/chat_identifier.dart';
 import 'package:craftsky_app/chat/services/chat_inbox_controller.dart';
+import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // IT-001 / FR-002, FR-008: independent shared inbox/request pagination.
 void main() {
+  for (final (name, error, canRefresh) in [
+    (
+      'acknowledged partial progress',
+      const ApiServerError(
+        'messaging unavailable',
+        details: ApiFailureDetails(fields: {'marked': '1'}),
+      ),
+      true,
+    ),
+    ('lost acknowledgement', const ApiNetworkError('offline'), true),
+    (
+      'revoked messaging access',
+      const ApiBadRequest('chat_authorization_required'),
+      false,
+    ),
+  ]) {
+    test('bulk read reconciles only with access after $name', () async {
+      final repository = _BulkReadRepository(error);
+      final inbox = ChatInboxController(
+        account: AccountKey('did:plc:owner'),
+        bucket: ChatBucket.accepted,
+        repository: repository,
+        operation: ActiveAccountOperation.withGuard(
+          ownership: null,
+          isCurrent: () => true,
+        ),
+      );
+      addTearDown(inbox.dispose);
+      await inbox.refresh();
+      expect(inbox.items.map((item) => item.unreadCount), [1, 1]);
+
+      final result = await inbox.markRead();
+
+      expect(result, (refreshCounts: canRefresh, failed: true));
+      expect(repository.listCalls, canRefresh ? 2 : 1);
+      final firstUnread = canRefresh ? 0 : 1;
+      expect(inbox.items.map((item) => item.unreadCount), [firstUnread, 1]);
+      expect(inbox.markingRead, isFalse);
+    });
+  }
+
   test(
     'background refresh retains loaded conversations until every page succeeds',
     () async {
@@ -232,6 +274,31 @@ class _PagedRepository implements ChatRepository {
       if (cursor == null) 'cursor': '00000000-0000-4000-8000-000000000123',
     });
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+class _BulkReadRepository implements ChatRepository {
+  new(this.failure);
+
+  final ApiException failure;
+  int listCalls = 0;
+
+  @override
+  Future<ChatConversationPage> conversations({
+    required ChatBucket bucket,
+    ChatCursor? cursor,
+    int limit = 50,
+  }) async => ChatConversationPage.fromMap({
+    'items': [
+      {..._item('first', bucket), 'unreadCount': ++listCalls == 1 ? 1 : 0},
+      _item('second', bucket),
+    ],
+  });
+
+  @override
+  Future<void> markAllRead(ChatBucket bucket) async => throw failure;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();

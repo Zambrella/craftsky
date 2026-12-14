@@ -5,11 +5,12 @@ import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
 import 'package:craftsky_app/chat/data/chat_repository.dart';
 import 'package:craftsky_app/chat/models/chat_conversation.dart';
 import 'package:craftsky_app/chat/models/chat_identifier.dart';
+import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:craftsky_app/shared/widgets/retained_page.dart';
 import 'package:flutter/foundation.dart';
 
-/// One bucket for one captured account activation; never marks or accepts read.
+/// One bucket for one captured account activation.
 final class ChatInboxController extends ChangeNotifier {
   new({
     required this.account,
@@ -29,6 +30,8 @@ final class ChatInboxController extends ChangeNotifier {
   bool loading = true;
   bool loadingMore = false;
   bool failed = false;
+  bool markingRead = false;
+  ChatConversationId? markingConversation;
   bool _disposed = false;
   int _snapshot = 0;
   bool _refreshing = false;
@@ -169,6 +172,60 @@ final class ChatInboxController extends ChangeNotifier {
       _publish(() => failed = true);
     } finally {
       _publish(() => loadingMore = false);
+    }
+  }
+
+  Future<({bool refreshCounts, bool failed})> markRead({
+    ChatConversationId? id,
+  }) async {
+    if (!_current ||
+        markingRead ||
+        (id != null &&
+            !items.any((item) => item.id == id && item.unreadCount > 0))) {
+      return (refreshCounts: false, failed: false);
+    }
+    _publish(() {
+      markingRead = true;
+      markingConversation = id;
+    });
+    try {
+      if (id == null) {
+        await _operation.step(() => _repository.markAllRead(bucket));
+      } else {
+        final summary = await _operation.step(
+          () => _repository.markConversationRead(id),
+        );
+        if (summary.id != id) {
+          throw const FormatException('Invalid messaging read result');
+        }
+        applyConversation(summary, sent: false);
+      }
+      await refresh(afterCurrent: true);
+      return (refreshCounts: _current, failed: false);
+    } on AccountOperationDiscarded {
+      return (refreshCounts: false, failed: false);
+    } on Object catch (error, stack) {
+      if (!_current) return (refreshCounts: false, failed: false);
+      _report(error, stack);
+      final denied =
+          error is ApiUnauthorized ||
+          (error is ApiBadRequest &&
+              (error.details.statusCode == 403 ||
+                  const {
+                    'chat_authorization_required',
+                    'chat_connection_changed',
+                    'chat_disconnected',
+                    'chat_restricted',
+                  }.contains(error.code)));
+      if (denied) return (refreshCounts: false, failed: true);
+      // Even an unacknowledged write may have marked some conversations.
+      await refresh(afterCurrent: true);
+      return (refreshCounts: _current, failed: _current);
+    } finally {
+      _publish(() {
+        markingRead = false;
+        markingConversation = null;
+      });
     }
   }
 

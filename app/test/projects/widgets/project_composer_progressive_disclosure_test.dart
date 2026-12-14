@@ -4,6 +4,8 @@ import 'package:craftsky_app/feed/widgets/composer_image_attachment_section.dart
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
+import 'package:craftsky_app/projects/composer/project_composer_fields.dart';
+import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_detail_page.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
 import 'package:craftsky_app/projects/widgets/project_pattern_editor.dart';
@@ -317,6 +319,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(summary(), 'Garment · Dress');
     expect(tester.widget<ListTile>(actionTile).focusNode?.hasFocus, isTrue);
+  });
+
+  testWidgets('Cross-stitch has its own project item picker', (tester) async {
+    await _pumpComposer(tester);
+    await _selectCraft(tester, 'Cross-stitch');
+    final action = find.byKey(
+      const Key('project-composer-craft-details-action'),
+    );
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cross-stitch details'), findsOneWidget);
+    expect(find.text('Embroidery style'), findsNothing);
+    final field = ProjectComposerFields.projectTypeFor(
+      ProjectOptionCatalogs.crossStitchCraftToken,
+    );
+    await tester.tap(find.byKey(Key('$field-select-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(Key('$field-search-input')), 'sampler');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sampler').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Decorative piece · Sampler'), findsOneWidget);
   });
 
   testWidgets('Spinning opens craft details for additional crafts', (

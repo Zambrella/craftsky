@@ -22,7 +22,7 @@ func TestEitherDirectionBlockPreservesReadAndPreventsEffects(t *testing.T) {
 				case "/xrpc/chat.bsky.convo.getConvo":
 					body = `{"convo":{"id":"direct-1","status":"accepted","members":[{"did":"did:plc:chat-service-owner"},{"did":"did:plc:external-peer"}]}}`
 				case "/xrpc/chat.bsky.convo.getMessages":
-					body = `{"messages":[]}`
+					body = `{"messages":[{"$type":"chat.bsky.convo.defs#messageView","id":"message-1","rev":"1","text":"Previous message remains available","sentAt":"2026-11-28T12:00:00Z","sender":{"did":"did:plc:external-peer"},"reactions":[{"value":"👍","sender":{"did":"did:plc:external-peer"},"createdAt":"2026-11-28T12:00:01Z"},{"value":"🧶","sender":{"did":"did:plc:chat-service-owner"},"createdAt":"2026-11-28T12:00:02Z"}]}]}`
 				case "/xrpc/chat.bsky.convo.listConvos":
 					body = `{"convos":[{"id":"direct-1","status":"accepted","unreadCount":1,"members":[{"did":"did:plc:chat-service-owner"},{"did":"did:plc:external-peer"}]}]}`
 				case "/xrpc/chat.bsky.convo.listConvoRequests":
@@ -50,8 +50,17 @@ func TestEitherDirectionBlockPreservesReadAndPreventsEffects(t *testing.T) {
 				t.Fatalf("blocked summary=%+v err=%v", summary, err)
 			}
 			details, err := service.Details(t.Context(), info, "direct-1")
-			if err != nil || details.Conversation.CanSend || details.Messages.Items == nil {
+			if err != nil || details.Conversation.CanSend {
 				t.Fatal("blocked details lost readable history boundary")
+			}
+			history, err := service.History(t.Context(), info, "direct-1", "", 10)
+			if err != nil {
+				t.Fatalf("blocked history unavailable: %v", err)
+			}
+			for _, page := range []MessagePage{details.Messages, history} {
+				if len(page.Items) != 1 || page.Items[0].Kind != "text" || len(page.Items[0].Reactions) != 1 || page.Items[0].Reactions[0].SenderDID != info.DID {
+					t.Fatal("blocked peer reaction surfaced or readable history was lost")
+				}
 			}
 			counts, err := service.UnreadCounts(t.Context(), info)
 			if err != nil || counts.Accepted != 0 {
@@ -64,7 +73,7 @@ func TestEitherDirectionBlockPreservesReadAndPreventsEffects(t *testing.T) {
 			if _, err := service.StartConversation(t.Context(), info, "did:plc:external-peer"); !errors.Is(err, ErrBlocked) {
 				t.Fatalf("start err=%v", err)
 			}
-			if _, err := service.Send(t.Context(), info, uuid.New(), "direct-1", "retain this draft"); !errors.Is(err, ErrBlocked) {
+			if _, err := service.Send(t.Context(), info, uuid.New(), "direct-1", "retain this draft", nil); !errors.Is(err, ErrBlocked) {
 				t.Fatalf("send err=%v", err)
 			}
 		})

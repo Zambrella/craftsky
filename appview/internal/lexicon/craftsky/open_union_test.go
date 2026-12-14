@@ -51,6 +51,7 @@ func TestAdditiveProjectDetailsJSONAndCBORRoundTrip(t *testing.T) {
 	for _, tc := range []struct{ craft, fields string }{
 		{"knitting", `"needleSizeMm":"4.0mm","needleSizesMm":["4.0mm","4.5mm"],"methods":["hand","machine"],"techniques":[{"technique":"cables"},{"technique":"colourwork","subtypes":[{"subtype":"intarsia"},{"subtype":"stranded"}]}]`},
 		{"embroidery", `"methods":[{"method":"hand","styles":[{"style":"sashiko"}]},{"method":"machine","styles":[{"style":"threeDimensionalPuff"}]}]`},
+		{"crossStitch", `"projectSubtype":"social.craftsky.project.embroidery.defs#sampler","legacyEmbroidery":{"$type":"social.craftsky.project.embroidery#details","method":"hand","style":"crossStitch"}`},
 		{"weaving", `"materials":[{"role":"warp","text":"linen"},{"role":"weft","text":"wool"}],"sett":{"amount":"12.5","unit":"endsPerInch"}`},
 	} {
 		t.Run(tc.craft, func(t *testing.T) {

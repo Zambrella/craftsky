@@ -1,5 +1,6 @@
 <script lang="ts">
 	import LoadMore from '#lib/LoadMore.svelte';
+	import { mobileAppStores } from '#lib/mobile-app-stores.ts';
 	import AccountProvider from './AccountProvider.svelte';
 	import { reportFailure } from '../diagnostics/client.ts';
 	import { APIError } from '#lib/api/client.ts';
@@ -284,6 +285,24 @@
 				>
 			</div>{/if}
 	</nav>
+	<section class="native-list" aria-labelledby="about-mobile-app-title">
+		<h2 class="section-label" id="about-mobile-app-title">
+			Get the mobile app
+		</h2>
+		{#each mobileAppStores as store (store.label)}
+			<a
+				class="settings-tile"
+				href={store.url}
+				target="_blank"
+				rel="noopener noreferrer"
+				data-external-confirmed
+			>
+				<SettingsIcon name={store.icon} />
+				<span class="tile-copy">{store.label}</span>
+				<SettingsIcon name="external" size={24} />
+			</a>
+		{/each}
+	</section>
 {:else if !work.loading && section === 'account' && eligibility}
 	<div class="native-list">
 		{#key session.id ?? session.did}<AccountProvider {api} {session} />{/key}

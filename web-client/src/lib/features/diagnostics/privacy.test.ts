@@ -6,6 +6,28 @@ import { inspectVideo, prepareImage } from '../composer/media.ts';
 import { diagnosticOptions } from './options.ts';
 import { safeEvent, privateTransport } from './privacy.ts';
 const canary = 'PROTECTED_PRIVATE_CANARY_123';
+it('keeps bounded browser failure context after both privacy passes', () => {
+	vi.stubGlobal('navigator', { onLine: false });
+	vi.stubGlobal('document', { hidden: true });
+	const first = safeEvent({
+		exception: {
+			values: [
+				{
+					type: 'Error',
+					value: canary,
+					stacktrace: {
+						frames: [{ filename: `chrome-extension://${canary}/index.js` }]
+					}
+				}
+			]
+		}
+	});
+	const wire = JSON.stringify(safeEvent(first!));
+	expect(wire).toContain('"scriptSource":"extension"');
+	expect(wire).toContain('"browserOnline":false');
+	expect(wire).toContain('"pageHidden":true');
+	expect(wire).not.toContain(canary);
+});
 const makeError = () => {
 	const cause = new RangeError(canary);
 	cause.stack = `RangeError: ${canary}\n at failure (https://app.craftsky.social/_app/immutable/chunks/cause.ABC123.js?token=${canary}:8:2)`;
@@ -13,6 +35,38 @@ const makeError = () => {
 	error.stack = `TypeError: ${canary}\n at failure (https://app.craftsky.social/_app/immutable/chunks/view.XYZ123.js?proof=${canary}:12:4)`;
 	return error;
 };
+it('serializes reviewed messaging operations without private context', async () => {
+	const bodies: string[] = [];
+	const inner: Transport = {
+		send: async (envelope) => {
+			bodies.push(String(serializeEnvelope(envelope)));
+			return { statusCode: 200 };
+		},
+		flush: async () => true
+	};
+	const transport = privateTransport(inner, () => true);
+	for (const operation of [
+		'messages.markRead',
+		'messages.reaction',
+		'messages.notificationPreferences'
+	]) {
+		await transport.send([
+			{ event_id: 'a'.repeat(32), sent_at: new Date().toISOString() },
+			[
+				[
+					{ type: 'event' },
+					{
+						exception: { values: [{ type: 'Error', value: canary }] },
+						contexts: { diagnostic: { operation, recipient: canary } },
+						request: { data: canary }
+					}
+				]
+			]
+		]);
+		expect(bodies.at(-1)).toContain(operation);
+		expect(bodies.at(-1)).not.toContain(canary);
+	}
+});
 afterEach(async () => {
 	vi.unstubAllGlobals();
 	await sdk.close(1);

@@ -4,7 +4,7 @@
 	import { getContext } from 'svelte';
 	import type { CraftskyAPI } from '#lib/api/client.ts';
 	const api = getContext<CraftskyAPI>('craftsky-api');
-	import Feed from '#lib/features/social/Feed.svelte';
+	import HomeFeed from '#lib/features/social/HomeFeed.svelte';
 	import Tag from '#lib/features/social/Tag.svelte';
 	import Saved from '#lib/features/social/Saved.svelte';
 	import Activity from '#lib/features/social/Activity.svelte';
@@ -46,7 +46,7 @@
 	{#if isPushURL(page.url)}<p class="empty" role="status">
 			Opening notification…
 		</p>
-	{:else if section === 'feed'}<Feed
+	{:else if section === 'feed'}<HomeFeed
 			{api}
 			did={data.session.did}
 		/>{:else if section === 'search' && path[1] === 'tags'}<Tag

@@ -36,6 +36,7 @@ aliases = {
     "info": "info", "help": "question", "lock": "lockKey", "business": "storefront", "star": "sparkle",
     "clock": "clock", "video": "videoCamera", "camera": "camera", "send": "paperPlaneRight", "trash": "trash",
     "download": "downloadSimple", "warning": "warning", "appearance": "circleHalf",
+    "appStore": "appStoreLogo", "googlePlay": "googlePlayLogo",
     "customisation": "palette", "languages": "globe", "translate": "translate",
     "notifications": "bell", "messaging": "chatCircle", "privacy": "lockKey",
     "errorReporting": "bug", "growth": "trendUp", "followers": "users",
@@ -48,6 +49,7 @@ aliases = {
     "quote": "quotes", "document": "fileText", "cache": "broom",
     "currency": "currencyDollar", "pattern": "bookOpen", "book": "bookOpen",
     "palette": "palette", "adjustments": "slidersHorizontal",
+    "visibility": "eye", "visibilityOff": "eyeSlash", "reorder": "dotsSixVertical",
     "textPost": "textAlignLeft", "projectPost": "notebook", "projectUpdate": "listPlus", "moveUp": "arrowUp",
 }
 filled = {aliases[name] for name in ("home", "search", "messages", "activity", "profile", "saved", "scheduled", "drafts", "settings", "heart", "like", "subscription", "follow", "quote", "mention", "instagramMatch", "repost", "comment", "shield")}

@@ -124,4 +124,32 @@ func TestProjectItemDiscoveryUsesKnownBrowseValuesAndCustomKeywords(t *testing.T
 			}
 		})
 	}
+
+	t.Run("cross-stitch keeps broad and historical item filters", func(t *testing.T) {
+		const pincushion = "social.craftsky.project.embroidery.defs#pincushion"
+		const biscornu = "social.craftsky.project.crossStitch.defs#biscornu"
+		const puppet = "social.craftsky.project.embroidery.defs#puppet"
+		stitchedBiscornu := seed("crossStitch", "biscornu", `{"$type":"social.craftsky.project.crossStitch#details","projectType":"`+sharedType+`homeGoods","projectSubtype":"`+biscornu+`"}`)
+		stitchedPincushion := seed("crossStitch", "pincushion", `{"$type":"social.craftsky.project.crossStitch#details","projectType":"`+sharedType+`homeGoods","projectSubtype":"`+pincushion+`"}`)
+		savedPuppet := seed("crossStitch", "saved-puppet", `{"$type":"social.craftsky.project.crossStitch#details","projectType":"`+sharedType+`toyHobby","projectSubtype":"`+puppet+`"}`)
+		for _, tc := range []struct {
+			value string
+			want  []string
+		}{
+			{pincushion, []string{stitchedBiscornu, stitchedPincushion}},
+			{biscornu, []string{stitchedBiscornu}},
+			{puppet, []string{savedPuppet}},
+		} {
+			rows, _, err := store.SearchProjects(ctx, api.ProjectSearchRequest{
+				Limit: 10, Sort: api.SearchSortChronological,
+				Filters: map[string][]string{"craftType": {"cross-stitch"}, "projectItem": {tc.value}},
+			}, now)
+			got := searchURIs(rows)
+			slices.Sort(got)
+			slices.Sort(tc.want)
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Errorf("Cross-stitch item %q matched %v, want %v (error: %v)", tc.value, got, tc.want, err)
+			}
+		}
+	})
 }

@@ -16,6 +16,7 @@ import (
 	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/middleware"
 	"social.craftsky/appview/internal/observability"
+	"social.craftsky/appview/internal/projectcatalog"
 	"social.craftsky/appview/internal/scheduledposts"
 	"social.craftsky/appview/internal/subscriptions"
 )
@@ -66,6 +67,7 @@ func CreateScheduledPostHandler(
 		acceptedAt := now().UTC()
 		operationID, mediaIDs, payloadBytes, err := validateScheduledPostRequest(acceptedAt, decoded, limits)
 		if err != nil {
+			logProjectValidationFailure(request.Context(), logger, err, "scheduled.post.create", http.StatusUnprocessableEntity, "scheduled_post_invalid")
 			writeScheduledPostError(writer, request, err, "scheduled.post.create", "validation")
 			return
 		}
@@ -200,6 +202,11 @@ func GetScheduledPostHandler(store scheduledPostReader, logger *slog.Logger, acc
 			writeScheduledPostError(writer, request, err, "scheduled.post.read", "decode")
 			return
 		}
+		payload.Project, err = projectcatalog.PromoteLegacyCrossStitch(payload.Project)
+		if err != nil {
+			writeScheduledPostError(writer, request, err, "scheduled.post.read", "decode")
+			return
+		}
 		envelope.WriteJSON(writer, http.StatusOK, scheduledPostResponse{
 			LastErrorCode:        resource.LastErrorCode,
 			SubscriptionRequired: subscriptionRequired,
@@ -244,6 +251,7 @@ func UpdateScheduledPostHandler(
 		}
 		mediaIDs, payloadBytes, err := validateScheduledPostPayload(decoded.Payload, limits)
 		if err != nil {
+			logProjectValidationFailure(request.Context(), logger, err, "scheduled.post.update", http.StatusUnprocessableEntity, "scheduled_post_invalid")
 			writeScheduledPostError(writer, request, err, "scheduled.post.update", "validation")
 			return
 		}
@@ -329,6 +337,7 @@ func PublishScheduledPostHandler(
 		acceptedAt := now().UTC()
 		mediaIDs, payloadBytes, err := validateScheduledPostPayload(decoded.Payload, limits)
 		if err != nil {
+			logProjectValidationFailure(request.Context(), logger, err, "scheduled.post.publish", http.StatusUnprocessableEntity, "scheduled_post_invalid")
 			writeScheduledPostError(writer, request, err, "scheduled.post.publish", "validation")
 			return
 		}

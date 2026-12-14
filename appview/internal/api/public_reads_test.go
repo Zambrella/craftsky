@@ -338,6 +338,15 @@ func TestPublicProfileIncludesPublicFacts(t *testing.T) {
 	if profile.PostCount != 1 || profile.ProjectCount != 1 || profile.PostsLast7Days != 2 || profile.CreatedAt.IsZero() || profile.Customisation == nil {
 		t.Fatalf("missing public profile facts: %+v", profile)
 	}
+	post, err := store.PublicPost(ctx, "did:plc:public", "ordinary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := json.Marshal(profile.PublicAuthor)
+	got, _ := json.Marshal(post.Author)
+	if string(got) != string(want) {
+		t.Fatalf("post author %s differs from profile %s", got, want)
+	}
 	raw, _ := json.Marshal(profile)
 	for _, private := range []string{"mutualFollowerCount", "viewer", "editableLinks", "muted", "blocking"} {
 		if containsJSON(raw, private) {

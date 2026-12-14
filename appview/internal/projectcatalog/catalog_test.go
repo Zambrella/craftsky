@@ -111,11 +111,36 @@ func TestSearchTermsIncludeAliasesAndDirectionalAncestors(t *testing.T) {
 	}
 }
 
+func TestCrossStitchItemSearch(t *testing.T) {
+	const embroidery = "social.craftsky.project.embroidery.defs#"
+	const biscornu = "social.craftsky.project.crossstitch.defs#biscornu"
+	terms := SearchTerms()
+	for id, expected := range map[string][]string{
+		embroidery + "wallhanging": {"bell pull"},
+		embroidery + "needlecase":  {"needlebook", "needle book"},
+		embroidery + "puppet":      {"Puppet", "Toy or hobby"},
+		embroidery + "dressskirt":  {"Dress or skirt", "Garment"},
+		biscornu:                   {"Biscornu", "Pincushion", "Home goods"},
+	} {
+		for _, term := range expected {
+			if !slices.Contains(terms[id], term) {
+				t.Errorf("search terms for %s are %v, missing %q", id, terms[id], term)
+			}
+		}
+	}
+	if got := BrowseItemIDs("projectSubtype", []string{embroidery + "pincushion"}); !slices.Contains(got, biscornu) {
+		t.Errorf("Pincushion browse = %v, missing Biscornu", got)
+	}
+	if got := BrowseItemIDs("projectSubtype", []string{biscornu}); slices.Contains(got, embroidery+"pincushion") {
+		t.Errorf("Biscornu browse matches the broader Pincushion choice: %v", got)
+	}
+}
+
 func TestPrimaryCraftMappingsAndScopedDesignSuggestions(t *testing.T) {
-	counts := map[string]int{"knitting": 21, "crochet": 21, "sewing": 26, "embroidery": 17, "quilting": 19}
+	counts := map[string]int{"knitting": 21, "crochet": 21, "sewing": 26, "embroidery": 17, "cross-stitch": 15, "quilting": 19}
 	crafts := primaryCraftsForPhase(2)
-	if len(crafts) != 11 {
-		t.Fatalf("primary crafts=%d, want 11", len(crafts))
+	if len(crafts) != 12 {
+		t.Fatalf("primary crafts=%d, want 12", len(crafts))
 	}
 	for i, craft := range crafts {
 		wantPhase := 1
@@ -145,6 +170,10 @@ func TestPrimaryCraftMappingsAndScopedDesignSuggestions(t *testing.T) {
 	punchNeedle, _ := Craft("social.craftsky.feed.defs#punchNeedle")
 	if punchNeedle.ProfileID != "punch-needle" || punchNeedle.DetailsType != "social.craftsky.project.punchNeedle#details" {
 		t.Fatalf("incorrect Punch Needle identifier mapping: %+v", punchNeedle)
+	}
+	crossStitch, _ := Craft("social.craftsky.feed.defs#crossStitch")
+	if crossStitch.ProfileID != "cross-stitch" || crossStitch.DetailsType != "social.craftsky.project.crossStitch#details" {
+		t.Fatalf("incorrect Cross-stitch identifier mapping: %+v", crossStitch)
 	}
 }
 

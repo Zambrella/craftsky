@@ -119,12 +119,13 @@ describe('project browse controls and wire values', () => {
 			craftKey(entry.id)
 		);
 		expect(ordered.slice(0, 2)).toEqual(['punch-needle', 'weaving']);
-		expect(new Set(ordered).size).toBe(11);
+		expect(new Set(ordered).size).toBe(12);
 		const expected = {
 			knitting: ['knittingMethod'],
 			crochet: ['crochetMethod'],
 			sewing: [],
 			embroidery: ['embroideryMethod', 'embroideryStyle'],
+			'cross-stitch': [],
 			quilting: [],
 			spinning: [],
 			dyeing: [],
@@ -155,7 +156,7 @@ describe('project browse controls and wire values', () => {
 			filterOptions('embroideryStyle', 'embroidery').map(({ id }) =>
 				id.split('#').at(-1)
 			)
-		).toEqual(['crossStitch', 'needlepoint']);
+		).toEqual(['needlepoint']);
 		expect(
 			browseFilters(
 				new URLSearchParams('craft=embroidery&embroideryStyle=sashiko')
@@ -177,7 +178,7 @@ describe('project browse controls and wire values', () => {
 		);
 		expect(() => publicReadPath('search/projects', params)).toThrow(TypeError);
 	});
-	it('offers types for ten applicable crafts and no item picker for Spinning', () => {
+	it('offers types for the applicable crafts and no item picker for Spinning', () => {
 		for (const { id } of craftFeeds()) {
 			const types = filterOptions('projectType', id);
 			if (craftKey(id) === 'spinning') expect(types).toEqual([]);
@@ -197,6 +198,50 @@ describe('project browse controls and wire values', () => {
 			'Other'
 		]);
 		expect(filterOptions('projectSubtype', 'punch-needle')).toEqual([]);
+	});
+	it('offers the Cross-stitch item vocabulary and its searchable aliases', () => {
+		const items = projectItemFilterChoices('cross-stitch', []);
+		expect(items.map(({ selectionLabel }) => selectionLabel)).toEqual(
+			expect.arrayContaining([
+				'Decorative piece · Greeting card',
+				'Decorative piece · Sampler',
+				'Home goods · Coaster',
+				'Home goods · Biscornu',
+				'Accessory · Scissor fob'
+			])
+		);
+		expect(items.find(({ label }) => label === 'Coaster')?.id).toBe(
+			'social.craftsky.project.sewing.defs#coaster'
+		);
+		expect(items.map(({ label }) => label)).toContain('Repair');
+		expect(
+			items
+				.filter(
+					({ parentId }) => parentId === 'social.craftsky.project.defs#garment'
+				)
+				.map(({ label }) => label)
+		).toEqual(['Jacket or coat', 'Top or shirt']);
+		expect(
+			items.filter(({ label }) =>
+				['Christmas stocking', 'Toy or hobby', 'Puppet', 'Soft toy'].includes(
+					label
+				)
+			)
+		).toEqual([]);
+		const embroidery = 'social.craftsky.project.embroidery.defs';
+		for (const [alias, item] of [
+			['needlebook', `${embroidery}#needleCase`],
+			['bell pull', `${embroidery}#wallHanging`]
+		]) {
+			expect(matchingSelectOptions(items, alias).map(({ id }) => id)).toContain(
+				item
+			);
+			expect(
+				browseFilters(
+					new URLSearchParams({ craft: 'cross-stitch', projectItem: item })
+				)
+			).toEqual({ projectItem: [item] });
+		}
 	});
 });
 describe('post presentation and actions', () => {

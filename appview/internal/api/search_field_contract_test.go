@@ -44,6 +44,7 @@ func TestSearchFieldContractCoversProjectSchemas(t *testing.T) {
 		"project.common.materials.facets":  true,
 		"project.details.machineModel":     true,
 		"project.details.machineGaugeMm":   true,
+		"project.details.legacyEmbroidery": true,
 		"project.details.tool":             true,
 		"project.details.fibrePreparation": true,
 		"project.details.plyCount":         true,

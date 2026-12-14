@@ -141,6 +141,10 @@ abstract final class ProjectDetailFilters {
   /// An accepted edit may change a project already visible in this feed.
   /// Fresh results remain authoritative and do not need local filtering.
   static bool matchesEditedProject(Project? project, ProjectBrowseQuery query) {
+    if (query.craftTypes.isNotEmpty &&
+        !query.craftTypes.contains(project?.common.craftType)) {
+      return false;
+    }
     final filters = query.filters;
     final detailCount = ProjectBrowseFilterFamily.values
         .where(
@@ -157,9 +161,6 @@ abstract final class ProjectDetailFilters {
     }
     if (project == null) return false;
     final craft = project.common.craftType;
-    if (query.craftTypes.isNotEmpty && !query.craftTypes.contains(craft)) {
-      return false;
-    }
     final active = {
       for (final filter in _supportedFilters(craft))
         if (filters.valuesFor(filter.family).isNotEmpty) filter.family: filter,

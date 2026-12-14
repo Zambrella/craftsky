@@ -124,7 +124,7 @@ func (q *Queries) ChatConnection(ctx context.Context, ownerDid string) (ChatAcco
 }
 
 const chatDeliveryMetadata = `-- name: ChatDeliveryMetadata :one
-SELECT notification.kind,notification.conversation_id,notification.message_id,
+SELECT notification.kind,notification.conversation_id,notification.message_id,notification.logical_key,
  notification.messaging_generation,notification.open_reference,notification.state,
  subscription.installation_id,subscription.routing_id,installation.fcm_token,installation.platform,
  (subscription.active AND installation.active AND account.enabled AND account.push_enabled
@@ -151,6 +151,7 @@ type ChatDeliveryMetadataRow struct {
 	Kind                string
 	ConversationID      string
 	MessageID           string
+	LogicalKey          string
 	MessagingGeneration int64
 	OpenReference       pgtype.UUID
 	State               string
@@ -168,6 +169,7 @@ func (q *Queries) ChatDeliveryMetadata(ctx context.Context, arg ChatDeliveryMeta
 		&i.Kind,
 		&i.ConversationID,
 		&i.MessageID,
+		&i.LogicalKey,
 		&i.MessagingGeneration,
 		&i.OpenReference,
 		&i.State,

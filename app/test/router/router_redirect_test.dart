@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:craftsky_app/account_eligibility/models/account_eligibility_status.dart';
+import 'package:craftsky_app/app_dependencies.dart';
 import 'package:craftsky_app/auth/data/handoff_api_client.dart';
 import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/auth/models/account_session_lease.dart';
@@ -31,6 +32,7 @@ import 'package:craftsky_app/feed/pages/feed_page.dart';
 import 'package:craftsky_app/feed/pages/post_thread_page.dart';
 import 'package:craftsky_app/feed/providers/post_repository_provider.dart';
 import 'package:craftsky_app/home/pages/home_page.dart';
+import 'package:craftsky_app/home/pages/manage_feeds_page.dart';
 import 'package:craftsky_app/initialization_loading_screen.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
@@ -48,15 +50,19 @@ import 'package:craftsky_app/projects/providers/project_repository_provider.dart
 import 'package:craftsky_app/router/route_locations.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/service_status/status_destinations.dart';
+import 'package:craftsky_app/settings/pages/settings_page.dart';
+import 'package:craftsky_app/shared/api/providers/dio_provider.dart';
 import 'package:craftsky_app/shared/device/device_id_provider.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
 import 'package:craftsky_app/theme/form_factor.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fakes/auth_session_fakes.dart';
 import '../feed/fakes/fake_post_repository.dart';
@@ -606,8 +612,49 @@ void main() {
     });
 
     testWidgets('SignedIn + onboarded + /welcome → FeedPage', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      const bottomInset = 34.0;
+      tester.view.padding = FakeViewPadding(
+        bottom: bottomInset * tester.view.devicePixelRatio,
+      );
+      addTearDown(tester.view.resetPadding);
+      var saves = 0;
+      var settings = <String, Object>{
+        'feedOrder': <String>[],
+        'hiddenFeedIds': <String>[],
+        'revision': 0,
+      };
+      final dio = Dio(BaseOptions(baseUrl: 'https://appview.example.com'));
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (request, handler) {
+            if (request.path != '/v1/home/feed-preferences') {
+              handler.reject(DioException(requestOptions: request));
+              return;
+            }
+            if (request.method == 'PUT') {
+              final draft = request.data! as Map<String, Object>;
+              expectSync(draft['revision'], settings['revision']);
+              settings = {...draft, 'revision': ++saves};
+            } else {
+              expectSync(request.method, 'GET');
+            }
+            handler.resolve(
+              Response(
+                requestOptions: request,
+                data: settings,
+              ),
+            );
+          },
+        ),
+      );
       final container = ProviderContainer.test(
+        retry: (_, _) => null,
         overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          accountDioProvider(AccountKey('did:plc:test'))
+              .overrideWith((ref) async => dio),
           projectRepositoryProvider.overrideWithValue(
             FakeProjectRepository(
               onListProjects: ({required query, limit, cursor}) async =>
@@ -675,6 +722,72 @@ void main() {
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         0,
       );
+      await tester.tap(find.byTooltip('Manage feeds'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ManageFeedsPage), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      final save = find.widgetWithText(TextButton, 'Save');
+      expect(tester.widget<TextButton>(save).onPressed, isNull);
+      final list = find.byType(ReorderableListView);
+      expect(
+        tester.getBottomLeft(list).dy,
+        tester.getBottomLeft(find.byType(ManageFeedsPage)).dy,
+      );
+      final visibleList = tester.widget<ReorderableListView>(list);
+      final padding = visibleList.padding!.resolve(TextDirection.ltr);
+      expect(padding.bottom - padding.top, bottomInset);
+      visibleList.onReorderItem!(0, 1);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextButton>(save).onPressed, isNotNull);
+      tester
+          .widget<ReorderableListView>(find.byType(ReorderableListView))
+          .onReorderItem!(1, 0);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextButton>(save).onPressed, isNull);
+      await tester.tap(find.byTooltip('Hide Following'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextButton>(save).onPressed, isNotNull);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(ManageFeedsPage), findsNothing);
+      await tester.tap(find.byTooltip('Manage feeds'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Hide Following'), findsOneWidget);
+      expect(tester.widget<TextButton>(save).onPressed, isNull);
+      expect(saves, 0);
+      await tester.tap(find.byTooltip('Hide Knitting'));
+      await tester.pumpAndSettle();
+      expect(saves, 0);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(saves, 1);
+      expect(settings['hiddenFeedIds'], ['projects:knitting']);
+      expect(find.byType(ManageFeedsPage), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
+
+      router.go(const SettingsRoute().location);
+      await tester.pumpAndSettle();
+      final manageFeeds = find.text('Manage feeds');
+      await tester.ensureVisible(manageFeeds);
+      await tester.pumpAndSettle();
+      await tester.tap(manageFeeds);
+      await tester.pumpAndSettle();
+      expect(router.state.matchedLocation, const ManageFeedsRoute().location);
+      expect(find.byType(ManageFeedsPage), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      await tester.tap(find.byTooltip('Hide Following'));
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(saves, 2);
+      expect(settings['hiddenFeedIds'], contains('following'));
+      expect(router.state.matchedLocation, const SettingsRoute().location);
+      expect(find.byType(SettingsPage), findsOneWidget);
     });
 
     testWidgets('SignedIn + onboarded can open Add account', (tester) async {
@@ -896,6 +1009,7 @@ void main() {
       final container = ProviderContainer.test(
         overrides: [
           testMemberBrowsingOverride,
+          testDefaultHomeFeedPreferencesOverride,
           authSessionProvider.overrideWith(SignedInAuthSession.new),
           activeAccountInitializationProvider.overrideWith(
             (ref) => _initialization(true),

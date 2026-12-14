@@ -8,7 +8,7 @@ import {
 	type Page
 } from '#lib/api/client.ts';
 import { reloadPages } from '#lib/pagination.ts';
-import { mergeMessages } from './model';
+import { deletedMessage, mergeMessages } from './model';
 
 export const messagesSessionContext = Symbol('messages-session');
 export type InboxBucket = 'accepted' | 'request';
@@ -43,11 +43,17 @@ export function statusAllowsReading(status: ChatStatus | undefined): boolean {
 	);
 }
 
+export function chatRelationshipUnavailable(error: unknown): boolean {
+	return (
+		error instanceof APIError && error.code === 'chat_relationship_unavailable'
+	);
+}
+
 export function chatAccessDenied(error: unknown): boolean {
 	return (
 		error instanceof APIError &&
 		(error.status === 401 ||
-			error.status === 403 ||
+			(error.status === 403 && !chatRelationshipUnavailable(error)) ||
 			[
 				'chat_authorization_required',
 				'chat_restricted',
@@ -143,11 +149,11 @@ export class MessagesSession {
 		this.invalidateAccess();
 	}
 
-	private invalidateReads(id: string, counts = false) {
+	private invalidateReads(id: string | undefined, counts = false) {
 		for (const key of this.pending.keys()) {
 			if (
-				key === 'details:' + id ||
-				key.startsWith('history:' + id + ':') ||
+				(id &&
+					(key === 'details:' + id || key.startsWith('history:' + id + ':'))) ||
 				key.startsWith('inbox:') ||
 				key.startsWith('inbox-page:') ||
 				(counts && key === 'counts')
@@ -420,9 +426,12 @@ export class MessagesSession {
 	}
 
 	private displayMessage(id: string, item: ChatMessage): ChatMessage {
-		return this.threads.get(id)?.deletedIDs.has(item.id)
-			? { ...item, kind: 'deleted', text: undefined, senderDid: undefined }
-			: item;
+		const deletedIDs = this.threads.get(id)?.deletedIDs;
+		if (deletedIDs?.has(item.id)) return deletedMessage(item);
+		if (item.replyTo && deletedIDs?.has(item.replyTo.id)) {
+			return { ...item, replyTo: { id: item.replyTo.id, kind: 'deleted' } };
+		}
+		return item;
 	}
 
 	private displayConversation(
@@ -432,12 +441,20 @@ export class MessagesSession {
 		const lastMessage = pending
 			? newerMessage(conversation.lastMessage, pending)
 			: conversation.lastMessage;
-		return lastMessage
-			? {
-					...conversation,
-					lastMessage: this.displayMessage(conversation.id, lastMessage)
-				}
-			: conversation;
+		const { lastReaction } = conversation;
+		const deleted = this.threads.get(conversation.id)?.deletedIDs;
+		return {
+			...conversation,
+			lastMessage:
+				lastMessage && this.displayMessage(conversation.id, lastMessage),
+			lastReaction:
+				lastReaction && deleted?.has(lastReaction.message.id)
+					? {
+							...lastReaction,
+							message: { id: lastReaction.message.id, kind: 'deleted' }
+						}
+					: lastReaction
+		};
 	}
 
 	rememberThread(details: ChatDetails) {
@@ -466,13 +483,23 @@ export class MessagesSession {
 			this.threads.delete(this.threads.keys().next().value!);
 	}
 
-	markRead(conversation: ChatConversation, messageID: string) {
+	markRead(conversation: ChatConversation, messageID?: string) {
 		this.invalidateReads(conversation.id, true);
 		const thread = this.threads.get(conversation.id);
 		if (thread) thread.readID = messageID;
 		this.updateConversation(conversation, {
 			unreadCount: conversation.unreadCount
 		});
+		this.countTime = undefined;
+	}
+	invalidateInboxRead(bucket: InboxBucket) {
+		this.invalidateReads(undefined, true);
+		const inbox = this.inboxes.get(bucket);
+		if (inbox) inbox.time = this.now() - dataFreshMs;
+		for (const [id, thread] of this.threads) {
+			if (thread.data.conversation.status !== bucket) continue;
+			this.invalidateReads(id);
+		}
 		this.countTime = undefined;
 	}
 
@@ -536,6 +563,15 @@ export class MessagesSession {
 		this.countTime = undefined;
 	}
 
+	blockConversation(conversation: ChatConversation) {
+		this.invalidateReads(conversation.id);
+		this.updateConversation(conversation, {
+			peerBlocked: true,
+			canSend: false,
+			lastReaction: undefined
+		});
+	}
+
 	acceptConversation(conversation: ChatConversation) {
 		const thread = this.threads.get(conversation.id);
 		this.removeThread(conversation.id);
@@ -578,10 +614,35 @@ export class MessagesSession {
 				items: thread.data.messages.items.map(tombstone)
 			}
 		};
-		if (thread.data.conversation.lastMessage?.id === messageID) {
-			this.updateConversation(thread.data.conversation, {
-				lastMessage: tombstone(thread.data.conversation.lastMessage)
-			});
+		const displayed = this.displayConversation(thread.data.conversation);
+		this.updateConversation(displayed, {
+			lastMessage: displayed.lastMessage,
+			lastReaction: displayed.lastReaction
+		});
+	}
+
+	updateMessage(id: string, updated: ChatMessage) {
+		this.invalidateReads(id);
+		for (const inbox of this.inboxes.values()) {
+			if (inbox.data.items.some((item) => item.id === id))
+				inbox.time = this.now() - dataFreshMs;
 		}
+		const message = this.displayMessage(id, updated);
+		const thread = this.threads.get(id);
+		if (!thread || thread.deletedIDs.has(message.id)) return;
+		if (thread.latestSend?.id === message.id) thread.latestSend = message;
+		thread.data = {
+			...thread.data,
+			messages: {
+				...thread.data.messages,
+				items: thread.data.messages.items.map((item) =>
+					item.id === message.id ? message : item
+				)
+			}
+		};
+		if (thread.data.conversation.lastMessage?.id === message.id)
+			this.updateConversation(thread.data.conversation, {
+				lastMessage: message
+			});
 	}
 }

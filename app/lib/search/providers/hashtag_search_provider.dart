@@ -71,6 +71,7 @@ class HashtagSearch extends _$HashtagSearch {
             limit: searchResultsPageLimit,
             cursor: current.cursor,
           );
+      accountOperation.requireCurrent();
       return SearchPostResultsState(
         items: appendUniquePosts(
           current.items,

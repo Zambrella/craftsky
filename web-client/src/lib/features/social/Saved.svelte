@@ -357,6 +357,7 @@
 		</h2>
 		<label
 			>Folder name<input
+				spellcheck="true"
 				name="folderName"
 				bind:value={folderName}
 				required

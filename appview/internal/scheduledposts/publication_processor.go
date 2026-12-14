@@ -21,6 +21,7 @@ import (
 	"social.craftsky/appview/internal/pdscommands"
 	"social.craftsky/appview/internal/pdseffects"
 	"social.craftsky/appview/internal/postrecord"
+	"social.craftsky/appview/internal/projectcatalog"
 )
 
 const scheduledPublicationOperation = "scheduled_post_publish"
@@ -710,15 +711,19 @@ func publicationRecord(payload Payload, blobs []map[string]any, createdAt time.T
 		return nil, ErrPolicyInvalid
 	}
 	if len(payload.Project) > 0 {
+		projectPayload, err := projectcatalog.PromoteLegacyCrossStitch(payload.Project)
+		if err != nil {
+			return nil, err
+		}
 		var project map[string]json.RawMessage
-		if err := json.Unmarshal(payload.Project, &project); err != nil || project == nil {
+		if err := json.Unmarshal(projectPayload, &project); err != nil || project == nil {
 			return nil, ErrPolicyInvalid
 		}
 		if _, supplied := project["update"]; supplied {
 			return nil, ErrPolicyInvalid
 		}
 		if payload.ProjectUpdateSource == nil {
-			record["project"] = payload.Project
+			record["project"] = projectPayload
 		} else {
 			relation, err := json.Marshal(craftskylex.ProjectDefs_ProjectUpdate{
 				MakeUri: payload.ProjectUpdateSource.MakeURI.String(), PreviousUri: payload.ProjectUpdateSource.PreviousURI.String(),

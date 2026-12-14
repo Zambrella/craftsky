@@ -1530,7 +1530,10 @@ test('flat embroidery choices leave every legacy group out of the edit patch', a
 		.getByRole('button', { name: 'Embroidery details', exact: true })
 		.click();
 	await page.getByRole('combobox', { name: 'Style', exact: true }).click();
-	await page.getByRole('option', { name: 'Cross-stitch', exact: true }).click();
+	await expect(
+		page.getByRole('option', { name: 'Cross-stitch', exact: true })
+	).toHaveCount(0);
+	await page.getByRole('option', { name: 'Needlepoint', exact: true }).click();
 	await page.getByRole('combobox', { name: 'Method', exact: true }).click();
 	await page.getByRole('option', { name: 'Machine', exact: true }).click();
 	await page
@@ -1543,7 +1546,70 @@ test('flat embroidery choices leave every legacy group out of the edit patch', a
 	await page.getByRole('button', { name: 'Save changes' }).click();
 	expect((await edit).postDataJSON()?.changes?.project?.details).toEqual({
 		method: `${defs}#machine`,
-		style: `${defs}#crossStitch`
+		style: `${defs}#needlepoint`
+	});
+});
+
+test('an owner can move an embroidery project to Cross-stitch without re-entering its item', async ({
+	page
+}) => {
+	const embroidery = 'social.craftsky.project.embroidery';
+	const crossStitch = 'social.craftsky.feed.defs#crossStitch';
+	const projectType = 'social.craftsky.project.defs#decorativePiece';
+	const projectSubtype = `${embroidery}.defs#sampler`;
+	await page.route(
+		/\/api\/appview\/v1\/posts\/[^/]+\/first\/edit$/,
+		async (route) => {
+			const response = await route.fetch();
+			const seed = await response.json();
+			await route.fulfill({
+				response,
+				json: {
+					...seed,
+					editable: {
+						...seed.editable,
+						project: {
+							common: {
+								craftType: 'social.craftsky.feed.defs#embroidery',
+								status: 'social.craftsky.feed.defs#finished'
+							},
+							details: {
+								$type: `${embroidery}#details`,
+								projectType,
+								projectSubtype,
+								method: `${embroidery}.defs#hand`,
+								style: `${embroidery}.defs#crossStitch`
+							}
+						}
+					}
+				}
+			});
+		}
+	);
+	await page.goto('/compose/edit?did=did%3Aplc%3Aalice&rkey=first');
+	await page.getByRole('combobox', { name: 'Primary craft required' }).click();
+	await page.getByRole('option', { name: 'Cross-stitch', exact: true }).click();
+	await page
+		.getByRole('button', { name: 'Cross-stitch details', exact: true })
+		.click();
+	await expect(
+		page.getByRole('combobox', { name: 'Project type', exact: true })
+	).toHaveValue('Decorative piece · Sampler');
+	await page
+		.getByRole('button', { name: 'Back to project', exact: true })
+		.click();
+	const edit = page.waitForRequest(
+		(request) =>
+			request.method() === 'PATCH' && request.url().endsWith('/first')
+	);
+	await page.getByRole('button', { name: 'Save changes' }).click();
+	expect((await edit).postDataJSON()?.changes?.project).toEqual({
+		common: { craftType: crossStitch },
+		details: {
+			$type: 'social.craftsky.project.crossStitch#details',
+			projectType,
+			projectSubtype
+		}
 	});
 });
 

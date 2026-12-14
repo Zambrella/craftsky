@@ -173,6 +173,7 @@ func CreatePostHandler(
 				if _, hasLanguageError := fe.Fields["langs"]; hasLanguageError {
 					status = http.StatusBadRequest
 				}
+				logProjectValidationFailure(r.Context(), logger, fe, "post.create", status, fe.Code)
 				envelope.WriteError(w, status,
 					fe.Code, "validation failed", runID, fe.Fields)
 				return
@@ -835,7 +836,11 @@ func lexiconRecordBodyAt(req PostCreateRequest, verifiedVideo *video.Blob, creat
 		body["images"] = images
 	}
 	if req.Project != nil {
-		project, err := projectForPublication(req.Project)
+		project, err := promotedProject(req.Project)
+		if err != nil {
+			return nil, err
+		}
+		project, err = projectForPublication(project)
 		if err != nil {
 			return nil, err
 		}

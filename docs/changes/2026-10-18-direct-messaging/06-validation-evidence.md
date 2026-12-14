@@ -1,5 +1,49 @@
 # Direct Messaging Validation Evidence
 
+## Native Bluesky replies and reactions
+
+Both clients can reply to a specific message, add and remove emoji reactions,
+open a shared public record, and delete a sent or received message for
+themselves. A submitted reply saves its target with the send operation. Reply
+previews handle unavailable and deleted targets. The conversation sync
+revision covers reaction changes, and the inbox can preview newer reactions.
+
+The existing AppView chat proxy uses Bluesky's reply reference and idempotent
+reaction procedures. The optional OAuth grant also covers the shared Bluesky
+notification preferences for messages and requests. Explicit mark-as-read
+actions include unread CraftSky conversations only. Incoming reaction pushes
+reuse private notification routing. Message text and emoji stay out of the
+push payload and the delivery tables.
+
+Group operations remain outside the CraftSky API. Bluesky's account-wide chat
+export and deletion procedures lack a direct-conversation filter.
+
+AppView tests exercise reply recovery, reaction add and remove, removed
+reaction push suppression, hidden group conversations, and private response
+serialization against local fixtures and PostgreSQL 16. Browser fixtures
+cover reply and reaction controls, explicit read actions, and independent
+CraftSky and Bluesky notification settings. Flutter tests cover reply
+composition and submission, emoji reactions, and messaging settings.
+Both clients refresh reaction changes through the oldest loaded history page.
+The iOS simulator build and hot reload passed. The simulator could not
+connect to the development AppView to open a signed-in conversation. Live
+Bluesky messaging and physical push delivery remain unverified.
+
+### Follow-up review fixes
+
+Web history refresh keeps the oldest loaded message when a new message shifts
+the provider's page boundaries. A refresh that started before a confirmed
+send cannot overwrite that send. A relationship-level reaction rejection
+keeps the draft and readable conversation. Flutter rechecks a page added
+during a refresh and validates custom emoji before submitting.
+
+AppView advances past a logged conversation that Bluesky identifies as
+unavailable. It verifies each queued reaction against the target message
+independently, with a keyed digest that keeps the emoji out of durable
+delivery state. Bulk read enumerates unread direct conversations and
+reports acknowledged progress when a later write fails. Both clients
+reconcile their inbox and counts after those failures.
+
 ## Cached inbox on conversation return: 2026-10-31
 
 RETURN-001/002 / FR-015 / AC-012/017: marking a presented message read used to

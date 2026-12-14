@@ -7,6 +7,7 @@ import {
 	MessagesSession,
 	chatAccessDenied,
 	chatConversationUnavailable,
+	chatRelationshipUnavailable,
 	emptyUnread,
 	statusAllowsReading
 } from './session';
@@ -26,7 +27,10 @@ import {
 	freezeSend,
 	reconcileSend,
 	mergeMessages,
+	compareMessages,
+	deletedMessage,
 	validateText,
+	validReaction,
 	reportReasons,
 	sharedCraftskyLink,
 	prefillSharedLink,
@@ -82,7 +86,7 @@ const initial = (): MessagesState => ({
 	recipients: []
 });
 const errorMessage = (error: unknown): string =>
-	error instanceof APIError && error.code === 'chat_relationship_unavailable'
+	chatRelationshipUnavailable(error)
 		? 'This person cannot receive a new message from you right now.'
 		: userErrorMessage(error);
 
@@ -106,6 +110,9 @@ export class MessagesController {
 	private pendingRead?: string;
 	private readTarget?: string;
 	private readingEpoch?: number;
+	private olderHistoryLoaded = false;
+	private conversationChanges = 0;
+	private bulkReadFailed = false;
 	private blockAttempt?: { did: string; key: string };
 	constructor(
 		readonly api: CraftskyAPI,
@@ -144,6 +151,28 @@ export class MessagesController {
 		if (isCanceled(error)) return;
 		void reportFailure(error, operation);
 		this.session.observeRateLimit(error);
+		const conversation = this.state.conversation;
+		if (chatRelationshipUnavailable(error) && conversation) {
+			const epoch = this.epoch;
+			this.conversationChanges++;
+			this.session.blockConversation(conversation);
+			this.update({
+				conversation: {
+					...conversation,
+					canSend: false,
+					peerBlocked: true,
+					lastReaction: undefined
+				},
+				error: errorMessage(error)
+			});
+			void this.refreshContent(epoch).catch((cause) => {
+				if (!this.current(epoch) || isCanceled(cause)) return;
+				if (chatAccessDenied(cause) || chatConversationUnavailable(cause))
+					this.failure(cause, 'messages.sync');
+				else void reportFailure(cause, 'messages.sync');
+			});
+			return;
+		}
 		if (chatAccessDenied(error) || chatConversationUnavailable(error)) {
 			if (chatAccessDenied(error)) this.session.invalidateAccess();
 			else if (this.state.id) this.session.removeThread(this.state.id);
@@ -152,6 +181,7 @@ export class MessagesController {
 				messages: [],
 				conversations: [],
 				recipients: [],
+				draft: { text: '' },
 				error:
 					'Messaging access changed. Refresh or review your messaging permissions.'
 			});
@@ -181,6 +211,8 @@ export class MessagesController {
 		this.readID = undefined;
 		this.pendingRead = undefined;
 		this.readTarget = undefined;
+		this.olderHistoryLoaded = false;
+		this.bulkReadFailed = false;
 		const first = parts[0];
 		const reserved: MessageView[] = ['new', 'settings'];
 		const view: MessageView =
@@ -292,7 +324,7 @@ export class MessagesController {
 			this.update({
 				conversations: page.items,
 				cursor: page.cursor,
-				error: ''
+				...(!this.bulkReadFailed ? { error: '' } : {})
 			});
 	}
 	private async refreshCounts(epoch: number, force = false): Promise<void> {
@@ -311,6 +343,7 @@ export class MessagesController {
 				this.state.view === 'inbox' &&
 				statusAllowsReading(this.state.status)
 			) {
+				this.bulkReadFailed = false;
 				void this.refreshCounts(epoch, true);
 				await this.refreshInbox(epoch);
 				return;
@@ -320,7 +353,7 @@ export class MessagesController {
 				this.state.conversation &&
 				!this.state.confirming
 			) {
-				await this.refreshContent(epoch);
+				await this.refreshContent(epoch, true);
 				return;
 			}
 			await this.navigate(this.route.split('/').filter(Boolean), true);
@@ -337,11 +370,14 @@ export class MessagesController {
 		try {
 			if (id) {
 				const page = await this.session.loadOlderMessages(id, historyCursor!);
-				if (this.current(epoch))
+				if (this.current(epoch) && historyCursor === this.state.historyCursor) {
+					this.olderHistoryLoaded = true;
+					this.conversationChanges++;
 					this.update({
 						messages: mergeMessages(this.state.messages, page.items),
 						historyCursor: page.cursor
 					});
+				}
 			} else {
 				const page = await this.session.loadMoreInbox(
 					this.state.bucket,
@@ -368,6 +404,8 @@ export class MessagesController {
 						if (id) {
 							const details = await this.session.loadDetails(id);
 							if (this.current(epoch)) {
+								this.olderHistoryLoaded = false;
+								this.conversationChanges++;
 								this.session.rememberThread(details);
 								this.update({
 									conversation: details.conversation,
@@ -449,6 +487,32 @@ export class MessagesController {
 		if (!this.state.id || this.state.confirming) return;
 		this.update({ draft: { ...this.state.draft, text } });
 	}
+	get canInteract(): boolean {
+		const { view, busy, confirming, peerBlocked, conversation, status } =
+			this.state;
+		return (
+			view === 'conversation' &&
+			!busy &&
+			!confirming &&
+			!peerBlocked &&
+			conversation?.status === 'accepted' &&
+			!conversation.peerBlocked &&
+			conversation.canSend &&
+			!!status?.capabilities.canSend
+		);
+	}
+	replyTo(messageId?: string): void {
+		if (
+			!this.canInteract ||
+			this.state.draft.pending ||
+			(messageId &&
+				!this.state.messages.some(
+					(message) => message.id === messageId && message.kind === 'text'
+				))
+		)
+			return;
+		this.update({ draft: { ...this.state.draft, replyToId: messageId } });
+	}
 	private async setDraft(draft: MessageDraft): Promise<boolean> {
 		const epoch = this.epoch,
 			id = this.state.id,
@@ -472,6 +536,7 @@ export class MessagesController {
 			!id ||
 			this.state.busy ||
 			this.state.peerBlocked ||
+			conversation?.peerBlocked ||
 			this.state.confirming ||
 			!this.state.status?.capabilities.canSend ||
 			!conversation?.canSend
@@ -506,7 +571,8 @@ export class MessagesController {
 			const receipt = await this.api.chat.send(
 				id,
 				attempt.operationId,
-				attempt.text
+				attempt.text,
+				attempt.replyToId
 			);
 			if (!this.current(epoch) || !live()) return;
 			if (
@@ -514,16 +580,18 @@ export class MessagesController {
 				!live()
 			)
 				return;
-			if (receipt.state === 'confirmed' && receipt.message) {
-				const latest = this.state.conversation ?? conversation;
-				const updated = this.session.confirmedSend(latest, receipt.message);
-				this.update({
-					conversation: updated,
-					messages: mergeMessages(this.state.messages, [receipt.message])
-				});
-			}
-			if (receipt.state === 'confirmed')
+			if (receipt.state === 'confirmed') {
+				this.conversationChanges++;
+				if (receipt.message) {
+					const latest = this.state.conversation ?? conversation;
+					const updated = this.session.confirmedSend(latest, receipt.message);
+					this.update({
+						conversation: updated,
+						messages: mergeMessages(this.state.messages, [receipt.message])
+					});
+				}
 				void this.reconcileConfirmedSend(epoch);
+			}
 		} catch (error) {
 			if (!this.current(epoch)) return;
 			const pending = this.state.draft.pending;
@@ -551,8 +619,10 @@ export class MessagesController {
 				!live()
 			)
 				return;
-			if (receipt.state === 'confirmed')
+			if (receipt.state === 'confirmed') {
+				this.conversationChanges++;
 				void this.reconcileConfirmedSend(epoch);
+			}
 		} catch (error) {
 			if (this.current(epoch)) {
 				if (error instanceof APIError && error.status === 404)
@@ -569,7 +639,8 @@ export class MessagesController {
 	async dismissFailed(): Promise<void> {
 		if (this.state.draft.pending?.state === 'failed')
 			await this.setDraft({
-				text: this.state.draft.text || this.state.draft.pending.text
+				text: this.state.draft.text || this.state.draft.pending.text,
+				replyToId: this.state.draft.pending.replyToId
 			});
 	}
 	private async reconcileConfirmedSend(epoch: number): Promise<void> {
@@ -592,11 +663,12 @@ export class MessagesController {
 			joined && cursor
 				? this.state.messages.filter(
 						(message) =>
-							Date.parse(message.sentAt) < Date.parse(first.sentAt) &&
+							compareMessages(message, first) < 0 &&
 							!returnedIDs.has(message.id)
 					)
 				: [];
 		const historyCursor = older.length ? this.state.historyCursor : cursor;
+		if (!older.length) this.olderHistoryLoaded = false;
 		if (this.state.view === 'conversation')
 			this.session.rememberThread(details);
 		this.update({
@@ -606,11 +678,79 @@ export class MessagesController {
 			confirming: false
 		});
 	}
-	private async refreshContent(epoch: number): Promise<void> {
+	private async refreshContent(
+		epoch: number,
+		reloadHistory = false
+	): Promise<void> {
 		const { id } = this.state;
 		if (!id) return;
+		const changes = this.conversationChanges;
+		const live = this.session.captureAuthority();
+		const requireCurrent = () => {
+			if (
+				!this.current(epoch) ||
+				!live() ||
+				changes !== this.conversationChanges
+			)
+				throw new DOMException('Messaging changed', 'AbortError');
+		};
+		const oldestLoaded = this.olderHistoryLoaded
+			? this.state.messages[0]
+			: undefined;
 		const details = await this.session.loadDetails(id);
-		if (this.current(epoch)) this.publishDetails(details);
+		requireCurrent();
+		if (!reloadHistory || !oldestLoaded || !details.messages.cursor) {
+			this.conversationChanges++;
+			this.publishDetails(details);
+			return;
+		}
+
+		// New messages shift page boundaries. Walk to the oldest loaded message
+		// even if reaching it now requires an extra page.
+		const refreshed: ChatMessage[] = [];
+		const seen = new Set<string>();
+		let page = details.messages;
+		let pageStart: string | undefined;
+		let previousOldest: ChatMessage | undefined;
+		let historyCursor: string | null | undefined;
+		for (;;) {
+			const oldest = mergeMessages([], page.items)[0];
+			if (
+				pageStart &&
+				page.cursor &&
+				(!oldest ||
+					(previousOldest && compareMessages(oldest, previousOldest) >= 0))
+			)
+				throw new Error('Messaging history did not advance');
+			refreshed.push(
+				...page.items.filter(
+					(message) => compareMessages(message, oldestLoaded) >= 0
+				)
+			);
+			historyCursor = page.cursor;
+			if (oldest && compareMessages(oldest, oldestLoaded) <= 0) {
+				// A partial page must remain available to Load more.
+				if (compareMessages(oldest, oldestLoaded) < 0)
+					historyCursor = pageStart ?? this.state.historyCursor;
+				break;
+			}
+			if (!historyCursor) break;
+			if (seen.has(historyCursor))
+				throw new Error('Messaging history cursor repeated');
+			seen.add(historyCursor);
+			previousOldest = oldest;
+			pageStart = historyCursor;
+			page = await this.session.loadOlderMessages(id, historyCursor);
+			requireCurrent();
+		}
+		this.conversationChanges++;
+		this.session.rememberThread(details);
+		this.update({
+			conversation: details.conversation,
+			messages: mergeMessages([], refreshed),
+			historyCursor,
+			confirming: false
+		});
 	}
 	async presented(messageID: string): Promise<void> {
 		const index = this.state.messages.findIndex(
@@ -658,6 +798,7 @@ export class MessagesController {
 				// from checked conversation/details reads, never this partial response.
 				const current = this.state.conversation;
 				if (current && conversation.id === current.id) {
+					this.conversationChanges++;
 					this.update({
 						conversation: { ...current, unreadCount: conversation.unreadCount }
 					});
@@ -674,6 +815,77 @@ export class MessagesController {
 				this.readingEpoch = undefined;
 			}
 		}
+	}
+	async markConversationRead(id: string): Promise<void> {
+		if (
+			this.state.view !== 'inbox' ||
+			this.state.busy ||
+			!statusAllowsReading(this.state.status) ||
+			!this.state.conversations.some(
+				(conversation) => conversation.id === id && conversation.unreadCount
+			)
+		)
+			return;
+		this.bulkReadFailed = false;
+		await this.action(
+			async () => {
+				const conversation = await this.api.chat.read(id);
+				if (conversation.id !== id) throw new Error('Invalid read response');
+				return conversation;
+			},
+			(conversation) => {
+				this.update({
+					conversations: this.state.conversations.map((row) =>
+						row.id === id
+							? { ...row, unreadCount: conversation.unreadCount }
+							: row
+					)
+				});
+				void this.refreshCounts(this.epoch, true);
+			},
+			(conversation) => this.session.markRead(conversation),
+			'messages.markRead'
+		);
+	}
+	async markInboxRead(): Promise<void> {
+		if (
+			this.state.view !== 'inbox' ||
+			this.state.busy ||
+			!statusAllowsReading(this.state.status)
+		)
+			return;
+		const bucket = this.state.bucket;
+		const epoch = this.epoch;
+		const live = this.session.captureAuthority();
+		this.bulkReadFailed = false;
+		this.update({ busy: true, error: '', notice: '' });
+		try {
+			await this.api.chat.readAll(bucket);
+		} catch (error) {
+			if (live()) this.session.observeRateLimit(error);
+			if (this.current(epoch) && live()) {
+				this.bulkReadFailed = true;
+				this.failure(error, 'messages.markRead');
+			}
+		}
+		if (live()) {
+			this.session.invalidateInboxRead(bucket);
+			if (this.current(epoch)) this.syncRevision = undefined;
+			const [inbox] = await Promise.allSettled([
+				this.session.loadInbox(bucket, true),
+				this.refreshCounts(epoch, true)
+			]);
+			if (this.current(epoch) && live()) {
+				if (inbox.status === 'fulfilled')
+					this.update({
+						conversations: inbox.value.items,
+						cursor: inbox.value.cursor
+					});
+				else if (!this.bulkReadFailed)
+					this.failure(inbox.reason, 'messages.markRead');
+			}
+		}
+		if (this.current(epoch)) this.update({ busy: false });
 	}
 	async conversationAction(
 		action: 'accept' | 'mute' | 'leave',
@@ -706,6 +918,7 @@ export class MessagesController {
 				return muted;
 			},
 			(result) => {
+				this.conversationChanges++;
 				if (result) this.update({ conversation: result });
 				else {
 					this.update({ conversation: undefined, messages: [] });
@@ -721,20 +934,57 @@ export class MessagesController {
 		await this.action(
 			() => this.api.chat.deleteMessage(id, message.id),
 			() => {
+				this.conversationChanges++;
 				this.update({
 					messages: this.state.messages.map((item) =>
-						item.id === message.id
-							? {
-									...item,
-									kind: 'deleted',
-									text: undefined,
-									senderDid: undefined
-								}
-							: item
-					)
+						item.id === message.id ? deletedMessage(item) : item
+					),
+					draft:
+						this.state.draft.replyToId === message.id
+							? { ...this.state.draft, replyToId: undefined }
+							: this.state.draft
 				});
 			},
 			() => this.session.deleteMessage(id, message.id)
+		);
+	}
+	async setReaction(
+		messageId: string,
+		value: string,
+		active: boolean
+	): Promise<void> {
+		const { id, messages } = this.state;
+		if (
+			!id ||
+			!this.canInteract ||
+			!validReaction(value) ||
+			!messages.some(
+				(message) => message.id === messageId && message.kind === 'text'
+			)
+		)
+			return;
+		await this.action(
+			async () => {
+				const message = await this.api.chat.setReaction(
+					id,
+					messageId,
+					value,
+					active
+				);
+				if (message.id !== messageId)
+					throw new Error('Invalid reaction response');
+				return message;
+			},
+			(message) => {
+				this.conversationChanges++;
+				this.update({
+					messages: this.state.messages.map((item) =>
+						item.id === message.id ? message : item
+					)
+				});
+			},
+			(message) => this.session.updateMessage(id, message),
+			'messages.reaction'
 		);
 	}
 	async blockPeer(): Promise<void> {
@@ -742,6 +992,7 @@ export class MessagesController {
 		if (
 			!peer ||
 			this.state.peerBlocked ||
+			this.state.conversation?.peerBlocked ||
 			this.state.busy ||
 			this.state.confirming
 		)
@@ -754,6 +1005,9 @@ export class MessagesController {
 			() => this.api.profiles.block(operation.did, operation.key),
 			() => {
 				this.blockAttempt = undefined;
+				this.conversationChanges++;
+				if (this.state.conversation)
+					this.session.blockConversation(this.state.conversation);
 				this.update({
 					peerBlocked: true,
 					notice:
@@ -802,7 +1056,8 @@ export class MessagesController {
 	private async action<T>(
 		work: () => Promise<T>,
 		commit: (value: T) => void,
-		commitShared?: (value: T) => void
+		commitShared?: (value: T) => void,
+		operation: DiagnosticOperation = 'messages.setPolicy'
 	): Promise<void> {
 		if (this.state.busy) return;
 		const epoch = this.epoch;
@@ -815,7 +1070,7 @@ export class MessagesController {
 				if (this.current(epoch)) commit(result);
 			}
 		} catch (error) {
-			if (this.current(epoch)) this.failure(error, 'messages.setPolicy');
+			if (this.current(epoch) && live()) this.failure(error, operation);
 		} finally {
 			if (this.current(epoch)) this.update({ busy: false });
 		}
@@ -956,7 +1211,7 @@ export class MessagesController {
 			const fallback =
 				Date.now() - this.lastReconciled >= (id ? 30_000 : 60_000);
 			if (changed || fallback) {
-				if (id) await this.refreshContent(epoch);
+				if (id) await this.refreshContent(epoch, true);
 				else if (inbox) {
 					void this.refreshCounts(epoch, true);
 					await this.refreshInbox(epoch);

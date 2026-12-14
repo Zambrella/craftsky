@@ -48,6 +48,38 @@ final class ChatLinkTarget {
     return null;
   }
 
+  static Uri? publicEmbedUrl(Object? value) {
+    if (value is! String || value.length > 2048) return null;
+    final uri = Uri.tryParse(value);
+    if (uri == null) return null;
+    if (fromUri(uri) != null) return uri;
+    if (uri.scheme != 'https' ||
+        uri.host != 'bsky.app' ||
+        uri.port != 443 ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return null;
+    }
+    final parts = uri.pathSegments;
+    final (String did, String? key) = switch (parts) {
+      ['profile', final did] => (did, null),
+      ['profile', final did, 'post' || 'feed' || 'lists', final key] => (
+        did,
+        key,
+      ),
+      ['starter-pack', final did, final key] => (did, key),
+      _ => ('', null),
+    };
+    try {
+      Did.parse(did);
+      if (key != null) RecordKey.parse(key);
+      return uri;
+    } on Object {
+      return null;
+    }
+  }
+
   static ChatLinkTarget? fromUri(Uri uri) {
     if (uri.scheme != 'https' ||
         uri.host != 'app.craftsky.social' ||
@@ -98,6 +130,51 @@ final class ChatLinkTarget {
 
 final class ChatTextLink {
   const new({required this.start, required this.end, required this.uri});
+
+  static List<ChatTextLink> forMessage(String text, Object? rawLinks) {
+    final facets = <ChatTextLink>[];
+    if (rawLinks is List<Object?> && rawLinks.length <= 1000) {
+      for (final raw in rawLinks) {
+        if (raw is! Map<String, dynamic>) continue;
+        final start = raw['start'];
+        final end = raw['end'];
+        final url = raw['url'];
+        if (start is! int ||
+            end is! int ||
+            start < 0 ||
+            end > text.length ||
+            start >= end ||
+            !_isCodePointBoundary(text, start) ||
+            !_isCodePointBoundary(text, end) ||
+            url is! String ||
+            url.length > 2048) {
+          continue;
+        }
+        final uri = Uri.tryParse(url);
+        if (uri == null ||
+            (uri.scheme != 'https' && uri.scheme != 'http') ||
+            uri.host.isEmpty ||
+            uri.userInfo.isNotEmpty) {
+          continue;
+        }
+        facets.add(ChatTextLink(start: start, end: end, uri: uri));
+      }
+    }
+    final accepted = <ChatTextLink>[];
+    for (final link in [...facets, ...ChatLinkTarget.textLinksIn(text)]) {
+      if (!accepted.any(
+        (previous) => link.start < previous.end && previous.start < link.end,
+      )) {
+        accepted.add(link);
+      }
+    }
+    accepted.sort((a, b) => a.start.compareTo(b.start));
+    return List.unmodifiable(accepted);
+  }
+
+  static bool _isCodePointBoundary(String text, int offset) =>
+      offset == text.length || (text.codeUnitAt(offset) & 0xfc00) != 0xdc00;
+
   final int start;
   final int end;
   final Uri uri;

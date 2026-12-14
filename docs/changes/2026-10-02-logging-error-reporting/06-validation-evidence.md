@@ -1,5 +1,30 @@
 # Logging and Error Reporting Validation Evidence
 
+## Production Sentry review — 2026-12-13
+
+A read-only review of unresolved groups in the prod and production environments
+found 63 AppView, 53 Flutter and six web groups in the 90-day window. Several
+groups shared the same failure path. Group totals can span environments.
+
+- AppView now records elapsed time for marked requests and worker attempts in
+  correlation context. Explicit dependency durations take precedence. Image
+  uploads report session setup and provider failures with their original causes.
+  Public post reads skip unrelated profile queries while preserving visibility.
+- Flutter distinguishes known connection losses from server responses, records
+  bounded request timing and retains reviewed store, socket and media failure
+  details. Secure storage distinguishes reading from decoding and records the
+  lifecycle at read start where available. Store ownership still fails closed.
+- Web diagnostics classify the failing script and record visibility and browser
+  connectivity. Redacted script URLs remain excluded on the second privacy pass.
+
+Local checks passed for 55 AppView packages with race detection, focused
+race tests on the final timing and upload changes, 4,605 Flutter tests (12
+skipped), Android debug Kotlin compilation, web type checking and 746 web
+tests. Flutter analysis reported the pre-existing valid_regexps diagnostic in
+chat text validation. No physical device, live payment, production deployment, post-release
+event retrieval or hosted symbolication check was performed. No issues were
+closed. Verify recurrence on the deployed releases before resolving groups.
+
 ## Login timeline lifecycle — 2026-10-11
 
 Timeline initial loading now checks `ref.mounted` after fetching, before reading overlays. Pagination checks the captured account operation at the same point. The late-fetch regression first reproduced `UnmountedRefException`, then passed with `ApiCanceled` and no issue capture.
@@ -779,3 +804,23 @@ status in serialized output. It checks for private provider and conversation
 canaries in both sinks. The full `just appview-check` gate passed, including
 the race suite, migration rollback and reapply, and container smoke checks.
 Hosted Sentry delivery and live provider recovery remain unverified.
+
+## Project publish validation diagnostics
+
+For an expected project schema rejection, search AppView warnings by the
+returned request UUID or initiating account DID. Immediate publishing uses
+`operation=post.create`. Scheduling uses `scheduled.post.create`,
+`scheduled.post.update` or `scheduled.post.publish`. The warning records
+the reviewed schema path and validation rule in `failure_reason`, for example
+`project.details.methods[0].method.required`.
+
+The AppView handler fixture verifies both immediate and scheduled response
+fields, request correlation, and serialized local and Sentry Logs. Private
+captions, titles and arbitrary input keys and values are excluded. These
+expected rejections do not open Sentry issues. Flutter widget tests verify the
+field-specific message and successful retry. The web browser fixture verifies
+that a rejection names a field in a closed details editor and preserves the
+editable draft. [Web composer screenshot](project-publish-validation.png).
+The full AppView race and integration suite passed.
+Physical-device verification and hosted log collection after release remain
+unverified.

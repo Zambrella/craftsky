@@ -5,6 +5,7 @@ import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:craftsky_app/shared/observability/error_reporter_provider.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -69,6 +70,16 @@ class SecureSessionRegistryStorage implements SessionRegistryStorage {
     ErrorReporter reporter = const NoopErrorReporter(),
   }) : _reporter = GuardedErrorReporter(reporter);
 
+  // A read can straddle an app suspension. The reporter records the
+  // lifecycle at capture separately. Early startup may have no binding.
+  static String? _readLifecycle() {
+    try {
+      return WidgetsBinding.instance.lifecycleState?.name;
+    } on Object {
+      return null;
+    }
+  }
+
   static const storageKey = 'craftsky_session_registry';
 
   final SessionRegistryStorageBackend _backend;
@@ -78,35 +89,36 @@ class SecureSessionRegistryStorage implements SessionRegistryStorage {
   Future<SessionRegistry> read() async {
     final ({SessionRegistry registry, bool hasObsoleteBillingIdentity})
     snapshot;
+    final initialLifecycle = _readLifecycle();
+    var stage = 'storage_read';
     try {
       final source = await _backend.read(storageKey);
       if (source == null) return SessionRegistry.empty();
+      stage = 'storage_decode';
       snapshot = SessionRegistry.decodeSnapshot(source);
     } on Object catch (error, stackTrace) {
+      final context = ReportContext(
+        feature: 'SecureTokenStorage',
+        operation: 'session.storage.read',
+        classification: 'storage.unavailable',
+        safeDiagnostics: {
+          'failureStage': stage,
+          'readStartLifecycle': ?initialLifecycle,
+        },
+      );
       _log.severe(
-        const DiagnosticMessage(
+        DiagnosticMessage(
           'registry snapshot unavailable; treating as signed out',
-          context: ReportContext(
-            feature: 'SecureTokenStorage',
-            operation: 'session.storage.read',
-            classification: 'storage.unavailable',
-            safeDiagnostics: {'failureStage': 'storage_read'},
-          ),
+          context: context,
         ),
         error,
         stackTrace,
       );
-      // This boundary consumes the failure, so it owns issue capture.
       unawaited(
         _reporter.captureException(
           error,
           stackTrace: stackTrace,
-          context: const ReportContext(
-            feature: 'SecureTokenStorage',
-            operation: 'session.storage.read',
-            classification: 'storage.unavailable',
-            safeDiagnostics: {'failureStage': 'storage_read'},
-          ),
+          context: context,
         ),
       );
       return SessionRegistry.empty();

@@ -1,4 +1,5 @@
 import 'package:craftsky_app/projects/options/project_option.dart';
+import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 
 enum HomeFeedSource { following, extendedNetwork, projects }
 
@@ -11,13 +12,13 @@ class HomeFeedDefinition {
       craftType = '',
       label = 'All crafts';
   const new following()
-    : id = 'following',
+    : id = followingId,
       source = HomeFeedSource.following,
       craftType = null,
       label = null;
 
   const new extendedNetwork()
-    : id = 'extended-network',
+    : id = extendedNetworkId,
       source = HomeFeedSource.extendedNetwork,
       craftType = null,
       label = null;
@@ -28,7 +29,11 @@ class HomeFeedDefinition {
       craftType = craft.value,
       label = craft.label;
 
-  static String projectId(String craft) => 'projects:$craft';
+  static const followingId = 'following';
+  static const extendedNetworkId = 'extended-network';
+
+  static String projectId(String craft) =>
+      'projects:${ProjectOptionCatalogs.profileIdForCraftToken(craft)}';
 
   final String id;
   final HomeFeedSource source;

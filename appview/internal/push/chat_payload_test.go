@@ -20,16 +20,18 @@ func TestFirebaseChatPayloadHasOnlyOpaqueRoutingAndSenderCopy(t *testing.T) {
 		platform string
 		accepted bool
 		priority string
+		reaction bool
 	}{
 		{platform: "ios", accepted: true},
 		{platform: "android"},
 		{platform: "android", accepted: true, priority: "high"},
+		{platform: "ios", accepted: true, reaction: true},
 	} {
 		client := &captureFirebaseClient{}
 		sender := &FirebaseSender{client: client, now: time.Now}
 		request := SendRequest{
 			Token: "provider-token", AccountSubscriptionID: subscription,
-			Chat:             &ChatRouting{OpenReference: reference, AcceptedConversation: tt.accepted},
+			Chat:             &ChatRouting{OpenReference: reference, AcceptedConversation: tt.accepted, Reaction: tt.reaction},
 			ActorDisplayName: "Alex", Platform: tt.platform, Semantics: DeliveryUniqueEvent, TTL: time.Hour,
 		}
 		if _, err := sender.Send(t.Context(), request); err != nil {
@@ -43,7 +45,11 @@ func TestFirebaseChatPayloadHasOnlyOpaqueRoutingAndSenderCopy(t *testing.T) {
 		} else if message.Android != nil || message.APNS == nil || message.APNS.Headers["apns-priority"] != "" {
 			t.Fatal("iOS chat push has an unexpected platform configuration")
 		}
-		if message.Notification.Title != "Alex" || message.Notification.Body != "sent you a message" {
+		body := "sent you a message"
+		if tt.reaction {
+			body = "reacted to your message"
+		}
+		if message.Notification.Title != "Alex" || message.Notification.Body != body {
 			t.Fatalf("visible copy=%+v", message.Notification)
 		}
 		expected := map[string]string{"payloadVersion": "1", "type": "chat", "accountSubscriptionId": subscription, "openReference": reference}

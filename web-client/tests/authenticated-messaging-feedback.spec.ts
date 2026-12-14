@@ -218,6 +218,105 @@ for (const width of [402, 1376]) {
 	});
 }
 
+test('sends a quoted reply, toggles a custom reaction, and masks a deleted quoted message', async ({
+	page
+}) => {
+	await page.goto('/messages/conversations/visual-accepted');
+	const original = page.locator('#chat-message-visual-message-1');
+	const actions = original.getByLabel('Message actions', { exact: true });
+	await actions.click();
+	await original.getByRole('button', { name: 'Reply', exact: true }).click();
+	const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+	await expect(composer).toBeFocused();
+	await expect(page.getByLabel('Cancel reply')).toBeVisible();
+	await composer.fill('The yarn was a local DK wool.');
+	const send = page.waitForRequest(
+		(request) =>
+			request.url().endsWith('/messages') && request.method() === 'POST'
+	);
+	await page.getByRole('button', { name: 'Send message', exact: true }).click();
+	expect((await send).postDataJSON()).toMatchObject({
+		text: 'The yarn was a local DK wool.',
+		replyTo: { messageId: 'visual-message-1' }
+	});
+	const reply = page
+		.locator('.chat-message.own')
+		.filter({ hasText: 'The yarn was a local DK wool.' });
+	const quote = reply.getByRole('button', { name: /Jump to replied message/ });
+	await expect(quote).toContainText('Which yarn did you use?');
+	await quote.click();
+	await expect(original).toBeFocused();
+
+	await actions.click();
+	await original.getByRole('button', { name: 'React', exact: true }).click();
+	const picker = page.getByRole('dialog', { name: 'Add a reaction' });
+	const emoji = picker.getByRole('textbox', { name: 'Or enter an emoji' });
+	await emoji.fill('🧶👍');
+	await expect(
+		picker.getByRole('button', { name: 'Add reaction', exact: true })
+	).toBeDisabled();
+	await emoji.fill('🧶');
+	await picker
+		.getByRole('button', { name: 'Add reaction', exact: true })
+		.click();
+	const applied = original.getByRole('button', { name: '🧶 You' });
+	await expect(applied).toHaveAttribute('aria-pressed', 'true');
+	await applied.click();
+	await expect(applied).toHaveCount(0);
+
+	await actions.click();
+	await original.getByRole('button', { name: 'Delete for me' }).click();
+	await page
+		.getByRole('dialog', { name: 'Delete message for me?' })
+		.getByRole('button', { name: 'Delete for me' })
+		.click();
+	await expect(original).toContainText('Message deleted');
+	await expect(reply.locator('.reply-quote')).toContainText('Message deleted');
+	await expect(reply).not.toContainText('Which yarn did you use?');
+});
+
+test('marks conversations and requests read without opening them', async ({
+	page
+}) => {
+	await page.goto('/messages');
+	const readConversation = page.getByRole('button', {
+		name: /Mark conversation with .* as read/
+	});
+	await readConversation.click();
+	await expect(readConversation).toHaveCount(0);
+	await expect(page).toHaveURL(/\/messages$/);
+
+	await page.getByRole('link', { name: 'Requests', exact: true }).click();
+	await page.getByRole('button', { name: 'Mark all as read' }).click();
+	await expect(readConversation).toHaveCount(0);
+	await expect(page).toHaveURL(/\/messages\/requests$/);
+});
+
+test('saves a shared Bluesky notification setting independently of CraftSky push', async ({
+	page
+}) => {
+	await page.goto('/settings/messaging');
+	const shared = page.getByRole('switch', {
+		name: 'Message requests push notifications'
+	});
+	const craftSky = page.getByRole('switch', {
+		name: /^Push notifications(?:\s|$)/
+	});
+	await expect(shared).not.toBeChecked();
+	await expect(craftSky).toBeChecked();
+	const preference = page.waitForRequest(
+		(request) =>
+			request.url().endsWith('/chat/notification-preferences') &&
+			request.method() === 'PUT'
+	);
+	await shared.check();
+	expect((await preference).postDataJSON()).toEqual({
+		chatRequest: { include: 'follows', push: true }
+	});
+	await expect(shared).toBeChecked();
+	await expect(craftSky).toBeChecked();
+});
+
 test('wide page columns keep their width between scrolling feeds and messages', async ({
 	page
 }) => {

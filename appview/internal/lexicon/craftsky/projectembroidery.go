@@ -17,7 +17,7 @@ type ProjectEmbroidery_Details struct {
 	ProjectSubtype *string `json:"projectSubtype,omitempty" cborgen:"projectSubtype,omitempty"`
 	// projectType: Optional category for the item made. Choose Other when no listed category fits.
 	ProjectType *string `json:"projectType,omitempty" cborgen:"projectType,omitempty"`
-	// style: Primary embroidery style. This choice is independent of the method. Suggested values are Cross-stitch and Needlepoint.
+	// style: Primary embroidery style, independent of the method. Needlepoint is suggested. Older records may use the legacy Cross-stitch style token. New Cross-stitch projects use the Cross-stitch craft.
 	Style *string `json:"style,omitempty" cborgen:"style,omitempty"`
 }
 
@@ -27,7 +27,7 @@ type ProjectEmbroidery_Details struct {
 type ProjectEmbroidery_MethodSelection struct {
 	// method: The embroidery method, such as Hand or Machine.
 	Method string `json:"method" cborgen:"method"`
-	// styles: Styles used with this method. Suggest Cross-stitch and Needlepoint for Hand embroidery. Existing styles remain readable for either method.
+	// styles: Styles originally saved with this method. Historical values include Cross-stitch and Needlepoint.
 	Styles []*ProjectEmbroidery_StyleSelection `json:"styles,omitempty" cborgen:"styles,omitempty"`
 }
 
@@ -35,6 +35,6 @@ type ProjectEmbroidery_MethodSelection struct {
 //
 // One style associated with the enclosing embroidery method.
 type ProjectEmbroidery_StyleSelection struct {
-	// style: The style worked with this method. Cross-stitch and Needlepoint are suggested for Hand embroidery.
+	// style: The style originally saved with this method. Historical values include Cross-stitch and Needlepoint.
 	Style string `json:"style" cborgen:"style"`
 }

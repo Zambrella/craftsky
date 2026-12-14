@@ -5,6 +5,8 @@ import 'package:craftsky_app/drafts/models/local_post_draft.dart';
 import 'package:craftsky_app/projects/composer/project_composer_fields.dart';
 import 'package:craftsky_app/projects/composer/project_draft_snapshot_adapter.dart';
 import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/projects/options/project_detail_fields.dart';
+import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -112,6 +114,50 @@ void main() {
     expect(
       content.knownProjectFieldValues[ProjectComposerFields.title],
       'Only a title',
+    );
+  });
+
+  test('restores grouped Cross-stitch drafts without losing saved choices', () {
+    const adapter = ProjectDraftSnapshotAdapter();
+    const embroidery = ProjectOptionCatalogs.embroideryCraftToken;
+    const crossStitch = ProjectOptionCatalogs.crossStitchCraftToken;
+    const projectType = 'social.craftsky.project.defs#decorativePiece';
+    const projectSubtype = 'social.craftsky.project.embroidery.defs#sampler';
+    const methods = [
+      {'method': 'machine', 'styles': <Object?>[]},
+      {
+        'method': 'hand',
+        'styles': [
+          {'style': 'Cross-Stitch', 'future': true},
+        ],
+      },
+    ];
+    final restored = adapter.decodeKnownFields({
+      ProjectComposerFields.craftType: embroidery,
+      ProjectComposerFields.additionalCrafts: ['cross-stitch', 'quilting'],
+      ProjectComposerFields.projectTypeFor(embroidery): projectType,
+      ProjectDetailFields.formName(embroidery): {
+        'projectSubtype': projectSubtype,
+        'methods': methods,
+      },
+    });
+    expect(restored, {
+      ProjectComposerFields.craftType: crossStitch,
+      ProjectComposerFields.additionalCrafts: ['quilting'],
+      ProjectComposerFields.projectTypeFor(crossStitch): projectType,
+      ProjectComposerFields.projectSubtypeFor(crossStitch): projectSubtype,
+      ProjectDetailFields.formName(crossStitch): {
+        'legacyEmbroidery': {
+          r'$type': 'social.craftsky.project.embroidery#details',
+          'methods': methods,
+          'projectType': projectType,
+          'projectSubtype': projectSubtype,
+        },
+      },
+    });
+    expect(
+      adapter.decodeKnownFields(adapter.encodeKnownFields(restored)),
+      restored,
     );
   });
 }

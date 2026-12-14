@@ -313,7 +313,7 @@ func createBlueskyRecord(ctx context.Context, client *atclient.APIClient, owner 
 	if uriErr != nil || uri.Authority().DID() != owner || uri.Collection() != BlueskyPostCollection ||
 		keyErr != nil || receipt.URI != "at://"+owner.String()+"/"+BlueskyPostCollection+"/"+uri.RecordKey().String() ||
 		cidErr != nil || parsedCID.String() != receipt.CID {
-		return errors.New("Bluesky create returned an unusable receipt")
+		return errors.New("unusable receipt from Bluesky create")
 	}
 	return nil
 }

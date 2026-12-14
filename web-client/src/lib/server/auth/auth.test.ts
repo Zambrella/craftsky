@@ -480,6 +480,17 @@ describe('login and durable browser confirmation', () => {
 		await location(confirm, event(jar, '/auth/browser/confirm'));
 		expect(jar.values.get('__Host-craftsky_active')).toBe(B.id);
 	});
+	it('allows only the supported direct messaging reaction and preference routes', () => {
+		const reaction =
+			'/v1/chat/conversations/conversation/messages/message/reaction';
+		expect(allowedRoute('PUT', reaction)).toBe(true);
+		expect(allowedRoute('POST', reaction)).toBe(false);
+		expect(allowedRoute('PUT', '/v1/chat/read')).toBe(true);
+		expect(allowedRoute('GET', '/v1/chat/notification-preferences')).toBe(true);
+		expect(allowedRoute('PUT', '/v1/chat/notification-preferences')).toBe(true);
+		expect(allowedRoute('POST', '/v1/chat/groups')).toBe(false);
+	});
+
 	it('fails chat confirmation closed when the source bearer changed', async () => {
 		const jar = new CookieJar().add(A).active(A.id);
 		const hash = Buffer.from(

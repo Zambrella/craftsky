@@ -56,7 +56,7 @@ func BuildClientArtifacts(input ClientConfigInput) (ClientArtifacts, error) {
 		return ClientArtifacts{}, err
 	}
 	if HasEffectiveScopes(input.Scopes, []string{BlueskyPostCreateScope}) {
-		return ClientArtifacts{}, errors.New("Bluesky post creation requires optional consent")
+		return ClientArtifacts{}, errors.New("optional consent is required for Bluesky post creation")
 	}
 	advertised := append([]string(nil), input.Scopes...)
 	if input.Purpose != ClientPurposeOperator {

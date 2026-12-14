@@ -184,6 +184,35 @@ void main() {
     },
   );
 
+  test(
+    'edited projects leave their previous craft feed without item filters',
+    () {
+      const project = Project(
+        common: ProjectCommon(
+          craftType: ProjectOptionCatalogs.crossStitchCraftToken,
+        ),
+      );
+      expect(
+        ProjectDetailFilters.matchesEditedProject(
+          project,
+          const ProjectBrowseQuery(
+            craftTypes: [ProjectOptionCatalogs.embroideryCraftToken],
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        ProjectDetailFilters.matchesEditedProject(
+          project,
+          const ProjectBrowseQuery(
+            craftTypes: [ProjectOptionCatalogs.crossStitchCraftToken],
+          ),
+        ),
+        isTrue,
+      );
+    },
+  );
+
   test('edited projects match a parent and subtype within one saved row', () {
     final filters = const ProjectBrowseFilters()
         .withValues(

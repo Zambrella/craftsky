@@ -1,0 +1,1 @@
+DROP TABLE account_home_feed_preferences;

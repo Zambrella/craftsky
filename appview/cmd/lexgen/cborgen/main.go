@@ -47,6 +47,7 @@ func main() {
 		craftsky.FeedPost_ReplyRef{},
 		craftsky.ProjectCrochet_Details{},
 		craftsky.ProjectCrochet_TechniqueSelection{},
+		craftsky.ProjectCrossStitch_Details{},
 		craftsky.ProjectDefs_AdditionalCraft{},
 		craftsky.ProjectDefs_Gauge{},
 		craftsky.ProjectDefs_LengthMeasurement{},

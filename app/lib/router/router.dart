@@ -23,6 +23,7 @@ import 'package:craftsky_app/feed/pages/post_quotes_page.dart';
 import 'package:craftsky_app/feed/pages/post_thread_page.dart';
 import 'package:craftsky_app/feed/providers/post_interaction_lists_provider.dart';
 import 'package:craftsky_app/home/pages/home_page.dart';
+import 'package:craftsky_app/home/pages/manage_feeds_page.dart';
 import 'package:craftsky_app/instagram_migration/pages/instagram_migration_page.dart';
 import 'package:craftsky_app/instagram_migration/pages/instagram_post_import_page.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
@@ -272,7 +273,16 @@ class AccountEligibilityRoute extends GoRouteData
       branches: [
         TypedStatefulShellBranch<FeedBranch>(
           routes: [
-            TypedGoRoute<FeedRoute>(path: RouteLocations.feed, name: 'feed'),
+            TypedGoRoute<FeedRoute>(
+              path: RouteLocations.feed,
+              name: 'feed',
+              routes: [
+                TypedGoRoute<ManageFeedsRoute>(
+                  path: RouteLocations.manageFeedsChild,
+                  name: 'manage-feeds',
+                ),
+              ],
+            ),
             TypedGoRoute<ProjectsRoute>(
               path: RouteLocations.projects,
               name: 'projects',
@@ -686,6 +696,20 @@ class ProjectsRoute extends GoRouteData with $ProjectsRoute {
   @override
   String redirect(BuildContext context, GoRouterState state) =>
       FeedRoute(craft: craft).location;
+}
+
+class ManageFeedsRoute extends GoRouteData with $ManageFeedsRoute {
+  const new({this.craft, this.source});
+
+  static final GlobalKey<NavigatorState> $parentNavigatorKey =
+      _NavigatorKeys.authenticatedShellNavigatorKey;
+
+  final String? craft;
+  final String? source;
+
+  @override
+  Widget build(BuildContext context, GoRouterState state) =>
+      const ManageFeedsPage();
 }
 
 class SearchRoute extends GoRouteData with $SearchRoute {

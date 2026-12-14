@@ -112,7 +112,7 @@ func withAuthSchema(t *testing.T) *pgxpool.Pool {
 		"000111_direct_messaging.up.sql",
 		"000112_browser_oauth_handoff.up.sql",
 		"000136_account_deletion_oauth_authority.up.sql",
-		"000142_bluesky_cross_post_consent.up.sql",
+		"000145_bluesky_cross_post_consent.up.sql",
 	} {
 		migration, err := testdb.ReadMigration(path)
 		if err != nil {

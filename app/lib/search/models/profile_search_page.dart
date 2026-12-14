@@ -6,7 +6,22 @@ import 'package:dart_mappable/dart_mappable.dart';
 
 part 'profile_search_page.mapper.dart';
 
+// AppView deliberately omits relationship details from blocked search shells.
+class ProfileSearchWireHook extends MappingHook {
+  const new();
+
+  @override
+  Object? beforeDecode(Object? value) {
+    if (value is Map<String, dynamic> &&
+        (value['blocking'] == true || value['blockedBy'] == true)) {
+      return <String, dynamic>{...value, 'viewerIsFollowing': false};
+    }
+    return value;
+  }
+}
+
 @MappableClass(
+  hook: ProfileSearchWireHook(),
   includeCustomMappers: [
     DidMapper(),
     HandleMapper(),

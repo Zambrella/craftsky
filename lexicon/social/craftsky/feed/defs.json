@@ -19,6 +19,10 @@
       "type": "token",
       "description": "Embroidery projects."
     },
+    "crossStitch": {
+      "type": "token",
+      "description": "Cross-stitch projects."
+    },
     "quilting": {
       "type": "token",
       "description": "Quilting projects."

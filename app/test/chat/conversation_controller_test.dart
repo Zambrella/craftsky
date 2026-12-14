@@ -23,6 +23,207 @@ import '../test_support/recording_error_reporter.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('a delayed history response cannot undo a confirmed reaction', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final account = AccountKey('did:plc:owner');
+    final id = ChatConversationId.parse('conversation');
+    final target = ChatMessageId.parse('target');
+    const rawMessage = {
+      'id': 'target',
+      'revision': 'r1',
+      'kind': 'text',
+      'text': 'A message',
+      'senderDid': 'did:plc:peer',
+      'sentAt': '2026-10-19T12:00:00Z',
+    };
+    final initial = ChatMessagePage(items: [ChatMessage.fromMap(rawMessage)]);
+    final repository = _Repository()
+      ..page = initial
+      ..reactedMessage = ChatMessage.fromMap(const {
+        ...rawMessage,
+        'reactions': [
+          {
+            'value': '🧶',
+            'senderDid': 'did:plc:owner',
+            'createdAt': '2026-10-19T12:01:00Z',
+          },
+        ],
+      });
+    final store = ChatDraftStore(const FlutterSecureStorage());
+    await store.initialize({account});
+    final controller = ChatConversationController(
+      account: account,
+      id: id,
+      repository: repository,
+      store: store,
+      draftLease: store.lease(account),
+      operation: ActiveAccountOperation.withGuard(
+        ownership: null,
+        isCurrent: () => true,
+      ),
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+    final delayed = Completer<ChatConversationDetails>();
+    repository.detailsReader = () => delayed.future;
+    final refreshing = controller.refresh();
+    await controller.setReaction(target, '🧶');
+    delayed.complete(
+      ChatConversationDetails(conversation: _summary(id), messages: initial),
+    );
+    await refreshing;
+    expect(controller.history.messages.single.reactions.single.value, '🧶');
+
+    // A new read can remove a reaction changed in another Bluesky client,
+    // including when the provider leaves the message's revision unchanged.
+    repository.detailsReader = null;
+    await controller.refresh();
+    expect(controller.history.messages.single.reactions, isEmpty);
+  });
+
+  test('refresh revalidates the full loaded history span', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final account = AccountKey('did:plc:owner');
+    final id = ChatConversationId.parse('conversation');
+    final cursors = [
+      for (var index = 0; index < 6; index++)
+        ChatCursor.parse('00000000-0000-4000-8000-00000000000${index + 1}'),
+    ];
+    var reacted = false;
+    ChatMessage message(int minute) => ChatMessage.fromMap({
+      'id': 'message-$minute',
+      'revision': 'r1',
+      'kind': 'text',
+      'text': 'A message',
+      'senderDid': 'did:plc:peer',
+      'sentAt': '2026-10-19T12:0$minute:00Z',
+      if (minute == 1 && reacted)
+        'reactions': const [
+          {
+            'value': '🧶',
+            'senderDid': 'did:plc:peer',
+            'createdAt': '2026-10-19T13:00:00Z',
+          },
+        ],
+    });
+
+    final repository = _Repository()
+      ..historyReader = (cursor) async {
+        final index = cursor == null ? 0 : cursors.indexOf(cursor) + 1;
+        return ChatMessagePage(
+          // The final page straddles the oldest message that was loaded.
+          items: [
+            if (index == 4 && reacted) message(0),
+            message(5 - index),
+          ],
+          cursor: cursors[index],
+        );
+      };
+    final store = ChatDraftStore(const FlutterSecureStorage());
+    await store.initialize({account});
+    final controller = ChatConversationController(
+      account: account,
+      id: id,
+      repository: repository,
+      store: store,
+      draftLease: store.lease(account),
+      operation: ActiveAccountOperation.withGuard(
+        ownership: null,
+        isCurrent: () => true,
+      ),
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+    for (var index = 0; index < 4; index++) {
+      await controller.loadOlder();
+    }
+    expect(controller.history.messages.first.id.value, 'message-1');
+    expect(controller.history.cursor, cursors[4]);
+
+    reacted = true;
+    repository.historyCursors.clear();
+    await controller.refresh(contentRevision: 1);
+    expect(repository.historyCursors, [null, ...cursors.take(4)]);
+    expect(controller.history.messages.first.id.value, 'message-1');
+    expect(controller.history.messages.first.reactions.single.value, '🧶');
+    expect(controller.history.cursor, cursors[4]);
+  });
+
+  test('a late older page is revalidated at the same revision', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final account = AccountKey('did:plc:owner');
+    final id = ChatConversationId.parse('conversation');
+    final olderCursor = ChatCursor.parse(
+      '00000000-0000-4000-8000-000000000001',
+    );
+    const head = {
+      'id': 'head',
+      'revision': 'r1',
+      'kind': 'text',
+      'text': 'newest message',
+      'senderDid': 'did:plc:peer',
+      'sentAt': '2026-10-19T12:01:00Z',
+    };
+    final older = {
+      ...head,
+      'id': 'older',
+      'sentAt': '2026-10-19T12:00:00Z',
+    };
+    final stale = Completer<ChatMessagePage>();
+    final headPage = ChatMessagePage(
+      items: [ChatMessage.fromMap(head)],
+      cursor: olderCursor,
+    );
+    var olderReads = 0;
+    final repository = _Repository()
+      ..historyReader = (cursor) async {
+        if (cursor == null) return headPage;
+        if (++olderReads == 1) return await stale.future;
+        return ChatMessagePage(
+          items: [
+            ChatMessage.fromMap({
+              ...older,
+              'reactions': const [
+                {
+                  'value': '🧶',
+                  'senderDid': 'did:plc:peer',
+                  'createdAt': '2026-10-19T13:00:00Z',
+                },
+              ],
+            }),
+          ],
+        );
+      };
+    final store = ChatDraftStore(const FlutterSecureStorage());
+    await store.initialize({account});
+    final controller = ChatConversationController(
+      account: account,
+      id: id,
+      repository: repository,
+      store: store,
+      draftLease: store.lease(account),
+      operation: ActiveAccountOperation.withGuard(
+        ownership: null,
+        isCurrent: () => true,
+      ),
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+
+    final pagination = controller.loadOlder();
+    await controller.refresh(contentRevision: 1);
+    stale.complete(ChatMessagePage(items: [ChatMessage.fromMap(older)]));
+    await pagination;
+    expect(controller.history.messages.first.id.value, 'older');
+    expect(controller.history.messages.first.reactions, isEmpty);
+
+    await controller.refresh(contentRevision: 1);
+    expect(olderReads, 2);
+    expect(controller.history.messages.first.reactions.single.value, '🧶');
+    await controller.refresh(contentRevision: 1);
+    expect(olderReads, 2, reason: 'The extended span is now reconciled');
+  });
+
   for (final outcome in ['success', 'write failed', 'counts failed']) {
     test(
       'read optimism starts before request and cleans up after $outcome',
@@ -262,10 +463,6 @@ void main() {
       if (outcome != 'disposed') addTearDown(controller.dispose);
       await controller.load();
       controller.edit('Unsent draft');
-      expect(
-        await controller.deleteMessage(ChatMessageId.parse('received')),
-        false,
-      );
       expect(
         await controller.deleteMessage(ChatMessageId.parse('local')),
         false,
@@ -1383,6 +1580,16 @@ void main() {
 }
 
 class _Repository implements ChatRepository {
+  ChatMessage? reactedMessage;
+
+  @override
+  Future<ChatMessage> setReaction(
+    ChatConversationId id,
+    ChatMessageId message, {
+    required String value,
+    required bool active,
+  }) async => reactedMessage!;
+
   Completer<void>? deleteResult;
   int deleteCalls = 0;
   @override
@@ -1406,6 +1613,7 @@ class _Repository implements ChatRepository {
   Future<ChatReceipt> Function(ChatOperationId)? receiptReader;
   int receiptCalls = 0;
   ChatMessagePage? page;
+  Future<ChatMessagePage> Function(ChatCursor?)? historyReader;
   final readIds = <ChatMessageId>[];
   Completer<ChatConversation>? delayedSummary;
   int historyCalls = 0;
@@ -1464,6 +1672,7 @@ class _Repository implements ChatRepository {
   }) async {
     historyCalls++;
     historyCursors.add(cursor);
+    if (historyReader case final read?) return await read(cursor);
     if (cursor != null && olderPage != null) return await olderPage!.future;
     return page ?? ChatMessagePage(items: const []);
   }
@@ -1481,8 +1690,9 @@ class _Repository implements ChatRepository {
   Future<ChatSendResult> send(
     ChatConversationId id,
     ChatOperationId operation,
-    String text,
-  ) async {
+    String text, {
+    ChatMessageId? replyTo,
+  }) async {
     sendCalls++;
     if (sendOverride != null) return await sendOverride!(operation, text);
     await beforeSend?.call();

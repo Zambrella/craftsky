@@ -3,7 +3,7 @@
 import 'package:craftsky_app/projects/options/project_option.dart';
 
 abstract final class ProjectTaxonomy {
-  static const version = 5;
+  static const version = 8;
   static const releasePhase = 2;
   static const entries = <ProjectTaxonomyEntry>[
     ProjectTaxonomyEntry(id: "social.craftsky.feed.defs#knitting", family: "craft", label: "Knitting", craft: null, parent: null, aliases: <String>[], parents: <String>[], profileId: "knitting", detailsType: "social.craftsky.project.knitting#details", phase: 1),
@@ -11,6 +11,7 @@ abstract final class ProjectTaxonomy {
     ProjectTaxonomyEntry(id: "social.craftsky.feed.defs#sewing", family: "craft", label: "Sewing", craft: null, parent: null, aliases: <String>[], parents: <String>[], profileId: "sewing", detailsType: "social.craftsky.project.sewing#details", phase: 1),
     ProjectTaxonomyEntry(id: "social.craftsky.feed.defs#embroidery", family: "craft", label: "Embroidery", craft: null, parent: null, aliases: <String>[], parents: <String>[], profileId: "embroidery", detailsType: "social.craftsky.project.embroidery#details", phase: 1),
     ProjectTaxonomyEntry(id: "social.craftsky.feed.defs#quilting", family: "craft", label: "Quilting", craft: null, parent: null, aliases: <String>[], parents: <String>[], profileId: "quilting", detailsType: "social.craftsky.project.quilting#details", phase: 1),
+    ProjectTaxonomyEntry(id: "social.craftsky.feed.defs#crossStitch", family: "craft", label: "Cross-stitch", craft: null, parent: null, aliases: <String>["cross stitch"], parents: <String>[], profileId: "cross-stitch", detailsType: "social.craftsky.project.crossStitch#details", phase: 2),
     ProjectTaxonomyEntry(id: "social.craftsky.feed.defs#spinning", family: "craft", label: "Spinning", craft: null, parent: null, aliases: <String>[], parents: <String>[], profileId: "spinning", detailsType: "social.craftsky.project.spinning#details", phase: 2),
     ProjectTaxonomyEntry(id: "social.craftsky.feed.defs#dyeing", family: "craft", label: "Dyeing", craft: null, parent: null, aliases: <String>[], parents: <String>[], profileId: "dyeing", detailsType: "social.craftsky.project.dyeing#details", phase: 2),
     ProjectTaxonomyEntry(id: "social.craftsky.feed.defs#punchNeedle", family: "craft", label: "Punch Needle", craft: null, parent: null, aliases: <String>[], parents: <String>[], profileId: "punch-needle", detailsType: "social.craftsky.project.punchNeedle#details", phase: 2),
@@ -486,7 +487,7 @@ abstract final class ProjectTaxonomy {
     ProjectTaxonomyEntry(id: "social.craftsky.project.quilting.defs#petCoat", family: "projectSubtype", label: "Pet coat", craft: "social.craftsky.feed.defs#quilting", parent: "social.craftsky.project.defs#pet", aliases: <String>[], parents: <String>["social.craftsky.project.defs#pet"]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.defs#decorativePiece", family: "projectType", label: "Decorative piece", craft: null, parent: null, aliases: <String>[], parents: <String>[]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#hoopedFramedPicture", family: "projectSubtype", label: "Hooped or framed picture", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#decorativePiece", aliases: <String>[], parents: <String>["social.craftsky.project.defs#decorativePiece"]),
-    ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#wallHanging", family: "projectSubtype", label: "Wall hanging or banner", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#decorativePiece", aliases: <String>[], parents: <String>["social.craftsky.project.defs#decorativePiece"]),
+    ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#wallHanging", family: "projectSubtype", label: "Wall hanging or banner", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#decorativePiece", aliases: <String>["bell pull"], parents: <String>["social.craftsky.project.defs#decorativePiece"]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#sampler", family: "projectSubtype", label: "Sampler", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#decorativePiece", aliases: <String>[], parents: <String>["social.craftsky.project.defs#decorativePiece"]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#ornament", family: "projectSubtype", label: "Ornament", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#decorativePiece", aliases: <String>[], parents: <String>["social.craftsky.project.defs#decorativePiece"]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#freestandingPiece", family: "projectSubtype", label: "Freestanding piece", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#decorativePiece", aliases: <String>[], parents: <String>["social.craftsky.project.defs#decorativePiece"]),
@@ -501,10 +502,13 @@ abstract final class ProjectTaxonomy {
     ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#bagPouch", family: "projectSubtype", label: "Bag or pouch", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#accessory", aliases: <String>[], parents: <String>["social.craftsky.project.defs#accessory"]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#jewelry", family: "projectSubtype", label: "Brooch or jewellery", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#accessory", aliases: <String>[], parents: <String>["social.craftsky.project.defs#accessory"]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#bookmark", family: "projectSubtype", label: "Bookmark", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#accessory", aliases: <String>[], parents: <String>["social.craftsky.project.defs#accessory"]),
-    ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#needleCase", family: "projectSubtype", label: "Needle case or scissor keep", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#accessory", aliases: <String>[], parents: <String>["social.craftsky.project.defs#accessory"]),
+    ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#needleCase", family: "projectSubtype", label: "Needle case or scissor keep", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#accessory", aliases: <String>["needlebook","needle book"], parents: <String>["social.craftsky.project.defs#accessory"]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#softToy", family: "projectSubtype", label: "Soft toy", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#toyHobby", aliases: <String>[], parents: <String>["social.craftsky.project.defs#toyHobby"]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#puppet", family: "projectSubtype", label: "Puppet", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#toyHobby", aliases: <String>[], parents: <String>["social.craftsky.project.defs#toyHobby"]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.embroidery.defs#repair", family: "projectSubtype", label: "Repair", craft: "social.craftsky.feed.defs#embroidery", parent: "social.craftsky.project.defs#alteration", aliases: <String>["Mending","Repair or mending"], parents: <String>["social.craftsky.project.defs#alteration"]),
+    ProjectTaxonomyEntry(id: "social.craftsky.project.crossStitch.defs#greetingCard", family: "projectSubtype", label: "Greeting card", craft: "social.craftsky.feed.defs#crossStitch", parent: "social.craftsky.project.defs#decorativePiece", aliases: <String>[], parents: <String>["social.craftsky.project.defs#decorativePiece"]),
+    ProjectTaxonomyEntry(id: "social.craftsky.project.crossStitch.defs#biscornu", family: "projectSubtype", label: "Biscornu", craft: "social.craftsky.feed.defs#crossStitch", parent: "social.craftsky.project.defs#homeGoods", aliases: <String>[], parents: <String>["social.craftsky.project.embroidery.defs#pincushion"]),
+    ProjectTaxonomyEntry(id: "social.craftsky.project.crossStitch.defs#scissorFob", family: "projectSubtype", label: "Scissor fob", craft: "social.craftsky.feed.defs#crossStitch", parent: "social.craftsky.project.defs#accessory", aliases: <String>[], parents: <String>["social.craftsky.project.defs#accessory"]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.punchNeedle#coaster", family: "projectType", label: "Coaster", craft: "social.craftsky.feed.defs#punchNeedle", parent: null, aliases: <String>[], parents: <String>[]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.punchNeedle#tableMatRunner", family: "projectType", label: "Table mat or runner", craft: "social.craftsky.feed.defs#punchNeedle", parent: null, aliases: <String>[], parents: <String>[]),
     ProjectTaxonomyEntry(id: "social.craftsky.project.macrame#bag", family: "projectType", label: "Bag", craft: "social.craftsky.feed.defs#macrame", parent: null, aliases: <String>[], parents: <String>[]),
@@ -594,6 +598,14 @@ abstract final class ProjectTaxonomy {
       ProjectItemChoices("social.craftsky.project.defs#alteration", <String>["social.craftsky.project.embroidery.defs#repair"]),
       ProjectItemChoices("social.craftsky.project.defs#other", <String>[]),
     ],
+    "social.craftsky.feed.defs#crossStitch": <ProjectItemChoices>[
+      ProjectItemChoices("social.craftsky.project.defs#decorativePiece", <String>["social.craftsky.project.embroidery.defs#hoopedFramedPicture","social.craftsky.project.embroidery.defs#wallHanging","social.craftsky.project.embroidery.defs#sampler","social.craftsky.project.embroidery.defs#ornament","social.craftsky.project.embroidery.defs#freestandingPiece","social.craftsky.project.crossStitch.defs#greetingCard"]),
+      ProjectItemChoices("social.craftsky.project.defs#homeGoods", <String>["social.craftsky.project.embroidery.defs#cushion","social.craftsky.project.embroidery.defs#tableLinen","social.craftsky.project.embroidery.defs#towel","social.craftsky.project.embroidery.defs#pincushion","social.craftsky.project.sewing.defs#coaster","social.craftsky.project.crossStitch.defs#biscornu"]),
+      ProjectItemChoices("social.craftsky.project.defs#garment", <String>["social.craftsky.project.embroidery.defs#top","social.craftsky.project.embroidery.defs#coatJacket"]),
+      ProjectItemChoices("social.craftsky.project.defs#accessory", <String>["social.craftsky.project.embroidery.defs#patchBadge","social.craftsky.project.embroidery.defs#bagPouch","social.craftsky.project.embroidery.defs#jewelry","social.craftsky.project.embroidery.defs#bookmark","social.craftsky.project.embroidery.defs#needleCase","social.craftsky.project.crossStitch.defs#scissorFob"]),
+      ProjectItemChoices("social.craftsky.project.defs#alteration", <String>["social.craftsky.project.embroidery.defs#repair"]),
+      ProjectItemChoices("social.craftsky.project.defs#other", <String>[]),
+    ],
     "social.craftsky.feed.defs#punchNeedle": <ProjectItemChoices>[
       ProjectItemChoices("social.craftsky.project.punchNeedle#rug", <String>[]),
       ProjectItemChoices("social.craftsky.project.punchNeedle#wallHanging", <String>[]),
@@ -640,7 +652,7 @@ abstract final class ProjectTaxonomy {
     "knittingMethod": <String>["social.craftsky.project.knitting.defs#hand","social.craftsky.project.knitting.defs#machine","social.craftsky.project.knitting.defs#loom"],
     "crochetMethod": <String>["social.craftsky.project.crochet.defs#standardCrochet","social.craftsky.project.crochet.defs#tunisianCrochet"],
     "embroideryMethod": <String>["social.craftsky.project.embroidery.defs#hand","social.craftsky.project.embroidery.defs#machine"],
-    "embroideryStyle": <String>["social.craftsky.project.embroidery.defs#crossStitch","social.craftsky.project.embroidery.defs#needlepoint"],
+    "embroideryStyle": <String>["social.craftsky.project.embroidery.defs#needlepoint"],
     "feltingMethod": <String>["social.craftsky.project.felting#needle","social.craftsky.project.felting#wet"],
     "loomType": <String>["social.craftsky.project.weaving#rigidHeddle","social.craftsky.project.weaving#shaftLoom","social.craftsky.project.weaving#frameLoom"],
   };

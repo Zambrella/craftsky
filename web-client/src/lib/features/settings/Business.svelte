@@ -1088,6 +1088,7 @@
 				<div class="business-location">
 					<label
 						>Country code<input
+							spellcheck="false"
 							name="country"
 							maxlength="2"
 							bind:value={country}
@@ -1097,6 +1098,7 @@
 					>
 					<RecordTextField
 						label="Town or locality"
+						spellcheck={false}
 						placeholder="Bristol"
 						name="locality"
 						limit={{ graphemes: 100, bytes: 1000 }}
@@ -1125,6 +1127,7 @@
 				/>
 				{#if action}<label
 						>{actionField.label}<input
+							spellcheck="false"
 							name="destination"
 							type={action === 'email' ? 'email' : 'url'}
 							bind:value={destination}
@@ -1237,6 +1240,7 @@
 					/>
 					<label
 						><span>Destination <small>required</small></span><input
+							spellcheck="false"
 							name="product.uri"
 							aria-label="Destination"
 							type="url"
@@ -1270,6 +1274,7 @@
 					<div class="two-col">
 						<label
 							>Amount<input
+								spellcheck="false"
 								name="product.amount"
 								inputmode="decimal"
 								bind:value={product.amount}
@@ -1519,6 +1524,7 @@
 					/>
 					<RecordTextField
 						label="Venue"
+						spellcheck={false}
 						name="venue"
 						bind:value={venue}
 						limit={{ graphemes: 200, bytes: 2000 }}
@@ -1526,6 +1532,7 @@
 					/>
 					<label
 						>Event link<input
+							spellcheck="false"
 							name="eventUri"
 							type="url"
 							bind:value={eventUri}
@@ -1533,6 +1540,7 @@
 						/></label
 					><label
 						>Registration link<input
+							spellcheck="false"
 							name="registrationUri"
 							type="url"
 							bind:value={registrationUri}

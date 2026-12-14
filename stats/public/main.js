@@ -15,6 +15,7 @@
     crochet: { label: 'Crochet', color: '#bd684c', icon: '/craft_icons/crochet.svg' },
     sewing: { label: 'Sewing', color: '#638363', icon: '/craft_icons/sewing.svg' },
     embroidery: { label: 'Embroidery', color: '#a98538', icon: '/craft_icons/embroidery.svg' },
+    crossStitch: { label: 'Cross-stitch', color: '#99526b', icon: '/craft_icons/cross-stitch.svg' },
     quilting: { label: 'Quilting', color: '#597f96', icon: '/craft_icons/quilting.svg' },
     spinning: { label: 'Spinning', color: '#886e4f', icon: '/craft_icons/spinning.svg' },
     dyeing: { label: 'Dyeing', color: '#557d86', icon: '/craft_icons/dyeing.svg' },

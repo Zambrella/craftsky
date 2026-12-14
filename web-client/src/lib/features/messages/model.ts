@@ -1,14 +1,23 @@
 import { InputError } from '#lib/user-facing-error.ts';
-import { graphemeCount } from '#lib/text.ts';
-import type { ChatMessage, ChatReceipt } from '#lib/api/client.ts';
+import { excerpt, graphemeCount } from '#lib/text.ts';
+import type {
+	ChatConversation,
+	ChatMessage,
+	ChatLinkFacet,
+	ChatMessageReference,
+	ChatReaction,
+	ChatReceipt
+} from '#lib/api/client.ts';
 
 export interface FrozenSend {
 	operationId: string;
 	text: string;
+	replyToId?: string;
 	state: 'pending' | 'uncertain' | 'failed';
 }
 export interface MessageDraft {
 	text: string;
+	replyToId?: string;
 	pending?: FrozenSend;
 }
 export interface FrozenReport {
@@ -65,6 +74,11 @@ export class MessageDraftStore {
 				!operationID.test(pending.operationId) ||
 				typeof pending.text !== 'string' ||
 				validateText(pending.text) ||
+				(pending.replyToId !== undefined &&
+					(typeof pending.replyToId !== 'string' ||
+						!pending.replyToId ||
+						!pending.replyToId.isWellFormed() ||
+						encoder.encode(pending.replyToId).length > 512)) ||
 				!states.has(pending.state)
 			)
 				throw new Error('Invalid attempt');
@@ -144,8 +158,13 @@ export function freezeSend(
 	const id = newID();
 	if (!operationID.test(id)) throw new Error('Invalid message operation.');
 	return {
-		text: draft.text,
-		pending: { operationId: id, text: draft.text, state: 'pending' }
+		...draft,
+		pending: {
+			operationId: id,
+			text: draft.text,
+			replyToId: draft.replyToId,
+			state: 'pending'
+		}
 	};
 }
 
@@ -173,9 +192,12 @@ export function mergeMessages(
 ): ChatMessage[] {
 	const values = new Map(current.map((message) => [message.id, message]));
 	for (const message of incoming) values.set(message.id, message);
-	return [...values.values()].sort(
-		(a, b) =>
-			Date.parse(a.sentAt) - Date.parse(b.sentAt) || a.id.localeCompare(b.id)
+	return [...values.values()].sort(compareMessages);
+}
+
+export function compareMessages(a: ChatMessage, b: ChatMessage): number {
+	return (
+		Date.parse(a.sentAt) - Date.parse(b.sentAt) || a.id.localeCompare(b.id)
 	);
 }
 
@@ -185,12 +207,106 @@ export const actorLabel = (actor: {
 	displayName?: string | null;
 	handle?: string | null;
 }): string => actor.displayName || actor.handle || 'Someone';
-export const messageText = (message: ChatMessage): string =>
+export const messageText = (message: ChatMessageReference): string =>
 	message.kind === 'deleted'
 		? 'Message deleted'
 		: message.kind === 'text'
-			? message.text || ''
+			? message.text || (chatEmbedLink(message.embedUrl) ? 'Shared link' : '')
 			: 'Unsupported message';
+export function chatEmbedLink(raw?: string): string | undefined {
+	if (!raw) return;
+	const craftSky = sharedCraftskyLink(raw);
+	if (craftSky) return craftSky;
+	const match =
+		/^https:\/\/bsky\.app\/(profile|starter-pack)\/did:[a-z]+:[a-zA-Z0-9.:%_-]+(?:\/(.+))?$/.exec(
+			raw
+		);
+	if (!match) return;
+	const [, section, suffix] = match;
+	if (section === 'profile' && !suffix) return raw;
+	const path = suffix?.split('/') ?? [];
+	const key = path.at(-1);
+	if (!key || !/^[\w.:~-]+$/.test(key) || key === '.' || key === '..') return;
+	if (
+		(section === 'starter-pack' && path.length === 1) ||
+		(section === 'profile' &&
+			path.length === 2 &&
+			['post', 'feed', 'lists'].includes(path[0]))
+	)
+		return raw;
+}
+export function conversationPreview(
+	conversation: ChatConversation,
+	viewerDid: string
+) {
+	const { lastMessage, lastReaction, peer, peerBlocked } = conversation;
+	if (lastReaction && (lastReaction.senderDid === viewerDid || !peerBlocked)) {
+		const reactionTime = Date.parse(lastReaction.createdAt);
+		const messageTime = lastMessage
+			? Date.parse(lastMessage.sentAt)
+			: -Infinity;
+		if (Number.isFinite(reactionTime) && reactionTime > messageTime) {
+			const author =
+				lastReaction.senderDid === viewerDid ? 'You' : actorLabel(peer);
+			const snippet =
+				lastReaction.message.kind === 'text'
+					? excerpt(messageText(lastReaction.message), 60)
+					: '';
+			return {
+				text: `${author} reacted ${lastReaction.value}${snippet ? ` to “${snippet}”` : ''}`,
+				time: lastReaction.createdAt
+			};
+		}
+	}
+	return {
+		text: lastMessage ? messageText(lastMessage) : 'Start a conversation',
+		time: lastMessage?.sentAt
+	};
+}
+export const deletedMessage = (message: ChatMessage): ChatMessage => ({
+	id: message.id,
+	revision: message.revision,
+	kind: 'deleted',
+	text: undefined,
+	senderDid: undefined,
+	sentAt: message.sentAt
+});
+export const quickReactions = ['❤️', '😂', '😮', '😢', '👍', '🎉'];
+export function validReaction(value: string): boolean {
+	return (
+		value.isWellFormed() &&
+		encoder.encode(value).length <= 64 &&
+		graphemeCount(value) === 1 &&
+		value.trim().length > 0
+	);
+}
+export function validEmojiReaction(value: string): boolean {
+	return (
+		validReaction(value) &&
+		/\p{Extended_Pictographic}|\p{Emoji_Presentation}|\u20e3/u.test(value)
+	);
+}
+
+export function groupReactions(
+	reactions: ChatReaction[] | undefined,
+	viewerDid: string,
+	peerName: string,
+	peerBlocked = false
+) {
+	const groups = new Map<
+		string,
+		{ value: string; own: boolean; people: string[] }
+	>();
+	for (const { value, senderDid } of reactions ?? []) {
+		const own = senderDid === viewerDid;
+		if (peerBlocked && !own) continue;
+		const group = groups.get(value) ?? { value, own: false, people: [] };
+		group.own ||= own;
+		group.people.push(own ? 'You' : peerName);
+		groups.set(value, group);
+	}
+	return [...groups.values()];
+}
 export const safeAvatar = (raw?: string | null): string | undefined => {
 	if (!raw) return undefined;
 	try {
@@ -218,21 +334,58 @@ export interface MessageLink {
 	text: string;
 	href?: string;
 }
-export function messageLinks(text: string): MessageLink[] {
-	const parts: MessageLink[] = [];
-	let offset = 0;
-	for (const match of text.matchAll(/https?:\/\/[^\s<>"\u0000-\u0020]+/gi)) {
-		const raw = match[0].replace(/[.,;!)\]}]+$/, '');
+export function messageLinks(
+	text: string,
+	facets: readonly ChatLinkFacet[] = []
+): MessageLink[] {
+	const facetLinks: ChatLinkFacet[] = [];
+	for (const { start, end, url } of [...facets].sort(
+		(a, b) => a.start - b.start
+	)) {
+		if (
+			!Number.isInteger(start) ||
+			!Number.isInteger(end) ||
+			start < (facetLinks.at(-1)?.end ?? 0) ||
+			end <= start ||
+			end > text.length ||
+			!text.slice(start, end).isWellFormed()
+		)
+			continue;
 		try {
-			const url = new URL(raw);
-			if (!url.hostname || url.username || url.password) continue;
-			if (match.index! > offset)
-				parts.push({ text: text.slice(offset, match.index) });
-			parts.push({ text: raw, href: url.href });
-			offset = match.index! + raw.length;
+			const href = new URL(url);
+			if (
+				!['http:', 'https:'].includes(href.protocol) ||
+				href.username ||
+				href.password
+			)
+				continue;
+			facetLinks.push({ start, end, url: href.href });
 		} catch {
 			continue;
 		}
+	}
+
+	const ranges = [...facetLinks];
+	for (const match of text.matchAll(/https?:\/\/[^\s<>"\u0000-\u0020]+/gi)) {
+		const raw = match[0].replace(/[.,;!)\]}]+$/, '');
+		const start = match.index!;
+		const end = start + raw.length;
+		if (facetLinks.some((facet) => facet.start < end && start < facet.end))
+			continue;
+		try {
+			const url = new URL(raw);
+			if (!url.hostname || url.username || url.password) continue;
+			ranges.push({ start, end, url: url.href });
+		} catch {
+			continue;
+		}
+	}
+	const parts: MessageLink[] = [];
+	let offset = 0;
+	for (const { start, end, url } of ranges.sort((a, b) => a.start - b.start)) {
+		if (start > offset) parts.push({ text: text.slice(offset, start) });
+		parts.push({ text: text.slice(start, end), href: url });
+		offset = end;
 	}
 	if (offset < text.length) parts.push({ text: text.slice(offset) });
 	return parts;

@@ -11,6 +11,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/rivo/uniseg"
+	lexiconschema "social.craftsky/appview/internal/lexicon/schema"
 	"social.craftsky/appview/internal/profilelinks"
 )
 
@@ -38,8 +39,16 @@ type ProfileImageUpdate struct {
 // the request body has per-field problems. Handlers translate it into
 // either 400 unexpected_field or 422 validation_failed per spec §5.3.
 type FieldError struct {
-	Code   string
-	Fields map[string]string
+	Code              string
+	Fields            map[string]string
+	projectValidation *lexiconschema.ProjectValidationError
+}
+
+func (e *FieldError) Unwrap() error {
+	if e.projectValidation == nil {
+		return nil
+	}
+	return e.projectValidation
 }
 
 func (e *FieldError) Error() string {

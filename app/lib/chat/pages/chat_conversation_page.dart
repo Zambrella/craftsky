@@ -17,7 +17,9 @@ import 'package:craftsky_app/chat/widgets/chat_app_bar_title.dart';
 import 'package:craftsky_app/chat/widgets/chat_content_gate.dart';
 import 'package:craftsky_app/chat/widgets/chat_message_effect.dart';
 import 'package:craftsky_app/chat/widgets/chat_message_preview.dart';
+import 'package:craftsky_app/chat/widgets/chat_message_quote.dart';
 import 'package:craftsky_app/chat/widgets/chat_peer_profile.dart';
+import 'package:craftsky_app/chat/widgets/chat_reaction_picker.dart';
 import 'package:craftsky_app/chat/widgets/chat_skeleton.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/profile/providers/block_profile_overlay.dart';
@@ -135,6 +137,7 @@ class _ConversationView extends ConsumerStatefulWidget {
 class _ConversationViewState extends ConsumerState<_ConversationView>
     with WidgetsBindingObserver {
   late final TextEditingController _text;
+  final _composeFocus = FocusNode();
   bool _resumed = true;
   bool _routeCurrent = true;
   bool _ignoring = false;
@@ -187,6 +190,25 @@ class _ConversationViewState extends ConsumerState<_ConversationView>
     }
     if (!widget.canOperate) return;
     await controller.sendAgain(duplicateRiskAcknowledged: uncertain);
+  }
+
+  Future<void> _pickReaction(ChatMessageId id) async {
+    final controller = widget.controller;
+    if (!widget.canOperate ||
+        !controller.canInteract ||
+        controller.isReacting(id)) {
+      return;
+    }
+    final value = await showChatReactionPicker(context);
+    if (value == null ||
+        !mounted ||
+        !_resumed ||
+        widget.controller != controller ||
+        !widget.canOperate ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return;
+    }
+    await controller.setReaction(id, value);
   }
 
   void _openLink(Uri uri) {
@@ -350,8 +372,7 @@ class _ConversationViewState extends ConsumerState<_ConversationView>
         .firstOrNull;
     final lease = ref.read(sessionRegistryProvider).value?.activeLease;
     if (lease?.session.account != controller.account ||
-        message?.kind != ChatMessageKind.text ||
-        message?.senderDid != controller.account.did) {
+        message?.kind != ChatMessageKind.text) {
       return;
     }
     final operation = ActiveAccountOperation.fromWidget(ref, lease);
@@ -407,6 +428,7 @@ class _ConversationViewState extends ConsumerState<_ConversationView>
     widget.controller.clearComposer();
     WidgetsBinding.instance.removeObserver(this);
     _text.dispose();
+    _composeFocus.dispose();
     super.dispose();
   }
 
@@ -439,9 +461,17 @@ class _ConversationViewState extends ConsumerState<_ConversationView>
     final blocking = blockOverlay is bool
         ? blockOverlay
         : profile?.blocking ?? false;
-    final blocked = blocking || profile?.blockedBy == true;
+    final blocked =
+        blocking ||
+        profile?.blockedBy == true ||
+        conversation?.peerBlocked == true;
     final blockMutation = ref.watch(toggleBlockProfileProvider);
     final blockBusy = _blocking || blockMutation.isLoading;
+    final canInteract =
+        widget.canOperate && controller.canInteract && !blockBusy && !blocked;
+    final peerLabel = peer?.displayName ?? peer?.handle ?? l10n.chatSomeone;
+    final replyId = controller.draft.composerReplyTo;
+    final reply = replyId == null ? null : controller.quote(replyId);
     final sendState = controller.draft.pending?.state;
     final sendStatus = switch (sendState) {
       ChatDraftSendState.pending => l10n.chatSending,
@@ -553,6 +583,24 @@ class _ConversationViewState extends ConsumerState<_ConversationView>
                   onDelete: widget.canOperate && !controller.busy && !blockBusy
                       ? (id) => unawaited(_deleteMessage(id))
                       : null,
+                  onReply: canInteract
+                      ? (id) {
+                          controller.setReplyTo(id);
+                          _composeFocus.requestFocus();
+                        }
+                      : null,
+                  onPickReaction: canInteract
+                      ? (id) => unawaited(_pickReaction(id))
+                      : null,
+                  onReaction: canInteract
+                      ? (id, value, {required active}) => unawaited(
+                          controller.setReaction(id, value, active: active),
+                        )
+                      : null,
+                  isReacting: controller.isReacting,
+                  resolveQuote: controller.quote,
+                  peerLabel: peerLabel,
+                  hidePeerReactions: blocked,
                   onLink: _openLink,
                   messageFooterBuilder:
                       conversation.bucket == ChatBucket.accepted
@@ -642,6 +690,19 @@ class _ConversationViewState extends ConsumerState<_ConversationView>
                                   },
                                 ),
                               ] else ...[
+                                if (replyId != null)
+                                  ChatMessageQuotePreview(
+                                    quote: reply,
+                                    senderLabel: reply?.senderDid == null
+                                        ? null
+                                        : reply?.senderDid ==
+                                              controller.account.did
+                                        ? l10n.chatYou
+                                        : peerLabel,
+                                    onCancel: canInteract
+                                        ? () => controller.setReplyTo(null)
+                                        : null,
+                                  ),
                                 Row(
                                   children: [
                                     Expanded(
@@ -650,6 +711,7 @@ class _ConversationViewState extends ConsumerState<_ConversationView>
                                         showLabel: false,
                                         hintText: l10n.chatComposeLabel,
                                         controller: _text,
+                                        focusNode: _composeFocus,
                                         onChanged: controller.edit,
                                         minLines: 1,
                                         maxLines: 5,

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/api/api_unwrap.dart';
 import 'package:craftsky_app/shared/api/providers/error_mapping_interceptor.dart';
@@ -54,6 +56,10 @@ void main() {
           'x-request-id': [requestId],
           'set-cookie': ['private-cookie-canary'],
         });
+        const ErrorMappingInterceptor().onRequest(
+          original.requestOptions,
+          RequestInterceptorHandler(),
+        );
         const ErrorMappingInterceptor().onError(original, handler);
         final mapped = AppErrorMapper.map(handler.error!);
         expect(mapped.safeDiagnostics, containsPair('responseKind', 'nonJson'));
@@ -76,6 +82,7 @@ void main() {
         );
         final payload = transport.payloads.join();
         for (final value in [
+          'requestElapsedMs',
           'nonJson',
           requestId,
           '502',
@@ -553,6 +560,29 @@ void main() {
         expect(handler.error, isA<ApiNetworkError>());
       });
     }
+
+    test('only recognized HTTP connection loss maps to network failure', () {
+      for (final message in [
+        'Software caused connection abort',
+        'Connection closed before full body was received',
+        'invalid HTTP header',
+      ]) {
+        final cause = HttpException(message);
+        final capture = _CapturingHandler();
+        const ErrorMappingInterceptor().onError(
+          DioException(requestOptions: RequestOptions(), error: cause),
+          capture,
+        );
+        final error = capture.error! as ApiException;
+        expect(error.details.cause, same(cause));
+        expect(
+          error,
+          message == 'invalid HTTP header'
+              ? isA<ApiServerError>()
+              : isA<ApiNetworkError>(),
+        );
+      }
+    });
 
     test('connection error → ApiNetworkError', () {
       const ErrorMappingInterceptor().onError(

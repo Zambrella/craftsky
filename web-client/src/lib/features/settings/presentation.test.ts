@@ -17,6 +17,15 @@ describe('native settings navigation policy', () => {
 			'Business',
 			'General'
 		]);
+		expect(groups[0]?.items.map(([slug]) => slug)).toEqual([
+			'appearance',
+			'customisation',
+			'languages',
+			'manage-feeds',
+			'notifications',
+			'messaging',
+			'privacy'
+		]);
 		expect(
 			groups
 				.find((group) => group.title === 'Business')

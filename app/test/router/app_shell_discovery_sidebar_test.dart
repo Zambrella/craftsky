@@ -55,6 +55,8 @@ import '../fakes/recording_messenger.dart';
 import '../feed/fakes/fake_post_repository.dart';
 import '../profile/fakes/fake_profile_repository.dart';
 import '../projects/fakes/fake_project_repository.dart';
+import '../test_support/member_browsing_context.dart'
+    show testDefaultHomeFeedPreferencesOverride;
 
 class _Registry extends SessionRegistry {
   void switchTo(String did) => state = AsyncData(
@@ -178,6 +180,7 @@ Future<GoRouter> _pumpSidebar(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        testDefaultHomeFeedPreferencesOverride,
         sessionRegistryProvider.overrideWith(_Registry.new),
         accountProfileRepositoryProvider.overrideWith(
           (ref, lease) async => FakeProfileRepository(

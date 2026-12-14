@@ -269,6 +269,13 @@ abstract final class ProjectDetailFields {
         ],
       ),
     ],
+    ProjectOptionCatalogs.crossStitchCraftToken: [
+      ProjectDetailField(
+        'legacyEmbroidery',
+        'Earlier embroidery details',
+        input: ProjectDetailInput.object,
+      ),
+    ],
     ProjectOptionCatalogs.spinningCraftToken: [
       ProjectDetailField(
         'tool',

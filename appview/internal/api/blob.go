@@ -112,6 +112,9 @@ func ImageBlobUploadHandler(
 		if err != nil {
 			logger.Error("blob upload: durable effect executor unavailable",
 				pdsLogErrorAttrs(runID, pdsOperationBlobUpload, pdsStageSessionResume, err)...)
+			if !errors.Is(err, auth.ErrPDSPermissionsRequired) && !errors.Is(err, auth.ErrPDSSessionExpired) {
+				observability.ReportRequestFailure(r.Context(), err, "api.ImageBlobUploadHandler", string(pdsStageSessionResume))
+			}
 			writePDSError(w, http.StatusBadGateway,
 				"pds_unavailable", "could not contact PDS", runID, err)
 			return
@@ -136,6 +139,9 @@ func ImageBlobUploadHandler(
 				append(pdsLogErrorAttrs(runID, pdsOperationBlobUpload, pdsStagePDSRequest, err),
 					slog.String("content_type", uploadReq.ContentType),
 					slog.Int64("size", uploadReq.SizeBytes))...)
+			if !errors.Is(err, auth.ErrPDSPermissionsRequired) && !errors.Is(err, auth.ErrPDSSessionExpired) {
+				observability.ReportRequestFailure(r.Context(), err, "api.ImageBlobUploadHandler", string(pdsStagePDSRequest))
+			}
 			writePDSError(w, http.StatusBadGateway,
 				"pds_write_failed", "could not upload image", runID, err)
 			return

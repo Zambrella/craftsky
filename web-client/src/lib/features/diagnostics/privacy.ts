@@ -146,9 +146,12 @@ const operationNames = [
 	'discovery.members',
 	'framework',
 	'messages.checkSend',
+	'messages.markRead',
 	'messages.more',
 	'messages.navigate',
+	'messages.notificationPreferences',
 	'messages.presented',
+	'messages.reaction',
 	'messages.search',
 	'messages.send',
 	'messages.setPolicy',
@@ -272,8 +275,44 @@ export function failureContext(
 			: {})
 	};
 }
+// Keep the kind of failing script even when its URL must be discarded.
+// The transport filters the event again after frame paths are redacted.
+function scriptSource(path: unknown) {
+	if (typeof path !== 'string' || !path || path === '[redacted]') return;
+	if (filename(path) !== '[redacted]') return 'application';
+	if (/^(chrome|moz|safari-web)-extension:/i.test(path)) return 'extension';
+	if (/^(blob|data):/i.test(path)) return 'embedded';
+	try {
+		const origin =
+			typeof location === 'undefined'
+				? 'https://app.craftsky.social'
+				: location.origin;
+		const url = new URL(path, origin);
+		if (url.protocol === 'https:' || url.protocol === 'http:')
+			return url.origin === origin ? 'sameOrigin' : 'external';
+	} catch {}
+	return 'unknown';
+}
+
 function selectedContext(value: Record<string, unknown> = {}) {
 	return {
+		...(typeof value.scriptSource === 'string' &&
+		[
+			'application',
+			'extension',
+			'embedded',
+			'sameOrigin',
+			'external',
+			'unknown'
+		].includes(value.scriptSource)
+			? { scriptSource: value.scriptSource }
+			: {}),
+		...(typeof value.browserOnline === 'boolean'
+			? { browserOnline: value.browserOnline }
+			: {}),
+		...(typeof value.pageHidden === 'boolean'
+			? { pageHidden: value.pageHidden }
+			: {}),
 		...(typeof value.responseKind === 'string' &&
 		['appViewError', 'json', 'nonJson', 'empty'].includes(value.responseKind)
 			? { responseKind: value.responseKind }
@@ -346,8 +385,16 @@ export function safeEvent(
 				}
 			: {})
 	}));
+	const source = scriptSource(
+		event.exception.values.at(-1)?.stacktrace?.frames?.at(-1)?.filename
+	);
 	const diagnostic = selectedContext({
 		...event.contexts?.diagnostic,
+		...(source ? { scriptSource: source } : {}),
+		...(typeof navigator !== 'undefined'
+			? { browserOnline: navigator.onLine }
+			: {}),
+		...(typeof document !== 'undefined' ? { pageHidden: document.hidden } : {}),
 		...failureContext(hint.originalException)
 	});
 	const images = event.debug_meta?.images?.slice(0, 100).flatMap((image) =>

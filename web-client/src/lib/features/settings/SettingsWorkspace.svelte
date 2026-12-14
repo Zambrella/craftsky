@@ -210,12 +210,14 @@
 											? '/safety'
 											: slug === 'notifications'
 												? '/notifications/settings'
-												: `/settings/${slug}`}
+												: slug === 'manage-feeds'
+													? '/feed/manage?from=settings'
+													: `/settings/${slug}`}
 									target={external ? '_blank' : undefined}
 									rel={external ? 'noopener noreferrer' : undefined}
 									><span class="tile-leading"
 										><SettingsIcon
-											name={slug}
+											name={slug === 'manage-feeds' ? 'adjustments' : slug}
 										/>{#if subscriptionsEnabled() && free && slug === 'growth'}<span
 												class="plus-mark"
 												aria-hidden="true"

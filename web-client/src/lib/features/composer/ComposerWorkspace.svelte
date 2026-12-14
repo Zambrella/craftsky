@@ -44,6 +44,7 @@
 		type PendingWrite
 	} from '../drafts/store.ts';
 	import {
+		projectValidationLabel,
 		buildDraftFacets,
 		facetHashtags,
 		patternRows,
@@ -51,6 +52,7 @@
 		projectFacets,
 		label as projectLabel,
 		defaultProject,
+		normalizeCrossStitchProject,
 		editChanges,
 		freezeWrite,
 		postPayload,
@@ -828,6 +830,8 @@
 				next.project = seed.project;
 				next.projectUpdateSource = seed.update;
 			}
+			if (next.project && !next.edit && !next.pending)
+				next.project = normalizeCrossStitchProject(next.project);
 			const baseline = next.edit?.editable ?? next.scheduleBaseline;
 			if (
 				next.kind === 'standard' &&
@@ -1097,7 +1101,7 @@
 				signal
 			);
 			if (signal.aborted) return;
-			draft.project = seed.project;
+			draft.project = normalizeCrossStitchProject(seed.project);
 			draft.projectUpdateSource = seed.update;
 			await tick();
 			textEditor?.focusAt(0);
@@ -1148,7 +1152,7 @@
 	function chooseStaleProject(refresh: boolean) {
 		if (!staleProject) return;
 		if (refresh) {
-			draft.project = staleProject.project;
+			draft.project = normalizeCrossStitchProject(staleProject.project);
 			draft.projectUpdateSource = staleProject.update;
 		} else draft.projectReviewedThrough = staleProject.update.previousUri;
 		staleProject = undefined;
@@ -1348,7 +1352,7 @@
 		void reportFailure(e, operation);
 		if (e instanceof APIError && e.fields)
 			return `${apiErrorMessage(e)} ${Object.entries(e.fields)
-				.map(([field, value]) => `${field}: ${value}`)
+				.map(([field, value]) => `${projectValidationLabel(field)}: ${value}`)
 				.join(' · ')}`;
 		if (e instanceof APIError) return apiErrorMessage(e);
 		return userErrorMessage(e);
@@ -2121,6 +2125,7 @@
 									/>
 									<label
 										>Video description<textarea
+											spellcheck="true"
 											rows="2"
 											maxlength="1000"
 											value={str(
@@ -2304,7 +2309,9 @@
 								type="button"
 								class="project-link-control bluesky-control"
 								aria-label="Share to Bluesky"
-								aria-controls={blueskyEditorId + '-page'}
+								aria-controls={inBlueskyEditor
+									? blueskyEditorId + '-page'
+									: undefined}
 								aria-pressed={blueskySelected}
 								title={blueskySelected
 									? 'Sharing to Bluesky'

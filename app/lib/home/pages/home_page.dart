@@ -12,6 +12,9 @@ import 'package:craftsky_app/feed/widgets/post_card.dart';
 import 'package:craftsky_app/feed/widgets/post_composer_sheet.dart';
 import 'package:craftsky_app/feed/widgets/post_type_chooser.dart';
 import 'package:craftsky_app/home/models/home_feed_definition.dart';
+import 'package:craftsky_app/home/models/home_feed_preferences.dart';
+import 'package:craftsky_app/home/providers/home_feed_preferences_provider.dart';
+import 'package:craftsky_app/home/widgets/home_feed_label.dart';
 import 'package:craftsky_app/keys.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/moderation/widgets/report_flow.dart';
@@ -19,13 +22,13 @@ import 'package:craftsky_app/projects/models/project_browse_filters.dart';
 import 'package:craftsky_app/projects/options/project_detail_filters.dart';
 import 'package:craftsky_app/projects/options/project_option.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
-import 'package:craftsky_app/projects/providers/preferred_project_crafts_provider.dart';
 import 'package:craftsky_app/projects/providers/project_feed_provider.dart';
 import 'package:craftsky_app/projects/widgets/project_item_select_options.dart';
 import 'package:craftsky_app/router/app_shell_drawer.dart';
 import 'package:craftsky_app/router/responsive_modal_navigation.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/search/models/search_sort.dart';
+import 'package:craftsky_app/shared/browsing/browsing_context.dart';
 import 'package:craftsky_app/shared/browsing/browsing_provider.dart';
 import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
 import 'package:craftsky_app/shared/widgets/auto_paginated_list_view.dart';
@@ -41,8 +44,11 @@ import 'package:craftsky_app/theme/craftsky_floating_action_button.dart';
 import 'package:craftsky_app/theme/craftsky_form_builder_select_fields.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:craftsky_app/theme/form_factor.dart';
+import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
 import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:craftsky_app/theme/yarn_refresh_scroll_view.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,10 +70,15 @@ class _HomePageState extends ConsumerState<HomePage>
   static const _scrollToTopThreshold = 200.0;
   late TabController _tabController;
   final _scrollControllers = <String, ScrollController>{};
-  var _selectedFeedIndex = 0;
+  final _feedKeys = <String, GlobalKey>{};
+  late List<HomeFeedDefinition> _catalog;
   late List<HomeFeedDefinition> _feeds;
-  var _hasSelectedCraft = false;
-  var _reorderingCrafts = false;
+  late HomeFeedDefinition _activeFeed;
+  HomeFeedPreferences? _preferences;
+  var _initialPreferencesResolved = false;
+  var _explicitSelection = false;
+  var _updatingController = false;
+  var _hasShownVisibleFeeds = false;
   final _sorts = <String, SearchSort>{};
   SearchSort _sortFor(String id) => _sorts[id] ?? SearchSort.chronological;
   final _craftFilters = <String, ProjectBrowseFilters>{};
@@ -76,66 +87,98 @@ class _HomePageState extends ConsumerState<HomePage>
   @override
   void initState() {
     super.initState();
-    _feeds = _definitions(ref.read(preferredProjectCraftsProvider));
-    final requested = _requestedIndex(widget.craft);
-    _selectedFeedIndex = requested ?? 0;
-    _hasSelectedCraft = requested != null;
+    _catalog = ref.read(homeFeedCatalogProvider);
+    final initialPreferences = ref.read(activeHomeFeedPreferencesProvider);
+    _preferences = initialPreferences?.value?.preferences;
+    _initialPreferencesResolved =
+        _preferences != null || initialPreferences?.hasError == true;
+    _feeds = _visibleFeeds;
+    _activeFeed = _routeFeed ?? _feeds.first;
+    _explicitSelection = _routeFeed != null;
     _tabController = TabController(
-      initialIndex: _selectedFeedIndex,
+      initialIndex: _activeTabIndex,
       length: _feeds.length,
       vsync: this,
     )..addListener(_handleTabChanged);
-    ref.listenManual(preferredProjectCraftsProvider, (_, crafts) {
-      final activeId = _feeds[_selectedFeedIndex].id;
-      setState(() {
-        _feeds = _definitions(crafts);
-        _selectedFeedIndex = _hasSelectedCraft
-            ? _feeds.indexWhere((feed) => feed.id == activeId)
-            : 0;
-        if (_selectedFeedIndex < 0) _selectedFeedIndex = 0;
-        _reorderingCrafts = true;
-        if (_tabController.length != _feeds.length) {
-          _tabController
-            ..removeListener(_handleTabChanged)
-            ..dispose();
-          _tabController = TabController(
-            length: _feeds.length,
-            initialIndex: _selectedFeedIndex,
-            vsync: this,
-          )..addListener(_handleTabChanged);
-        } else {
-          _tabController.index = _selectedFeedIndex;
+    ref
+      ..listenManual(homeFeedCatalogProvider, (_, catalog) {
+        setState(() {
+          _catalog = catalog;
+          _updateFeeds();
+        });
+      })
+      ..listenManual(activeHomeFeedPreferencesProvider, (_, result) {
+        final preferences = result?.value?.preferences;
+        if (preferences != null || result?.hasError == true) {
+          _initialPreferencesResolved = true;
         }
-        _reorderingCrafts = false;
+        if (identical(_preferences, preferences)) return;
+        final firstLoad = _preferences == null;
+        setState(() {
+          _preferences = preferences;
+          _updateFeeds(firstLoad: firstLoad);
+        });
       });
-    });
   }
 
-  List<HomeFeedDefinition> _definitions(List<ProjectOption> crafts) => [
-    if (ref.read(isGuestBrowsingProvider))
-      const HomeFeedDefinition.allCrafts()
-    else ...[
-      const HomeFeedDefinition.following(),
-      const HomeFeedDefinition.extendedNetwork(),
-    ],
-    for (final craft in crafts) HomeFeedDefinition.project(craft),
-  ];
+  List<HomeFeedDefinition> get _visibleFeeds =>
+      _preferences?.arrange(_catalog).visible ?? _catalog;
 
-  int? _requestedIndex(String? craft) {
-    if (craft == null) {
-      if (widget.source != 'extended-network') return null;
-      final index = _feeds.indexWhere(
-        (option) => option.source == HomeFeedSource.extendedNetwork,
-      );
-      return index < 0 ? null : index;
+  HomeFeedDefinition? get _routeFeed {
+    final id = switch (widget.craft) {
+      final craft? => HomeFeedDefinition.projectId(craft),
+      null => widget.source,
+    };
+    return _catalog.where((feed) => feed.id == id).firstOrNull;
+  }
+
+  bool get _showingHiddenFeed =>
+      !_feeds.any((feed) => feed.id == _activeFeed.id);
+
+  int get _activeTabIndex {
+    final index = _feeds.indexWhere((feed) => feed.id == _activeFeed.id);
+    return index < 0 ? 0 : index;
+  }
+
+  void _updateFeeds({bool firstLoad = false, bool routeChanged = false}) {
+    final wasShowingHiddenFeed = _showingHiddenFeed;
+    final previousId = _activeFeed.id;
+    final previousFeeds = _feeds;
+    _feeds = _visibleFeeds;
+    final requested = _routeFeed;
+    final current = _feeds.where((feed) => feed.id == previousId).firstOrNull;
+    if (routeChanged || (firstLoad && !_explicitSelection)) {
+      _activeFeed = requested ?? _feeds.first;
+    } else {
+      final linked =
+          (wasShowingHiddenFeed || firstLoad) && requested?.id == previousId
+          ? requested
+          : null;
+      _activeFeed = current ?? linked ?? _feeds.first;
     }
-    final index = _feeds.indexWhere(
-      (option) =>
-          option.craftType != null &&
-          ProjectOptionCatalogs.profileIdForCraftToken(option.craftType!) ==
-              craft,
+    final layoutChanged = !listEquals(
+      previousFeeds.map((feed) => feed.id).toList(),
+      _feeds.map((feed) => feed.id).toList(),
     );
-    return index < 0 ? null : index;
+    _syncTabController(rebuild: layoutChanged);
+    if (previousId != _activeFeed.id) _updateScrollThresholdAfterFrame();
+  }
+
+  void _syncTabController({bool rebuild = false}) {
+    _updatingController = true;
+    if (rebuild) {
+      _tabController
+        ..removeListener(_handleTabChanged)
+        ..dispose();
+      _tabController = TabController(
+        length: _feeds.length,
+        initialIndex: _activeTabIndex,
+        vsync: this,
+      )..addListener(_handleTabChanged);
+    } else {
+      _tabController.index = _activeTabIndex;
+    }
+    _updatingController = false;
   }
 
   @override
@@ -144,12 +187,11 @@ class _HomePageState extends ConsumerState<HomePage>
     if (oldWidget.craft == widget.craft && oldWidget.source == widget.source) {
       return;
     }
-    final requested = _requestedIndex(widget.craft);
-    _hasSelectedCraft = requested != null;
-    _selectedFeedIndex = requested ?? 0;
-    _reorderingCrafts = true;
-    _tabController.index = _selectedFeedIndex;
-    _reorderingCrafts = false;
+    _explicitSelection = _routeFeed != null;
+    _updateFeeds(routeChanged: true);
+  }
+
+  void _updateScrollThresholdAfterFrame() {
     _isPastScrollThreshold = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _updateScrollThreshold();
@@ -170,8 +212,35 @@ class _HomePageState extends ConsumerState<HomePage>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final waitingForPreferences = ref.watch(
+      activeHomeFeedPreferencesProvider.select(
+        (result) =>
+            result != null &&
+            result.isLoading &&
+            !result.hasValue &&
+            !result.hasError,
+      ),
+    );
+    if (waitingForPreferences && !_initialPreferencesResolved) {
+      return Scaffold(
+        appBar: AppBar(
+          leading: AppShellDrawerScope.maybeOf(context) == null
+              ? null
+              : const AppShellDrawerButton(),
+          title: Text(l10n.homeTitle),
+        ),
+        body: Center(
+          child: Semantics(
+            label: l10n.homeFeedsLoading,
+            liveRegion: true,
+            child: const StitchProgressIndicator(),
+          ),
+        ),
+      );
+    }
+    if (!_showingHiddenFeed) _hasShownVisibleFeeds = true;
     if (!ref.watch(isGuestBrowsingProvider) &&
-        _feeds[_selectedFeedIndex].source == HomeFeedSource.projects) {
+        _activeFeed.source == HomeFeedSource.projects) {
       ref
         ..listen(deletePostProvider, (previous, next) {
           switch ((previous, next)) {
@@ -200,7 +269,7 @@ class _HomePageState extends ConsumerState<HomePage>
     }
     final spacing =
         Theme.of(context).extension<SpacingTheme>() ?? const SpacingTheme();
-    final activeFeed = _feeds[_selectedFeedIndex];
+    final activeFeed = _activeFeed;
     final activeCraft = activeFeed.craftType;
     final activeQuery = activeCraft == null ? null : _projectQuery(activeFeed);
     final hasActiveProjects =
@@ -246,7 +315,9 @@ class _HomePageState extends ConsumerState<HomePage>
         leading: AppShellDrawerScope.maybeOf(context) == null
             ? null
             : const AppShellDrawerButton(),
-        title: Text(l10n.homeTitle),
+        title: Text(
+          _showingHiddenFeed ? homeFeedLabel(activeFeed, l10n) : l10n.homeTitle,
+        ),
         actions: [
           if (activeFeed.supportsSort)
             Padding(
@@ -257,6 +328,12 @@ class _HomePageState extends ConsumerState<HomePage>
                 onChanged: (sort) => _setSort(activeFeed.id, sort),
               ),
             ),
+          if (ref.watch(browsingContextProvider) is MemberBrowsingContext)
+            IconButton(
+              tooltip: l10n.homeManageFeedsTitle,
+              icon: const Icon(CraftskyIcons.adjustments),
+              onPressed: () => unawaited(_openManageFeeds()),
+            ),
         ],
       ),
       body: Stack(
@@ -266,41 +343,28 @@ class _HomePageState extends ConsumerState<HomePage>
               _HomeFeedTabBar(
                 controller: _tabController,
                 feeds: _feeds,
+                showingHiddenFeed: _showingHiddenFeed,
+                onTap: (index) => _selectFeed(_feeds[index]),
               ),
               Expanded(
-                child: TabBarView(
-                  controller: _tabController,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    for (final option in _feeds)
-                      if (option.source != HomeFeedSource.projects)
-                        FeedPage(
-                          key: ValueKey(option.id),
-                          embedded: true,
-                          active: activeFeed.id == option.id,
-                          extendedNetwork:
-                              option.source == HomeFeedSource.extendedNetwork,
-                        )
-                      else
-                        _ProjectTabScrollView(
-                          key: ValueKey(option.id),
-                          craftType: option.craftType!,
-                          controller: _controllerFor(option.id),
-                          filters: _filtersFor(option.craftType!),
-                          sort: _sortFor(option.id),
-                          onRemoveFilter: (family, value) => _setFilters(
-                            option.craftType!,
-                            ProjectDetailFilters.retainCompatibleSelections(
-                              option.craftType!,
-                              _filtersFor(option.craftType!),
-                              _filtersFor(option.craftType!)
-                                  .withoutValue(family, value),
-                            ),
-                          ),
-                          onClearFilters: () => _setFilters(
-                            option.craftType!,
-                            const ProjectBrowseFilters(),
+                    if (_hasShownVisibleFeeds)
+                      Offstage(
+                        key: const ValueKey('visible-feeds'),
+                        offstage: _showingHiddenFeed,
+                        child: TickerMode(
+                          enabled: !_showingHiddenFeed,
+                          child: TabBarView(
+                            controller: _tabController,
+                            children: [
+                              for (final feed in _feeds) _buildFeed(feed),
+                            ],
                           ),
                         ),
+                      ),
+                    if (_showingHiddenFeed) _buildFeed(activeFeed),
                   ],
                 ),
               ),
@@ -320,6 +384,39 @@ class _HomePageState extends ConsumerState<HomePage>
     );
   }
 
+  Widget _buildFeed(HomeFeedDefinition feed) {
+    final key = _feedKeys.putIfAbsent(
+      feed.id,
+      () => GlobalKey(debugLabel: feed.id),
+    );
+    final craft = feed.craftType;
+    if (craft == null) {
+      return FeedPage(
+        key: key,
+        embedded: true,
+        active: _activeFeed.id == feed.id,
+        extendedNetwork: feed.source == HomeFeedSource.extendedNetwork,
+        homeReselectTarget: _feeds.first.id == feed.id,
+      );
+    }
+    return _ProjectTabScrollView(
+      key: key,
+      craftType: craft,
+      controller: _controllerFor(feed.id),
+      filters: _filtersFor(craft),
+      sort: _sortFor(feed.id),
+      onRemoveFilter: (family, value) => _setFilters(
+        craft,
+        ProjectDetailFilters.retainCompatibleSelections(
+          craft,
+          _filtersFor(craft),
+          _filtersFor(craft).withoutValue(family, value),
+        ),
+      ),
+      onClearFilters: () => _setFilters(craft, const ProjectBrowseFilters()),
+    );
+  }
+
   ProjectBrowseQuery _projectQuery(HomeFeedDefinition feed) {
     final craft = feed.craftType!;
     return ProjectBrowseQuery(
@@ -330,13 +427,13 @@ class _HomePageState extends ConsumerState<HomePage>
   }
 
   Future<void> _reselectHome() async {
-    final switchedTab = _tabController.index != 0;
-    _tabController.index = 0;
     final firstFeed = _feeds.first;
-    // The embedded Following page handles its own scroll and refresh.
+    final switchedTab = _activeFeed.id != firstFeed.id;
+    _selectFeed(firstFeed);
+    // Embedded timeline feeds handle their own scroll and refresh.
     if (firstFeed.source != HomeFeedSource.projects) return;
     if (switchedTab) await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || _selectedFeedIndex != 0) return;
+    if (!mounted || _activeFeed.id != firstFeed.id) return;
     _scrollToTop();
     ref.invalidate(
       projectFeedProvider(
@@ -347,30 +444,55 @@ class _HomePageState extends ConsumerState<HomePage>
   }
 
   void _handleTabChanged() {
-    if (_reorderingCrafts || _selectedFeedIndex == _tabController.index) {
-      return;
-    }
+    if (_updatingController) return;
+    _selectFeed(_feeds[_tabController.index]);
+  }
+
+  void _selectFeed(HomeFeedDefinition feed) {
+    if (feed.id == _activeFeed.id) return;
     setState(() {
-      _hasSelectedCraft = true;
-      _selectedFeedIndex = _tabController.index;
-      _isPastScrollThreshold = false;
+      _explicitSelection = true;
+      _activeFeed = feed;
+      _syncTabController();
+      _updateScrollThresholdAfterFrame();
     });
+    _replaceFeedLocation();
+  }
+
+  void _replaceFeedLocation() {
     if (GoRouter.maybeOf(context) != null) {
+      final craft = _activeFeed.craftType;
       FeedRoute(
-        craft: _feeds[_selectedFeedIndex].craftType == null
+        craft: craft == null || craft.isEmpty
             ? null
-            : ProjectOptionCatalogs.profileIdForCraftToken(
-                _feeds[_selectedFeedIndex].craftType!,
-              ),
-        source:
-            _feeds[_selectedFeedIndex].source == HomeFeedSource.extendedNetwork
-            ? 'extended-network'
-            : null,
+            : ProjectOptionCatalogs.profileIdForCraftToken(craft),
+        source: craft == null ? _activeFeed.id : null,
       ).replace(context);
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _updateScrollThreshold();
-    });
+  }
+
+  Future<void> _openManageFeeds() async {
+    final activeId = _activeFeed.id;
+    final wasVisible = !_showingHiddenFeed;
+    final saved = await ManageFeedsRoute(
+      craft: widget.craft,
+      source: widget.source,
+    ).push<HomeFeedPreferences>(context);
+    if (!mounted) return;
+    if (saved != null) {
+      if (!identical(saved, _preferences)) {
+        setState(() {
+          _preferences = saved;
+          _updateFeeds();
+        });
+      }
+      if (wasVisible && !_feeds.any((feed) => feed.id == activeId)) {
+        _selectFeed(_feeds.first);
+      }
+    }
+    if (_activeFeed.id != (_routeFeed ?? _feeds.first).id) {
+      _replaceFeedLocation();
+    }
   }
 
   ScrollController _controllerFor(String craftType) =>
@@ -386,7 +508,7 @@ class _HomePageState extends ConsumerState<HomePage>
       );
 
   ScrollController get _activeScrollController =>
-      _controllerFor(_feeds[_selectedFeedIndex].id);
+      _controllerFor(_activeFeed.id);
 
   void _updateScrollThreshold() {
     final controller = _activeScrollController;
@@ -438,7 +560,7 @@ class _HomePageState extends ConsumerState<HomePage>
   }
 
   Future<void> _openFilters() async {
-    final craftType = _feeds[_selectedFeedIndex].craftType;
+    final craftType = _activeFeed.craftType;
     if (craftType == null) return;
     final filters = await responsiveModalNavigator(context)
         .push<ProjectBrowseFilters>(
@@ -473,16 +595,22 @@ class _HomeFeedTabBar extends StatelessWidget {
   const new({
     required this.controller,
     required this.feeds,
+    required this.showingHiddenFeed,
+    required this.onTap,
   });
 
   final TabController controller;
   final List<HomeFeedDefinition> feeds;
+  final bool showingHiddenFeed;
+  final ValueChanged<int> onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final swatches = theme.extension<BrandSwatchTheme>()!;
     final spacing = theme.extension<SpacingTheme>() ?? const SpacingTheme();
+    final barPadding = EdgeInsets.symmetric(horizontal: spacing.sp2);
     return SizedBox(
       height: 48,
       child: ColoredBox(
@@ -490,50 +618,56 @@ class _HomeFeedTabBar extends StatelessWidget {
         child: Column(
           children: [
             Expanded(
-              child: TabBar(
-                controller: controller,
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                padding: EdgeInsets.symmetric(horizontal: spacing.sp2),
-                tabs: [
-                  for (final option in feeds)
-                    Tab(
-                      child: switch (option.craftType) {
-                        '' => Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(CraftskyIcons.home, size: 18),
-                            const SizedBox(width: 6),
-                            Text(option.label!),
-                          ],
-                        ),
-                        final craft? => CraftIconLabel(
-                          craft: craft,
-                          label: option.label!,
-                        ),
-                        null => Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              option.source == HomeFeedSource.extendedNetwork
-                                  ? CraftskyIcons.extendedNetwork
-                                  : CraftskyIcons.people,
-                              size: 18,
+              child: showingHiddenFeed
+                  ? SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: barPadding,
+                      child: Semantics(
+                        role: SemanticsRole.tabBar,
+                        container: true,
+                        explicitChildNodes: true,
+                        child: DefaultTextStyle.merge(
+                          style: theme.tabBarTheme.unselectedLabelStyle,
+                          child: IconTheme.merge(
+                            data: IconThemeData(
+                              color: theme.tabBarTheme.unselectedLabelColor,
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              option.source == HomeFeedSource.extendedNetwork
-                                  ? AppLocalizations.of(context)
-                                        .homeExtendedNetworkTab
-                                  : AppLocalizations.of(context)
-                                        .homeFollowingTab,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final (index, feed) in feeds.indexed)
+                                  MergeSemantics(
+                                    child: InkWell(
+                                      onTap: () => onTap(index),
+                                      child: Semantics(
+                                        role: SemanticsRole.tab,
+                                        selected: false,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                          ),
+                                          child: _tabLabel(feed, l10n),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
-                      },
+                      ),
+                    )
+                  : TabBar(
+                      controller: controller,
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      onTap: onTap,
+                      padding: barPadding,
+                      tabs: [
+                        for (final feed in feeds)
+                          Tab(child: _tabLabel(feed, l10n)),
+                      ],
                     ),
-                ],
-              ),
             ),
             const CraftskyDivider(),
           ],
@@ -541,6 +675,26 @@ class _HomeFeedTabBar extends StatelessWidget {
       ),
     );
   }
+
+  Widget _tabLabel(HomeFeedDefinition feed, AppLocalizations l10n) =>
+      switch (feed.craftType) {
+        '' || null => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              switch (feed.source) {
+                HomeFeedSource.following => CraftskyIcons.people,
+                HomeFeedSource.extendedNetwork => CraftskyIcons.extendedNetwork,
+                HomeFeedSource.projects => CraftskyIcons.home,
+              },
+              size: 18,
+            ),
+            const SizedBox(width: 6),
+            Text(homeFeedLabel(feed, l10n)),
+          ],
+        ),
+        final craft => CraftIconLabel(craft: craft, label: feed.label!),
+      };
 }
 
 class _ProjectTabScrollView extends ConsumerStatefulWidget {

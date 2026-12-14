@@ -14,14 +14,26 @@ import (
 	"social.craftsky/appview/internal/chatdb"
 )
 
+var errMessageLookupIncomplete = errors.New("private message lookup has more pages")
+
+func invalidConversation(err error) bool {
+	var provider *atclient.APIError
+	return errors.As(err, &provider) && provider.StatusCode == 400 && provider.Name == "InvalidConvo"
+}
+
+func conversationUnavailable(err error) bool {
+	var provider *atclient.APIError
+	return invalidConversation(err) || errors.As(err, &provider) &&
+		(provider.StatusCode == 403 || provider.StatusCode == 404 || provider.StatusCode == 410)
+}
+
 func currentConversation(ctx context.Context, transport *Transport, owner syntax.DID, id ConversationID) (*upstream.ConvoDefs_ConvoView, error) {
 	if !validOpaqueID(string(id)) {
 		return nil, ErrInaccessibleConversation
 	}
 	var response upstream.ConvoGetConvo_Output
 	if err := transport.Query(ctx, "chat.bsky.convo.getConvo", map[string]any{"convoId": string(id)}, &response); err != nil {
-		var provider *atclient.APIError
-		if errors.As(err, &provider) && (provider.StatusCode == 403 || provider.StatusCode == 404 || provider.StatusCode == 410) {
+		if conversationUnavailable(err) {
 			return nil, errors.Join(ErrInaccessibleConversation, err)
 		}
 		return nil, err
@@ -48,34 +60,62 @@ func (service *Service) supportedConversation(ctx context.Context, transport *Tr
 }
 
 func currentMessage(ctx context.Context, transport *Transport, conversation ConversationID, messageID MessageID, pageHint string) (*upstream.ConvoDefs_MessageView, error) {
+	maxPages := 5
+	if pageHint != "" {
+		maxPages = 1
+	}
+	message, err := findCurrentMessage(ctx, transport, conversation, messageID, pageHint, maxPages)
+	if errors.Is(err, errMessageLookupIncomplete) {
+		return nil, ErrInaccessibleConversation
+	}
+	return message, err
+}
+
+// A zero page limit lets background delivery use its existing deadline.
+func findCurrentMessage(ctx context.Context, transport *Transport, conversation ConversationID, messageID MessageID, cursor string, maxPages int) (*upstream.ConvoDefs_MessageView, error) {
 	if !validOpaqueID(string(messageID)) {
 		return nil, ErrInaccessibleConversation
 	}
-	cursor := pageHint
-	budget := 5
-	if pageHint != "" {
-		budget = 1
-	}
-	for range budget {
+	seen := make(map[string]struct{})
+	for pageIndex := 0; maxPages == 0 || pageIndex < maxPages; pageIndex++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		params := map[string]any{"convoId": string(conversation), "limit": int64(100)}
 		if cursor != "" {
+			seen[cursor] = struct{}{}
 			params["cursor"] = cursor
 		}
 		var page upstream.ConvoGetMessages_Output
 		if err := transport.Query(ctx, "chat.bsky.convo.getMessages", params, &page); err != nil {
+			if conversationUnavailable(err) {
+				return nil, errors.Join(ErrInaccessibleConversation, err)
+			}
 			return nil, err
 		}
+		if page.Messages == nil || len(page.Messages) > 100 {
+			return nil, ErrProviderResponse
+		}
 		for _, item := range page.Messages {
-			if item != nil && item.ConvoDefs_MessageView != nil && item.ConvoDefs_MessageView.Id == string(messageID) {
+			if item == nil {
+				continue
+			}
+			if item.ConvoDefs_MessageView != nil && item.ConvoDefs_MessageView.Id == string(messageID) {
 				return item.ConvoDefs_MessageView, nil
 			}
+			if item.ConvoDefs_DeletedMessageView != nil && item.ConvoDefs_DeletedMessageView.Id == string(messageID) {
+				return nil, ErrInaccessibleConversation
+			}
 		}
-		if page.Cursor == nil || *page.Cursor == "" || *page.Cursor == cursor {
-			break
+		if page.Cursor == nil || *page.Cursor == "" {
+			return nil, ErrInaccessibleConversation
 		}
 		cursor = *page.Cursor
+		if _, repeated := seen[cursor]; repeated || len(cursor) > 8192 {
+			return nil, ErrProviderResponse
+		}
 	}
-	return nil, ErrInaccessibleConversation
+	return nil, errMessageLookupIncomplete
 }
 
 func (service *Service) Report(ctx context.Context, info auth.AuthInfo, id uuid.UUID, conversationID ConversationID, messageID MessageID, reasonType string, reason *string) (OperationReceipt, error) {

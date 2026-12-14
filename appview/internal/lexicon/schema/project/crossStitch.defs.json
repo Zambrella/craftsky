@@ -1,0 +1,19 @@
+{
+  "lexicon": 1,
+  "id": "social.craftsky.project.crossStitch.defs",
+  "description": "Item tokens suggested for cross-stitch projects.",
+  "defs": {
+    "greetingCard": {
+      "type": "token",
+      "description": "A greeting card featuring cross-stitch."
+    },
+    "biscornu": {
+      "type": "token",
+      "description": "A small padded shape assembled from offset stitched squares, often used as a pincushion."
+    },
+    "scissorFob": {
+      "type": "token",
+      "description": "A stitched charm attached to a pair of scissors."
+    }
+  }
+}

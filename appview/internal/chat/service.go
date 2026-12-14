@@ -24,6 +24,7 @@ type ServiceOptions struct {
 	Sessions   SessionRunner
 	Transport  TransportFactory
 	Operations *OperationLedger
+	Enricher   *MessageEnricher
 	Now        func() time.Time
 }
 type Service struct {
@@ -31,6 +32,7 @@ type Service struct {
 	sessions   SessionRunner
 	transport  TransportFactory
 	operations *OperationLedger
+	enricher   *MessageEnricher
 	now        func() time.Time
 }
 
@@ -45,7 +47,7 @@ func NewService(options ServiceOptions) (*Service, error) {
 	if options.Now == nil {
 		options.Now = time.Now
 	}
-	return &Service{store: options.Store, sessions: options.Sessions, transport: options.Transport, operations: options.Operations, now: options.Now}, nil
+	return &Service{store: options.Store, sessions: options.Sessions, transport: options.Transport, operations: options.Operations, enricher: options.Enricher, now: options.Now}, nil
 }
 
 func (service *Service) withRPC(ctx context.Context, info auth.AuthInfo, methods []syntax.NSID, operation func(context.Context, *Transport) error) error {

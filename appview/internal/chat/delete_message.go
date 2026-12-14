@@ -21,7 +21,12 @@ func (service *Service) DeleteMessage(ctx context.Context, info auth.AuthInfo, i
 		if err != nil {
 			return err
 		}
-		if _, err := service.supportedConversation(ctx, transport, info.DID, id); err != nil {
+		conversation, err := service.supportedConversation(ctx, transport, info.DID, id)
+		if err != nil {
+			return err
+		}
+		peer, err := directPeer(info.DID, conversation)
+		if err != nil {
 			return err
 		}
 		var hint string
@@ -39,7 +44,7 @@ func (service *Service) DeleteMessage(ctx context.Context, info auth.AuthInfo, i
 		if err != nil {
 			return err
 		}
-		if current.Sender == nil || current.Sender.Did != info.DID.String() || ValidateMessageText(current.Text) != nil {
+		if current.Sender == nil || (current.Sender.Did != info.DID.String() && current.Sender.Did != peer.String()) {
 			return ErrInaccessibleConversation
 		}
 		var deleted upstream.ConvoDefs_DeletedMessageView
@@ -48,7 +53,7 @@ func (service *Service) DeleteMessage(ctx context.Context, info auth.AuthInfo, i
 		}
 		before, beforeErr := time.Parse(time.RFC3339Nano, current.SentAt)
 		after, afterErr := time.Parse(time.RFC3339Nano, deleted.SentAt)
-		if deleted.Id != string(message) || deleted.Rev == "" || len(deleted.Rev) > 512 || deleted.Sender == nil || deleted.Sender.Did != info.DID.String() || beforeErr != nil || afterErr != nil || !before.Equal(after) {
+		if deleted.Id != string(message) || deleted.Rev == "" || len(deleted.Rev) > 512 || deleted.Sender == nil || deleted.Sender.Did != current.Sender.Did || beforeErr != nil || afterErr != nil || !before.Equal(after) {
 			return ErrProviderResponse
 		}
 		return nil

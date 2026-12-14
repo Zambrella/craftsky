@@ -1,0 +1,61 @@
+{
+  "lexicon": 1,
+  "id": "social.craftsky.project.crossStitch",
+  "description": "Cross-stitch fields in the open project details union.",
+  "defs": {
+    "details": {
+      "type": "object",
+      "description": "Optional item details for a Cross-stitch project.",
+      "properties": {
+        "projectType": {
+          "type": "string",
+          "maxLength": 100,
+          "maxGraphemes": 100,
+          "description": "Optional category for the item made. Choose Other when no listed category fits.",
+          "knownValues": [
+            "social.craftsky.project.defs#decorativePiece",
+            "social.craftsky.project.defs#homeGoods",
+            "social.craftsky.project.defs#garment",
+            "social.craftsky.project.defs#accessory",
+            "social.craftsky.project.defs#alteration",
+            "social.craftsky.project.defs#other"
+          ]
+        },
+        "projectSubtype": {
+          "type": "string",
+          "maxLength": 100,
+          "maxGraphemes": 100,
+          "description": "Optional item name within the selected project type. Store a known subtype identifier or a short author-supplied name. Custom names may be used with Other or any listed type.",
+          "knownValues": [
+            "social.craftsky.project.embroidery.defs#hoopedFramedPicture",
+            "social.craftsky.project.embroidery.defs#wallHanging",
+            "social.craftsky.project.embroidery.defs#sampler",
+            "social.craftsky.project.embroidery.defs#ornament",
+            "social.craftsky.project.embroidery.defs#freestandingPiece",
+            "social.craftsky.project.crossStitch.defs#greetingCard",
+            "social.craftsky.project.embroidery.defs#cushion",
+            "social.craftsky.project.embroidery.defs#tableLinen",
+            "social.craftsky.project.embroidery.defs#towel",
+            "social.craftsky.project.embroidery.defs#pincushion",
+            "social.craftsky.project.sewing.defs#coaster",
+            "social.craftsky.project.crossStitch.defs#biscornu",
+            "social.craftsky.project.embroidery.defs#top",
+            "social.craftsky.project.embroidery.defs#coatJacket",
+            "social.craftsky.project.embroidery.defs#patchBadge",
+            "social.craftsky.project.embroidery.defs#bagPouch",
+            "social.craftsky.project.embroidery.defs#jewelry",
+            "social.craftsky.project.embroidery.defs#bookmark",
+            "social.craftsky.project.embroidery.defs#needleCase",
+            "social.craftsky.project.crossStitch.defs#scissorFob",
+            "social.craftsky.project.embroidery.defs#repair"
+          ]
+        },
+        "legacyEmbroidery": {
+          "type": "ref",
+          "ref": "social.craftsky.project.embroidery#details",
+          "description": "Legacy: Original Embroidery details retained when converting a project that contains saved methods or other detail data."
+        }
+      }
+    }
+  }
+}

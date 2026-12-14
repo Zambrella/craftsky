@@ -92,6 +92,8 @@ abstract final class CraftskyIcons {
   static const IconData pinned = PhosphorIconsFill.pushPin;
   static const IconData play = PhosphorIconsFill.playCircle;
   static const IconData video = PhosphorIconsRegular.videoCamera;
+  static const IconData visibility = PhosphorIconsRegular.eye;
+  static const IconData visibilityOff = PhosphorIconsRegular.eyeSlash;
   static const IconData previous = PhosphorIconsRegular.caretLeft;
   static const IconData privacy = PhosphorIconsRegular.shieldCheck;
   static const IconData privacySettings = PhosphorIconsRegular.lockKey;
@@ -105,8 +107,10 @@ abstract final class CraftskyIcons {
   static const IconData projectsSelected = PhosphorIconsFill.notebook;
   static const IconData publish = PhosphorIconsRegular.uploadSimple;
   static const IconData quote = PhosphorIconsRegular.quotes;
+  static const IconData reaction = PhosphorIconsRegular.smiley;
   static const IconData refresh = PhosphorIconsRegular.arrowsClockwise;
   static const IconData reorder = PhosphorIconsRegular.dotsSixVertical;
+  static const IconData reply = PhosphorIconsRegular.arrowBendUpLeft;
   static const IconData repost = PhosphorIconsRegular.repeat;
   static const IconData report = PhosphorIconsRegular.flag;
   static const IconData saved = PhosphorIconsFill.bookmark;

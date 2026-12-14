@@ -639,6 +639,7 @@
 					></label
 				><label
 					>Bio<textarea
+						spellcheck="true"
 						name="description"
 						bind:value={description}
 						maxlength="2560"
@@ -869,6 +870,7 @@
 		>
 		<label
 			>Title (optional)<input
+				spellcheck="true"
 				name="linkTitle"
 				bind:value={linkTitle}
 				oninput={() => (linkError = '')}

@@ -275,6 +275,39 @@ test('publication field errors stay inline while uncertain writes retain recover
 	).toBeVisible();
 });
 
+test('project publish rejection names a field in the closed details editor', async ({
+	page
+}) => {
+	await page.route('**/api/appview/v1/posts', (route) =>
+		route.fulfill({
+			status: 422,
+			json: {
+				error: 'validation_failed',
+				message: 'validation failed',
+				fields: {
+					'project.details.projectSubtype': 'Check the length of this text.'
+				}
+			}
+		})
+	);
+	await page.goto('/compose/project');
+	await page.getByRole('combobox', { name: 'Primary craft required' }).click();
+	await page.getByRole('option', { name: 'Sewing', exact: true }).click();
+	await page.getByRole('combobox', { name: 'Status required' }).click();
+	await page.getByRole('option', { name: 'Finished', exact: true }).click();
+	const description = page.getByLabel('Project description');
+	await description.fill('A project description');
+	await page.getByRole('button', { name: 'Post', exact: true }).click();
+
+	await expect(
+		page.getByText('Project subtype: Check the length of this text.', {
+			exact: false
+		})
+	).toBeVisible();
+	await expect(description).toHaveValue('A project description');
+	await expect(description).toBeEditable();
+});
+
 test('an invalid project craft picker has only the input error border', async ({
 	page
 }) => {

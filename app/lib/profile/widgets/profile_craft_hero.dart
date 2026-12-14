@@ -71,6 +71,9 @@ class ProfileCraftHero extends StatelessWidget {
         final chipContext = direction == HeroFlightDirection.push ? to : from;
         final iconContext = direction == HeroFlightDirection.push ? from : to;
         final chip = (chipContext.widget as Hero).child as _CraftHeroContent;
+        // Interrupted flights can pair two compact icons. Neither has a chip.
+        final label = chip.label;
+        if (label == null) return chip.child;
         final theme = Theme.of(chipContext);
         final spacing = theme.extension<SpacingTheme>()!;
         final radius = theme.extension<RadiusTheme>()!.rPill;
@@ -139,7 +142,7 @@ class ProfileCraftHero extends StatelessWidget {
                                   child: Opacity(
                                     opacity: appearance,
                                     child: Text(
-                                      chip.label!,
+                                      label,
                                       textScaler: textScaler,
                                       maxLines: 1,
                                       softWrap: false,

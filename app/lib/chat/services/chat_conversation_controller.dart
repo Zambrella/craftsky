@@ -54,6 +54,11 @@ final class ChatConversationController extends ChangeNotifier {
   ChatDraft draft = const ChatDraft.empty();
   final _confirmedOutgoing = <ChatOperationId, ChatOutgoingMessage>{};
   final _deletedMessages = <ChatMessageId>{};
+  final _reacting = <ChatMessageId>{};
+  final _reactionEdits = <ChatMessageId, int>{};
+  int _reactionVersion = 0;
+  int _historyPageVersion = 0;
+  ({int revision, int pageVersion})? _olderHistoryReconciliation;
 
   List<ChatOutgoingMessage> get outgoingMessages =>
       !_current || conversation == null
@@ -197,6 +202,8 @@ final class ChatConversationController extends ChangeNotifier {
       history = const ChatHistory.empty();
       _confirmedOutgoing.clear();
       _deletedMessages.clear();
+      _reactionEdits.clear();
+      _olderHistoryReconciliation = null;
       _historyGaps.clear();
       _lastRead = null;
       _pendingPresented = null;
@@ -206,6 +213,25 @@ final class ChatConversationController extends ChangeNotifier {
 
   bool get canSend =>
       _current && !busy && conversation?.canSend == true && draft.canSend;
+
+  bool get canInteract =>
+      _current &&
+      !busy &&
+      !loading &&
+      !left &&
+      conversation?.bucket == ChatBucket.accepted &&
+      conversation?.canSend == true;
+
+  bool isReacting(ChatMessageId id) => _reacting.contains(id);
+
+  ChatMessage? _message(ChatMessageId id) =>
+      history.messages.where((message) => message.id == id).firstOrNull;
+
+  ChatMessageQuote? quote(ChatMessageId id) {
+    if (_deletedMessages.contains(id)) return ChatMessageQuote.deleted(id);
+    final message = _message(id);
+    return message == null ? null : ChatMessageQuote.fromMessage(message);
+  }
 
   bool get canSendAgain {
     final attempt = draft.pending;
@@ -280,13 +306,16 @@ final class ChatConversationController extends ChangeNotifier {
     final cursor = history.cursor;
     if (!_current || loading || loadingOlder || cursor == null) return;
     final epoch = _contentEpoch;
+    final reactionVersion = _reactionVersion;
     _publish(() => loadingOlder = true);
     try {
-      final page = await _operation.step(
+      final response = await _operation.step(
         () => _repository.history(id, cursor: cursor),
       );
       if (epoch != _contentEpoch) return;
+      final page = _withoutStaleReactions(response, reactionVersion);
       _publish(() {
+        if (page.items.isNotEmpty) _historyPageVersion++;
         if (history.cursor != cursor) {
           // A newer refresh owns the continuation. The delayed older content
           // can still merge, but must not skip that newly discovered interval.
@@ -337,19 +366,44 @@ final class ChatConversationController extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh({bool afterCurrent = false}) async {
+  ChatMessagePage _withoutStaleReactions(ChatMessagePage page, int version) =>
+      version == _reactionVersion
+      ? page
+      : ChatMessagePage(
+          items: [
+            for (final message in page.items)
+              if (message.kind == ChatMessageKind.deleted ||
+                  (_reactionEdits[message.id] ?? 0) <= version)
+                message
+              else
+                ?_message(message.id),
+          ],
+          cursor: page.cursor,
+        );
+
+  Future<void> refresh({
+    bool afterCurrent = false,
+    int? contentRevision,
+  }) async {
     if (!_current || loading || left) return;
     if (_refreshCompletion case final pending?) {
       if (afterCurrent) {
         await pending.future;
-        await refresh();
+        await refresh(contentRevision: contentRevision);
       }
       return;
     }
     final completion = Completer<void>();
     _refreshCompletion = completion;
     final epoch = _contentEpoch;
+    final reactionVersion = _reactionVersion;
     final previous = conversation;
+    final loaded = history.messages;
+    // A pagination request can complete with older data during this refresh.
+    // Reconcile the span captured here, including when the revision stays put.
+    final reconciliation = contentRevision == null
+        ? null
+        : (revision: contentRevision, pageVersion: _historyPageVersion);
     _publish(() => refreshing = true);
     try {
       final details = await _operation.step(() => _repository.details(id));
@@ -364,9 +418,57 @@ final class ChatConversationController extends ChangeNotifier {
             allowed: conversation!.canSend && details.conversation.canSend,
           );
         }
-        _mergeNewest(details.messages);
+        _mergeNewest(_withoutStaleReactions(details.messages, reactionVersion));
         failed = false;
       });
+      if (loaded.isNotEmpty &&
+          reconciliation != null &&
+          reconciliation != _olderHistoryReconciliation) {
+        final oldestLoaded = loaded.first;
+        final loadedIds = {for (final message in loaded) message.id};
+        var oldestFetched = details.messages.items.firstOrNull;
+        var cursor = details.messages.cursor;
+        final visited = <ChatCursor>{};
+        // A change can affect any loaded message. Revalidate through the
+        // cached boundary, and leave the user's pagination cursor intact.
+        while (cursor != null &&
+            (oldestFetched == null ||
+                _compareMessage(oldestFetched, oldestLoaded) > 0) &&
+            visited.add(cursor)) {
+          final after = cursor;
+          final response = await _operation.step(
+            () => _repository.history(id, cursor: after),
+          );
+          if (epoch != _contentEpoch || !_current) return;
+          cursor = response.cursor;
+          final nextOldest = response.items.firstOrNull;
+          final page = _withoutStaleReactions(response, reactionVersion);
+          _publish(() {
+            history = history.merge(
+              ChatMessagePage(
+                items: [
+                  for (final message in page.items)
+                    if (loadedIds.contains(message.id)) message,
+                ],
+                cursor: history.cursor,
+              ),
+            );
+          });
+          // AppView wraps each provider cursor in a new token. Also stop if
+          // the provider returns a page that makes no chronological progress.
+          if (nextOldest == null ||
+              (oldestFetched != null &&
+                  _compareMessage(nextOldest, oldestFetched) >= 0)) {
+            break;
+          }
+          oldestFetched = nextOldest;
+        }
+        if (cursor == null ||
+            (oldestFetched != null &&
+                _compareMessage(oldestFetched, oldestLoaded) <= 0)) {
+          _olderHistoryReconciliation = reconciliation;
+        }
+      }
     } on AccountOperationDiscarded {
       return;
     } on Object catch (error, stack) {
@@ -435,15 +537,57 @@ final class ChatConversationController extends ChangeNotifier {
         await _repository.setMuted(id, muted: muted);
       });
 
+  Future<void> setReaction(
+    ChatMessageId messageId,
+    String value, {
+    bool? active,
+  }) async {
+    if (!canInteract || isReacting(messageId) || !isValidReaction(value)) {
+      return;
+    }
+    final message = _message(messageId);
+    if (message == null || message.kind != ChatMessageKind.text) return;
+    final alreadyActive = message.reactions.any(
+      (reaction) =>
+          reaction.value == value && reaction.senderDid == account.did,
+    );
+    final desired = active ?? !alreadyActive;
+    if (desired == alreadyActive) return;
+    final epoch = _contentEpoch;
+    _publish(() => _reacting.add(messageId));
+    try {
+      final updated = await _operation.step(
+        () => _repository.setReaction(
+          id,
+          messageId,
+          value: value,
+          active: desired,
+        ),
+      );
+      if (epoch != _contentEpoch) return;
+      _publish(() {
+        _reactionEdits[messageId] = ++_reactionVersion;
+        history = history.merge(
+          ChatMessagePage(items: [updated], cursor: history.cursor),
+        );
+        failed = false;
+      });
+      unawaited(_sharedChanged());
+    } on AccountOperationDiscarded {
+      return;
+    } on Object catch (error, stack) {
+      _contentFailure(error, stack, 'reaction', epoch);
+    } finally {
+      _publish(() => _reacting.remove(messageId));
+    }
+  }
+
   Future<bool> deleteMessage(ChatMessageId messageId) async {
     if (!_current || busy || loading || left || conversation == null) {
       return false;
     }
-    final message = history.messages
-        .where((message) => message.id == messageId)
-        .firstOrNull;
-    if (message?.kind != ChatMessageKind.text ||
-        message?.senderDid != account.did) {
+    final message = _message(messageId);
+    if (message?.kind != ChatMessageKind.text) {
       return false;
     }
     final epoch = _contentEpoch;
@@ -500,7 +644,21 @@ final class ChatConversationController extends ChangeNotifier {
     if (!_current || !_draftLoaded) return;
     // Treat input as an edit of the visible composer, including typing the
     // same text as the pending message into the newly cleared input.
-    _publish(() => draft = draft.edit(draft.composerText).edit(text));
+    _publish(() {
+      draft = draft
+          .setReplyTo(draft.composerReplyTo)
+          .edit(draft.composerText)
+          .edit(text);
+    });
+  }
+
+  void setReplyTo(ChatMessageId? id) {
+    if (!canInteract ||
+        !_draftLoaded ||
+        (id != null && _message(id)?.kind != ChatMessageKind.text)) {
+      return;
+    }
+    _publish(() => draft = draft.setReplyTo(id));
   }
 
   Future<bool> _persist(ChatDraft snapshot, {bool reportFailure = true}) async {
@@ -536,8 +694,11 @@ final class ChatConversationController extends ChangeNotifier {
     try {
       if (await _persist(const ChatDraft.empty())) {
         _publish(() {
-          final text = draft.revision == attempt.revision ? '' : draft.text;
-          draft = draft.releaseAttempt().edit(text);
+          final sameRevision = draft.revision == attempt.revision;
+          draft = draft
+              .releaseAttempt()
+              .edit(sameRevision ? '' : draft.text)
+              .setReplyTo(sameRevision ? null : draft.replyTo);
         });
       }
     } finally {
@@ -592,8 +753,13 @@ final class ChatConversationController extends ChangeNotifier {
     }
     if (!_current || epoch != _contentEpoch || conversation == null) return;
     try {
+      final reactionVersion = _reactionVersion;
       final page = await _operation.step(() => _repository.history(id));
-      if (epoch == _contentEpoch) _publish(() => _mergeNewest(page));
+      if (epoch == _contentEpoch) {
+        _publish(
+          () => _mergeNewest(_withoutStaleReactions(page, reactionVersion)),
+        );
+      }
     } on AccountOperationDiscarded {
       return;
     } on Object catch (error, stack) {
@@ -668,7 +834,12 @@ final class ChatConversationController extends ChangeNotifier {
     }
     try {
       final result = await _operation.step(
-        () => _repository.send(id, operationId, attempt.text),
+        () => _repository.send(
+          id,
+          operationId,
+          attempt.text,
+          replyTo: attempt.replyTo,
+        ),
       );
       ChatConversation? updated;
       _publish(() {

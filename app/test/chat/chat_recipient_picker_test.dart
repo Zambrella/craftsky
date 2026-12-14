@@ -452,8 +452,9 @@ class _Chat implements ChatRepository {
   Future<ChatSendResult> send(
     ChatConversationId id,
     ChatOperationId operation,
-    String text,
-  ) async {
+    String text, {
+    ChatMessageId? replyTo,
+  }) async {
     sends++;
     throw StateError('Must not send');
   }

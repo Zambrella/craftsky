@@ -1,0 +1,11 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: queries/home_feed_preferences.sql
+    gen:
+      go:
+        package: homefeeddb
+        out: internal/homefeeddb
+        sql_package: pgx/v5
+        omit_unused_structs: true

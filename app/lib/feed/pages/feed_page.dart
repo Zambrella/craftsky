@@ -42,12 +42,14 @@ class FeedPage extends ConsumerStatefulWidget {
     this.embedded = false,
     this.active = true,
     this.extendedNetwork = false,
+    this.homeReselectTarget = true,
     super.key,
   });
 
   final bool embedded;
   final bool active;
   final bool extendedNetwork;
+  final bool homeReselectTarget;
 
   @override
   ConsumerState<FeedPage> createState() => _FeedPageState();
@@ -68,6 +70,14 @@ class _FeedPageState extends ConsumerState<FeedPage>
   void initState() {
     super.initState();
     _scrollController.addListener(_handleScroll);
+  }
+
+  @override
+  void didUpdateWidget(FeedPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.homeReselectTarget != oldWidget.homeReselectTarget) {
+      _lastHomeReselect = ref.read(feedReselectProvider);
+    }
   }
 
   @override
@@ -93,9 +103,9 @@ class _FeedPageState extends ConsumerState<FeedPage>
     final isCompact = FormFactor.fromWidth(
       MediaQuery.sizeOf(context).width,
     ).isSmall;
-    if (widget.embedded && !widget.extendedNetwork) {
+    if (widget.embedded && widget.homeReselectTarget) {
       final reselection = ref.watch(feedReselectProvider);
-      // The retained Following view can receive the update after it reappears.
+      // A retained Home feed can receive the update after it reappears.
       if (widget.active && reselection != _lastHomeReselect) {
         _lastHomeReselect = reselection;
         WidgetsBinding.instance.addPostFrameCallback((_) => _reselectFeed());

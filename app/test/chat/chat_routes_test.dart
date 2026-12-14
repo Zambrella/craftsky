@@ -773,7 +773,7 @@ void main() {
       expect(find.text('Enable messaging'), findsOneWidget);
       expect(find.byType(Switch), findsOneWidget);
       expect(tester.widget<Switch>(find.byType(Switch)).value, false);
-      expect(find.text('Push notifications'), findsNothing);
+      expect(find.text('CraftSky push notifications'), findsNothing);
       expect(find.text('Who can message me'), findsNothing);
       expect(find.text('Continue with Bluesky'), findsNothing);
       expect(find.textContaining('shared Bluesky inbox'), findsOneWidget);
@@ -875,6 +875,19 @@ class _Repository implements ChatRepository {
     this.enabled = enabled;
     return await status();
   }
+
+  @override
+  Future<ChatNotificationPreferences> notificationPreferences() async =>
+      const ChatNotificationPreferences(
+        chat: ChatNotificationRule(
+          include: ChatNotificationAudience.all,
+          push: true,
+        ),
+        chatRequest: ChatNotificationRule(
+          include: ChatNotificationAudience.all,
+          push: true,
+        ),
+      );
 
   @override
   Future<bool> pushPreference() async {

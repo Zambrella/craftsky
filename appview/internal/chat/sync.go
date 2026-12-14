@@ -328,8 +328,7 @@ func (worker *Synchronizer) pollClaim(ctx context.Context, owner syntax.DID, con
 		stage = "get_log"
 		var raw json.RawMessage
 		if err := transport.Query(ctx, "chat.bsky.convo.getLog", map[string]any{"cursor": cursor}, &raw); err != nil {
-			var apiError *atclient.APIError
-			if errors.As(err, &apiError) && apiError.StatusCode == 400 && (apiError.Name == "InvalidCursor" || apiError.Name == "CursorExpired") {
+			if invalidProviderCursor(err) {
 				phase = "recoveryHead"
 				if !recoveryID.Valid {
 					recoveryID = dbUUID(uuid.New())
@@ -357,12 +356,19 @@ func (worker *Synchronizer) pollClaim(ctx context.Context, owner syntax.DID, con
 			// Even a now-inaccessible conversation may be present in a
 			// client's inbox and need revalidation.
 			contentChanged = contentChanged || event.Kind != "unknown"
+			if event.Kind == "reaction" || (event.Kind == "reactionAdd" &&
+				(!connection.PushEnabled || worker.service.operations == nil || event.MessageID == "" || event.ReactionTarget != owner ||
+					event.SenderDID == owner || event.SenderDID == "" || event.ReactionAt == "")) {
+				// Every reaction refreshes active views. Only incoming reactions
+				// to the owner's messages can qualify for a push.
+				cursor = event.Revision
+				continue
+			}
 			if event.Kind != "unknown" && event.Kind != "leave" {
 				stage = "get_conversation"
 				view, err := worker.service.supportedConversation(ctx, transport, owner, event.ConversationID)
-				var apiError *atclient.APIError
 				switch {
-				case errors.Is(err, ErrInaccessibleConversation), errors.As(err, &apiError) && apiError.StatusCode == 404:
+				case errors.Is(err, ErrInaccessibleConversation):
 				case err != nil:
 					return err
 				default:
@@ -373,7 +379,11 @@ func (worker *Synchronizer) pollClaim(ctx context.Context, owner syntax.DID, con
 						return err
 					}
 					observation.conversation = view
-					observation.eligible = !blocked && !view.Muted && view.UnreadCount > 0 && event.SenderDID == peer && connection.PushEnabled
+					pushEligible := !blocked && !view.Muted && event.SenderDID == peer && connection.PushEnabled
+					observation.eligible = pushEligible && view.UnreadCount > 0
+					if event.Kind == "reactionAdd" {
+						observation.eligible = pushEligible && !conversationHasBlock(view) && *view.Status == "accepted"
+					}
 				}
 			}
 			observations = append(observations, observation)
@@ -493,6 +503,17 @@ func (worker *Synchronizer) recordObservation(ctx context.Context, q *chatdb.Que
 	if err != nil {
 		return err
 	}
+	if observation.event.Kind == "reactionAdd" {
+		if !baseline && !recoveryID.Valid && observation.eligible && !conversation.LeftByOwner {
+			return q.InsertChatNotification(ctx, chatdb.InsertChatNotificationParams{
+				OwnerDid: owner.String(), ID: dbUUID(uuid.New()),
+				LogicalKey: worker.service.operations.reactionNotificationKey(owner, observation.event),
+				Kind:       "reaction", ConversationID: view.Id, MessageID: string(observation.event.MessageID),
+				MessagingGeneration: generation, OpenReference: dbUUID(uuid.New()),
+			})
+		}
+		return nil
+	}
 	if observation.event.Kind == "accept" && *view.Status == "accepted" {
 		if err := q.MarkChatConversationAccepted(ctx, chatdb.MarkChatConversationAcceptedParams{OwnerDid: owner.String(), ConversationID: view.Id}); err != nil {
 			return err
@@ -541,9 +562,15 @@ func (worker *Synchronizer) recordObservation(ctx context.Context, q *chatdb.Que
 			return err
 		}
 	}
-	logical, _ := json.Marshal([]string{kind, view.Id, key})
 	// These are operational IDs, never message/report prose. A stable digest
 	// preserves lifetime uniqueness after full routing detail expires.
+	logical, _ := json.Marshal([]string{kind, view.Id, key})
 	digest := sha256.Sum256(logical)
 	return q.InsertChatNotification(ctx, chatdb.InsertChatNotificationParams{OwnerDid: owner.String(), ID: dbUUID(uuid.New()), LogicalKey: "sha256:" + hex.EncodeToString(digest[:]), Kind: kind, ConversationID: view.Id, MessageID: messageID, MessagingGeneration: generation, OpenReference: dbUUID(uuid.New())})
+}
+
+func invalidProviderCursor(err error) bool {
+	var provider *atclient.APIError
+	return errors.As(err, &provider) && provider.StatusCode == 400 &&
+		(provider.Name == "InvalidCursor" || provider.Name == "CursorExpired")
 }

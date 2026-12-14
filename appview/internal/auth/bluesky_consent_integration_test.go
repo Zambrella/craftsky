@@ -216,7 +216,7 @@ func TestBlueskyConsentMigrationRollbackKeepsOrdinaryRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, direction := range []string{"down", "up"} {
-		path := "000142_bluesky_cross_post_consent." + direction + ".sql"
+		path := "000145_bluesky_cross_post_consent." + direction + ".sql"
 		migration, err := testdb.ReadMigration(path)
 		if err != nil {
 			t.Fatal(err)

@@ -306,7 +306,7 @@ FROM due WHERE delivery.owner_did=due.owner_did AND delivery.id=due.id
 RETURNING delivery.*;
 
 -- name: ChatDeliveryMetadata :one
-SELECT notification.kind,notification.conversation_id,notification.message_id,
+SELECT notification.kind,notification.conversation_id,notification.message_id,notification.logical_key,
  notification.messaging_generation,notification.open_reference,notification.state,
  subscription.installation_id,subscription.routing_id,installation.fcm_token,installation.platform,
  (subscription.active AND installation.active AND account.enabled AND account.push_enabled

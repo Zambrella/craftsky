@@ -32,8 +32,21 @@
 	import { craftFeeds, craftKey } from './craft-feeds';
 	import { craftIconMask } from './craft-icons';
 	import { craftChoice } from '../composer/project-options';
-	let { api, did }: { api: CraftskyAPI; did?: string } = $props();
+	import { extendedNetworkFeed, type HomeFeedDefinition } from './home-feeds';
+	let {
+		api,
+		did,
+		memberSelection,
+		memberTabs
+	}: {
+		api: CraftskyAPI;
+		did?: string;
+		memberSelection?: { id: string; craft?: string };
+		memberTabs?: HomeFeedDefinition[];
+	} = $props();
 	const guest = $derived(api.audience === 'guest');
+	const editing = $derived(page.url.pathname.endsWith('/manage'));
+	const filtering = $derived(page.url.pathname.endsWith('/filters'));
 	const tabStripId = 'home-feed-tabs';
 	let tabStrip = $state<HTMLElement>();
 	onNavigate(({ from, to }) => {
@@ -57,19 +70,26 @@
 		followedBy?: Author;
 	};
 	type FeedSnapshot = {
+		id: string;
 		profile?: Profile;
 		items: FeedItem[];
 		cursor: string | null;
 		pages: number;
 	};
-	const historyView = rememberPage<FeedSnapshot>(
-		'feed',
-		'/feed' + page.url.search
-	);
+	// The parent keys this instance by the feed ID and URL query.
+	const selection = untrack(() => memberSelection);
+	const filtersQuery = new URLSearchParams(page.url.search);
+	if (selection) {
+		filtersQuery.delete('craft');
+		filtersQuery.delete('source');
+	}
+	const viewId = (selection?.id ?? 'guest') + ':' + filtersQuery;
+	const historyView = rememberPage<FeedSnapshot>('feed', viewId);
 	const currentProfile = getContext<(() => Profile | undefined) | undefined>(
 		'craftsky-profile'
 	);
-	const snapshot = historyView?.value;
+	const snapshot =
+		historyView?.value?.id === viewId ? historyView.value : undefined;
 	let loadedPages = snapshot?.pages || 0;
 	let disposed = false;
 	let loaded = $state(!!snapshot);
@@ -81,16 +101,31 @@
 		cursor = $state<string | null>(snapshot?.cursor || null);
 	function saveView() {
 		if (loaded)
-			historyView?.save({ profile, items, cursor, pages: loadedPages });
+			historyView?.save({
+				id: viewId,
+				profile,
+				items,
+				cursor,
+				pages: loadedPages
+			});
 	}
-	const requestedCraft = page.url.searchParams.get('craft') || '';
+	const requestedCraft = selection
+		? selection.craft || ''
+		: page.url.searchParams.get('craft') || '';
 	const craft =
 		craftChoice(requestedCraft)?.offered === false ? '' : requestedCraft;
 	const extendedNetwork = $derived(
 		!guest &&
 			!craft &&
-			page.url.searchParams.get('source') === 'extended-network'
+			(memberSelection?.id ?? page.url.searchParams.get('source')) ===
+				extendedNetworkFeed
 	);
+	const craftRoute = $derived.by(() => {
+		const url = new URL(page.url.href);
+		if (craft && !url.searchParams.has('craft'))
+			url.searchParams.set('craft', craft);
+		return url;
+	});
 	const filters = browseFilters(page.url.searchParams);
 	const publications = getContext<Publications | undefined>(
 		publicationsContext
@@ -194,7 +229,13 @@
 				loadedPages = result.pages;
 				loaded = true;
 				if (request)
-					request.save({ profile, items, cursor, pages: loadedPages });
+					request.save({
+						id: viewId,
+						profile,
+						items,
+						cursor,
+						pages: loadedPages
+					});
 				else saveView();
 			},
 			undefined,
@@ -231,19 +272,16 @@
 	});
 </script>
 
-<div
-	bind:this={feedElement}
-	class="feed-content"
-	hidden={page.url.pathname.endsWith('/filters')}
->
+<div bind:this={feedElement} class="feed-content" hidden={filtering || editing}>
 	<div class="workspace-heading">
 		<h1>Home</h1>
-		{#if craft || guest}<div class="heading-actions">
+		<div class="heading-actions">
+			{#if craft || guest}
 				<ChoiceMenu
 					label="Sort projects"
 					appBar
 					value={page.url.searchParams.get('sort') || 'chronological'}
-					url={page.url}
+					url={craftRoute}
 					options={[
 						{ value: 'chronological', label: 'Newest', icon: 'sort' },
 						{ value: 'popular', label: 'Popular', icon: 'growth' }
@@ -260,7 +298,16 @@
 								aria-label="Filters applied"
 							></span>{/if}</button
 					>{/if}
-			</div>{/if}
+			{/if}
+			{#if !guest}
+				<a
+					class="icon-button"
+					href={'/feed/manage' + page.url.search}
+					aria-label="Manage feeds"
+					title="Manage feeds"><Icon name="adjustments" /></a
+				>
+			{/if}
+		</div>
 	</div>
 	<nav
 		id={tabStripId}
@@ -269,28 +316,37 @@
 		use:dragScroll
 		aria-label="Home feeds"
 	>
-		<a
-			href="/feed"
-			aria-current={!craft && !extendedNetwork ? 'page' : undefined}
-			><Icon name={guest ? 'home' : 'users'} size={18} />{guest
-				? 'All crafts'
-				: 'Following'}</a
-		>
-		{#if !guest}<a
-				href="/feed?source=extended-network"
-				aria-current={extendedNetwork ? 'page' : undefined}
-				><Icon name="extendedNetwork" size={18} />Extended network</a
-			>{/if}
-		{#each craftFeeds(currentProfile?.()?.crafts ?? profile?.crafts) as item}{@const key =
-				craftKey(item.id)}{@const icon = craftIconMask(key)}<a
-				href={'/feed?craft=' + encodeURIComponent(item.id)}
-				aria-current={craftKey(craft) === key ? 'page' : undefined}
-				>{#if icon}<span
-						class="feed-craft-icon"
-						style:--craft-icon={icon}
-						aria-hidden="true"
-					></span>{/if}{label(key)}</a
-			>{/each}
+		{#if memberTabs}
+			{#each memberTabs as item (item.id)}
+				{@const icon = item.craft && craftIconMask(item.craft)}
+				<a
+					href={item.href}
+					aria-current={memberSelection?.id === item.id ? 'page' : undefined}
+				>
+					{#if icon}<span
+							class="feed-craft-icon"
+							style:--craft-icon={icon}
+							aria-hidden="true"
+						></span>{:else if item.icon}<Icon
+							name={item.icon}
+							size={18}
+						/>{/if}{item.label}
+				</a>
+			{/each}
+		{:else}<a href="/feed" aria-current={!craft ? 'page' : undefined}
+				><Icon name="home" size={18} />All crafts</a
+			>
+			{#each craftFeeds(currentProfile?.()?.crafts ?? profile?.crafts) as item}{@const key =
+					craftKey(item.id)}{@const icon = craftIconMask(key)}<a
+					href={'/feed?craft=' + encodeURIComponent(item.id)}
+					aria-current={craftKey(craft) === key ? 'page' : undefined}
+					>{#if icon}<span
+							class="feed-craft-icon"
+							style:--craft-icon={icon}
+							aria-hidden="true"
+						></span>{/if}{label(key)}</a
+				>{/each}
+		{/if}
 	</nav>
 
 	<Status
@@ -320,10 +376,10 @@
 						: 'Your feed is quiet.'}
 				icon="home"
 			>
-				{#snippet actions()}{#if extendedNetwork}<a href="/feed">Following</a><a
-							href="/search">Search CraftSky</a
-						>{:else if !craft && !guest}<a href="/settings/instagram"
-							>Connect Instagram</a
+				{#snippet actions()}{#if extendedNetwork}<a
+							href="/feed?source=following">Following</a
+						><a href="/search">Search CraftSky</a>{:else if !craft && !guest}<a
+							href="/settings/instagram">Connect Instagram</a
 						><a href="/search">Search CraftSky</a><a
 							href={'/feed?craft=' +
 								encodeURIComponent(
@@ -335,12 +391,12 @@
 			</EmptyState>{/if}{/each}{#if cursor}<LoadMore
 			loading={work.busy}
 			loadingLabel="Loading more posts"
-			autoLoad={!work.error && !page.url.pathname.endsWith('/filters')}
+			autoLoad={!work.error && !filtering && !editing}
 			pageKey={cursor}
 			onclick={() => load(true)}
 		/>{/if}
 </div>
-{#if page.url.pathname.endsWith('/filters')}<ProjectFiltersPage />{/if}
+{#if filtering}<ProjectFiltersPage {craft} />{/if}
 
 <style>
 	.tabs a {

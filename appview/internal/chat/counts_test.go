@@ -112,6 +112,9 @@ func TestCountsOnlyIncludeCraftskyChatsAndAllPendingRequests(t *testing.T) {
 			body = `{"unreadAcceptedConvos":100,"unreadRequestConvos":100}`
 		case "/xrpc/chat.bsky.convo.listConvos":
 			acceptedCalls++
+			if r.URL.Query().Get("readState") != "unread" {
+				t.Fatal("accepted unread count must use the upstream unread filter")
+			}
 			items := []string{
 				countView("external", "accepted", "did:plc:non-crafter", 9, "", ""),
 				countView("read", "accepted", "did:plc:peer", 0, "", ""),

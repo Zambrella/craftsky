@@ -149,6 +149,16 @@ class SettingsPage extends ConsumerWidget {
           ),
           SettingsRowTile(
             descriptor: const SettingsRowDescriptor(
+              id: SettingsRowId.manageFeeds,
+              kind: SettingsRowKind.disclosure,
+            ),
+            label: l10n.homeManageFeedsTitle,
+            leading: CraftskyIcons.adjustments,
+            onTap: () =>
+                unawaited(const ManageFeedsRoute().push<void>(context)),
+          ),
+          SettingsRowTile(
+            descriptor: const SettingsRowDescriptor(
               id: SettingsRowId.notifications,
               kind: SettingsRowKind.disclosure,
             ),

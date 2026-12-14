@@ -3,6 +3,8 @@ package api
 import (
 	"encoding/json"
 	"strings"
+
+	"social.craftsky/appview/internal/projectcatalog"
 )
 
 // The editable inventory defines which child objects can be changed and which
@@ -45,6 +47,9 @@ var projectDetailEdits = func() map[string]projectDetailEdit {
 				fields: "method styles", array: true,
 				children: map[string]projectDetailEdit{"styles": {fields: "style", array: true}},
 			}},
+		},
+		projectcatalog.CrossStitchDetails: {
+			fields: "$type projectType projectSubtype",
 		},
 		"social.craftsky.project.spinning#details": {
 			fields: "$type tool fibrePreparation draftingTechniques plyingTechniques plyCount finishedYarn",

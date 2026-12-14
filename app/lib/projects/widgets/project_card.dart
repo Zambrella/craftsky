@@ -575,7 +575,8 @@ String _optionLabel(String value, List<ProjectOption> options) {
   for (final option in options) {
     if (option.value == value) return option.label;
   }
-  return _tokenFallbackLabel(value);
+  final catalogLabel = ProjectOptionCatalogs.projectValueLabel(value);
+  return catalogLabel == value ? _tokenFallbackLabel(value) : catalogLabel;
 }
 
 String _tokenFallbackLabel(String value) {

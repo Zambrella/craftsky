@@ -246,6 +246,7 @@
 						>{media.alt.trim() ? 'Described' : 'Help screen readers'}</small
 					>{:else}Image description{/if}</span
 			><textarea
+				spellcheck="true"
 				aria-label="Image description"
 				rows="2"
 				maxlength="1000"

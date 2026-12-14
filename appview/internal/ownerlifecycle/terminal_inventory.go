@@ -63,6 +63,7 @@ var terminalDIDInventory = []TerminalDIDEntry{
 	cleanupDID("account_deletion_safety_tombstones", "owner_did", "owner", "exact-key cleanup authority remains until uncertainty converges", "id"),
 	deleteDID("account_age_eligibility", "account_did", "owner", "account_did"),
 	deleteDID("account_age_eligibility_events", "account_did", "owner", "id"),
+	deleteDID("account_home_feed_preferences", "account_did", "owner", "account_did"),
 	deleteDID("account_language_preferences", "account_did", "owner", "account_did"),
 	deleteDID("account_onboarding_completions", "account_did", "owner", "account_did"),
 	deleteDID("account_policy_acceptances", "account_did", "owner", "account_did"),

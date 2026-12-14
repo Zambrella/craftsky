@@ -23,6 +23,7 @@ import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:craftsky_app/shared/observability/observability_bootstrap.dart';
 import 'package:craftsky_app/shared/observability/sentry_config.dart';
 import 'package:craftsky_app/shared/observability/sentry_sanitizer.dart';
+import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:craftsky_app/subscriptions/services/revenuecat_service_native.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
@@ -190,6 +191,7 @@ void configureDiagnosticOptions(
     _DiagnosticCauseExtractor<VideoTransportException>(),
     _DiagnosticCauseExtractor<StatusNetworkFailure>(),
     _DiagnosticCauseExtractor<RevenueCatServiceException>(),
+    _DiagnosticCauseExtractor<StoreOwnershipUnverifiedException>(),
     _DiagnosticCauseExtractor<DiagnosticFormatException>(),
     _DiagnosticCauseExtractor<PdsMutationAmbiguousException>(),
     _DiagnosticCauseExtractor<PdsMutationUnresolvedException>(),
@@ -456,6 +458,7 @@ SentryEvent _protectEvent(SentryEvent event) {
           'appViewRequestId': details.requestId,
           'responseKind': details.responseKind,
           'transportFailure': details.transportFailure,
+          'requestElapsedMs': details.requestElapsedMs,
         }),
         if (operation is Map<String, dynamic>) ...operation,
       };

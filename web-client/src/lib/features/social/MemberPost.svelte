@@ -1004,6 +1004,7 @@
 					</div>{/if}
 				{#if plus}{#if creatingFolder}<label
 							>Folder name<input
+								spellcheck="true"
 								name="folderName"
 								bind:value={folderName}
 								disabled={busy}

@@ -1,3 +1,5 @@
+import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
+
 enum RevenueCatIdentityKind { anonymous, identified }
 
 enum BillingAvailability { available, unavailable }
@@ -127,8 +129,32 @@ final class StoreAccountConflictException implements Exception {
   String toString() => 'StoreAccountConflictException(<redacted>)';
 }
 
-final class StoreOwnershipUnverifiedException implements Exception {
-  const new();
+enum OwnershipFailure {
+  missingAccount,
+  timeout,
+  disconnected,
+  setup,
+  query,
+  pending,
+  missingIdentity,
+  channel,
+  missingSubscriptionState,
+  unverified,
+}
+
+final class StoreOwnershipUnverifiedException
+    implements Exception, DiagnosticFailureCause {
+  const new({
+    this.reason = OwnershipFailure.unverified,
+    this.diagnosticCause,
+    this.diagnosticStack,
+  });
+
+  final OwnershipFailure reason;
+  @override
+  final Object? diagnosticCause;
+  @override
+  final StackTrace? diagnosticStack;
   @override
   String toString() => 'StoreOwnershipUnverifiedException()';
 }

@@ -4,9 +4,10 @@ import 'package:craftsky_app/chat/adapters/disabled_chat_media_cache.dart';
 import 'package:craftsky_app/chat/models/chat_draft.dart';
 import 'package:craftsky_app/chat/models/chat_history.dart';
 import 'package:craftsky_app/chat/models/chat_identifier.dart';
-import 'package:craftsky_app/chat/models/chat_link_target.dart';
 import 'package:craftsky_app/chat/models/chat_message.dart';
 import 'package:craftsky_app/chat/models/chat_outgoing_message.dart';
+import 'package:craftsky_app/chat/widgets/chat_linked_text.dart';
+import 'package:craftsky_app/chat/widgets/chat_message_quote.dart';
 import 'package:craftsky_app/chat/widgets/chat_time_header.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
@@ -32,6 +33,13 @@ class FlutterChatAdapter extends StatefulWidget {
     this.onLoadOlder,
     this.onReport,
     this.onDelete,
+    this.onReply,
+    this.onPickReaction,
+    this.onReaction,
+    this.isReacting,
+    this.resolveQuote,
+    this.peerLabel,
+    this.hidePeerReactions = false,
     this.messageFooterBuilder,
     this.onLink,
     super.key,
@@ -44,6 +52,14 @@ class FlutterChatAdapter extends StatefulWidget {
   final Future<void> Function()? onLoadOlder;
   final ValueChanged<ChatMessageId>? onReport;
   final ValueChanged<ChatMessageId>? onDelete;
+  final ValueChanged<ChatMessageId>? onReply;
+  final ValueChanged<ChatMessageId>? onPickReaction;
+  final void Function(ChatMessageId, String, {required bool active})?
+  onReaction;
+  final bool Function(ChatMessageId)? isReacting;
+  final ChatMessageQuote? Function(ChatMessageId)? resolveQuote;
+  final String? peerLabel;
+  final bool hidePeerReactions;
   final Widget Function(ChatMessage)? messageFooterBuilder;
   final ValueChanged<Uri>? onLink;
 
@@ -119,13 +135,30 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
             authorId: message.senderDid == widget.owner ? 'me' : 'peer',
             createdAt: message.sentAt,
             metadata: {
+              'revision': message.revision,
+              'reactionCount': message.reactions.length,
+              'reactionHash': Object.hashAll(
+                message.reactions.map(
+                  (reaction) => Object.hash(reaction.value, reaction.senderDid),
+                ),
+              ),
+              'linkHash': Object.hashAll(
+                message.links.map(
+                  (link) => Object.hash(link.start, link.end, link.uri),
+                ),
+              ),
+              'embedHash': message.embedUrl.hashCode,
+              'reacting': widget.isReacting?.call(message.id) ?? false,
+              'canReact': widget.onReaction != null,
+              'hidePeerReactions': widget.hidePeerReactions,
+              'quoteKind': _quote(message.replyTo)?.kind.name,
               'timeSection': startsChatTimeSection(
                 message.sentAt,
                 index == 0 ? null : widget.history.messages[index - 1].sentAt,
               ),
             },
             text: switch (message.kind) {
-              ChatMessageKind.text => message.text!,
+              ChatMessageKind.text => message.text ?? l10n.chatSharedRecord,
               ChatMessageKind.deleted => l10n.chatMessageDeleted,
               ChatMessageKind.unsupported => l10n.chatMessageUnsupported,
             },
@@ -136,6 +169,9 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
           id: entry.key,
           authorId: 'me',
           text: entry.value.attempt.text,
+          metadata: {
+            'quoteKind': _outgoingQuote(entry.value)?.kind.name,
+          },
           status: entry.value.messageId != null
               ? null
               : switch (entry.value.attempt.state) {
@@ -145,6 +181,150 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
                 },
         ),
     ];
+  }
+
+  ChatMessageQuote? _quote(ChatMessageQuote? reply) {
+    if (reply == null || reply.kind == ChatMessageKind.deleted) return reply;
+    return widget.resolveQuote?.call(reply.id) ?? reply;
+  }
+
+  ChatMessageQuote? _outgoingQuote(ChatOutgoingMessage? outgoing) {
+    final id = outgoing?.attempt.replyTo;
+    return id == null ? null : widget.resolveQuote?.call(id);
+  }
+
+  Widget _messageContent(
+    BuildContext context,
+    String id,
+    Widget bubble, {
+    required bool isSentByMe,
+  }) {
+    final message = _messages[id];
+    final outgoing = _outgoingMessages[id];
+    final reply = _quote(message?.replyTo) ?? _outgoingQuote(outgoing);
+    final embedUrl = message?.embedUrl;
+    final showEmbed = embedUrl != null && widget.onLink != null;
+    final reactions = message?.reactions ?? const <ChatMessageReaction>[];
+    final hasQuote =
+        message?.replyTo != null || outgoing?.attempt.replyTo != null;
+    final text = message?.text;
+    final onLink = widget.onLink;
+    final linked =
+        message != null &&
+        text != null &&
+        onLink != null &&
+        message.links.isNotEmpty;
+    if (!hasQuote && reactions.isEmpty && !showEmbed && !linked) return bubble;
+
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final spacing = theme.extension<SpacingTheme>()!;
+    final radii = theme.extension<RadiusTheme>()!;
+    final groups = <String, List<ChatMessageReaction>>{};
+    for (final reaction in reactions) {
+      if (widget.hidePeerReactions && reaction.senderDid != widget.owner) {
+        continue;
+      }
+      groups.putIfAbsent(reaction.value, () => []).add(reaction);
+    }
+    final sender = reply?.senderDid;
+    final parentId = reply?.kind == ChatMessageKind.text
+        ? _packageIds[reply!.id]
+        : null;
+    return Column(
+      crossAxisAlignment: isSentByMe
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hasQuote)
+          ChatMessageQuotePreview(
+            quote: reply,
+            senderLabel: sender == null
+                ? null
+                : sender == widget.owner
+                ? l10n.chatYou
+                : widget.peerLabel,
+            onOpen: parentId == null || !_messages.containsKey(parentId)
+                ? null
+                : () => unawaited(
+                    _controller.scrollToMessage(parentId, alignment: 0.5),
+                  ),
+          ),
+        if (linked)
+          Container(
+            constraints: const BoxConstraints(maxWidth: 560),
+            padding: EdgeInsets.all(spacing.sp3),
+            decoration: BoxDecoration(
+              color: isSentByMe
+                  ? colors.primaryContainer
+                  : theme.extension<BrandSwatchTheme>()!.paper3,
+              borderRadius: BorderRadius.circular(radii.r3),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ChatLinkedText(
+                  text: text,
+                  links: message.links,
+                  onOpen: onLink,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: isSentByMe
+                        ? colors.onPrimaryContainer
+                        : colors.onSurface,
+                  ),
+                ),
+                ?widget.messageFooterBuilder?.call(message),
+              ],
+            ),
+          )
+        else if (text != null || !showEmbed)
+          bubble,
+        if (showEmbed)
+          TextButton.icon(
+            onPressed: () => widget.onLink?.call(embedUrl),
+            icon: const Icon(CraftskyIcons.externalLink),
+            label: Text(l10n.chatOpenSharedRecord),
+          ),
+        if (message != null && groups.isNotEmpty)
+          Wrap(
+            spacing: 4,
+            children: [
+              for (final entry in groups.entries)
+                _reactionChip(context, message.id, entry.key, entry.value),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _reactionChip(
+    BuildContext context,
+    ChatMessageId id,
+    String value,
+    List<ChatMessageReaction> reactions,
+  ) {
+    final ownReaction = reactions.any(
+      (reaction) => reaction.senderDid == widget.owner,
+    );
+    final l10n = AppLocalizations.of(context);
+    return Tooltip(
+      message: ownReaction
+          ? l10n.chatRemoveReaction(value)
+          : l10n.chatAddReaction(value),
+      child: ChoiceChip(
+        label: Text('$value ${reactions.length}'),
+        selected: ownReaction,
+        showCheckmark: false,
+        onSelected:
+            widget.onReaction == null || widget.isReacting?.call(id) == true
+            ? null
+            : (selected) =>
+                  widget.onReaction?.call(id, value, active: selected),
+      ),
+    );
   }
 
   void _scheduleVisible() {
@@ -209,11 +389,15 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
           message?.revision == original.revision &&
           message?.kind == original.kind &&
           message?.text == original.text &&
+          message?.embedUrl == original.embedUrl &&
           message?.senderDid == original.senderDid;
     }
 
     final l10n = AppLocalizations.of(context);
-    final links = ChatLinkTarget.linksIn(original!.text!).toSet();
+    final links = {
+      ...original!.links.map((link) => link.uri),
+      ?original.embedUrl,
+    };
     _menuOpen = true;
     try {
       await showCraftskyContextMenu(
@@ -229,7 +413,9 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
                   if (!current()) return;
                   try {
                     await Clipboard.setData(
-                      ClipboardData(text: original.text!),
+                      ClipboardData(
+                        text: original.text ?? original.embedUrl.toString(),
+                      ),
                     );
                   } on PlatformException {
                     if (context.mounted && current()) {
@@ -248,9 +434,25 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
                       if (current()) widget.onLink?.call(link);
                     },
                   ),
+              if (widget.onReply != null)
+                CraftskyContextMenuItem(
+                  text: l10n.chatReplyAction,
+                  icon: CraftskyIcons.reply,
+                  onPressed: () {
+                    if (current()) widget.onReply?.call(original.id);
+                  },
+                ),
+              if (widget.onPickReaction != null)
+                CraftskyContextMenuItem(
+                  text: l10n.chatReactAction,
+                  icon: CraftskyIcons.reaction,
+                  onPressed: () {
+                    if (current()) widget.onPickReaction?.call(original.id);
+                  },
+                ),
             ],
           ),
-          if (original.senderDid == owner && widget.onDelete != null)
+          if (widget.onDelete != null)
             CraftskyContextMenuGroup(
               items: [
                 CraftskyContextMenuItem(
@@ -381,20 +583,25 @@ class _FlutterChatAdapterState extends State<FlutterChatAdapter> {
                           index, {
                           required isSentByMe,
                           groupStatus,
-                        }) => ui.SimpleTextMessage(
-                          message: message,
-                          index: index,
-                          padding: EdgeInsets.all(spacing.sp3),
-                          constraints: const BoxConstraints(maxWidth: 560),
-                          timeStyle: theme.textTheme.labelSmall?.copyWith(
-                            fontWeight: FontWeight.w400,
-                            letterSpacing: 0,
-                            color: theme.colorScheme.onSurfaceVariant,
+                        }) => _messageContent(
+                          context,
+                          message.id,
+                          ui.SimpleTextMessage(
+                            message: message,
+                            index: index,
+                            padding: EdgeInsets.all(spacing.sp3),
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            timeStyle: theme.textTheme.labelSmall?.copyWith(
+                              fontWeight: FontWeight.w400,
+                              letterSpacing: 0,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            showTime: false,
+                            showStatus:
+                                _outgoingMessages.containsKey(message.id) &&
+                                message.status != null,
                           ),
-                          showTime: false,
-                          showStatus:
-                              _outgoingMessages.containsKey(message.id) &&
-                              message.status != null,
+                          isSentByMe: isSentByMe,
                         ),
                     chatMessageBuilder:
                         (

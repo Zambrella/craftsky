@@ -69,6 +69,7 @@ type SendRequest struct {
 type ChatRouting struct {
 	OpenReference        string
 	AcceptedConversation bool
+	Reaction             bool
 }
 
 func (ChatRouting) String() string   { return "ChatRouting([REDACTED])" }

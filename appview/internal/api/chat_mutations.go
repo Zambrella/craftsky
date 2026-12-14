@@ -22,7 +22,7 @@ import (
 var errChatInvalidRequest = errors.New("invalid messaging request")
 
 type ChatSender interface {
-	Send(context.Context, auth.AuthInfo, uuid.UUID, chat.ConversationID, string) (chat.SendOutcome, error)
+	Send(context.Context, auth.AuthInfo, uuid.UUID, chat.ConversationID, string, *chat.ReplyRef) (chat.SendOutcome, error)
 }
 
 func chatAuthority(r *http.Request) (auth.AuthInfo, bool) {
@@ -40,7 +40,8 @@ func decodeChatJSON(w http.ResponseWriter, r *http.Request, target any) error {
 	if err != nil {
 		return errors.Join(errChatInvalidRequest, err)
 	}
-	if !chat.ValidJSONUnicode(raw) {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || raw[0] != '{' || !chat.ValidJSONUnicode(raw) {
 		return errChatInvalidRequest
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -62,7 +63,7 @@ func writeChatError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.As(err, &large):
 		status, code, message = 413, "body_too_large", "messaging request too large"
-	case errors.Is(err, errChatInvalidRequest), errors.Is(err, chat.ErrInvalidIdentifier), errors.Is(err, chat.ErrInvalidCursor), errors.As(err, &invalidText), errors.Is(err, chat.ErrUnsupportedReportReason):
+	case errors.Is(err, errChatInvalidRequest), errors.Is(err, chat.ErrInvalidIdentifier), errors.Is(err, chat.ErrInvalidCursor), errors.As(err, &invalidText), errors.Is(err, chat.ErrInvalidReaction), errors.Is(err, chat.ErrInvalidNotificationPreferences), errors.Is(err, chat.ErrUnsupportedReportReason):
 		status, code, message = 400, "invalid_request", "invalid messaging request"
 	case errors.Is(err, auth.ErrAuthTokenInvalid), errors.Is(err, auth.ErrOAuthSessionNotFound), errors.Is(err, auth.ErrPDSSessionExpired), errors.Is(err, ownerlifecycle.ErrOwnerNotActive), errors.Is(err, ownerlifecycle.ErrTerminalOwner):
 		status, code, message = 401, "unauthorized", "authentication required"
@@ -93,7 +94,12 @@ func writeChatError(w http.ResponseWriter, r *http.Request, err error) {
 	if status == http.StatusTooManyRequests && errors.As(err, &limited) {
 		w.Header().Set("Retry-After", strconv.Itoa(limited.RetrySeconds()))
 	}
-	envelope.WriteError(w, status, code, message, middleware.GetRunID(r.Context()), nil)
+	var fields map[string]string
+	var partial *chat.PartialReadError
+	if errors.As(err, &partial) {
+		fields = map[string]string{"marked": strconv.Itoa(partial.Marked)}
+	}
+	envelope.WriteError(w, status, code, message, middleware.GetRunID(r.Context()), fields)
 }
 
 func ChatSendHandler(service ChatSender) http.Handler {
@@ -110,8 +116,9 @@ func ChatSendHandler(service ChatSender) http.Handler {
 			return
 		}
 		var request struct {
-			OperationID uuid.UUID `json:"operationId"`
-			Text        string    `json:"text"`
+			OperationID uuid.UUID      `json:"operationId"`
+			Text        string         `json:"text"`
+			ReplyTo     *chat.ReplyRef `json:"replyTo"`
 		}
 		if err := decodeChatJSON(w, r, &request); err != nil {
 			writeChatError(w, r, err)
@@ -125,11 +132,15 @@ func ChatSendHandler(service ChatSender) http.Handler {
 			writeChatError(w, r, err)
 			return
 		}
+		if request.ReplyTo != nil && request.ReplyTo.MessageID == "" {
+			writeChatError(w, r, errChatInvalidRequest)
+			return
+		}
 		if service == nil {
 			writeChatError(w, r, chat.ErrOperationUnavailable)
 			return
 		}
-		outcome, err := service.Send(r.Context(), info, request.OperationID, conversation, request.Text)
+		outcome, err := service.Send(r.Context(), info, request.OperationID, conversation, request.Text, request.ReplyTo)
 		switch outcome.State {
 		case "failed":
 			// An authoritative operation receipt is a successful protocol result,

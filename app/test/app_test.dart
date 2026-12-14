@@ -32,6 +32,8 @@ import 'fakes/auth_session_fakes.dart';
 import 'fakes/fake_service_status_repository.dart';
 import 'feed/fakes/fake_post_repository.dart';
 import 'test_support/diagnostic_evidence.dart';
+import 'test_support/member_browsing_context.dart'
+    show testDefaultHomeFeedPreferencesOverride;
 
 final class _DelayedAuthSession extends AuthSession {
   new(this.result);
@@ -227,6 +229,7 @@ void main() {
             authSessionProvider.overrideWith(
               () => _DelayedAuthSession(auth.future),
             ),
+            testDefaultHomeFeedPreferencesOverride,
             secureSessionRegistryStorageProvider.overrideWithValue(storage),
             postRepositoryProvider.overrideWithValue(
               FakePostRepository(

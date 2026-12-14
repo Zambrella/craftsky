@@ -71,6 +71,7 @@ void main() {
         final container = ProviderContainer.test(
           overrides: [
             testMemberBrowsingOverride,
+            testDefaultHomeFeedPreferencesOverride,
             authSessionProvider.overrideWith(SignedInAuthSession.new),
             onboardingStatusProvider.overrideWith2(
               (_) => CompletedOnboardingStatus(),

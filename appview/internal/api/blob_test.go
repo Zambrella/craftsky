@@ -11,14 +11,17 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/getsentry/sentry-go"
 
 	"social.craftsky/appview/internal/api"
 	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/auth"
 	"social.craftsky/appview/internal/ctxkeys"
 	"social.craftsky/appview/internal/middleware"
+	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/pdseffects"
 )
@@ -235,12 +238,15 @@ func TestImageBlobUpload_FailureLogsExcludeImageBytesAndToken(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, nil))
-	effects := &fakeBlobEffects{uploadErr: errors.New("pds down")}
+	transport := &sentry.MockTransport{}
+	observer := observability.New(observability.Config{Env: "test", Logger: logger, SentryDSN: "https://public@example.invalid/1", SentryTransport: transport})
+	effects := &fakeBlobEffects{uploadErr: errors.New("private-provider-canary")}
 	h := api.ImageBlobUploadHandler(blobEffectsFactory(effects), api.DefaultMediaLimits(), acceptingImageValidator, logger)
 
 	const sentinelBytes = "SENSITIVE_IMAGE_BYTES"
 	const sentinelToken = "SENSITIVE_TOKEN"
 	req := authedReq(http.MethodPost, "/v1/blobs/images", "", "did:plc:alice")
+	req = req.WithContext(observability.WithRequestObserver(observability.WithCaptureMarker(req.Context()), observer))
 	req.Body = io.NopCloser(strings.NewReader(sentinelBytes))
 	req.Header.Set("Content-Type", "image/jpeg")
 	req.Header.Set("Authorization", "Bearer "+sentinelToken)
@@ -250,7 +256,21 @@ func TestImageBlobUpload_FailureLogsExcludeImageBytesAndToken(t *testing.T) {
 	if rr.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
 	}
-	out := logs.String()
+	if !observer.Flush(time.Second) || len(transport.Events()) != 1 {
+		t.Fatal("expected one upload failure")
+	}
+	event := transport.Events()[0]
+	if event.Tags["failure_stage"] != "pds_request" || event.Tags["operation"] != "api.ImageBlobUploadHandler" {
+		t.Fatalf("missing upload diagnostics: %v", event.Tags)
+	}
+	raw, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := logs.String() + string(raw)
+	if strings.Contains(out, "private-provider-canary") {
+		t.Fatal("provider prose leaked")
+	}
 	if strings.Contains(out, sentinelBytes) {
 		t.Fatalf("logs leaked image bytes: %s", out)
 	}

@@ -1718,9 +1718,10 @@ test('product manager reorders and confirms removal outside the editor', async (
 	).toEqual(['Blue wool']);
 });
 
-test('About displays the embedded build version alongside native legal rows', async ({
+test('About displays legal links, the build version and mobile app links on a phone viewport', async ({
 	page
 }) => {
+	await page.setViewportSize({ width: 402, height: 874 });
 	await page.goto('/settings/about');
 	const version = readFileSync(
 		new URL('../VERSION', import.meta.url),
@@ -1738,6 +1739,46 @@ test('About displays the embedded build version alongside native legal rows', as
 	).toHaveAttribute('href', 'https://craftsky.social/privacy');
 	await expect(about.getByText('Version', { exact: true })).toBeVisible();
 	await expect(about.getByText(version, { exact: true })).toBeVisible();
+	const mobileApp = page.getByRole('region', { name: 'Get the mobile app' });
+	const appStore = mobileApp.getByRole('link', {
+		name: 'App Store',
+		exact: true
+	});
+	const googlePlay = mobileApp.getByRole('link', {
+		name: 'Google Play',
+		exact: true
+	});
+	await expect(appStore).toBeVisible();
+	await expect(appStore.locator('svg path').first()).toHaveAttribute(
+		'd',
+		nativeIconPaths.appStoreLogo.regular
+	);
+	await expect(appStore).toHaveAttribute(
+		'href',
+		'https://apps.apple.com/us/app/craftsky-social/id6812428632'
+	);
+	await expect(googlePlay).toBeVisible();
+	await expect(googlePlay.locator('svg path').first()).toHaveAttribute(
+		'd',
+		nativeIconPaths.googlePlayLogo.regular
+	);
+	await expect(googlePlay).toHaveAttribute(
+		'href',
+		'https://play.google.com/store/apps/details?id=social.craftsky.app'
+	);
+	const context = page.context();
+	await context.route('https://play.google.com/store/apps/details?*', (route) =>
+		route.fulfill({ body: 'Google Play' })
+	);
+	const [storeTab] = await Promise.all([
+		context.waitForEvent('page', { timeout: 5000 }),
+		googlePlay.click()
+	]);
+	await expect(storeTab).toHaveURL(
+		'https://play.google.com/store/apps/details?id=social.craftsky.app'
+	);
+	await storeTab.close();
+	await expect(page.getByRole('dialog', { name: 'Open link?' })).toHaveCount(0);
 });
 
 test('event detail owner actions edit and confirm deletion using the current CID', async ({

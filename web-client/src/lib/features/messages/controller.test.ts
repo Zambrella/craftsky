@@ -602,6 +602,284 @@ it('keeps a confirmed deletion across navigation and masks stale responses', asy
 	});
 });
 
+it('freezes a reply target across retries and never saves a selected target before sending', async () => {
+	const { api, controller, storage } = setup();
+	await controller.navigate(['conversation']);
+	controller.replyTo('message');
+	controller.edit('A reply');
+	expect(storage.values.size).toBe(0);
+	const send = vi
+		.spyOn(api.chat, 'send')
+		.mockRejectedValueOnce(new APIError(0, 'network_error', 'Offline'))
+		.mockImplementation(async (_id, operationId) => ({
+			operationId,
+			kind: 'send',
+			state: 'confirmed',
+			messageId: 'sent-message'
+		}));
+	await controller.send();
+	controller.replyTo(undefined);
+	await controller.send(true);
+	expect(send.mock.calls[0]).toEqual([
+		'conversation',
+		expect.any(String),
+		'A reply',
+		'message'
+	]);
+	expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+	expect(controller.state.draft.replyToId).toBeUndefined();
+});
+
+it('refreshes a reaction beyond the first three older pages without fetching unloaded history', async () => {
+	const { api, controller } = setup();
+	const cursors = ['page-1', 'page-2', 'page-3', 'page-4', 'page-5'];
+	const older = cursors.map((cursor, index) => ({
+		...message(cursor),
+		sentAt: new Date(Date.UTC(2025, 11, 30 - index, 12)).toISOString()
+	}));
+	const reactions = [
+		{
+			value: '🧶',
+			senderDid: 'did:plc:peer',
+			createdAt: '2026-01-02T12:00:00Z'
+		}
+	];
+	let reacted = false;
+	vi.mocked(api.chat.details).mockResolvedValue({
+		conversation: conversation(),
+		messages: { items: [message()], cursor: cursors[0] }
+	});
+	const history = vi
+		.spyOn(api.chat, 'messages')
+		.mockImplementation(async (_id, options) => {
+			const index = cursors.findIndex((cursor) => cursor === options?.cursor);
+			if (index < 0) throw new Error('Unexpected history cursor');
+			const item = older[index];
+			return {
+				items: [reacted && index === 3 ? { ...item, reactions } : item],
+				cursor: cursors[index + 1]
+			};
+		});
+	const sync = vi
+		.spyOn(api.chat, 'sync')
+		.mockResolvedValue({ state: 'ready', revision: 1 });
+	await controller.navigate(['conversation']);
+	await controller.sync(true);
+	for (let page = 0; page < 4; page++) await controller.more();
+	history.mockClear();
+	reacted = true;
+	sync.mockResolvedValue({ state: 'ready', revision: 2 });
+	await controller.sync(true);
+	expect(controller.state.messages[0]).toMatchObject({
+		id: 'page-4',
+		reactions
+	});
+	expect(history.mock.calls.map(([, options]) => options?.cursor)).toEqual(
+		cursors.slice(0, 4)
+	);
+	expect(controller.state.historyCursor).toBe('page-5');
+});
+
+it('keeps the loaded history boundary when a new message shifts the pages', async () => {
+	const { api, controller } = setup();
+	const at = (number: number) => ({
+		...message(`message-${number}`),
+		sentAt: new Date(Date.UTC(2025, 11, 20 + number)).toISOString()
+	});
+	const reaction = {
+		value: '🧶',
+		senderDid: 'did:plc:peer',
+		createdAt: at(5).sentAt
+	};
+	let shifted = false;
+	vi.mocked(api.chat.details).mockImplementation(async () => ({
+		conversation: conversation(),
+		messages: shifted
+			? { items: [at(3), at(4)], cursor: 'before-3' }
+			: { items: [at(2), at(3)], cursor: 'before-2' }
+	}));
+	const history = vi
+		.spyOn(api.chat, 'messages')
+		.mockImplementation(async (_id, options) => {
+			switch (options?.cursor) {
+				case 'before-2':
+					return { items: [at(0), at(1)], cursor: 'before-0' };
+				case 'before-3':
+					return { items: [at(1), at(2)], cursor: 'before-1' };
+				case 'before-1':
+					return {
+						items: [at(-1), { ...at(0), reactions: [reaction] }],
+						cursor: 'before-negative-1'
+					};
+				default:
+					throw new Error('Unexpected history cursor');
+			}
+		});
+	vi.spyOn(api.chat, 'sync').mockResolvedValue({ state: 'ready', revision: 1 });
+	await controller.navigate(['conversation']);
+	await controller.more();
+	shifted = true;
+	history.mockClear();
+	await controller.sync(true);
+	expect(controller.state.messages.map(({ id }) => id)).toEqual(
+		[0, 1, 2, 3, 4].map((number) => at(number).id)
+	);
+	expect(controller.state.messages[0].reactions).toEqual([reaction]);
+	expect(history.mock.calls.map(([, options]) => options?.cursor)).toEqual([
+		'before-3',
+		'before-1'
+	]);
+	await controller.more();
+	expect(controller.state.messages[0].id).toBe(at(-1).id);
+});
+
+it('does not let a held older page discard a confirmed reply', async () => {
+	const { api, controller } = setup();
+	const origin = message('origin');
+	const older = { ...message('older'), sentAt: '2025-12-31T00:00:00Z' };
+	const reply = {
+		...message('reply'),
+		text: 'A reply',
+		sentAt: '2026-01-02T00:00:00Z',
+		replyTo: origin
+	};
+	let acknowledged = false;
+	vi.mocked(api.chat.details).mockImplementation(async () => ({
+		conversation: {
+			...conversation(),
+			lastMessage: acknowledged ? reply : origin
+		},
+		messages: {
+			items: acknowledged ? [origin, reply] : [origin],
+			cursor: 'older'
+		}
+	}));
+	const olderPage = { items: [older] };
+	const history = vi.spyOn(api.chat, 'messages').mockResolvedValue(olderPage);
+	vi.spyOn(api.chat, 'sync').mockResolvedValue({ state: 'ready', revision: 1 });
+	vi.spyOn(api.chat, 'send').mockImplementation(async (_, operationId) => {
+		acknowledged = true;
+		return {
+			operationId,
+			kind: 'send',
+			state: 'confirmed',
+			messageId: reply.id,
+			message: reply
+		};
+	});
+	await controller.navigate(['conversation']);
+	await controller.more();
+	let releaseOlder!: (value: typeof olderPage) => void;
+	history.mockImplementationOnce(
+		() => new Promise((resolve) => (releaseOlder = resolve))
+	);
+	const syncing = controller.sync(true);
+	await vi.waitFor(() => expect(releaseOlder).toBeDefined());
+	controller.replyTo(origin.id);
+	controller.edit(reply.text);
+	await controller.send();
+	await vi.waitFor(() =>
+		expect(controller.state.messages.at(-1)).toEqual(reply)
+	);
+	releaseOlder(olderPage);
+	await syncing;
+	expect(controller.state.messages.at(-1)).toEqual(reply);
+	expect(controller.state.conversation?.lastMessage).toEqual(reply);
+	expect(controller.state.messages[0]).toEqual(older);
+});
+
+it('checks a blocked relationship after a reaction races with it and keeps the draft', async () => {
+	const { api, controller, session } = setup();
+	vi.mocked(api.chat.conversations).mockResolvedValue({
+		items: [conversation(), conversation('other')]
+	});
+	await controller.navigate([]);
+	await controller.navigate(['conversation']);
+	controller.replyTo('message');
+	controller.edit('unsent reply');
+	vi.mocked(api.chat.details).mockResolvedValue({
+		conversation: { ...conversation(), peerBlocked: true, canSend: false },
+		messages: { items: [message()] }
+	});
+	vi.spyOn(api.chat, 'setReaction').mockRejectedValue(
+		new APIError(403, 'chat_relationship_unavailable', 'Blocked')
+	);
+	await controller.setReaction('message', '🧶', true);
+	await vi.waitFor(() => expect(api.chat.details).toHaveBeenCalledTimes(2));
+	expect(controller.state.conversation?.peerBlocked).toBe(true);
+	expect(controller.state.messages).toEqual([message()]);
+	expect(controller.state.draft).toEqual({
+		text: 'unsent reply',
+		replyToId: 'message'
+	});
+	expect(controller.state.error).toContain('cannot receive');
+	expect(session.cachedStatus?.state).toBe('ready');
+	expect(
+		session.cachedInbox('accepted')?.data.items.map(({ id }) => id)
+	).toEqual(['conversation', 'other']);
+});
+
+it.each(['acknowledged', 'partially failed'])(
+	'reconciles authoritative inbox state after an %s bulk read',
+	async (outcome) => {
+		const { api, controller, session } = setup();
+		vi.mocked(api.chat.conversations).mockResolvedValue({
+			items: [conversation('first'), conversation('second')]
+		});
+		await controller.navigate([]);
+		await vi.waitFor(() => expect(controller.state.counts.accepted).toBe(2));
+		const readAll = vi.spyOn(api.chat, 'readAll');
+		if (outcome === 'acknowledged') readAll.mockResolvedValue({ marked: 2 });
+		else
+			readAll.mockRejectedValue(
+				new APIError(503, 'chat_unavailable', 'Offline', undefined, {
+					marked: '1'
+				})
+			);
+		let releaseRows!: () => void;
+		const heldRows = new Promise<void>((resolve) => (releaseRows = resolve));
+		vi.mocked(api.chat.conversations).mockImplementation(async () => {
+			await heldRows;
+			return {
+				items: [
+					{ ...conversation('first'), unreadCount: 0 },
+					{ ...conversation('second'), unreadCount: 1 }
+				]
+			};
+		});
+		vi.mocked(api.chat.unread).mockResolvedValue({ accepted: 1, requests: 1 });
+		const reading = controller.markInboxRead();
+		await vi.waitFor(() =>
+			expect(api.chat.conversations).toHaveBeenCalledTimes(2)
+		);
+		expect(
+			controller.state.conversations.map(({ unreadCount }) => unreadCount)
+		).toEqual([2, 2]);
+		releaseRows();
+		await reading;
+		expect(
+			controller.state.conversations.map(({ unreadCount }) => unreadCount)
+		).toEqual([0, 1]);
+		expect(
+			session
+				.cachedInbox('accepted')
+				?.data.items.map(({ unreadCount }) => unreadCount)
+		).toEqual([0, 1]);
+		expect(controller.state.counts.accepted).toBe(1);
+		if (outcome === 'acknowledged') expect(controller.state.error).toBe('');
+		else {
+			const failure = controller.state.error;
+			expect(failure).not.toBe('');
+			vi.spyOn(api.chat, 'sync').mockResolvedValue({
+				state: 'ready',
+				revision: 2
+			});
+			await controller.sync(true);
+			expect(controller.state.error).toBe(failure);
+		}
+	}
+);
+
 it('does not replay a mutation invalidation over unrelated pending status', async () => {
 	const { api, session } = setup();
 	await session.loadStatus();
