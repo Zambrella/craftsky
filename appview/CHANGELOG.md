@@ -1,5 +1,17 @@
 # AppView Changelog
 
+## 1.10.0 - 2026-12-14
+
+- feat(chat): add replies, reactions, and richer messaging
+- fix(ci): update AppView Go security pins
+- fix(ci): patch go-jose in AppView release binaries
+- feat(home): add customizable home feeds
+- feat(projects): add cross-stitch as a project craft
+- fix(appview): renumber cross-stitch projection migration
+- fix: report project publish validation failures
+- fix(observability): improve production issue diagnostics
+- feat(projects): add Bluesky cross-posting for project updates
+
 ## 1.9.1 - 2026-12-10
 
 - fix(account-deletion): accept empty mobile intent requests
