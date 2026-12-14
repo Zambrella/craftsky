@@ -1,5 +1,19 @@
 # App Changelog
 
+## 1.18.0+29 - 2026-12-14
+
+- docs(safety): welcome political and social expression
+- fix(video): stabilize native playback and replay
+- feat(chat): add replies, reactions, and richer messaging
+- feat(home): add customizable home feeds
+- test(flutter): supply home feed preferences in router fixtures
+- feat(projects): add cross-stitch as a project craft
+- fix: report project publish validation failures
+- fix(observability): improve production issue diagnostics
+- feat(projects): add Bluesky cross-posting for project updates
+- feat(settings): add Help Centre links across clients
+- fix(chat): improve message actions and reactions
+
 ## 1.17.0+28 - 2026-12-09
 
 - fix(profile): show posts first on business profiles
