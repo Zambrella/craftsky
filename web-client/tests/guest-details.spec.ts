@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './healthy-status';
 
 test('a guest can browse public project history without authoring controls', async ({
 	page

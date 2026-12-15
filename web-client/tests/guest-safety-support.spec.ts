@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './healthy-status';
 import AxeBuilder from '@axe-core/playwright';
 test('public guide needs no sign-in, preloads no support sites and has accessible controls', async ({
 	page

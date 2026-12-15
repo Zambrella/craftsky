@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './healthy-status';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -89,9 +89,6 @@ async function selectExport(page: Page, bytes: Buffer, count = 1) {
 }
 test.beforeEach(async ({ page, context }) => {
 	await fetch('http://127.0.0.1:19847/__test/reset');
-	await page.route('https://status.craftsky.social/app.json', (route) =>
-		route.fulfill({ json: { schemaVersion: 2, revision: 'fixture-healthy' } })
-	);
 	await page.route('https://fixture.craftsky.test/app-icon.png', (route) =>
 		route.fulfill({
 			path: resolve('static/app-icon.png'),

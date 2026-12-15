@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './healthy-status';
 
 test('guest startup shows the logo before hydration and removes it for browsing', async ({
 	page

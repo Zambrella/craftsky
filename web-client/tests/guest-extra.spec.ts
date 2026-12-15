@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './healthy-status';
 test('AT-005 guest engagement identities and project feed controls remain usable', async ({
 	page
 }) => {

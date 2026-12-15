@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './healthy-status';
 
 test('guest profile menus offer link sharing without a share card', async ({
 	page

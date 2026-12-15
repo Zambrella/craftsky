@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './healthy-status';
 
 test('member post controls prompt for account actions without sending member requests', async ({
 	page

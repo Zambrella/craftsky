@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './healthy-status';
 
 for (const colorScheme of ['light', 'dark'] as const) {
 	for (const reducedMotion of ['no-preference', 'reduce'] as const) {

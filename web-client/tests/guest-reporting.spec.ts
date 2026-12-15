@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './healthy-status';
 import { reportConfirmation } from '../src/lib/features/moderation/report-confirmation';
 
 for (const subject of ['post', 'profile']) {

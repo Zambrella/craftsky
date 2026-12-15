@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './healthy-status';
 
 const origin = 'http://127.0.0.1:19846';
 const owner = {
