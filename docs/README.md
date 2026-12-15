@@ -8,6 +8,7 @@ Start with the [repository README](../README.md) for the product and quick start
 - [Roadmap](roadmap.md) — implementation history, open work, and future ideas.
 - [Architecture overview](architecture.md) — current components, data ownership, authentication, media and deployment boundaries; follow linked ADRs for decisions and exceptions.
 - [Architecture decisions](adr/) — recorded choices and their constraints.
+- [Jetstream v2 proposal](2026-12-15-jetstream-v2-proposal.md) — how to evaluate collection-based ingestion alongside Tap.
 - [API architecture](superpowers/specs/2026-04-21-appview-api-architecture-design.md) and [wire conventions](superpowers/specs/2026-04-22-api-wire-alignment-design.md) — required reading for API changes.
 - [Lexicons](../lexicon/README.md) — public record schemas and generation rules.
 
