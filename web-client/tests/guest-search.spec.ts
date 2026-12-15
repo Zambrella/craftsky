@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './healthy-status';
 
 // AT-003, UT-004 / FR-002 / AC-003, AC-006: blank/typing/clear never
 // initialize discovery, autocomplete or private search history for guests.

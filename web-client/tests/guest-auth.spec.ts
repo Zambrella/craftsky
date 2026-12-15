@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './healthy-status';
 
 test('a sign-in service error is visible inside the guest dialog', async ({
 	page
