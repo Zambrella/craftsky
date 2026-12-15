@@ -97,9 +97,14 @@ for queue semantics, timeout/origin options and exit codes.
 cli ping --env dev              # pings the DB, prints pool stats
 cli migrate up|down|status|redo # wraps golang-migrate/v4
 cli request GET /v1/whoami --env dev  # hits the running server as the dev DID
-cli tap status --env dev           # prints connection/event/cursor state (exit 0 receiving, 1 disconnected/no events, 2 transport)
+cli tap status --env dev           # prints connection, event, cursor and relay lag
 cli did-resolve alice.bsky.social --env dev       # stub until the identity resolver lands
 ```
+
+`cli tap status` exits 0 when connected and progressing, 1 when disconnected,
+lagging, stalled or unknown, and 2 on transport or parse failure. A quiet
+member feed can be healthy. Production measures lag in seconds. Development
+shows `unknown` for lag and checks cursor progress without contacting the relay.
 
 Exit codes for `cli request`:
 - `0` — 2xx response from the server

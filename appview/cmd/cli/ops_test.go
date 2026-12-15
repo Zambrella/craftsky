@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -93,6 +94,42 @@ func TestOpsHealthSelectsOnlyPublicHealthFields(t *testing.T) {
 	}
 	if strings.Contains(string(encoded), "canary") || strings.Contains(string(encoded), "last_error") {
 		t.Fatalf("unsafe health=%s", encoded)
+	}
+}
+
+func TestOpsStatusReportsTapRelayLag(t *testing.T) {
+	for _, tt := range []struct {
+		status, lagJSON, wantText string
+	}{
+		{"lagging", "9572.5", "9572.5s"},
+		{"unknown", "null", "unknown"},
+	} {
+		t.Run(tt.status, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprintf(w, `{"status":"degraded","db":"ok","tap":{"connected":true,"telemetry":{"status":%q,"relayLagSeconds":%s}}}`, tt.status, tt.lagJSON)
+			}))
+			defer server.Close()
+			report := opsReport{Health: readOpsHealth(t.Context(), server.URL)}
+			var out bytes.Buffer
+			if err := writeOpsReport(&out, report, false); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out.String(), "Tap progress: "+tt.status) || !strings.Contains(out.String(), "Tap relay lag: "+tt.wantText) {
+				t.Fatalf("text=%s", out.String())
+			}
+			out.Reset()
+			if err := writeOpsReport(&out, report, true); err != nil {
+				t.Fatal(err)
+			}
+			var decoded opsReport
+			if err := json.Unmarshal(out.Bytes(), &decoded); err != nil {
+				t.Fatal(err)
+			}
+			telemetry := decoded.Health.Tap.Telemetry
+			if telemetry == nil || telemetry.Status != tt.status || tapRelayLag(telemetry.RelayLagSeconds) != tt.wantText {
+				t.Fatalf("json=%s", out.String())
+			}
+		})
 	}
 }
 

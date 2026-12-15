@@ -8,9 +8,13 @@ The source of truth for resource configuration is [`render.yaml`](../../render.y
 | Resource | Configuration |
 |---|---|
 | AppView | Render Docker web service, Frankfurt, 0.5 CPU / 512 MB, one instance |
-| Tap | Render private image service, Frankfurt, 0.5 CPU / 512 MB, one instance |
+| Tap | Render private image service, Frankfurt, one instance. See the plan difference below. |
 | PostgreSQL | Render Postgres 16, Frankfurt, Basic 1 GB RAM, 5 GB autoscaling storage |
 | Scheduled media | Private AWS S3 bucket in `eu-central-1` |
+
+On 15 December 2026, Tap ran on `1c-2g` while the Blueprint specified
+`0.5c-512mb`. Check the live plan before syncing. Resolve any proposed
+downsize separately so a relay change preserves production capacity.
 
 Both compute services have 1 GB persistent disks. Tap stores `/data/tap.db` on
 its disk. AppView's disk at `/var/lib/craftsky-deploy-serialization` must remain
@@ -279,9 +283,23 @@ Expected:
 
 `GET /healthz` includes a cached `tap.telemetry` summary. AppView polls Tap's
 private `/stats/cursors`, `/stats/outbox-buffer`, and `/stats/resync-buffer`
-endpoints immediately at startup and every 30 seconds, with a five-second total
-poll deadline. Health requests read the cache and never poll Tap themselves.
-Responses include `Cache-Control: no-store`.
+endpoints immediately at startup and every 30 seconds, with a five-second
+deadline for those three calls. In production, AppView then opens a separate
+WebSocket to the same relay as Tap. The European relay starts after the
+requested cursor, so the probe requests the preceding sequence and verifies
+the sampled sequence exactly. This probe has its own five-second deadline
+and reads one binary message of at most 2 MiB. Health requests only read
+the cache and return
+`Cache-Control: no-store`.
+
+`relayLagSeconds` measures the time between the event's original relay
+broadcast timestamp and the Tap sample. Sequence numbers identify events.
+Their differences cannot be converted to elapsed time. The probe accepts
+only the exact cursor, ignores small clock skew up to five seconds, and
+discards the event. It never writes records, changes the cursor or sends
+acknowledgements to Tap. Keep the probe URL in
+[`relay.go`](../../appview/internal/tap/relay.go) aligned with
+`TAP_RELAY_URL` in [`render.yaml`](../../render.yaml).
 
 ```json
 {
@@ -299,19 +317,24 @@ Responses include `Cache-Control: no-store`.
       "resyncDepth": 0,
       "sampledAt": "2026-10-01T18:23:00Z",
       "lastCursorAdvanceAt": "2026-10-01T18:23:00Z",
-      "relayLagSeconds": null
+      "relayLagSeconds": 4.2
     }
   }
 }
 ```
 
-Telemetry status is `unknown` before observing progress, after a failed poll,
-or when the last successful sample is over two minutes old. Failed polls retain
-the last complete sample and its timestamp; missing values are `null`, not zero.
-After observing an increasing cursor, status is `progressing`. Ten minutes
-without observed progress reports `stalled`. A decreasing cursor establishes a
-new baseline, so a Tap restart/reset does not inherit an old stall timer.
-`stalled` describes observed Tap progress, not a proven relay failure.
+| Telemetry status | Meaning |
+| --- | --- |
+| `lagging` | The sampled event is at least five minutes old, even if the cursor advances. |
+| `stalled` | No observed cursor advance for ten minutes. This takes precedence over lag when Tap statistics are fresh. |
+| `progressing` | The cursor has advanced and the production sample is under five minutes old. Development skips the public probe and checks only cursor progress. |
+| `unknown` | Waiting for initial progress, missing a production relay measurement, failed to poll Tap, or Tap statistics are over two minutes old. |
+
+A failed private poll retains the previous counters and sample time. A failed
+relay probe preserves the current Tap counters. Missing or stale lag is
+`null`, including when the relay rejects an old cursor, returns a different
+sequence or sends an invalid timestamp. A decreasing cursor resets the stall
+timer. A lag measurement alone does not identify the cause of the delay.
 
 With telemetry enabled, top-level `status` is `ok` only when the database is
 ready, AppView is connected to Tap, and telemetry is `progressing`; otherwise it
@@ -319,11 +342,11 @@ is `degraded`. HTTP status remains 200, so monitoring tools must inspect JSON.
 A quiet tracked feed does not cause degradation. `/health` remains the shallow
 Render restart probe.
 
-Alert on `stalled`, persistently `unknown`, stale `sampledAt`, or growing buffer
-depths. Cursor progress alone cannot detect a slow-but-moving relay connection:
-`relayLagSeconds` is explicitly `null` because this implementation has no
-independent relay-head reference. Do not interpret top-level `ok` as proof of
-being caught up, and do not convert sequence differences into elapsed seconds.
+The Sentry uptime monitor checks `/healthz` every minute and requires
+`$.status == "ok"`. Three consecutive failures trigger an incident. One
+successful check clears it. The deployment verification script also requires
+`ok`, so a live release can fail verification while Tap is catching up.
+Inspect the cursor and lag before considering a rollback.
 
 Use Render logs to confirm migrations, S3 bucket connectivity, one Tap consumer,
 one copy of each worker, successful Firebase initialization, and no Sentry
@@ -349,16 +372,11 @@ Sentry for the semantic AppView release `craftsky-appview@X.Y.Z`, production env
 Tap traces, push metrics, and safe push completion logs without device tokens or
 other private identifiers.
 
-Before launch, configure an external monitor to poll `/healthz` and alert when
-`db != "ok"` or `tap.connected != true`. Also monitor Tap's firehose cursor
-against an independent, contemporaneous relay-head sample: alert if the gap
-keeps growing or the cursor stops advancing while the relay head advances.
-Check several samples over at least 10–15 minutes before acting on a slow
-connection. A stale or empty `tap.last_event_at` alone is not an alert: it is
-process-local and only changes when an event from a tracked repository reaches
-AppView. A quiet member feed can leave it unchanged even while Tap processes
-global relay events. Render's `/health` restart probe intentionally covers
-database readiness only; it cannot detect a live but under-delivering firehose.
+For a lag alert, compare `relayLagSeconds`, `firehoseCursor` and buffer depths
+over 10–15 minutes. Falling lag indicates replay is catching up. If lag grows
+with an empty outbox, check relay connection logs and the counters in
+[the recovery procedure](#recover-stale-public-projections-without-resetting-private-data).
+A stale or empty `tap.last_event_at` alone is normal on a quiet member feed.
 
 ## Operational snapshot
 
@@ -398,8 +416,10 @@ Host policy), then loopback using `PORT` (8080 if unset) for local OAuth.
 Use `--url` to select an
 explicit HTTP(S) origin. Health requests follow no redirects and copy only
 selected public health fields. An unavailable/invalid health response is shown
-as `unavailable`, preserving the database summary. Tap cursor progress does not
-prove relay-head freshness. The total default budget is 10 seconds; use
+as `unavailable`, preserving the database summary. Both `ops status` and
+`tap status` print relay lag in seconds or `unknown`. With telemetry present,
+`tap status` returns success only for a connected, progressing consumer.
+The total default budget for `ops status` is 10 seconds. Use
 `--timeout 30s` for a larger database (maximum one minute).
 
 Exit zero means the snapshot was collected and written, even if health is
@@ -575,6 +595,27 @@ gap puts the delay before delivery to AppView; these counters show whether Tap
 is receiving and skipping historical global events or waiting on the relay.
 Use the local-only pprof endpoint only when the counters point to slow Tap
 processing. Do not expose the metrics listener outside the Tap container.
+
+### European relay and recovery
+
+Production Tap uses `https://europe.firehose.network`. Tap stores its
+firehose cursor by relay URL on the persistent disk. A new URL without a
+saved cursor starts at the live head. Before switching relays, verify a
+replay point on the destination by UTC event time with an overlap before
+the last confirmed event. Preserve the original cursor and all tracked
+repositories. Never copy a sequence number between relays. Verify the URL
+and starting cursor in the connection log, measure lag from the destination
+stream, and confirm ingestion receipts and projections for delayed writes.
+For rollback, verify the saved cursor on the previous relay is still in its
+replay window before restoring that URL. Reconcile missing records from
+their PDSes if replay coverage is incomplete.
+
+The European relay returned HTTP 404 for
+`com.atproto.sync.listReposByCollection` during the switch. Tap 0.1.10
+retries this directory scan every minute. Existing repositories remain on
+disk and the live profile signal still triggers tracking. A fresh disk
+cannot rely on the directory scan to discover historical profiles. Follow
+the recovery procedure above and verify member coverage separately.
 
 ### Slow firehose connection incident (2026-10-01)
 

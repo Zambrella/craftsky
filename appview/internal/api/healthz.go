@@ -59,7 +59,8 @@ type healthTapBlock struct {
 // With telemetry, "ok" requires DB readiness, a connected consumer and recent
 // global cursor progress, not activity from the small tracked member feed.
 // Image safety is required unless explicitly supplied as advisory readiness.
-// This does not establish relay-head freshness. HTTP status is always 200.
+// Production also requires a fresh relay timestamp at Tap's cursor.
+// HTTP status is always 200.
 func NewHealthHandler(pinger Pinger, stater Stater, optional ...Readiness) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		dbStatus := "ok"

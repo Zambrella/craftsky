@@ -14,10 +14,11 @@ const (
 	telemetryPollInterval = 30 * time.Second
 	telemetryStaleAfter   = 2 * time.Minute
 	telemetryStallAfter   = 10 * time.Minute
+	telemetryLagAfter     = 5 * time.Minute
 )
 
-// Telemetry is a cached, public-safe summary. Progress is not proof of being
-// caught up: relay lag stays unknown until an independent reference exists.
+// Telemetry is a cached, public-safe summary. RelayLagSeconds is the age of
+// the relay event at FirehoseCursor when sampled, or nil if unmeasured.
 type Telemetry struct {
 	Status              string     `json:"status"`
 	FirehoseCursor      *int64     `json:"firehoseCursor"`
@@ -31,15 +32,21 @@ type Telemetry struct {
 type telemetryConsumer struct {
 	Consumer
 	admin      *AdminClient
+	relayURL   string
 	mu         sync.RWMutex
 	sample     Telemetry
 	baselineAt time.Time
 	failed     bool
 }
 
-// WithTelemetry polls private Tap statistics independently of health requests.
-func WithTelemetry(consumer Consumer, admin *AdminClient) Consumer {
-	return &telemetryConsumer{Consumer: consumer, admin: admin}
+// WithTelemetry polls independently of health requests. Only production
+// probes the public relay. Local and test stacks can run entirely offline.
+func WithTelemetry(consumer Consumer, admin *AdminClient, monitorRelay bool) Consumer {
+	c := &telemetryConsumer{Consumer: consumer, admin: admin}
+	if monitorRelay {
+		c.relayURL = productionRelayURL
+	}
+	return c
 }
 
 func (c *telemetryConsumer) Run(ctx context.Context) error {
@@ -66,10 +73,19 @@ func (c *telemetryConsumer) Run(ctx context.Context) error {
 }
 
 func (c *telemetryConsumer) poll(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	statsCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	sample, err := c.admin.telemetry(ctx)
-	c.record(sample, err, time.Now().UTC())
+	sample, err := c.admin.telemetry(statsCtx)
+	sampledAt := time.Now().UTC()
+	if err == nil && c.relayURL != "" && *sample.FirehoseCursor > 0 {
+		// A failed reference must not discard Tap's own counters or turn
+		// a missing measurement into zero lag.
+		if stamp, probeErr := relayEventTime(ctx, c.relayURL, *sample.FirehoseCursor); probeErr == nil && !stamp.After(sampledAt.Add(5*time.Second)) {
+			seconds := max(0, sampledAt.Sub(stamp).Seconds())
+			sample.RelayLagSeconds = &seconds
+		}
+	}
+	c.record(sample, err, sampledAt)
 }
 
 func (c *telemetryConsumer) record(sample Telemetry, err error, now time.Time) {
@@ -103,15 +119,19 @@ func (c *telemetryConsumer) snapshot(now time.Time) Telemetry {
 	s := c.sample
 	s.Status = "unknown"
 	if c.failed || s.SampledAt == nil || now.Sub(*s.SampledAt) > telemetryStaleAfter {
+		s.RelayLagSeconds = nil
 		return s
 	}
 	last := c.baselineAt
 	if s.LastCursorAdvanceAt != nil {
 		last = *s.LastCursorAdvanceAt
 	}
-	if now.Sub(last) >= telemetryStallAfter {
+	switch {
+	case now.Sub(last) >= telemetryStallAfter:
 		s.Status = "stalled"
-	} else if s.LastCursorAdvanceAt != nil {
+	case s.RelayLagSeconds != nil && *s.RelayLagSeconds >= telemetryLagAfter.Seconds():
+		s.Status = "lagging"
+	case s.LastCursorAdvanceAt != nil && (c.relayURL == "" || s.RelayLagSeconds != nil):
 		s.Status = "progressing"
 	}
 	return s

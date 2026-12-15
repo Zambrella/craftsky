@@ -163,11 +163,7 @@ func readOpsHealth(ctx context.Context, baseURL string) opsHealth {
 		return unavailable
 	}
 	if telemetry := health.Tap.Telemetry; telemetry != nil {
-		switch telemetry.Status {
-		case "progressing", "stalled", "unknown":
-		default:
-			telemetry.Status = "unknown"
-		}
+		telemetry.Status = tapProgress(telemetry.Status)
 	}
 	return health
 }
@@ -185,7 +181,8 @@ func writeOpsReport(out io.Writer, report opsReport, jsonOutput bool) error {
 		fmt.Fprintf(writer, "Tap connected: %t\n", *report.Health.Tap.Connected)
 	}
 	if telemetry := report.Health.Tap.Telemetry; telemetry != nil {
-		fmt.Fprintf(writer, "Tap progress: %s (cursor progress does not prove relay-head freshness)\n", telemetry.Status)
+		fmt.Fprintf(writer, "Tap progress: %s\n", telemetry.Status)
+		fmt.Fprintf(writer, "Tap relay lag: %s\n", tapRelayLag(telemetry.RelayLagSeconds))
 		fmt.Fprintf(writer, "Tap cursor: %s; outbox: %s; resync: %s\n",
 			opsCounter(telemetry.FirehoseCursor), opsCounter(telemetry.OutboxDepth), opsCounter(telemetry.ResyncDepth))
 		if telemetry.SampledAt != nil {
