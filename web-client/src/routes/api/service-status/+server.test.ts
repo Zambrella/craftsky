@@ -26,7 +26,7 @@ it('serves fresh status through the web origin even without upstream CORS header
 		'https://status.craftsky.social/app.json',
 		{
 			credentials: 'omit',
-			redirect: 'error',
+			redirect: 'manual',
 			cache: 'no-store',
 			headers: { Accept: 'application/json' },
 			signal: expect.any(AbortSignal)
@@ -55,4 +55,22 @@ it('returns an unavailable response for failed, invalid or oversized status read
 		expect(response.headers.get('cache-control')).toBe('no-store');
 		expect(await response.text()).toBe('');
 	}
+});
+
+it('rejects a redirect even when its body contains valid status JSON', async () => {
+	const upstream = vi
+		.fn()
+		.mockResolvedValue(
+			Response.json(
+				{ schemaVersion: 2, revision: 'redirected' },
+				{ status: 302, headers: { Location: 'https://example.org/app.json' } }
+			)
+		);
+	vi.stubGlobal('fetch', upstream);
+
+	const response = await GET();
+	expect(upstream).toHaveBeenCalledTimes(1);
+	expect(response.status).toBe(503);
+	expect(response.headers.get('location')).toBeNull();
+	expect(await response.text()).toBe('');
 });
