@@ -2,12 +2,42 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestTapStatusUsesTelemetryWhenAvailable(t *testing.T) {
+	for _, tt := range []struct {
+		name, status, lag, lastEvent string
+		connected                    bool
+		wantExit                     int
+		wantProgress, wantLag        string
+	}{
+		{"lag despite activity", "lagging", "9572.5", "2026-12-15T18:51:01Z", true, 1, "lagging", "9572.5s"},
+		{"quiet feed", "progressing", "0", "", true, 0, "progressing", "0.0s"},
+		{"stalled", "stalled", "null", "2026-12-15T18:51:01Z", true, 1, "stalled", "unknown"},
+		{"unknown", "unknown", "null", "2026-12-15T18:51:01Z", true, 1, "unknown", "unknown"},
+		{"unrecognized", "status-canary", "null", "2026-12-15T18:51:01Z", true, 1, "unknown", "unknown"},
+		{"disconnected", "progressing", "1.3", "2026-12-15T18:51:01Z", false, 1, "progressing", "1.3s"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprintf(w, `{"tap":{"connected":%t,"last_event_at":%q,"telemetry":{"status":%q,"relayLagSeconds":%s}}}`, tt.connected, tt.lastEvent, tt.status, tt.lag)
+			}))
+			defer srv.Close()
+			var out bytes.Buffer
+			code := tapStatus(srv.URL, "", &out)
+			if code != tt.wantExit || !strings.Contains(out.String(), "progress:          "+tt.wantProgress) ||
+				!strings.Contains(out.String(), "relay_lag:         "+tt.wantLag) || strings.Contains(out.String(), "canary") {
+				t.Fatalf("exit code %d, output %q", code, out.String())
+			}
+		})
+	}
+}
 
 func TestTapStatusExitConnected(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

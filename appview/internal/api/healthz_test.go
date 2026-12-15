@@ -26,10 +26,14 @@ type telemetryStater struct {
 func (f *telemetryStater) Telemetry() tap.Telemetry { return f.telemetry }
 
 func TestHealthzCachedTelemetry(t *testing.T) {
-	for _, status := range []string{"progressing", "stalled", "unknown"} {
+	for _, status := range []string{"progressing", "lagging", "stalled", "unknown"} {
 		t.Run(status, func(t *testing.T) {
 			// No member events are needed to establish global cursor progress.
 			stater := &telemetryStater{fakeStater: fakeStater{state: tap.ConnState{Connected: true}}, telemetry: tap.Telemetry{Status: status}}
+			if status == "lagging" {
+				lag := 9572.5
+				stater.telemetry.RelayLagSeconds = &lag
+			}
 			h := api.NewHealthHandler(fakePinger{}, stater)
 			rr := httptest.NewRecorder()
 			h.ServeHTTP(rr, httptest.NewRequest("GET", "/healthz", nil))
@@ -44,7 +48,10 @@ func TestHealthzCachedTelemetry(t *testing.T) {
 			if status == "progressing" {
 				want = "ok"
 			}
-			if doc.Status != want || doc.Tap.Telemetry.Status != status || rr.Header().Get("Cache-Control") != "no-store" {
+			if status == "lagging" && (doc.Tap.Telemetry.RelayLagSeconds == nil || *doc.Tap.Telemetry.RelayLagSeconds != 9572.5) {
+				t.Fatalf("missing relay lag: %s", rr.Body.String())
+			}
+			if rr.Code != 200 || doc.Status != want || doc.Tap.Telemetry.Status != status || rr.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("unexpected health: %s", rr.Body.String())
 			}
 		})

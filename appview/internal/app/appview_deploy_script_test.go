@@ -92,6 +92,7 @@ func TestAppViewDeployScriptUsesSemanticHealth(t *testing.T) {
 		{"quiet progressing feed", `{"status":"ok","db":"ok","tap":{"connected":true,"last_event_at":"2020-01-01T00:00:00Z","telemetry":{"status":"progressing"}}}`, true},
 		{"progressing before first member event", `{"status":"ok","db":"ok","tap":{"connected":true,"last_event_at":"","telemetry":{"status":"progressing"}}}`, true},
 		{"stalled cursor", `{"status":"degraded","db":"ok","tap":{"connected":true,"last_event_at":"","telemetry":{"status":"stalled"}}}`, false},
+		{"moving but lagging", `{"status":"degraded","db":"ok","tap":{"connected":true,"telemetry":{"status":"lagging","relayLagSeconds":481}}}`, false},
 		{"unknown cursor", `{"status":"degraded","db":"ok","tap":{"connected":true,"last_event_at":"","telemetry":{"status":"unknown"}}}`, false},
 		{"missing status", `{"db":"ok","tap":{"connected":true,"last_event_at":""}}`, false},
 		{"disconnected", `{"status":"ok","db":"ok","tap":{"connected":false}}`, false},

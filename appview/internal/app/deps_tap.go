@@ -168,7 +168,7 @@ func newTapDependencies(
 		projectionWorker: projectionWorker,
 		repositoryWorker: repositoryWorker,
 		quarantineWorker: quarantineWorker,
-		consumer:         tap.WithTelemetry(consumer, repositoryTracker),
+		consumer:         tap.WithTelemetry(consumer, repositoryTracker, cfg.Env == EnvProd),
 		removeMissingProfile: func(ctx context.Context, tx pgx.Tx, before, after ownerlifecycle.Lifecycle) error {
 			if err := profileDeletion.HardDeleteByActor(ctx, tx, after.Owner); err != nil {
 				return err

@@ -92,7 +92,7 @@ func TestTelemetryRunCancelsInFlightPoll(t *testing.T) {
 	}))
 	defer server.Close()
 	admin, _ := NewAdminClient(server.URL, server.Client())
-	consumer := WithTelemetry(waitingConsumer{}, admin)
+	consumer := WithTelemetry(waitingConsumer{}, admin, false)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)

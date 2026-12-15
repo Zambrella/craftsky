@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"social.craftsky/appview/internal/tap"
 )
 
 var tapCmd = &cobra.Command{
@@ -37,10 +39,11 @@ func init() {
 }
 
 type healthTap struct {
-	Connected        bool   `json:"connected"`
-	LastEventAt      string `json:"last_event_at"`
-	ReconnectAttempt int    `json:"reconnect_attempt"`
-	LastError        string `json:"last_error"`
+	Telemetry        *tap.Telemetry `json:"telemetry"`
+	Connected        bool           `json:"connected"`
+	LastEventAt      string         `json:"last_event_at"`
+	ReconnectAttempt int            `json:"reconnect_attempt"`
+	LastError        string         `json:"last_error"`
 }
 
 type healthDoc struct {
@@ -51,8 +54,24 @@ type tapCursorDoc struct {
 	Firehose int64 `json:"firehose"`
 }
 
+func tapProgress(status string) string {
+	switch status {
+	case "progressing", "lagging", "stalled":
+		return status
+	default:
+		return "unknown"
+	}
+}
+
+func tapRelayLag(seconds *float64) string {
+	if seconds == nil {
+		return "unknown"
+	}
+	return fmt.Sprintf("%.1fs", *seconds)
+}
+
 // tapStatus fetches /healthz and prints the tap block. Returns the shell
-// exit code: 0 receiving events, 1 disconnected/no events, 2 transport/parse error.
+// exit code: 0 healthy, 1 disconnected or unhealthy, 2 transport/parse error.
 func tapStatus(baseURL, tapBaseURL string, out io.Writer) int {
 	if out == nil {
 		out = os.Stdout
@@ -97,6 +116,16 @@ func tapStatus(baseURL, tapBaseURL string, out io.Writer) int {
 		fmt.Fprintf(out, "last_error:        %s\n", doc.Tap.LastError)
 	}
 
+	// The global cursor can progress even when no tracked member is active.
+	if telemetry := doc.Tap.Telemetry; telemetry != nil {
+		progress := tapProgress(telemetry.Status)
+		fmt.Fprintf(out, "progress:          %s\n", progress)
+		fmt.Fprintf(out, "relay_lag:         %s\n", tapRelayLag(telemetry.RelayLagSeconds))
+		if doc.Tap.Connected && progress == "progressing" {
+			return 0
+		}
+		return 1
+	}
 	if doc.Tap.Connected && doc.Tap.LastEventAt != "" {
 		return 0
 	}
