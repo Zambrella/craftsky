@@ -1,5 +1,9 @@
 # AppView Changelog
 
+## 1.10.3 - 2026-12-16
+
+- Report measured Tap relay lag to Sentry (#474)
+
 ## 1.10.2 - 2026-12-16
 
 - Monitor Tap relay lag and align production with the European relay
