@@ -154,7 +154,7 @@ func TestLoggingLifecycleOutcomesAtINFO(t *testing.T) {
 
 // IT-002 / FR-004 / AC-004: ordinary INFO does not contain successful probes.
 func TestLoggingHealthProbeSeverity(t *testing.T) {
-	for _, path := range []string{"/health", "/healthz"} {
+	for _, path := range []string{"/health", "/healthz", "/healthz/tap-lag"} {
 		for _, threshold := range []slog.Level{slog.LevelInfo, slog.LevelDebug} {
 			for _, status := range []int{200, 400, 500} {
 				t.Run(fmt.Sprintf("%s/%s/%d", path, threshold, status), func(t *testing.T) {

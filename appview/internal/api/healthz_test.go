@@ -182,3 +182,23 @@ func TestHealthzAdvisoryScannerDoesNotBlockDeployment(t *testing.T) {
 		t.Fatalf("unexpected advisory readiness: %s", rr.Body.String())
 	}
 }
+
+type warningStater struct {
+	fakeStater
+	active bool
+}
+
+func (s *warningStater) TapLagWarning() bool { return s.active }
+
+func TestTapLagHandler(t *testing.T) {
+	s := &warningStater{}
+	handler := api.TapLagHandler(s)
+	for _, code := range []int{200, 503, 200} {
+		s.active = code == 503
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/healthz/tap-lag", nil))
+		if rr.Code != code || rr.Header().Get("Cache-Control") != "no-store" || rr.Body.Len() != 0 {
+			t.Fatalf("unexpected response %v", rr)
+		}
+	}
+}

@@ -51,7 +51,7 @@ func Logging(logger *slog.Logger, resolvers ...observability.RequestDiagnosticRe
 				requestDiagnostic = resolvers[0].Resolve(r.Method, r.URL)
 			}
 			ctx = observability.WithRequestDiagnosticContext(ctx, requestDiagnostic)
-			probe := r.URL.Path == "/health" || r.URL.Path == "/healthz"
+			probe := r.URL.Path == "/health" || r.URL.Path == "/healthz" || r.URL.Path == "/healthz/tap-lag"
 			arrivalLevel := slog.LevelInfo
 			if probe {
 				arrivalLevel = slog.LevelDebug

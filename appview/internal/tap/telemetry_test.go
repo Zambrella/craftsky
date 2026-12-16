@@ -112,3 +112,38 @@ func TestTelemetryRunCancelsInFlightPoll(t *testing.T) {
 		t.Fatal("poll prevented shutdown")
 	}
 }
+
+func TestTapLagWarning(t *testing.T) {
+	var c telemetryConsumer
+	now := time.Now()
+	seq := int64(1)
+	check := func(seconds float64, want bool) {
+		t.Helper()
+		sample := Telemetry{FirehoseCursor: &seq}
+		if seconds >= 0 {
+			sample.RelayLagSeconds = &seconds
+		}
+		c.record(sample, nil, now)
+		if c.TapLagWarning() != want {
+			t.Fatalf("at %v lag %v want active %v", now, seconds, want)
+		}
+		now = now.Add(30 * time.Second)
+	}
+	check(61, false)
+	check(59, false)
+	check(60, false)
+	check(-1, false)
+	check(60, false)
+	now = now.Add(2 * time.Minute)
+	for range 4 {
+		check(60, false)
+	}
+	check(60, true)
+	check(9, true)
+	check(10, true)
+	check(9, true)
+	check(-1, true)
+	check(0, true)
+	check(9, true)
+	check(9, false)
+}
