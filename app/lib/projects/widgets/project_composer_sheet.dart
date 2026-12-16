@@ -2944,7 +2944,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       onRunningChanged: ({required running}) {
         if (mounted) setState(() => _isSubmitting = running);
       },
-      onFailure: (_) {
+      onFailure: (failure) {
         if (_origin.draft?.instagramPublication != null) return;
         if (mounted &&
             (widget.publishedEdit == null ||
@@ -2991,7 +2991,9 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                   ),
                 );
           context.showError(
-            unresolved
+            failure.imageUploadTimedOut
+                ? l10n.postImageUploadTimeout
+                : unresolved
                 ? l10n.postEditUnresolved
                 : unavailable
                 ? l10n.postEditUnavailable

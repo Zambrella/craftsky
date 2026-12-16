@@ -69,7 +69,10 @@ class BlobApiClient {
         if (!transfer.isCancelled) transfer.cancel('image upload canceled');
       }),
     );
+    var timedOut = false;
     final deadline = Timer(const Duration(minutes: 2), () {
+      if (transfer.isCancelled) return;
+      timedOut = true;
       transfer.cancel('image transfer timed out');
     });
     Dio? pds;
@@ -178,6 +181,9 @@ class BlobApiClient {
         mime: blob.mimeType,
         size: blob.size,
       );
+    } on ApiCanceled {
+      if (timedOut) throw const ApiNetworkError('image_upload_timeout');
+      rethrow;
     } on DioException catch (error, stack) {
       requestOptions = error.requestOptions;
       // Remove capabilities and private payloads before retaining the original
@@ -186,7 +192,7 @@ class BlobApiClient {
       error.requestOptions.headers.clear();
       error.requestOptions.data = null;
       error.response?.data = null;
-      if (CancelToken.isCancel(error) || transfer.isCancelled) {
+      if (!timedOut && (CancelToken.isCancel(error) || transfer.isCancelled)) {
         throw const ApiCanceled();
       }
       final details = ApiFailureDetails(
@@ -195,6 +201,12 @@ class BlobApiClient {
         cause: error,
         stackTrace: stack,
       );
+      if (timedOut ||
+          error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.sendTimeout ||
+          error.type == DioExceptionType.receiveTimeout) {
+        throw ApiNetworkError('image_upload_timeout', details: details);
+      }
       if (error.type == DioExceptionType.badResponse) {
         throw ApiBadRequest('image_upload_failed', details: details);
       }

@@ -294,3 +294,45 @@ func mustURL(t *testing.T, raw string) *url.URL {
 	}
 	return u
 }
+
+func TestOnlyImageUploadsUseLongerResponseHeaderTimeout(t *testing.T) {
+	b, err := NewBoundary(DefaultTransportProfile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.CloseIdleConnections()
+	if b.imageTransport.ResponseHeaderTimeout != time.Minute || b.transport.ResponseHeaderTimeout != 10*time.Second {
+		t.Fatal("unexpected image or default response deadline")
+	}
+	for _, tc := range []struct {
+		purpose   Purpose
+		mime      string
+		wantImage bool
+	}{
+		{PurposePDSUpload, "image/jpeg", true},
+		{PurposePDSUpload, "video/mp4", false},
+		{PurposePDSJSON, "image/jpeg", false},
+	} {
+		profile, err := DefaultProfile(tc.purpose)
+		if err != nil {
+			t.Fatal(err)
+		}
+		client, err := b.Client(profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tr := client.Transport.(*boundaryTransport)
+		req, err := http.NewRequest(http.MethodPost, "https://pds.example/xrpc/com.atproto.repo.uploadBlob", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", tc.mime)
+		want := b.transport
+		if tc.wantImage {
+			want = b.imageTransport
+		}
+		if tr.transportFor(req) != want {
+			t.Errorf("wrong transport for %s %s", tc.purpose, tc.mime)
+		}
+	}
+}

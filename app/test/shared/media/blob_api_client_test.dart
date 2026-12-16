@@ -265,6 +265,25 @@ void main() {
     expect(fixture.appview.calls, 0);
   });
 
+  test('PDS timeouts are distinct from caller cancellation', () async {
+    final fixture = setup(
+      upload: (options, _, _) async => throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.sendTimeout,
+      ),
+    );
+    await expectLater(
+      fixture.client.uploadImage(bytes: bytes, mimeType: 'image/jpeg'),
+      throwsA(
+        isA<ApiNetworkError>().having(
+          (error) => error.message,
+          'message',
+          'image_upload_timeout',
+        ),
+      ),
+    );
+  });
+
   test(
     'caller cancellation and client disposal abort active PDS transfers',
     () async {

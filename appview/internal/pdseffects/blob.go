@@ -16,6 +16,7 @@ import (
 	"github.com/multiformats/go-multihash"
 
 	"social.craftsky/appview/internal/auth"
+	"social.craftsky/appview/internal/federatedhttp"
 	"social.craftsky/appview/internal/ownerlifecycle"
 )
 
@@ -109,6 +110,8 @@ func (executor *Executor) UploadBlob(
 	timeout := executor.timeout
 	if request.MIME == "video/mp4" {
 		timeout = VideoUploadTimeout
+	} else if strings.HasPrefix(request.MIME, "image/") {
+		timeout = federatedhttp.ImageUploadTimeout
 	}
 	var uploaded *auth.UploadedBlob
 	err = executor.boundary.WithActiveEffects(

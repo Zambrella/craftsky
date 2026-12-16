@@ -6,13 +6,17 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 )
 
-// Boundary owns the destination policy and reusable connection pool shared by
-// all OAuth and PDS clients.
+// ImageUploadTimeout covers transfer and processing at the owner's PDS.
+const ImageUploadTimeout = time.Minute
+
+// Boundary owns the destination policy and reusable connection pools.
 type Boundary struct {
-	policy    *Policy
-	transport *http.Transport
+	policy         *Policy
+	transport      *http.Transport
+	imageTransport *http.Transport
 }
 
 // TestNetworkDependencies is the deterministic-network seam used by
@@ -50,6 +54,7 @@ func NewTestBoundary(
 	if network.TLSRootCAs != nil {
 		boundary.transport.TLSClientConfig = boundary.transport.TLSClientConfig.Clone()
 		boundary.transport.TLSClientConfig.RootCAs = network.TLSRootCAs
+		boundary.imageTransport.TLSClientConfig.RootCAs = network.TLSRootCAs
 	}
 	return boundary, nil
 }
@@ -59,7 +64,11 @@ func newBoundary(profile TransportProfile, policy *Policy, dialer Dialer) (*Boun
 	if err != nil {
 		return nil, err
 	}
-	return &Boundary{policy: policy, transport: transport}, nil
+	// ResponseHeaderTimeout is transport-wide. Keep the longer image wait
+	// isolated from OAuth, ordinary writes and other blob traffic.
+	images := transport.Clone()
+	images.ResponseHeaderTimeout = ImageUploadTimeout
+	return &Boundary{policy: policy, transport: transport, imageTransport: images}, nil
 }
 
 // Client returns a purpose-specific client backed by the Boundary's shared
@@ -73,10 +82,11 @@ func (b *Boundary) Client(profile Profile) (*http.Client, error) {
 	}
 	return &http.Client{
 		Transport: &boundaryTransport{
-			base:          b.transport,
-			policy:        b.policy,
-			purpose:       profile.Purpose,
-			responseLimit: profile.ResponseLimit,
+			base:           b.transport,
+			imageTransport: b.imageTransport,
+			policy:         b.policy,
+			purpose:        profile.Purpose,
+			responseLimit:  profile.ResponseLimit,
 		},
 		Timeout:       profile.TotalTimeout,
 		CheckRedirect: checkRedirect(profile, b.policy),
@@ -114,5 +124,6 @@ func (b *Boundary) ValidateOAuthEndpoint(ctx context.Context, issuer, endpoint s
 func (b *Boundary) CloseIdleConnections() {
 	if b != nil && b.transport != nil {
 		b.transport.CloseIdleConnections()
+		b.imageTransport.CloseIdleConnections()
 	}
 }

@@ -874,8 +874,8 @@ func TestExecutorUploadBlobUsesContentIdentityAndNeverRepeatsAfterDispatch(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pds.uploadRemaining > 10*time.Second {
-		t.Fatalf("ordinary blob timeout widened: %v", pds.uploadRemaining)
+	if pds.uploadRemaining < 55*time.Second || pds.uploadRemaining > time.Minute {
+		t.Fatalf("image upload timeout: %v", pds.uploadRemaining)
 	}
 	if uploaded == nil || uploaded.CID != predictedCID.String() || uploaded.MIME != request.MIME ||
 		uploaded.Size != int64(len(body)) || uploaded.Raw == nil {
