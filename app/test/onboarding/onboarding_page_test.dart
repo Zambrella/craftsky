@@ -387,8 +387,7 @@ void main() {
 
       expect(
         launchedUri.toString(),
-        'https://docs.google.com/document/d/'
-        '1BXqycv4IvnsVGWAhK1FZ94XF6hrNiW4FVFFtfjGyT94/edit?usp=sharing',
+        'https://craftsky.social/community-guidelines',
       );
       expect(find.text('Open link?'), findsNothing);
       expect(

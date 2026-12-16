@@ -381,7 +381,7 @@ app-run *ARGS: app-env-init
       done < <(adb devices)
     fi
     cd app
-    flutter run --dart-define-from-file=config/.env.development.local \
+    fvm flutter run --dart-define-from-file=config/.env.development.local \
       --dart-define="CRAFTSKY_API_BASE_URL=http://localhost:${APPVIEW_PORT}" \
       --dart-define="CRAFTSKY_DEV_OAUTH_SCHEME=true" \
       {{ARGS}}
@@ -392,7 +392,7 @@ app-run-ios: app-env-init
     APPVIEW_ADDRESS=$(./scripts/compose-dev port appview 8080)
     APPVIEW_PORT=${APPVIEW_ADDRESS##*:}
     cd app
-    flutter run -d ios --dart-define-from-file=config/.env.development.local \
+    fvm flutter run -d ios --dart-define-from-file=config/.env.development.local \
       --dart-define="CRAFTSKY_API_BASE_URL=http://localhost:${APPVIEW_PORT}"
 
 app-run-android *ARGS: app-env-init
@@ -405,7 +405,7 @@ app-run-android *ARGS: app-env-init
     APPVIEW_PORT=${APPVIEW_ADDRESS##*:}
     adb reverse "tcp:${APPVIEW_PORT}" "tcp:${APPVIEW_PORT}"
     cd app
-    flutter run --dart-define-from-file=config/.env.development-android.local \
+    fvm flutter run --dart-define-from-file=config/.env.development-android.local \
       --dart-define="CRAFTSKY_API_BASE_URL=http://127.0.0.1:${APPVIEW_PORT}" \
       --dart-define="CRAFTSKY_DEV_OAUTH_SCHEME=true" \
       {{ARGS}}
@@ -424,7 +424,7 @@ app-run-device DEVICE *ARGS: app-env-init
     APPVIEW_PORT=${APPVIEW_ADDRESS##*:}
     adb -s "$device" reverse "tcp:${APPVIEW_PORT}" "tcp:${APPVIEW_PORT}"
     cd app
-    flutter run -d "$device" --dart-define-from-file=config/.env.development-android.local \
+    fvm flutter run -d "$device" --dart-define-from-file=config/.env.development-android.local \
       --dart-define="CRAFTSKY_API_BASE_URL=http://127.0.0.1:${APPVIEW_PORT}" \
       --dart-define="CRAFTSKY_DEV_OAUTH_SCHEME=true" \
       {{ARGS}}
@@ -436,7 +436,7 @@ app-run-production *ARGS:
     config="config/.env.production.local"
     test -f "app/$config" || { echo "Missing app/$config. Copy app/$config.example first."; exit 1; }
     cd app
-    flutter run --dart-define-from-file="$config" {{ARGS}}
+    fvm flutter run --dart-define-from-file="$config" {{ARGS}}
 
 app-run-production-ios:
     just app-run-production -- -d ios

@@ -166,7 +166,7 @@ void main() {
           expect(find.byType(NavigationBar), findsNothing);
           expect(find.text('Terms'), findsOneWidget);
           expect(find.text('Privacy'), findsOneWidget);
-          expect(find.text('Feedback'), findsNothing);
+          expect(find.text('Feedback'), findsOneWidget);
         } else {
           expect(
             tester
@@ -178,7 +178,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Terms'), findsOneWidget);
           expect(find.text('Privacy'), findsOneWidget);
-          expect(find.text('Feedback'), findsNothing);
+          expect(find.text('Feedback'), findsOneWidget);
           expect(find.widgetWithText(ListTile, 'Messages'), findsNothing);
           await tester.tap(find.widgetWithText(ListTile, 'Home'));
           await tester.pumpAndSettle();

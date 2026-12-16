@@ -57,7 +57,7 @@ func (s *Store) Queue(ctx context.Context, filter QueueFilter) (QueuePage, error
 	if filter.State != "" && filter.State != "open" && filter.State != "resolved" {
 		return QueuePage{}, ErrInvalidQueueFilter
 	}
-	if filter.SubjectType != "" && filter.SubjectType != string(SubjectPost) && filter.SubjectType != string(SubjectAccount) && filter.SubjectType != string(SubjectEvent) && filter.SubjectType != string(SubjectProfileLink) {
+	if filter.SubjectType != "" && filter.SubjectType != string(SubjectFeedback) && filter.SubjectType != string(SubjectPost) && filter.SubjectType != string(SubjectAccount) && filter.SubjectType != string(SubjectEvent) && filter.SubjectType != string(SubjectProfileLink) {
 		return QueuePage{}, ErrInvalidQueueFilter
 	}
 	if filter.AppealStatus != "" && filter.AppealStatus != "none" && filter.AppealStatus != string(AppealStatusPending) && filter.AppealStatus != string(AppealStatusUpheld) && filter.AppealStatus != string(AppealStatusChanged) {
@@ -261,6 +261,9 @@ func (s *Store) AdminDetail(ctx context.Context, reference string) (AdminDetail,
 		detail.StrikeContext = &strike
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return AdminDetail{}, err
+	}
+	if detail.SubjectType == SubjectFeedback {
+		return detail, nil
 	}
 	detail.Standing, err = s.Standing(ctx, detail.OwnerDID)
 	if err != nil {

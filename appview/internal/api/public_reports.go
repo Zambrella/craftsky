@@ -29,6 +29,30 @@ func PublicReportHandler(pages PublicPageReader, resolver HandleResolver, report
 			fail(400, "invalid_request")
 			return
 		}
+		if resource == "feedback" {
+			req, err := DecodeReportRequest(r.Body)
+			details, detailsErr := NormalizeReportDetails(req.Details)
+			if err != nil || detailsErr != nil || details == nil || strings.ContainsRune(*details, 0) || req.ContactEmail != nil {
+				fail(400, "invalid_request")
+				return
+			}
+			switch req.ReasonType {
+			case "childSafety", "safetyConcern", "bug", "feedback":
+			default:
+				fail(400, "invalid_request")
+				return
+			}
+			row, err := reports.CreateReport(ctx, CreateReportInput{
+				SubjectType: ReportSubjectFeedback, ReasonType: req.ReasonType, Details: details,
+				ForwardingStatus: "prepared_not_submitted", ForwardingPreparedAt: time.Now().UTC(),
+			})
+			if err != nil {
+				fail(503, "unavailable")
+				return
+			}
+			writeAcceptedReport(w, row.ID)
+			return
+		}
 		req, details, ok := decodeValidateReport(w, r, runID)
 		if !ok {
 			return

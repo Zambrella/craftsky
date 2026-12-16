@@ -138,13 +138,18 @@ func (s *Service) ResolveCase(ctx context.Context, command TrustedCommand) (resu
 	if err := tx.QueryRow(ctx, `SELECT owner_did FROM moderation_cases WHERE id=$1`, command.CaseID).Scan(&ownerDID); err != nil {
 		return CommandResult{}, fmt.Errorf("read moderation case owner: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO moderation_account_standings(owner_did,updated_at) VALUES($1,$2) ON CONFLICT(owner_did) DO NOTHING`, ownerDID, now); err != nil {
-		return CommandResult{}, fmt.Errorf("ensure moderation standing: %w", err)
+	if ownerDID == "" {
+		if command.Decision.Disposition != DispositionNoAction {
+			return CommandResult{}, ErrInvalidDecision
+		}
+	} else {
+		if _, err := tx.Exec(ctx, `INSERT INTO moderation_account_standings(owner_did,updated_at) VALUES($1,$2) ON CONFLICT(owner_did) DO NOTHING`, ownerDID, now); err != nil {
+			return CommandResult{}, fmt.Errorf("ensure moderation standing: %w", err)
+		}
+		if err := tx.QueryRow(ctx, `SELECT owner_did FROM moderation_account_standings WHERE owner_did=$1 FOR UPDATE`, ownerDID).Scan(&ownerDID); err != nil {
+			return CommandResult{}, fmt.Errorf("lock moderation standing: %w", err)
+		}
 	}
-	if err := tx.QueryRow(ctx, `SELECT owner_did FROM moderation_account_standings WHERE owner_did=$1 FOR UPDATE`, ownerDID).Scan(&ownerDID); err != nil {
-		return CommandResult{}, fmt.Errorf("lock moderation standing: %w", err)
-	}
-
 	caseRow, err := lockCase(ctx, tx, command.CaseID)
 	if err != nil {
 		return CommandResult{}, err
@@ -190,13 +195,15 @@ func (s *Service) ResolveCase(ctx context.Context, command TrustedCommand) (resu
 			return CommandResult{}, err
 		}
 	}
-	if err := updateStandingTx(ctx, tx, caseRow.ownerDID, now); err != nil {
-		return CommandResult{}, err
-	}
-	if err := s.insertNotificationTx(ctx, tx, notifications.ModerationEvent{
-		Kind: notifications.ModerationDecision, ConsequenceChanged: len(command.Decision.Consequences) > 0,
-	}, caseRow.ownerDID, caseRow.id, eventID, now); err != nil {
-		return CommandResult{}, err
+	if ownerDID != "" {
+		if err := updateStandingTx(ctx, tx, caseRow.ownerDID, now); err != nil {
+			return CommandResult{}, err
+		}
+		if err := s.insertNotificationTx(ctx, tx, notifications.ModerationEvent{
+			Kind: notifications.ModerationDecision, ConsequenceChanged: len(command.Decision.Consequences) > 0,
+		}, caseRow.ownerDID, caseRow.id, eventID, now); err != nil {
+			return CommandResult{}, err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE moderation_cases SET state='resolved',revision=$2,resolved_at=$3,updated_at=$3 WHERE id=$1`, command.CaseID, resultRevision, now); err != nil {
 		return CommandResult{}, fmt.Errorf("resolve moderation case: %w", err)

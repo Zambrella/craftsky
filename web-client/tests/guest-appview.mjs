@@ -100,7 +100,7 @@ createServer((req, res) => {
 	).replace(/^profiles\/@/, 'profiles/');
 	if (
 		req.method === 'POST' &&
-		/^(posts\/[^/]+\/[^/]+|profiles\/[^/]+)\/reports$/.test(path)
+		/^(feedback|posts\/[^/]+\/[^/]+|profiles\/[^/]+)\/reports$/.test(path)
 	) {
 		return send(201, { reportId: 'guest-report', status: 'accepted' });
 	}

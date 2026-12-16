@@ -6,8 +6,7 @@ final Uri settingsHelpCentreUri = Uri.parse(
 final settingsTermsUri = Uri.https('craftsky.social', '/terms');
 final settingsPrivacyUri = Uri.https('craftsky.social', '/privacy');
 final Uri communityGuidelinesUri = Uri.parse(
-  'https://docs.google.com/document/d/'
-  '1BXqycv4IvnsVGWAhK1FZ94XF6hrNiW4FVFFtfjGyT94/edit?usp=sharing',
+  'https://craftsky.social/community-guidelines',
 );
 final Uri settingsSupportUri = Uri.parse(
   'https://userinput.app/s/did:plc:lmmx63zcns6gewgxqfdt4kof/'

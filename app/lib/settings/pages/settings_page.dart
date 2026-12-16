@@ -11,6 +11,7 @@ import 'package:craftsky_app/auth/providers/unsaved_work_guard_provider.dart';
 import 'package:craftsky_app/auth/widgets/account_avatar.dart';
 import 'package:craftsky_app/auth/widgets/account_switcher_launcher.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/moderation/widgets/feedback_page.dart';
 import 'package:craftsky_app/profile/models/profile_customisation.dart';
 import 'package:craftsky_app/profile/models/profile_handle.dart';
 import 'package:craftsky_app/profile/widgets/compact_profile_identity.dart';
@@ -341,11 +342,13 @@ class SettingsPage extends ConsumerWidget {
           SettingsRowTile(
             descriptor: const SettingsRowDescriptor(
               id: SettingsRowId.feedback,
-              kind: SettingsRowKind.externalLink,
+              kind: SettingsRowKind.disclosure,
             ),
             label: l10n.navigationFeedback,
             leading: CraftskyIcons.comment,
-            onTap: () => unawaited(_openLink(context, settingsSupportUri)),
+            onTap: () => unawaited(
+              openFeedback(context, (uri) => _openLink(context, uri)),
+            ),
           ),
           const Divider(),
           const SignOutTile(),

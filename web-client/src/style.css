@@ -1438,7 +1438,8 @@ dialog > button {
 	color: var(--ink-2);
 	font-size: 14px;
 }
-.sidebar-about a {
+.sidebar-about > a,
+.sidebar-about .sidebar-feedback {
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -1723,7 +1724,7 @@ dialog > button {
 		align-items: stretch;
 		padding-inline: 0;
 	}
-	.app-sidebar .sidebar-about a:not(.sidebar-feedback) {
+	.app-sidebar .sidebar-about > a {
 		justify-content: flex-start;
 		color: var(--ink);
 		font-weight: 400;

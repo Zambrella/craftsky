@@ -197,6 +197,13 @@ func TestAllUrgentReportReasonsPersistAndEnterDigest(t *testing.T) {
 			t.Fatalf("reason %s: %v", reason, err)
 		}
 	}
+	for _, reason := range []string{"childSafety", "feedback", "bug"} {
+		details := "Fictional message"
+		if _, err := store.CreateReport(ctx, api.CreateReportInput{SubjectType: api.ReportSubjectFeedback, ReasonType: reason, Details: &details, ForwardingStatus: "prepared_not_submitted", ForwardingPreparedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reasons = append(reasons, "childSafety")
 	sender := &fakeSender{}
 	w := NewWorker(pool, sender, nil)
 	if n, err := w.ProcessBatch(ctx); err != nil || n != 1 || len(sender.ids) != 1 {

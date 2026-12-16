@@ -48,10 +48,10 @@ To run the client, install [FVM](https://fvm.app) and the platform tools for you
 ```bash
 fvm install
 (cd app && fvm flutter pub get)
-fvm exec just app-run
+just app-run
 ```
 
-The repository pins Flutter in [.fvmrc](.fvmrc). `fvm exec` makes that SDK available to recipes that call `flutter`. `app-run` creates ignored local config files and discovers this checkout's AppView port. Choose a running Android emulator or iOS simulator for native development. See the [Flutter guide](app/README.md) for platform requirements and other targets.
+The repository pins Flutter in [.fvmrc](.fvmrc). The `app-run` recipes use FVM directly, so they select the pinned SDK even when your global Flutter version differs. `app-run` creates ignored local config files and discovers this checkout's AppView port. Choose a running Android emulator or iOS simulator for native development. See the [Flutter guide](app/README.md) for platform requirements and other targets.
 
 Stop the local stack with `just down`; its data volumes are preserved. Local setup does not require production credentials. OAuth testing uses a real PDS, so use a dedicated test account: records published there are public and persist after resetting the local database.
 

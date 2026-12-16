@@ -20,7 +20,7 @@ With FVM, run `fvm install` from the repository root, then use the pinned SDK:
 
 ```bash
 (cd app && fvm flutter pub get)
-fvm exec just app-run
+just app-run
 ```
 
 Native builds require Android API 26+ or iOS 15+.
@@ -28,7 +28,7 @@ Apple builds use Swift Package Manager; keep it enabled in `pubspec.yaml`.
 See [the Flutter 3.47 upgrade notes](../docs/development/flutter-3.47-upgrade.md)
 for migration details and validation.
 
-Start the backend with `just dev-d` first. `app-run` creates local config and selects this checkout's AppView port. From the root, prefix recipes that invoke Flutter with `fvm exec` to use the pinned SDK; the examples below assume that SDK is on your PATH.
+Start the backend with `just dev-d` first. `app-run` creates local config and selects this checkout's AppView port. The `app-run` recipes select the pinned SDK through FVM. For other Flutter recipes, use `fvm exec just …` or put the pinned SDK on your PATH.
 
 ## Key Packages
 

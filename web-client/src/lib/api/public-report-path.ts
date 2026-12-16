@@ -5,6 +5,7 @@ export function publicReportPath(
 	path: string,
 	query = new URLSearchParams()
 ): string {
+	if (!query.size && path === 'feedback/reports') return path;
 	if (
 		query.size ||
 		!/^(posts\/[^/]+\/[^/]+|profiles\/[^/]+)\/reports$/.test(path)

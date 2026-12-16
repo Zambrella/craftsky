@@ -199,6 +199,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navigationFeedback => 'Feedback';
 
   @override
+  String get feedbackChild => 'Report a child safety concern';
+
+  @override
+  String get feedbackSafety => 'Report another safety concern';
+
+  @override
+  String get feedbackBug => 'Report a bug or share feedback';
+
+  @override
+  String get feedbackIntro =>
+      'Your message goes privately to CraftSky’s moderation team without your account details.';
+
+  @override
+  String get feedbackWarning =>
+      'If someone is in immediate danger, contact local emergency services. Describe where the concern occurred. Never download, copy or share suspected abuse material.';
+
+  @override
+  String get feedbackDetails => 'Your message';
+
+  @override
+  String get feedbackReceived =>
+      'Thank you. CraftSky has received your message.';
+
+  @override
+  String get feedbackDone => 'Done';
+
+  @override
+  String get feedbackFailed => 'Couldn’t send your message. Please try again.';
+
+  @override
   String navigationBuildVersion(String version, String buildNumber) {
     return '$version ($buildNumber)';
   }

@@ -16,15 +16,17 @@ export function CaseActions({detail, canPreserve, ...props}: {detail:CaseDetail;
       .then(setCapabilities).catch(() => {})
     return () => controller.abort()
   }, [preserveFromCase])
+  const feedback = detail.subjectType === 'feedback'
+  if (feedback && detail.state === 'resolved') return null
   return <CommandPanel {...props} basePath={`${base}/${detail.caseReference}`} reference={detail.caseReference} revision={detail.revision} title={detail.state==='open'?'Record a decision':'Review and follow up'}>{(review,epoch) => <>
     {preserveFromCase && <PreserveForm key={`evidence-${epoch}`} capabilities={capabilities} onReading={props.onLocked}
       review={command => review({...command, expectedRevision: null})}/>}
     {canPreserve && detail.incidentReference && <p><a href={`#/incidents/${encodeURIComponent(detail.incidentReference)}`}>Open linked safety incident</a></p>}
-    {detail.state==='open' ? <DecisionForm key={epoch} review={review}/> : <FollowUp key={`${detail.revision}:${epoch}`} detail={detail} review={review}/>}
+    {detail.state==='open' ? <DecisionForm feedback={feedback} key={epoch} review={review}/> : <FollowUp key={`${detail.revision}:${epoch}`} detail={detail} review={review}/>}
   </>}</CommandPanel>
 }
 
-function DecisionForm({ review }: { review: (r: Review) => void }) {
+function DecisionForm({ review, feedback }: { feedback: boolean; review: (r: Review) => void }) {
   const [disposition, setDisposition] = useState('noAction')
   const [reason, setReason] = useState('spam')
   const [evidenceNotes, setEvidence] = useState('')
@@ -40,7 +42,7 @@ function DecisionForm({ review }: { review: (r: Review) => void }) {
     const body = violation ? { disposition, reason, evidenceNotes: evidenceNotes.trim(), userSafeDetail: userSafeDetail.trim(), legalClassification, ...(illegal ? { illegalContentRationale: illegalContentRationale.trim() } : {}), consequences, ...(consequences.includes('severeSuspension') ? { severityRationale: severityRationale.trim() } : {}) } : { disposition, ...(evidenceNotes.trim() ? { evidenceNotes: evidenceNotes.trim() } : {}) }
     review({ title: 'Decision', endpoint: 'decisions', body, summary: [violation ? `Violation: ${label(reason)}` : 'No action. Resolve without consequences.', ...consequences.filter(() => violation).map(e => effectLabels[e]), `Internal notes: ${evidenceNotes || 'None'}`, ...(violation ? [`Explanation for owner: ${userSafeDetail || 'No additional explanation'}`, `Legal classification: ${label(legalClassification)}`, ...(illegal ? [`Internal illegal-content rationale: ${illegalContentRationale.trim()}`] : []), ...(consequences.includes('severeSuspension') ? [`Severe suspension rationale: ${severityRationale}`] : [])] : [])] })
   }
-  return <form onSubmit={submit} className="case-form"><label>Decision<select value={disposition} onChange={e => setDisposition(e.target.value)}><option value="noAction">No action</option><option value="violation">Policy violation</option></select></label>
+  return <form onSubmit={submit} className="case-form"><label>Decision<select value={disposition} onChange={e => setDisposition(e.target.value)}><option value="noAction">No action</option>{!feedback && <option value="violation">Policy violation</option>}</select></label>
     {violation && <label>Policy reason<select value={reason} onChange={e => setReason(e.target.value)}>{reasons.map(r => <option value={r} key={r}>{label(r)}</option>)}</select></label>}
     <label>Internal evidence notes<textarea value={evidenceNotes} required={violation} maxLength={10000} onChange={e => setEvidence(e.target.value)}/></label><p className="hint">For operators only. Keep evidence factual and relevant.</p>
     {violation && <><label>Explanation for the account owner<textarea value={userSafeDetail} required={illegal} maxLength={10000} onChange={e => setExplanation(e.target.value)}/></label><p className="hint">Visible to the account owner. Do not include reporter identities, private evidence or internal notes.</p>

@@ -33,8 +33,8 @@
       "effectiveDate": "10 November 2026",
       "approvalStatus": "Approved",
       "approvedBy": "Douglas Todd, 10 November 2026 (private beta publication)",
-      "sourceDigest": "sha256:8cc47c5f89073b872663cf7092cfc07b2784e00bdccd81d3141eb2a4b4c4ec4f",
-      "artifactDigest": "sha256:e3444c9228eff8936e181ecc85c3ed987e1d0d3a66a668fe89bd21c7eb24af45"
+      "sourceDigest": "sha256:eb64d9e3afb14d6b1688b0af3b36f5b253d9484166b2e599127ef1c39b7a5ee7",
+      "artifactDigest": "sha256:7f6140c590cdc0792f2e852a07bb8699a9d6e5c28d74a6a052b85ec2bab419c4"
     },
     {
       "route": "/reporting",

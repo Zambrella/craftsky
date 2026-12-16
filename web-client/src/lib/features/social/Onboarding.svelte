@@ -117,7 +117,7 @@
 					probably on the right track.
 				</p>
 				<a
-					href="https://docs.google.com/document/d/1BXqycv4IvnsVGWAhK1FZ94XF6hrNiW4FVFFtfjGyT94/edit?usp=sharing"
+					href="https://craftsky.social/community-guidelines"
 					target="_blank"
 					rel="noreferrer"
 					class="secondary-button">View full guidelines ↗</a

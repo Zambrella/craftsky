@@ -184,43 +184,7 @@ Future<void> showCraftskyContextMenu(
   final isCompact = width <= 900;
 
   if (isCompact) {
-    // A source row can disappear while the root menu remains open.
-    final navigator = Navigator.of(context, rootNavigator: true);
-    final theme = Theme.of(context);
-    final radii = theme.extension<RadiusTheme>()!;
-    final swatches = theme.extension<BrandSwatchTheme>()!;
-    final radius = BorderRadius.vertical(top: Radius.circular(radii.r4));
-
-    var selectedAction = Future<void>.value();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
-      ),
-      useSafeArea: true,
-      useRootNavigator: true,
-      backgroundColor: swatches.paper3,
-      barrierColor: Colors.black54,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: theme.brightness == Brightness.dark
-            ? BorderSide.none
-            : BorderSide(color: theme.colorScheme.onSurface, width: 1.5),
-      ),
-      builder: (_) => _CraftskyContextMenuSheet(
-        groups: groups,
-        onSelected: (item) {
-          if (!navigator.mounted) return;
-          navigator.pop();
-          selectedAction = Future<void>.microtask(() async {
-            await item.onPressed?.call();
-          });
-        },
-      ),
-    );
-    await selectedAction;
+    await showCraftskyContextSheet(context, groups: groups);
     return;
   }
 
@@ -245,6 +209,50 @@ Future<void> showCraftskyContextMenu(
     items: _popupEntries(groups),
   );
   await selected?.onPressed?.call();
+}
+
+/// Opens a sheet for actions without a persistent anchor.
+Future<void> showCraftskyContextSheet(
+  BuildContext context, {
+  required List<CraftskyContextMenuGroup> groups,
+}) async {
+  // A source row can disappear while the root menu remains open.
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final theme = Theme.of(context);
+  final radii = theme.extension<RadiusTheme>()!;
+  final swatches = theme.extension<BrandSwatchTheme>()!;
+  final radius = BorderRadius.vertical(top: Radius.circular(radii.r4));
+
+  var selectedAction = Future<void>.value();
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+    ),
+    useSafeArea: true,
+    useRootNavigator: true,
+    backgroundColor: swatches.paper3,
+    barrierColor: Colors.black54,
+    clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(
+      borderRadius: radius,
+      side: theme.brightness == Brightness.dark
+          ? BorderSide.none
+          : BorderSide(color: theme.colorScheme.onSurface, width: 1.5),
+    ),
+    builder: (_) => _CraftskyContextMenuSheet(
+      groups: groups,
+      onSelected: (item) {
+        if (!navigator.mounted) return;
+        navigator.pop();
+        selectedAction = Future<void>.microtask(() async {
+          await item.onPressed?.call();
+        });
+      },
+    ),
+  );
+  await selectedAction;
 }
 
 /// Shows arbitrary interactive content using the same large-screen surface as

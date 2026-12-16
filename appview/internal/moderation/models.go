@@ -11,6 +11,7 @@ type SubjectType string
 
 const (
 	SubjectPost        SubjectType = "post"
+	SubjectFeedback    SubjectType = "feedback"
 	SubjectAccount     SubjectType = "account"
 	SubjectEvent       SubjectType = "event"
 	SubjectProfileLink SubjectType = "profileLink"

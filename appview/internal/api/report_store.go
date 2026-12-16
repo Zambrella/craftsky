@@ -19,6 +19,7 @@ import (
 type ReportSubjectType string
 
 const (
+	ReportSubjectFeedback ReportSubjectType = "feedback"
 	// ReportSubjectPost is a report against an indexed Craftsky post.
 	ReportSubjectPost ReportSubjectType = "post"
 	// ReportSubjectAccount is a report against a profile/account DID.
@@ -105,18 +106,25 @@ func (s *ReportStore) CreateReport(ctx context.Context, input CreateReportInput)
 			return nil, fmt.Errorf("report reporter DID: %w", err)
 		}
 	}
-	subject, err := syntax.ParseDID(input.SubjectDID)
-	if err != nil {
-		return nil, fmt.Errorf("report subject DID: %w", err)
+	var subject syntax.DID
+	if input.SubjectType == ReportSubjectFeedback {
+		if input.SubjectDID != "" || reporter != "" || s.caseAttacher == nil {
+			return nil, moderation.ErrInvalidAcceptedReport
+		}
+	} else {
+		subject, err = syntax.ParseDID(input.SubjectDID)
+		if err != nil {
+			return nil, fmt.Errorf("report subject DID: %w", err)
+		}
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("report create begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if reporter == "" {
+	if subject != "" && reporter == "" {
 		err = ownerlifecycle.GuardNonTerminalTargetsTx(ctx, tx, []syntax.DID{subject})
-	} else {
+	} else if reporter != "" {
 		err = ownerlifecycle.GuardPrivateMutationTx(ctx, tx, reporter, []syntax.DID{subject})
 	}
 	if err != nil {

@@ -24,13 +24,14 @@ import 'package:craftsky_app/notifications/providers/notification_repository_pro
 import 'package:craftsky_app/profile/providers/profile_reselect_provider.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
 import 'package:craftsky_app/router/app_shell.dart';
-import 'package:craftsky_app/settings/settings_links.dart';
 import 'package:craftsky_app/shared/link/external_link.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
+import 'package:craftsky_app/theme/brand_text_field.dart';
 import 'package:craftsky_app/theme/craftsky_card.dart';
+import 'package:craftsky_app/theme/craftsky_dialog.dart';
 import 'package:craftsky_app/theme/craftsky_divider.dart';
 import 'package:craftsky_app/theme/craftsky_floating_action_button.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
@@ -368,7 +369,14 @@ void main() {
 
     expect(router.state.matchedLocation, '/feed');
     expect(find.byType(Drawer), findsNothing);
-    expect(openedUri, settingsSupportUri);
+    expect(openedUri, isNull);
+    expect(find.text('Report a child safety concern'), findsOneWidget);
+    expect(find.text('Report a bug or share feedback'), findsOneWidget);
+    await tester.tap(find.text('Report another safety concern'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CraftskyDialog), findsOneWidget);
+    expect(find.byType(BrandTextField), findsOneWidget);
+    expect(openedUri, isNull);
     expect(confirmationCalls, 0);
   });
 
@@ -502,7 +510,11 @@ void main() {
         greaterThan(tester.getTopLeft(find.text('Settings')).dy),
       );
       expect(
-        tester.getTopLeft(find.widgetWithText(OutlinedButton, 'Feedback')).dy,
+        tester
+            .getTopLeft(
+              find.widgetWithText(OutlinedButton, 'Feedback'),
+            )
+            .dy,
         greaterThan(
           tester
               .getTopLeft(
@@ -1049,7 +1061,7 @@ void main() {
   });
 
   for (final wide in [false, true]) {
-    testWidgets('Android hides Feedback in the ${wide ? 'rail' : 'drawer'}', (
+    testWidgets('Android shows Feedback in the ${wide ? 'rail' : 'drawer'}', (
       tester,
     ) async {
       await _pumpShell(
@@ -1063,10 +1075,10 @@ void main() {
       }
 
       expect(find.byType(wide ? NavigationRail : Drawer), findsOneWidget);
-      expect(find.text('Feedback'), findsNothing);
-      expect(find.text('Terms'), findsOneWidget);
-      expect(find.text('Privacy'), findsOneWidget);
-      expect(find.text('1.0.0 (1)'), findsOneWidget);
+      expect(find.text('Feedback'), findsOneWidget);
+      await tester.tap(find.text('Feedback'));
+      await tester.pumpAndSettle();
+      expect(find.text('Report a child safety concern'), findsOneWidget);
     });
   }
 
@@ -1088,7 +1100,10 @@ void main() {
             .getBottomLeft(
               find.descendant(
                 of: drawer,
-                matching: find.widgetWithText(OutlinedButton, 'Feedback'),
+                matching: find.widgetWithText(
+                  OutlinedButton,
+                  'Feedback',
+                ),
               ),
             )
             .dy,
@@ -1116,7 +1131,10 @@ void main() {
             .getBottomLeft(
               find.descendant(
                 of: railSurface,
-                matching: find.widgetWithText(OutlinedButton, 'Feedback'),
+                matching: find.widgetWithText(
+                  OutlinedButton,
+                  'Feedback',
+                ),
               ),
             )
             .dy,
@@ -1153,7 +1171,12 @@ void main() {
   ) async {
     await _pumpShell(tester, const Size(1200, 600));
 
-    for (final label in ['Terms', 'Privacy', 'Feedback', '1.0.0 (1)']) {
+    expect(find.text('Feedback'), findsOneWidget);
+    for (final label in [
+      'Terms',
+      'Privacy',
+      '1.0.0 (1)',
+    ]) {
       expect(find.text(label), findsNothing);
     }
     expect(find.text('New post'), findsOneWidget);
@@ -1180,7 +1203,12 @@ void main() {
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
 
-    for (final label in ['Terms', 'Privacy', 'Feedback', '1.0.0 (1)']) {
+    expect(find.text('Feedback'), findsOneWidget);
+    for (final label in [
+      'Terms',
+      'Privacy',
+      '1.0.0 (1)',
+    ]) {
       expect(find.text(label), findsNothing);
     }
     await tester.scrollUntilVisible(
@@ -1228,7 +1256,8 @@ void main() {
 
     expect(router.state.matchedLocation, '/feed');
     expect(find.byType(NavigationRail), findsOneWidget);
-    expect(openedUri, settingsSupportUri);
+    expect(openedUri, isNull);
+    expect(find.text('Report a child safety concern'), findsOneWidget);
     expect(confirmationCalls, 0);
   });
 
@@ -1252,6 +1281,9 @@ void main() {
     await tester.tap(find.text('Feedback'));
     await tester.pumpAndSettle();
 
+    expect(launcherCalled, isFalse);
+    await tester.tap(find.text('Report a bug or share feedback'));
+    await tester.pumpAndSettle();
     expect(launcherCalled, isTrue);
     expect(confirmationCalls, 0);
     expect(router.state.matchedLocation, '/feed');
@@ -1376,7 +1408,7 @@ void main() {
       expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Terms'), findsNothing);
       expect(find.text('Privacy'), findsNothing);
-      expect(find.text('Feedback'), findsNothing);
+      expect(find.text('Feedback'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
