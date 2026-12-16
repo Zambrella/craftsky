@@ -1,5 +1,9 @@
 # AppView Changelog
 
+## 1.10.4 - 2026-12-16
+
+- fix(appview): measure median lag across five consecutive Tap relay events (#476)
+
 ## 1.10.3 - 2026-12-16
 
 - Report measured Tap relay lag to Sentry (#474)
