@@ -62,7 +62,7 @@ A check records local evidence for the named behaviour. An open box means part o
 
 - [ADR 032](../../adr/032-regular-post-craft-discovery.md) permits use of the existing public craft objects. No Lexicon changes, backfill or PDS rewrites. Keep Home primary-only. Additional crafts qualify for the craft filter, but only the primary craft owns an item's details.
 - Use one versioned definition for requests, private history and links. AppView resolves the current viewer and binds each cursor to that viewer, the language policy, search version, definition and run anchor. The browser return path accepts 2,048 characters. The agreed plan allowed reducing the proposed 4,096-byte budget to fit transport limits. The implementation caps JSON at 1,500 bytes, leaving room for the path and 2,000 encoded characters. Oversize searches fail without truncation.
-- Migration 000147 extends the private recent-search type constraint. Downgrade fails if advanced rows exist, protecting history. No saved custom feeds or grid layout in this release. New builder and craft picker strings are English.
+- Migration 000152 extends the private recent-search type constraint. Downgrade fails if advanced rows exist, protecting history. No saved custom feeds or grid layout in this release. New builder and craft picker strings are English.
 - Preserve submitted results across edits. Use the existing mobile route stack and account-scoped in-memory web page history. Web navigation back to Search can resume an advanced draft. New links start at page one.
 
 ## Test evidence and gaps
