@@ -1,4 +1,5 @@
 <script lang="ts">
+	import '../social/craftsky-dialog.css';
 	import Icon from '../shell/Icon.svelte';
 	import { contextMenu } from '../social/context-menu';
 	let { standalone = false }: { standalone?: boolean } = $props();
@@ -73,6 +74,7 @@
 	</details>
 {/if}
 <dialog
+	class="craftsky-dialog"
 	bind:this={dialog}
 	aria-labelledby={id}
 	onkeydown={(event) => event.stopPropagation()}
@@ -80,7 +82,13 @@
 	<h2 {id}>{topics.find((t) => t.value === reasonType)?.label}</h2>
 	{#if status === 'received'}
 		<p role="status">Thank you. CraftSky has received your message.</p>
-		<button type="button" onclick={() => dialog.close()}>Done</button>
+		<div class="actions">
+			<button
+				class="primary-button"
+				type="button"
+				onclick={() => dialog.close()}>Done</button
+			>
+		</div>
 	{:else}
 		<form onsubmit={submit}>
 			<fieldset disabled={busy}>
@@ -93,21 +101,25 @@
 					Describe where the concern occurred. Never download, copy or share
 					suspected abuse material.
 				</p>
-				<label for={id + '-message'}>Your message</label>
-				<textarea
-					id={id + '-message'}
-					bind:value={details}
-					rows="5"
-					maxlength="1000"
-					spellcheck="true"
-					required></textarea>
-				{#if status === 'failed'}<p role="alert">
+				<label for={id + '-message'}
+					>Your message
+					<textarea
+						id={id + '-message'}
+						bind:value={details}
+						rows="5"
+						maxlength="1000"
+						spellcheck="true"
+						required></textarea></label
+				>
+				{#if status === 'failed'}<p role="alert" class="field-error">
 						Couldn’t send your message. Please try again.
 					</p>{/if}
 				<div class="actions">
-					<button type="button" onclick={() => dialog.close()}>Cancel</button>
+					<button class="cancel" type="button" onclick={() => dialog.close()}
+						>Cancel</button
+					>
 					<button
-						class="button"
+						class="primary-button"
 						type="submit"
 						disabled={busy || !details.trim()}
 						>{busy ? 'Sending…' : 'Submit'}</button
@@ -139,40 +151,12 @@
 		gap: 12px;
 		text-align: left;
 	}
-	dialog {
-		width: min(500px, 92vw);
-		max-height: 90dvh;
-		background: var(--surface);
-		color: var(--ink);
-		border: 1.5px solid var(--ink);
-		border-radius: 20px;
-		padding: 22px;
-		text-align: left;
-	}
-	dialog::backdrop {
-		background: rgb(0 0 0 / 54%);
-	}
-	h2 {
-		margin: 0;
-		font-size: 1.25rem;
-	}
-	.actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 12px;
-	}
 	fieldset {
 		border: 0;
 		padding: 0;
 		min-width: 0;
 	}
-	textarea {
-		width: 100%;
-		font: inherit;
-		padding: 0.75rem;
-		border: 1px solid currentColor;
-		border-radius: 0.75rem;
-		margin: 0.5rem 0 1rem;
-		resize: vertical;
+	label {
+		margin-bottom: 16px;
 	}
 </style>

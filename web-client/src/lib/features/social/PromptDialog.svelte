@@ -1,4 +1,5 @@
 <script lang="ts">
+	import './craftsky-dialog.css';
 	import { onMount } from 'svelte';
 	import type { PromptOptions } from './prompt';
 	let {
@@ -25,6 +26,7 @@
 </script>
 
 <dialog
+	class="craftsky-dialog"
 	bind:this={dialog}
 	aria-labelledby={id + '-title'}
 	aria-describedby={id + '-detail'}
@@ -66,57 +68,3 @@
 			>{/if}
 	</div>
 </dialog>
-
-<style>
-	dialog {
-		width: min(360px, calc(100vw - 48px));
-		padding: 24px;
-		border-radius: 14px;
-		box-shadow: 10px 10px var(--shadow);
-	}
-	h2 {
-		font-size: 20px;
-		margin: 0 0 16px;
-	}
-	p {
-		white-space: pre-line;
-		overflow-wrap: anywhere;
-		line-height: 1.5;
-		font-size: 14px;
-		margin: 0 0 24px;
-	}
-	.destination {
-		font-size: 14px;
-		font-weight: 600;
-		overflow-wrap: anywhere;
-		user-select: text;
-	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		align-items: center;
-		gap: 8px;
-	}
-	button,
-	.primary-button {
-		padding-inline: 24px;
-	}
-	button.danger {
-		background: var(--danger-fill);
-		color: white;
-		border-color: var(--ink);
-		box-shadow: 3px 3px var(--shadow);
-	}
-	.cancel {
-		background: transparent;
-		border: 0;
-		box-shadow: none;
-		color: var(--primary);
-	}
-	.primary-button {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-	}
-</style>
