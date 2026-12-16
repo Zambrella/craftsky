@@ -125,6 +125,7 @@
 				type="button"
 				onclick={onExplore}>Explore CraftSky</button
 			>{/if}
+		<a href="/feedback">Feedback &amp; safety</a>
 		<p class="welcome-legal">
 			By continuing, you agree to our <a
 				href="https://craftsky.social/terms"

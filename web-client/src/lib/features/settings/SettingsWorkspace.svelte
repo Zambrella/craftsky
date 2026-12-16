@@ -38,9 +38,7 @@
 	let section = $derived(parts[0] || '');
 	let instagramView = $derived(section === 'instagram' ? parts[1] : undefined);
 	const externalLinks: Partial<Record<string, string>> = {
-		help: 'https://lichen.wiki/@craftsky.social/craft-sky',
-		feedback:
-			'https://userinput.app/s/did:plc:lmmx63zcns6gewgxqfdt4kof/3mpr5izppvt2k?lang=en'
+		help: 'https://lichen.wiki/@craftsky.social/craft-sky'
 	};
 	const menu = new Work('settings.SettingsWorkspace.action');
 	let restricted = $state(false),
@@ -210,13 +208,15 @@
 										}
 									}}
 									href={external ??
-										(slug === 'safety'
-											? '/safety'
-											: slug === 'notifications'
-												? '/notifications/settings'
-												: slug === 'manage-feeds'
-													? '/feed/manage?from=settings'
-													: `/settings/${slug}`)}
+										(slug === 'feedback'
+											? '/feedback'
+											: slug === 'safety'
+												? '/safety'
+												: slug === 'notifications'
+													? '/notifications/settings'
+													: slug === 'manage-feeds'
+														? '/feed/manage?from=settings'
+														: `/settings/${slug}`)}
 									target={external ? '_blank' : undefined}
 									rel={external ? 'noopener noreferrer' : undefined}
 									><span class="tile-leading"

@@ -19,6 +19,7 @@ import 'package:craftsky_app/feed/providers/profile_pins_provider.dart';
 import 'package:craftsky_app/feed/widgets/post_composer_sheet.dart';
 import 'package:craftsky_app/feed/widgets/post_type_chooser.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/moderation/widgets/feedback_page.dart';
 import 'package:craftsky_app/notifications/models/notification_badge.dart';
 import 'package:craftsky_app/notifications/providers/notification_new_count_provider.dart';
 import 'package:craftsky_app/profile/models/profile_customisation.dart';
@@ -32,7 +33,6 @@ import 'package:craftsky_app/router/route_locations.dart';
 import 'package:craftsky_app/router/widgets/desktop_discovery_sidebar.dart';
 import 'package:craftsky_app/saved_posts/providers/saved_post_folders_provider.dart';
 import 'package:craftsky_app/saved_posts/providers/saved_posts_provider.dart';
-import 'package:craftsky_app/settings/settings_links.dart';
 import 'package:craftsky_app/shared/browsing/browsing_provider.dart';
 import 'package:craftsky_app/shared/link/external_link.dart';
 import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
@@ -121,7 +121,6 @@ bool _hasRoomForNavigationFooter(
   double availableHeight, {
   required bool rail,
   required bool hasVersion,
-  required bool showFeedback,
   int? destinationCount,
   bool hasCompose = true,
 }) {
@@ -133,7 +132,7 @@ bool _hasRoomForNavigationFooter(
       spacing.sp4;
   final footerHeight =
       2 * _utilityLinkHeight +
-      (showFeedback ? 56 : 0) +
+      56 +
       (hasVersion ? spacing.sp5 * (textScale > 1 ? textScale : 1) : 0) +
       (rail ? spacing.sp3 + spacing.sp2 : spacing.sp4);
   final composeHeight = rail && hasCompose ? spacing.sp8 : 0;
@@ -402,7 +401,7 @@ class _GuestNavigationFrameState extends ConsumerState<GuestNavigationFrame> {
                 _openLink(Uri.parse('https://craftsky.social/terms')),
             onOpenPrivacy: () =>
                 _openLink(Uri.parse('https://craftsky.social/privacy')),
-            onOpenFeedback: () => _openLink(settingsSupportUri),
+            onOpenFeedback: () => openFeedback(context),
             onCompose: (_) {},
           ),
           _ShellContent(child: widget.child),
@@ -424,7 +423,7 @@ class _GuestNavigationFrameState extends ConsumerState<GuestNavigationFrame> {
             _openLink(Uri.parse('https://craftsky.social/terms')),
         onOpenPrivacy: () =>
             _openLink(Uri.parse('https://craftsky.social/privacy')),
-        onOpenFeedback: () => _openLink(settingsSupportUri),
+        onOpenFeedback: () => openFeedback(context),
       ),
       body: AppShellDrawerScope(
         openDrawer: () => _scaffold.currentState?.openDrawer(),
@@ -592,7 +591,7 @@ class _LargeShellNavigationFrameState
     context.showError(AppLocalizations.of(context).navigationLinkOpenError);
   }
 
-  Future<void> _openFeedback() => _openExternalLink(settingsSupportUri);
+  Future<void> _openFeedback() => openFeedback(context);
 
   void _openComposer(BuildContext anchorContext) {
     unawaited(
@@ -989,7 +988,7 @@ class _AppShellState extends ConsumerState<AppShell>
     context.showError(AppLocalizations.of(context).navigationLinkOpenError);
   }
 
-  Future<void> _openFeedback() => _openExternalLink(settingsSupportUri);
+  Future<void> _openFeedback() => openFeedback(context);
 
   Future<void> _showCompactSwitcher(AccountSwitcherState state) =>
       showAccountSwitcherSheet(
@@ -1051,7 +1050,6 @@ class _ShellDrawerState extends State<_ShellDrawer> {
     final l10n = AppLocalizations.of(context);
     final swatches = theme.extension<BrandSwatchTheme>()!;
     final spacing = theme.extension<SpacingTheme>()!;
-    final showFeedback = theme.platform != TargetPlatform.android;
     return Drawer(
       backgroundColor: swatches.paper3,
       surfaceTintColor: Colors.transparent,
@@ -1065,7 +1063,6 @@ class _ShellDrawerState extends State<_ShellDrawer> {
               constraints.maxHeight,
               rail: false,
               hasVersion: buildVersionLabel != null,
-              showFeedback: showFeedback,
               destinationCount: widget.guest ? 2 : null,
               hasCompose: !widget.guest,
             );
@@ -1154,6 +1151,11 @@ class _ShellDrawerState extends State<_ShellDrawer> {
                     ],
                   ),
                 ),
+                if (!showFooter)
+                  TextButton(
+                    onPressed: () => _openExternalLink(context, onOpenFeedback),
+                    child: Text(l10n.navigationFeedback),
+                  ),
                 if (showFooter) ...[
                   ListTile(
                     dense: true,
@@ -1177,17 +1179,16 @@ class _ShellDrawerState extends State<_ShellDrawer> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (showFeedback)
-                          OutlinedButton.icon(
-                            onPressed: () => _openExternalLink(
-                              context,
-                              onOpenFeedback,
-                            ),
-                            icon: const Icon(CraftskyIconsBold.comment),
-                            label: Text(l10n.navigationFeedback),
+                        OutlinedButton.icon(
+                          onPressed: () => _openExternalLink(
+                            context,
+                            onOpenFeedback,
                           ),
+                          icon: const Icon(CraftskyIconsBold.comment),
+                          label: Text(l10n.navigationFeedback),
+                        ),
                         if (buildVersionLabel case final label?) ...[
-                          if (showFeedback) SizedBox(height: spacing.sp1),
+                          SizedBox(height: spacing.sp1),
                           _BuildVersionText(label),
                         ],
                       ],
@@ -1354,7 +1355,6 @@ class _ShellNavigationRail extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
     final spacing = theme.extension<SpacingTheme>()!;
-    final showFeedback = theme.platform != TargetPlatform.android;
     return Material(
       color: theme.scaffoldBackgroundColor,
       surfaceTintColor: Colors.transparent,
@@ -1367,7 +1367,6 @@ class _ShellNavigationRail extends StatelessWidget {
             constraints.maxHeight,
             rail: true,
             hasVersion: buildVersionLabel != null,
-            showFeedback: showFeedback,
             destinationCount: guest ? 2 : null,
             hasCompose: !guest,
           );
@@ -1460,6 +1459,11 @@ class _ShellNavigationRail extends StatelessWidget {
                   ],
                 ),
               ),
+              if (!showFooter)
+                TextButton(
+                  onPressed: () => unawaited(onOpenFeedback()),
+                  child: Text(l10n.navigationFeedback),
+                ),
               if (showFooter)
                 Padding(
                   padding: EdgeInsets.fromLTRB(
@@ -1483,14 +1487,13 @@ class _ShellNavigationRail extends StatelessWidget {
                           onPressed: () => unawaited(onOpenPrivacy()),
                           child: Text(l10n.navigationPrivacy),
                         ),
-                        if (showFeedback)
-                          OutlinedButton.icon(
-                            onPressed: () => unawaited(onOpenFeedback()),
-                            icon: const Icon(CraftskyIconsBold.comment),
-                            label: Text(l10n.navigationFeedback),
-                          ),
+                        OutlinedButton.icon(
+                          onPressed: () => unawaited(onOpenFeedback()),
+                          icon: const Icon(CraftskyIconsBold.comment),
+                          label: Text(l10n.navigationFeedback),
+                        ),
                         if (buildVersionLabel case final label?) ...[
-                          if (showFeedback) SizedBox(height: spacing.sp1),
+                          SizedBox(height: spacing.sp1),
                           _BuildVersionText(label),
                         ],
                       ],

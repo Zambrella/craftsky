@@ -128,8 +128,18 @@
   "navigationPrivacy": "Privacy",
   "@navigationPrivacy": { "description": "Label for the external Privacy link in app navigation." },
 
-  "navigationFeedback": "Feedback",
-  "@navigationFeedback": { "description": "Label for the currently inert Feedback control in app navigation." },
+  "navigationFeedback": "Feedback & safety",
+  "feedbackChild": "Report a child safety concern",
+  "feedbackSafety": "Report another safety concern",
+  "feedbackBug": "Report a bug",
+  "feedbackIdea": "Share feedback or suggest a feature",
+  "feedbackIntro": "Choose a topic. Your message goes privately to CraftSky’s moderation team without your account details.",
+  "feedbackWarning": "If someone is in immediate danger, contact local emergency services. Describe where the concern occurred. Never download, copy or share suspected abuse material.",
+  "feedbackDetails": "Your message",
+  "feedbackReceived": "Thank you. CraftSky has received your message.",
+  "feedbackDone": "Done",
+  "feedbackFailed": "Couldn’t send your message. Please try again.",
+  "@navigationFeedback": { "description": "Label for the in-app feedback and safety control in app navigation." },
 
   "navigationBuildVersion": "{version} ({buildNumber})",
   "@navigationBuildVersion": {

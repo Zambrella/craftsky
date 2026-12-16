@@ -406,11 +406,71 @@ abstract class AppLocalizations {
   /// **'Privacy'**
   String get navigationPrivacy;
 
-  /// Label for the currently inert Feedback control in app navigation.
+  /// Label for the in-app feedback and safety control in app navigation.
   ///
   /// In en, this message translates to:
-  /// **'Feedback'**
+  /// **'Feedback & safety'**
   String get navigationFeedback;
+
+  /// No description provided for @feedbackChild.
+  ///
+  /// In en, this message translates to:
+  /// **'Report a child safety concern'**
+  String get feedbackChild;
+
+  /// No description provided for @feedbackSafety.
+  ///
+  /// In en, this message translates to:
+  /// **'Report another safety concern'**
+  String get feedbackSafety;
+
+  /// No description provided for @feedbackBug.
+  ///
+  /// In en, this message translates to:
+  /// **'Report a bug'**
+  String get feedbackBug;
+
+  /// No description provided for @feedbackIdea.
+  ///
+  /// In en, this message translates to:
+  /// **'Share feedback or suggest a feature'**
+  String get feedbackIdea;
+
+  /// No description provided for @feedbackIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a topic. Your message goes privately to CraftSky’s moderation team without your account details.'**
+  String get feedbackIntro;
+
+  /// No description provided for @feedbackWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'If someone is in immediate danger, contact local emergency services. Describe where the concern occurred. Never download, copy or share suspected abuse material.'**
+  String get feedbackWarning;
+
+  /// No description provided for @feedbackDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Your message'**
+  String get feedbackDetails;
+
+  /// No description provided for @feedbackReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you. CraftSky has received your message.'**
+  String get feedbackReceived;
+
+  /// No description provided for @feedbackDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get feedbackDone;
+
+  /// No description provided for @feedbackFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t send your message. Please try again.'**
+  String get feedbackFailed;
 
   /// App version and build number shown below Feedback in app navigation.
   ///

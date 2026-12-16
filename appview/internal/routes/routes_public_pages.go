@@ -53,6 +53,7 @@ func registerPublicReportRoutes(mux Registrar, middleware v1Middleware, store ap
 	limiter := rate.NewLimiter(rate.Every(6*time.Second), 10)
 	slots := make(chan struct{}, 2)
 	for _, route := range []struct{ path, resource string }{
+		{"/v1/public/feedback/reports", "feedback"},
 		{"/v1/public/posts/{did}/{rkey}/reports", "post"},
 		{"/v1/public/profiles/{handleOrDid}/reports", "profile"},
 	} {

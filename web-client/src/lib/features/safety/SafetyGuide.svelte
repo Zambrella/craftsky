@@ -11,6 +11,7 @@
 <article class="safety-guide">
 	<h1>{guide.title}</h1>
 	<p>{guide.intro}</p>
+	<a href="/feedback">Report a child safety concern or send feedback</a>
 	<p><strong>{guide.urgent}</strong></p>
 	<h2 id="support">{guide.supportTitle}</h2>
 	<p>{guide.supportIntro}</p>

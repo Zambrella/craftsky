@@ -14,7 +14,7 @@ var ErrInvalidAcceptedReport = errors.New("invalid accepted moderation report")
 
 type safeSubjectSnapshot struct {
 	Type            SubjectType `json:"type"`
-	DID             string      `json:"did"`
+	DID             string      `json:"did,omitempty"`
 	Collection      string      `json:"collection,omitempty"`
 	Rkey            string      `json:"rkey,omitempty"`
 	URI             string      `json:"uri,omitempty"`
@@ -73,6 +73,10 @@ func (s *Store) AttachAcceptedReportTx(ctx context.Context, tx pgx.Tx, report Ac
 }
 
 func canonicalSubjectKey(report AcceptedReport) (string, error) {
+	// Each standalone message is independent, with no account to sanction.
+	if report.SubjectType == SubjectFeedback && report.SubjectDID == "" && report.ID != "" && !report.CreatedAt.IsZero() && report.SubjectURI == "" && report.SubjectCollection == "" && report.SubjectRkey == "" {
+		return "feedback:" + report.ID, nil
+	}
 	if report.ID == "" || report.SubjectDID == "" || report.CreatedAt.IsZero() {
 		return "", ErrInvalidAcceptedReport
 	}

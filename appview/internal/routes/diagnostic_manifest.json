@@ -1723,6 +1723,12 @@
   },
   {
     "method": "POST",
+    "path": "/v1/public/feedback/reports",
+    "category": "appview.public.feedback.reports",
+    "public": false
+  },
+  {
+    "method": "POST",
     "path": "/v1/public/posts/{did}/{rkey}/reports",
     "category": "appview.public.posts.reports",
     "public": false

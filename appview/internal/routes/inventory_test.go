@@ -262,6 +262,7 @@ func TestRouteInventoryAndV1PoliciesStayExact(t *testing.T) {
 		"GET /v1/public/posts/{did}/{rkey}/thread",
 		"GET /v1/public/posts/{did}/{rkey}/video-captions/{captionCid}",
 		"GET /v1/public/posts/{did}/{rkey}/project-history",
+		"POST /v1/public/feedback/reports",
 		"POST /v1/public/posts/{did}/{rkey}/reports",
 		"POST /v1/public/profiles/{handleOrDid}/reports",
 		"GET /v1/preferences/logged-out-visibility",

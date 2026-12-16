@@ -36,7 +36,7 @@ WITH candidates AS (
  JOIN moderation_case_reports cr ON cr.case_id=c.id
  JOIN moderation_reports r ON r.id=cr.report_id
  WHERE c.state='open' AND r.reason_type IN (
- 'childSexualExploitation','grooming','childAbuseMaterial','childSexualAbuse','childGrooming','childEndangerment',
+ 'childSafety','childSexualExploitation','grooming','childAbuseMaterial','childSexualAbuse','childGrooming','childEndangerment',
  'intimateImageAbuse','nonConsensualIntimateImage','sexualExploitation',
  'immediateDanger','credibleThreat','terrorism','violence','selfHarm','stalking','doxxing')
  UNION ALL SELECT 'incident',id FROM safety_incidents WHERE state IN ('detected','confirmed','caseCreated','reporting')

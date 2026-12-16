@@ -122,3 +122,21 @@ it('preserves rate-limit recovery without exposing upstream private details', as
 	expect(response.headers.get('retry-after')).toBe('6');
 	expect(await response.text()).not.toContain('PRIVATE_CANARY');
 });
+
+it('forwards standalone feedback without credentials or an account target', async () => {
+	vi.stubEnv('APPVIEW_ORIGIN', 'https://appview.example');
+	const fetcher = vi.fn<typeof fetch>(async () =>
+		Response.json({ reportId: 'one', status: 'accepted' }, { status: 201 })
+	);
+	vi.stubGlobal('fetch', fetcher);
+	const response = await publicReportResponse(
+		request({ reasonType: 'childSafety', details: 'location' }),
+		new URL('/api/public/feedback/reports', url),
+		'feedback/reports'
+	);
+	expect(response.status).toBe(201);
+	const [path, options] = fetcher.mock.calls[0];
+	expect(path).toBe('https://appview.example/v1/public/feedback/reports');
+	expect(new Headers(options?.headers).has('authorization')).toBe(false);
+	expect(new Headers(options?.headers).has('cookie')).toBe(false);
+});

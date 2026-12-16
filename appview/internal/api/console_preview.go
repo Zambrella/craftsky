@@ -130,7 +130,7 @@ func readConsoleCase(ctx context.Context, db consolePreviewReader, id uuid.UUID,
 		result.State = "restricted"
 		return result, nil
 	}
-	if terminal {
+	if terminal || kind == "feedback" {
 		return result, nil
 	}
 	result, err = readConsoleSubject(ctx, db, kind, did, uri, cid, playback)

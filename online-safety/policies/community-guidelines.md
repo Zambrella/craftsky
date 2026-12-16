@@ -90,9 +90,22 @@ Do not sexualize, groom, exploit, or abuse a child. Never post, request, link to
 store, or share child sexual abuse material. Do not try to move a child into
 unsafe contact on another service.
 
-If you encounter suspected child sexual exploitation or abuse material, do not
-download, copy, quote-post, or send it to other users. Use the reporting route and
-provide the location of the content without redistributing it.
+**Reporting and enforcement**
+
+To report a child safety concern, open **Feedback & safety** on the welcome
+screen, in the navigation menu or in Settings. Choose **Report a child safety
+concern**, describe what happened and select **Submit**. You can do this without
+signing in. You can also use **Report** on a post or profile, or email our
+child safety contact at `moderation@craftsky.social`.
+
+Tell us where you saw the content. Never download, copy, attach or forward
+suspected child sexual abuse material. If a child is in immediate danger,
+contact local emergency services immediately.
+
+We prioritise child safety reports, restrict access to harmful content on
+CraftSky and take appropriate action against accounts that break these rules.
+We report child sexual abuse material to the relevant authorities as required
+by law. Our [reporting policy](reporting-complaints-and-appeals.md) explains how we handle reports.
 
 ### Sexual and intimate content
 
@@ -340,3 +353,4 @@ accessed by children and applies the safeguards required by law.
 | 0.4 | 9 November 2026 | Aligns all-user harmful-content prohibitions and context safeguards with the owner-approved children's content boundary; full policy/publication approval remains pending. | Douglas Todd / content boundary approved only |
 | 1.0 | 10 November 2026 | Approved for private beta publication with an effective date of 10 November 2026. Full public launch readiness remains tracked separately. | Douglas Todd |
 | 1.0 | 19 November 2026 | Names CraftSky Social and states the existing prohibition of child sexual abuse and exploitation explicitly for Google Play. | Douglas Todd |
+| 1.0 | 16 December 2026 | Clarifies in-app reporting, the child safety contact and enforcement. | CraftSky |

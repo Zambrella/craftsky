@@ -169,7 +169,7 @@ const settingsSections = <SettingsSectionDescriptor>[
       ),
       SettingsRowDescriptor(
         id: SettingsRowId.feedback,
-        kind: SettingsRowKind.externalLink,
+        kind: SettingsRowKind.disclosure,
       ),
     ],
   ),
