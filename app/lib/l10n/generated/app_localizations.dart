@@ -409,7 +409,7 @@ abstract class AppLocalizations {
   /// Label for the in-app feedback and safety control in app navigation.
   ///
   /// In en, this message translates to:
-  /// **'Feedback & safety'**
+  /// **'Feedback'**
   String get navigationFeedback;
 
   /// No description provided for @feedbackChild.
@@ -427,19 +427,13 @@ abstract class AppLocalizations {
   /// No description provided for @feedbackBug.
   ///
   /// In en, this message translates to:
-  /// **'Report a bug'**
+  /// **'Report a bug or share feedback'**
   String get feedbackBug;
-
-  /// No description provided for @feedbackIdea.
-  ///
-  /// In en, this message translates to:
-  /// **'Share feedback or suggest a feature'**
-  String get feedbackIdea;
 
   /// No description provided for @feedbackIntro.
   ///
   /// In en, this message translates to:
-  /// **'Choose a topic. Your message goes privately to CraftSky’s moderation team without your account details.'**
+  /// **'Your message goes privately to CraftSky’s moderation team without your account details.'**
   String get feedbackIntro;
 
   /// No description provided for @feedbackWarning.

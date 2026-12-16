@@ -42,7 +42,7 @@ export const settingsGroups = [
 			['moderation', 'Account standing'],
 			['account', 'Account'],
 			['about', 'About'],
-			['feedback', 'Feedback & safety']
+			['feedback', 'Feedback']
 		]
 	}
 ] as const;

@@ -92,10 +92,10 @@ unsafe contact on another service.
 
 **Reporting and enforcement**
 
-To report a child safety concern, open **Feedback & safety** on the welcome
-screen, in the navigation menu or in Settings. Choose **Report a child safety
-concern**, describe what happened and select **Submit**. You can do this without
-signing in. You can also use **Report** on a post or profile, or email our
+Open **Feedback** in the navigation menu or Settings and choose **Report a
+child safety concern**. Describe what happened and select **Submit**. If you
+aren’t signed in, choose **Explore CraftSky** first. You can also use
+**Report** on a post or profile, or email our
 child safety contact at `moderation@craftsky.social`.
 
 Tell us where you saw the content. Never download, copy, attach or forward

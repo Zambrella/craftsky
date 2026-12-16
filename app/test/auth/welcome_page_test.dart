@@ -296,6 +296,7 @@ void main() {
       ),
     );
     expect(find.text('Join CraftSky'), findsOneWidget);
+    expect(find.textContaining('Feedback'), findsNothing);
     expect(find.widgetWithText(ChunkyButton, 'Sign in'), findsOneWidget);
     expect(find.text('Register'), findsOneWidget);
     expect(

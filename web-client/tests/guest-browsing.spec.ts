@@ -87,8 +87,9 @@ test('welcomes guests over the home feed and keeps a sign-in banner after Explor
 	).toHaveCount(2);
 	if (page.viewportSize()!.width > 900) {
 		await expect(rail).toBeVisible();
-		for (const name of ['Terms', 'Privacy', 'Feedback & safety'])
+		for (const name of ['Terms', 'Privacy'])
 			await expect(rail.getByRole('link', { name, exact: true })).toBeVisible();
+		await expect(rail.getByText('Feedback', { exact: true })).toBeVisible();
 		await expect(rail.locator('.sidebar-about small')).not.toBeEmpty();
 		const railBox = (await rail.boundingBox())!;
 		const contentBox = (await page.locator('main.app-main').boundingBox())!;
@@ -161,18 +162,24 @@ test('shows shared controls without sending member requests while reading', asyn
 	).toEqual([]);
 });
 
-test('standalone child safety feedback from welcome stays in CraftSky', async ({
+test('standalone child safety feedback from navigation stays in CraftSky', async ({
 	page
 }) => {
 	await page.goto('/feed');
+	await expect(page.getByRole('dialog').getByText(/Feedback/)).toHaveCount(0);
+	await page.getByRole('button', { name: 'Explore CraftSky' }).click();
+	if (page.viewportSize()!.width <= 900)
+		await page.getByRole('button', { name: 'Open navigation' }).click();
+	await page.getByText('Feedback', { exact: true }).click();
+	await expect(
+		page.getByRole('link', { name: 'Report a bug or share feedback' })
+	).toHaveAttribute('href', /^https:\/\/userinput\.app\//);
+	await expect(
+		page.getByRole('button', { name: 'Report another safety concern' })
+	).toBeVisible();
 	await page
-		.getByRole('dialog')
-		.getByRole('link', { name: 'Feedback & safety' })
+		.getByRole('button', { name: 'Report a child safety concern' })
 		.click();
-	await expect(page).toHaveURL(/\/feedback$/);
-	await page
-		.getByRole('radio', { name: 'Report a child safety concern' })
-		.check();
 	await expect(page.getByText(/Never download/)).toBeVisible();
 	await page.getByLabel('Your message').fill('  Fictional test location  ');
 	const sent = page.waitForRequest('**/api/public/feedback/reports');

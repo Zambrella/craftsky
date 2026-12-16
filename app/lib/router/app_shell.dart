@@ -401,7 +401,7 @@ class _GuestNavigationFrameState extends ConsumerState<GuestNavigationFrame> {
                 _openLink(Uri.parse('https://craftsky.social/terms')),
             onOpenPrivacy: () =>
                 _openLink(Uri.parse('https://craftsky.social/privacy')),
-            onOpenFeedback: () => openFeedback(context),
+            onOpenFeedback: () => openFeedback(context, _openLink),
             onCompose: (_) {},
           ),
           _ShellContent(child: widget.child),
@@ -423,7 +423,7 @@ class _GuestNavigationFrameState extends ConsumerState<GuestNavigationFrame> {
             _openLink(Uri.parse('https://craftsky.social/terms')),
         onOpenPrivacy: () =>
             _openLink(Uri.parse('https://craftsky.social/privacy')),
-        onOpenFeedback: () => openFeedback(context),
+        onOpenFeedback: () => openFeedback(context, _openLink),
       ),
       body: AppShellDrawerScope(
         openDrawer: () => _scaffold.currentState?.openDrawer(),
@@ -591,7 +591,7 @@ class _LargeShellNavigationFrameState
     context.showError(AppLocalizations.of(context).navigationLinkOpenError);
   }
 
-  Future<void> _openFeedback() => openFeedback(context);
+  Future<void> _openFeedback() => openFeedback(context, _openExternalLink);
 
   void _openComposer(BuildContext anchorContext) {
     unawaited(
@@ -988,7 +988,7 @@ class _AppShellState extends ConsumerState<AppShell>
     context.showError(AppLocalizations.of(context).navigationLinkOpenError);
   }
 
-  Future<void> _openFeedback() => openFeedback(context);
+  Future<void> _openFeedback() => openFeedback(context, _openExternalLink);
 
   Future<void> _showCompactSwitcher(AccountSwitcherState state) =>
       showAccountSwitcherSheet(

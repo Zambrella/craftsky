@@ -196,7 +196,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navigationPrivacy => 'Privacy';
 
   @override
-  String get navigationFeedback => 'Feedback & safety';
+  String get navigationFeedback => 'Feedback';
 
   @override
   String get feedbackChild => 'Report a child safety concern';
@@ -205,14 +205,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedbackSafety => 'Report another safety concern';
 
   @override
-  String get feedbackBug => 'Report a bug';
-
-  @override
-  String get feedbackIdea => 'Share feedback or suggest a feature';
+  String get feedbackBug => 'Report a bug or share feedback';
 
   @override
   String get feedbackIntro =>
-      'Choose a topic. Your message goes privately to CraftSky’s moderation team without your account details.';
+      'Your message goes privately to CraftSky’s moderation team without your account details.';
 
   @override
   String get feedbackWarning =>

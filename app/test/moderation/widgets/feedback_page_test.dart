@@ -14,16 +14,19 @@ void main() {
           theme: AppTheme.lightThemeData,
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: FeedbackPage(
-            send: (reason, message) async {
-              expect(reason, 'childSafety');
-              expect(message, 'Location');
-              return ++attempts == 2;
-            },
+          home: Scaffold(
+            body: FeedbackPage(
+              reason: 'childSafety',
+              send: (reason, message) async {
+                expect(reason, 'childSafety');
+                expect(message, 'Location');
+                return ++attempts == 2;
+              },
+            ),
           ),
         ),
       );
-      await tester.tap(find.text('Report a child safety concern'));
+      expect(find.text('Report a child safety concern'), findsOneWidget);
       await tester.pumpAndSettle();
       expect(find.textContaining('Never download'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '  Location  ');
@@ -34,7 +37,7 @@ void main() {
           100,
           scrollable: find
               .descendant(
-                of: find.byType(ListView),
+                of: find.byType(SingleChildScrollView),
                 matching: find.byType(Scrollable),
               )
               .first,

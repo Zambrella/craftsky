@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Icon from './Icon.svelte';
+	import FeedbackMenu from '../moderation/FeedbackMenu.svelte';
 	const version = __CRAFTSKY_VERSION__.trim();
 </script>
 
@@ -8,8 +8,6 @@
 		>Terms</a
 	><a href="https://craftsky.social/privacy" target="_blank" rel="noreferrer"
 		>Privacy</a
-	><a href="/feedback" class="sidebar-feedback"
-		><Icon name="messages" size={20} />Feedback &amp; safety</a
-	>
+	><FeedbackMenu />
 	{#if version}<small>{version}</small>{/if}
 </div>

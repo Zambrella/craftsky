@@ -1,15 +1,47 @@
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/settings/settings_links.dart';
 import 'package:craftsky_app/shared/api/providers/dio_provider.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
+import 'package:craftsky_app/theme/craftsky_context_menu.dart';
+import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 
-Future<void> openFeedback(BuildContext context) async {
-  await Navigator.of(context, rootNavigator: true).push<void>(
-    MaterialPageRoute<void>(
-      builder: (_) => const FeedbackPage(),
-      fullscreenDialog: true,
-    ),
+Future<void> openFeedback(
+  BuildContext context,
+  Future<void> Function(Uri) openLink,
+) {
+  final l = AppLocalizations.of(context);
+  Future<void> report(String reason) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => FeedbackPage(reason: reason),
+    );
+  }
+
+  return showCraftskyContextSheet(
+    context,
+    groups: [
+      CraftskyContextMenuGroup(
+        items: [
+          CraftskyContextMenuItem(
+            text: l.feedbackChild,
+            icon: CraftskyIcons.privacy,
+            onPressed: () => report('childSafety'),
+          ),
+          CraftskyContextMenuItem(
+            text: l.feedbackSafety,
+            icon: CraftskyIcons.report,
+            onPressed: () => report('safetyConcern'),
+          ),
+          CraftskyContextMenuItem(
+            text: l.feedbackBug,
+            icon: CraftskyIcons.comment,
+            onPressed: () => openLink(settingsSupportUri),
+          ),
+        ],
+      ),
+    ],
   );
 }
 
@@ -30,7 +62,8 @@ Future<bool> sendFeedback(String reasonType, String details) async {
 }
 
 class FeedbackPage extends StatefulWidget {
-  const new({this.send = sendFeedback, super.key});
+  const new({required this.reason, this.send = sendFeedback, super.key});
+  final String reason;
   final Future<bool> Function(String, String) send;
   @override
   State<FeedbackPage> createState() => _FeedbackPageState();
@@ -38,7 +71,6 @@ class FeedbackPage extends StatefulWidget {
 
 class _FeedbackPageState extends State<FeedbackPage> {
   final details = TextEditingController();
-  String? category;
   bool busy = false;
   bool sent = false;
   bool failed = false;
@@ -50,10 +82,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
 
   Future<void> submit() async {
     final message = details.text.trim();
-    if (busy ||
-        category == null ||
-        message.isEmpty ||
-        message.runes.length > 1000) {
+    if (busy || message.isEmpty || message.runes.length > 1000) {
       return;
     }
     setState(() {
@@ -62,7 +91,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
     });
     var accepted = false;
     try {
-      accepted = await widget.send(category!, message);
+      accepted = await widget.send(widget.reason, message);
     } on DioException {
       accepted = false;
     }
@@ -77,87 +106,71 @@ class _FeedbackPageState extends State<FeedbackPage> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final options = {
-      'childSafety': l.feedbackChild,
-      'safetyConcern': l.feedbackSafety,
-      'bug': l.feedbackBug,
-      'feedback': l.feedbackIdea,
-    };
-    return Scaffold(
-      appBar: AppBar(title: Text(l.navigationFeedback)),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                if (sent) ...[
-                  Semantics(liveRegion: true, child: Text(l.feedbackReceived)),
-                  const SizedBox(height: 16),
-                  ChunkyButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(l.feedbackDone),
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.reason == 'childSafety'
+                          ? l.feedbackChild
+                          : l.feedbackSafety,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                   ),
-                ] else ...[
-                  Text(l.feedbackIntro),
-                  const SizedBox(height: 12),
-                  for (final entry in options.entries)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      selected: category == entry.key,
-                      leading: Icon(
-                        category == entry.key
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
-                      ),
-                      title: Text(entry.value),
-                      onTap: busy
-                          ? null
-                          : () => setState(() {
-                              category = entry.key;
-                              failed = false;
-                            }),
-                    ),
-                  if (category != null) ...[
-                    if (category == 'childSafety' ||
-                        category == 'safetyConcern')
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(l.feedbackWarning),
-                      ),
-                    TextField(
-                      controller: details,
-                      enabled: !busy,
-                      minLines: 4,
-                      maxLines: 8,
-                      maxLength: 1000,
-                      decoration: InputDecoration(
-                        labelText: l.feedbackDetails,
-                        border: const OutlineInputBorder(),
-                      ),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    if (failed)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(l.feedbackFailed),
-                      ),
-                    const SizedBox(height: 12),
-                    ChunkyButton(
-                      onPressed:
-                          busy ||
-                              details.text.trim().isEmpty ||
-                              details.text.trim().runes.length > 1000
-                          ? null
-                          : submit,
-                      child: Text(busy ? l.reportSubmitting : l.reportSubmit),
-                    ),
-                  ],
+                  const CloseButton(),
                 ],
+              ),
+              const SizedBox(height: 12),
+              if (sent) ...[
+                Semantics(liveRegion: true, child: Text(l.feedbackReceived)),
+                const SizedBox(height: 16),
+                ChunkyButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(l.feedbackDone),
+                ),
+              ] else ...[
+                Text(l.feedbackIntro),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(l.feedbackWarning),
+                ),
+                TextField(
+                  controller: details,
+                  enabled: !busy,
+                  minLines: 4,
+                  maxLines: 6,
+                  maxLength: 1000,
+                  decoration: InputDecoration(
+                    labelText: l.feedbackDetails,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+                if (failed)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(l.feedbackFailed),
+                  ),
+                const SizedBox(height: 12),
+                ChunkyButton(
+                  onPressed:
+                      busy ||
+                          details.text.trim().isEmpty ||
+                          details.text.trim().runes.length > 1000
+                      ? null
+                      : submit,
+                  child: Text(busy ? l.reportSubmitting : l.reportSubmit),
+                ),
               ],
-            ),
+            ],
           ),
         ),
       ),

@@ -346,7 +346,9 @@ class SettingsPage extends ConsumerWidget {
             ),
             label: l10n.navigationFeedback,
             leading: CraftskyIcons.comment,
-            onTap: () => unawaited(openFeedback(context)),
+            onTap: () => unawaited(
+              openFeedback(context, (uri) => _openLink(context, uri)),
+            ),
           ),
           const Divider(),
           const SignOutTile(),

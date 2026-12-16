@@ -342,7 +342,7 @@ void main() {
       'Settings',
       'Terms',
       'Privacy',
-      'Feedback & safety',
+      'Feedback',
     ]) {
       expect(
         find.descendant(of: drawer, matching: find.text(label)),
@@ -361,7 +361,7 @@ void main() {
     );
 
     await tester.tap(
-      find.descendant(of: drawer, matching: find.text('Feedback & safety')),
+      find.descendant(of: drawer, matching: find.text('Feedback')),
     );
     await tester.pumpAndSettle();
 
@@ -369,6 +369,12 @@ void main() {
     expect(find.byType(Drawer), findsNothing);
     expect(openedUri, isNull);
     expect(find.text('Report a child safety concern'), findsOneWidget);
+    expect(find.text('Report a bug or share feedback'), findsOneWidget);
+    await tester.tap(find.text('Report another safety concern'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(openedUri, isNull);
     expect(confirmationCalls, 0);
   });
 
@@ -504,7 +510,7 @@ void main() {
       expect(
         tester
             .getTopLeft(
-              find.widgetWithText(OutlinedButton, 'Feedback & safety'),
+              find.widgetWithText(OutlinedButton, 'Feedback'),
             )
             .dy,
         greaterThan(
@@ -1067,8 +1073,8 @@ void main() {
       }
 
       expect(find.byType(wide ? NavigationRail : Drawer), findsOneWidget);
-      expect(find.text('Feedback & safety'), findsOneWidget);
-      await tester.tap(find.text('Feedback & safety'));
+      expect(find.text('Feedback'), findsOneWidget);
+      await tester.tap(find.text('Feedback'));
       await tester.pumpAndSettle();
       expect(find.text('Report a child safety concern'), findsOneWidget);
     });
@@ -1094,7 +1100,7 @@ void main() {
                 of: drawer,
                 matching: find.widgetWithText(
                   OutlinedButton,
-                  'Feedback & safety',
+                  'Feedback',
                 ),
               ),
             )
@@ -1125,7 +1131,7 @@ void main() {
                 of: railSurface,
                 matching: find.widgetWithText(
                   OutlinedButton,
-                  'Feedback & safety',
+                  'Feedback',
                 ),
               ),
             )
@@ -1152,7 +1158,7 @@ void main() {
       'Messages',
       'Terms',
       'Privacy',
-      'Feedback & safety',
+      'Feedback',
     ]) {
       expect(find.text(label), findsOneWidget);
     }
@@ -1163,7 +1169,7 @@ void main() {
   ) async {
     await _pumpShell(tester, const Size(1200, 600));
 
-    expect(find.text('Feedback & safety'), findsOneWidget);
+    expect(find.text('Feedback'), findsOneWidget);
     for (final label in [
       'Terms',
       'Privacy',
@@ -1178,14 +1184,14 @@ void main() {
 
     tester.view.physicalSize = const Size(1200, 800);
     await tester.pumpAndSettle();
-    expect(find.text('Feedback & safety'), findsOneWidget);
+    expect(find.text('Feedback'), findsOneWidget);
     await tester.ensureVisible(find.text('Messages'));
     await tester.pumpAndSettle();
     expect(find.text('Messages'), findsOneWidget);
     // The shorter route list leaves room for the footer at 800px.
     tester.view.physicalSize = const Size(1200, 900);
     await tester.pumpAndSettle();
-    expect(find.text('Feedback & safety'), findsOneWidget);
+    expect(find.text('Feedback'), findsOneWidget);
   });
 
   testWidgets('short drawer hides utility footer and keeps routes reachable', (
@@ -1195,7 +1201,7 @@ void main() {
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Feedback & safety'), findsOneWidget);
+    expect(find.text('Feedback'), findsOneWidget);
     for (final label in [
       'Terms',
       'Privacy',
@@ -1215,7 +1221,7 @@ void main() {
 
     tester.view.physicalSize = const Size(500, 800);
     await tester.pumpAndSettle();
-    expect(find.text('Feedback & safety'), findsOneWidget);
+    expect(find.text('Feedback'), findsOneWidget);
   });
 
   testWidgets('large rail keeps selection and opens Feedback destination', (
@@ -1242,12 +1248,12 @@ void main() {
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.byTooltip('Open navigation menu'), findsNothing);
 
-    await tester.ensureVisible(find.text('Feedback & safety'));
-    await tester.tap(find.text('Feedback & safety'));
+    await tester.ensureVisible(find.text('Feedback'));
+    await tester.tap(find.text('Feedback'));
     await tester.pumpAndSettle();
 
     expect(router.state.matchedLocation, '/feed');
-    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(NavigationRail), findsOneWidget);
     expect(openedUri, isNull);
     expect(find.text('Report a child safety concern'), findsOneWidget);
     expect(confirmationCalls, 0);
@@ -1269,14 +1275,17 @@ void main() {
       },
     );
 
-    await tester.ensureVisible(find.text('Feedback & safety'));
-    await tester.tap(find.text('Feedback & safety'));
+    await tester.ensureVisible(find.text('Feedback'));
+    await tester.tap(find.text('Feedback'));
     await tester.pumpAndSettle();
 
     expect(launcherCalled, isFalse);
+    await tester.tap(find.text('Report a bug or share feedback'));
+    await tester.pumpAndSettle();
+    expect(launcherCalled, isTrue);
     expect(confirmationCalls, 0);
     expect(router.state.matchedLocation, '/feed');
-    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(NavigationRail), findsOneWidget);
   });
 
   testWidgets('UIP-020 large pages share a centered maximum content width', (
@@ -1397,7 +1406,7 @@ void main() {
       expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Terms'), findsNothing);
       expect(find.text('Privacy'), findsNothing);
-      expect(find.text('Feedback & safety'), findsOneWidget);
+      expect(find.text('Feedback'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
