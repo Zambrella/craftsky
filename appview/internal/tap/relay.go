@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -17,30 +18,48 @@ import (
 // The relay owns the sequence space. Keep this aligned with Tap's TAP_RELAY_URL.
 const productionRelayURL = "wss://europe.firehose.network/xrpc/com.atproto.sync.subscribeRepos"
 
-// relayEventTime reads exactly one binary frame on an independent connection.
+const relayWindow = 5
+
+// relayMedianTime tolerates up to two old timestamps among consecutive events.
+// All five frames must validate, including the event at Tap's exact cursor.
 // Never forward credentials, follow redirects, or feed replay data to ingestion.
-func relayEventTime(ctx context.Context, endpoint string, cursor int64) (time.Time, error) {
+func relayMedianTime(ctx context.Context, endpoint string, cursor int64, sampledAt time.Time) (time.Time, error) {
+	if cursor < relayWindow {
+		return time.Time{}, errors.New("insufficient relay history")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	opts := &websocket.DialOptions{HTTPClient: &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 	// Europe starts strictly after the requested cursor. Ask for the
-	// predecessor and still verify the exact sampled sequence below.
-	conn, _, err := websocket.Dial(ctx, endpoint+"?cursor="+strconv.FormatInt(cursor-1, 10), opts)
+	// sequence immediately before the window.
+	conn, _, err := websocket.Dial(ctx, endpoint+"?cursor="+strconv.FormatInt(cursor-relayWindow, 10), opts)
 	if err != nil {
 		return time.Time{}, err
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(2 << 20)
-	kind, frame, err := conn.Read(ctx)
-	if err != nil {
-		return time.Time{}, err
+	var stamps [relayWindow]time.Time
+	for i := range stamps {
+		kind, frame, err := conn.Read(ctx)
+		if err != nil {
+			return time.Time{}, err
+		}
+		if kind != websocket.MessageBinary {
+			return time.Time{}, errors.New("expected a binary relay event")
+		}
+		stamp, err := decodeRelayTime(frame, cursor-relayWindow+1+int64(i))
+		if err != nil {
+			return time.Time{}, err
+		}
+		if stamp.After(sampledAt.Add(5 * time.Second)) {
+			return time.Time{}, errors.New("relay timestamp too far in future")
+		}
+		stamps[i] = stamp
 	}
-	if kind != websocket.MessageBinary {
-		return time.Time{}, errors.New("expected a binary relay event")
-	}
-	return decodeRelayTime(frame, cursor)
+	slices.SortFunc(stamps[:], time.Time.Compare)
+	return stamps[relayWindow/2], nil
 }
 
 // An XRPC stream frame consists of two consecutive DAG-CBOR objects. Reject

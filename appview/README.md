@@ -347,7 +347,7 @@ Metric names are internal ops details and use the `craftsky_appview` prefix wher
 - `craftsky_appview_db_operation_duration_seconds` histogram for bounded DB operations such as `search.posts`.
 - `craftsky_appview_pds_write_duration_seconds` histogram for bounded PDS/OAuth write-proxy operations.
 - `craftsky_appview_tap_last_event_age_seconds` gauge for time since the last tracked event.
-- `tap.relay_lag_seconds` measures the age of the exact relay event at the Tap cursor every 30 seconds. Missing measurements are omitted.
+- `tap.relay_lag_seconds` measures the median age of five consecutive relay events ending at the Tap cursor every 30 seconds. Missing measurements are omitted.
 - Tap and indexer counters/histograms for bounded firehose processing stages.
 - `craftsky_appview_scheduled_posts_status`, `_due`, `_overdue`, and
   `_oldest_due_age_seconds` gauges for scheduled-publication queue health.
