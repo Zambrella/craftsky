@@ -80,23 +80,30 @@ func TestTelemetryRelayPoll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	frames := map[string][]byte{}
-	for i, age := range []time.Duration{time.Second, time.Hour, 0, -time.Hour, 2 * time.Second} {
-		seq := i + 1
-		if seq == 3 {
+	frames := map[string][][]byte{}
+	now := time.Now().UTC()
+	for i, age := range []time.Duration{time.Second, time.Hour, 0, time.Second, 2 * time.Second} {
+		if i == 2 {
 			continue
 		}
-		frames[fmt.Sprint(seq-1)] = relayFrame(t, `{"op":1,"t":"#commit"}`,
-			fmt.Sprintf(`{"seq":%d,"time":%q,"repo":"relay-private-canary"}`, seq, time.Now().UTC().Add(-age).Format(time.RFC3339Nano)))
+		key := fmt.Sprint(i * 5)
+		for j := range 5 {
+			eventAge := age
+			if i == 3 && j == 4 {
+				eventAge = -time.Hour
+			}
+			frames[key] = append(frames[key], relayFrame(t, `{"op":1,"t":"#commit"}`,
+				fmt.Sprintf(`{"seq":%d,"time":%q,"repo":"relay-private-canary"}`, i*5+j+1, now.Add(-eventAge).Format(time.RFC3339Nano))))
+		}
 	}
 	var requests atomic.Int64
 	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		key := r.URL.Query().Get("cursor")
-		if key != fmt.Sprint(cursor.Load()-1) || r.Header.Get("Authorization") != "" {
+		if key != fmt.Sprint(cursor.Load()-5) || r.Header.Get("Authorization") != "" {
 			t.Error("unexpected relay request")
 		}
-		frame, ok := frames[key]
+		window, ok := frames[key]
 		if !ok {
 			http.Error(w, "relay-private-canary", http.StatusBadGateway)
 			return
@@ -107,8 +114,11 @@ func TestTelemetryRelayPoll(t *testing.T) {
 			return
 		}
 		defer conn.CloseNow()
-		if err := conn.Write(r.Context(), websocket.MessageBinary, frame); err != nil {
-			t.Error(err)
+		for _, frame := range window {
+			if err := conn.Write(r.Context(), websocket.MessageBinary, frame); err != nil {
+				t.Error(err)
+				return
+			}
 		}
 	}))
 	defer relay.Close()
@@ -119,7 +129,7 @@ func TestTelemetryRelayPoll(t *testing.T) {
 	}
 	c.relayURL = relay.URL
 	for i, want := range []string{"unknown", "progressing", "lagging", "unknown", "unknown", "progressing"} {
-		cursor.Store(int64(i))
+		cursor.Store(int64(i * 5))
 		before := len(reported)
 		c.poll(t.Context())
 		s := c.Telemetry()
@@ -130,7 +140,7 @@ func TestTelemetryRelayPoll(t *testing.T) {
 		} else if len(reported) != before+1 || reported[before] != *s.RelayLagSeconds {
 			t.Fatal("expected one gauge matching health telemetry")
 		}
-		if s.Status != want || *s.FirehoseCursor != int64(i) || *s.ResyncDepth != 2 || requests.Load() != int64(i) {
+		if s.Status != want || *s.FirehoseCursor != cursor.Load() || *s.ResyncDepth != 2 || requests.Load() != int64(i) {
 			t.Fatalf("cursor %d: got %+v, requests %d", i, s, requests.Load())
 		}
 		if i == 2 && (s.RelayLagSeconds == nil || *s.RelayLagSeconds < 3599 || s.LastCursorAdvanceAt == nil) {
@@ -194,13 +204,13 @@ func TestRelayRefusesRedirectsAndHonorsCancellation(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	if _, err := relayEventTime(t.Context(), server.URL+"/redirect", 1); err == nil {
+	if _, err := relayMedianTime(t.Context(), server.URL+"/redirect", 5, time.Now()); err == nil {
 		t.Fatal("accepted redirect")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { _, err := relayEventTime(ctx, server.URL+"/wait", 1); done <- err }()
+	go func() { _, err := relayMedianTime(ctx, server.URL+"/wait", 5, time.Now()); done <- err }()
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):
@@ -214,5 +224,83 @@ func TestRelayRefusesRedirectsAndHonorsCancellation(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("relay probe delayed shutdown")
+	}
+}
+
+func TestRelayMedianWindow(t *testing.T) {
+	sampledAt := time.Date(2026, 12, 16, 15, 55, 52, 907860935, time.UTC)
+	for _, tc := range []struct {
+		name string
+		ages []int
+		want int
+	}{
+		{"observed outlier", []int{352, 286, 257349726, 303, 144}, 303},
+		{"two old including cursor", []int{500000, 250, 120, 180, 600000}, 250},
+		{"majority delayed", []int{1, 900000, 800000, 2, 700000}, 700000},
+		{"truncated", []int{100, 200, 300, 400}, -1},
+		{"gap", []int{100, 200, 300, 400, 500}, -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var frames [][]byte
+			for i, ms := range tc.ages {
+				seq := 101 + i
+				if tc.name == "gap" && i == 4 {
+					seq++
+				}
+				frames = append(frames, relayFrame(t, `{"op":1,"t":"#commit"}`, fmt.Sprintf(`{"seq":%d,"time":%q}`, seq, sampledAt.Add(-time.Duration(ms)*time.Millisecond).Format(time.RFC3339Nano))))
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("cursor") != "100" {
+					t.Error("wrong window")
+				}
+				conn, err := websocket.Accept(w, r, nil)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer conn.CloseNow()
+				for _, frame := range frames {
+					if err := conn.Write(r.Context(), websocket.MessageBinary, frame); err != nil {
+						t.Error(err)
+						return
+					}
+				}
+			}))
+			defer server.Close()
+			stamp, err := relayMedianTime(t.Context(), server.URL, 105, sampledAt)
+			if tc.want < 0 {
+				if err == nil {
+					t.Fatal("accepted invalid window")
+				}
+				return
+			}
+			if err != nil || sampledAt.Sub(stamp) != time.Duration(tc.want)*time.Millisecond {
+				t.Fatalf("got age %v, err %v", sampledAt.Sub(stamp), err)
+			}
+		})
+	}
+}
+
+func TestRelayDeadlineDuringWindow(t *testing.T) {
+	now := time.Now().UTC()
+	first := relayFrame(t, `{"op":1,"t":"#commit"}`, fmt.Sprintf(`{"seq":101,"time":%q}`, now.Format(time.RFC3339Nano)))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.CloseNow()
+		if err := conn.Write(r.Context(), websocket.MessageBinary, first); err != nil {
+			t.Error(err)
+			return
+		}
+		_, _, _ = conn.Read(r.Context())
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	if _, err := relayMedianTime(ctx, server.URL, 105, now); err == nil || ctx.Err() != context.DeadlineExceeded {
+		t.Fatalf("expected deadline on partial window, got %v", err)
 	}
 }

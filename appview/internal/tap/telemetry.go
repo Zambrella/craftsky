@@ -17,8 +17,8 @@ const (
 	telemetryLagAfter     = 5 * time.Minute
 )
 
-// Telemetry is a cached, public-safe summary. RelayLagSeconds is the age of
-// the relay event at FirehoseCursor when sampled, or nil if unmeasured.
+// Telemetry is a cached, public-safe summary. RelayLagSeconds is the median
+// age of five events ending at FirehoseCursor, or nil if unmeasured.
 type Telemetry struct {
 	Status              string     `json:"status"`
 	FirehoseCursor      *int64     `json:"firehoseCursor"`
@@ -82,7 +82,7 @@ func (c *telemetryConsumer) poll(ctx context.Context) {
 	if err == nil && c.relayURL != "" && *sample.FirehoseCursor > 0 {
 		// A failed reference must not discard Tap's own counters or turn
 		// a missing measurement into zero lag.
-		if stamp, probeErr := relayEventTime(ctx, c.relayURL, *sample.FirehoseCursor); probeErr == nil && !stamp.After(sampledAt.Add(5*time.Second)) {
+		if stamp, probeErr := relayMedianTime(ctx, c.relayURL, *sample.FirehoseCursor, sampledAt); probeErr == nil {
 			seconds := max(0, sampledAt.Sub(stamp).Seconds())
 			sample.RelayLagSeconds = &seconds
 		}

@@ -286,17 +286,17 @@ private `/stats/cursors`, `/stats/outbox-buffer`, and `/stats/resync-buffer`
 endpoints immediately at startup and every 30 seconds, with a five-second
 deadline for those three calls. In production, AppView then opens a separate
 WebSocket to the same relay as Tap. The European relay starts after the
-requested cursor, so the probe requests the preceding sequence and verifies
-the sampled sequence exactly. This probe has its own five-second deadline
-and reads one binary message of at most 2 MiB. Health requests only read
-the cache and return
+requested cursor, so the probe requests the Tap cursor minus five and checks
+five consecutive sequence numbers ending at the exact Tap cursor. A single
+five-second deadline covers the connection and all five binary messages,
+each limited to 2 MiB. Health requests only read the cache and return
 `Cache-Control: no-store`.
 
-`relayLagSeconds` measures the time between the event's original relay
-broadcast timestamp and the Tap sample. Sequence numbers identify events.
-Their differences cannot be converted to elapsed time. The probe accepts
-only the exact cursor, ignores small clock skew up to five seconds, and
-discards the event. It never writes records, changes the cursor or sends
+`relayLagSeconds` is the median age of those five events at sample time.
+Up to two old timestamps cannot dominate a fresh window. A missing, malformed
+or out-of-sequence event invalidates the whole measurement, as does any
+timestamp more than five seconds ahead. Small negative lag rounds up to zero.
+The probe discards each frame after decoding. It never writes records, changes the cursor or sends
 acknowledgements to Tap. Keep the probe URL in
 [`relay.go`](../../appview/internal/tap/relay.go) aligned with
 `TAP_RELAY_URL` in [`render.yaml`](../../render.yaml).
@@ -325,7 +325,7 @@ acknowledgements to Tap. Keep the probe URL in
 
 | Telemetry status | Meaning |
 | --- | --- |
-| `lagging` | The sampled event is at least five minutes old, even if the cursor advances. |
+| `lagging` | The median age is at least five minutes, even if the cursor advances. |
 | `stalled` | No observed cursor advance for ten minutes. This takes precedence over lag when Tap statistics are fresh. |
 | `progressing` | The cursor has advanced and the production sample is under five minutes old. Development skips the public probe and checks only cursor progress. |
 | `unknown` | Waiting for initial progress, missing a production relay measurement, failed to poll Tap, or Tap statistics are over two minutes old. |
