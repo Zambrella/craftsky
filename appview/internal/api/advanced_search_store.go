@@ -14,7 +14,7 @@ func bindAdvanced(args *[]any, v any) string {
 	return fmt.Sprintf("$%d", len(*args))
 }
 
-func (a *AdvancedCriteria) sql(args *[]any, viewer string, now time.Time) (string, string, string) {
+func (a *AdvancedCriteria) sql(args *[]any, viewer string, now time.Time, sort SearchSort) (string, string, string) {
 	bind := func(v any) string { return bindAdvanced(args, v) }
 	scope := ` AND p.reply_root_uri IS NULL AND p.reply_parent_uri IS NULL
  AND (NOT p.is_project OR EXISTS(SELECT 1 FROM craftsky_current_projects cp WHERE cp.uri=p.uri))`
@@ -70,44 +70,37 @@ func (a *AdvancedCriteria) sql(args *[]any, viewer string, now time.Time) (strin
 	if len(a.Keywords)+len(a.ExcludedKeywords) == 0 {
 		return scope, "", " FROM eligible"
 	}
-	fields, weights := submittedSearchFieldSQL(true)
-	fields = strings.ReplaceAll(fields, "$18", bind(projectcatalog.SearchTermsJSON))
-	projection := ", " + fields + " AS search_fields, " + weights + " AS search_weights, EXISTS(SELECT 1 FROM unnest(p.langs) lang WHERE lower(split_part(lang,'-',1))='en') AS search_english"
+	var projection string
 	var conditions []string
 	if len(a.ExcludedKeywords) > 0 {
-		// Negative terms use original authored values, never alt text or expanded aliases.
-		var originals []string
-		for _, f := range submittedSearchFields {
-			originals = append(originals, f.SQL)
-		}
-		raw := "ARRAY[" + strings.Join(originals, ",") + "]::text[]"
-		for _, f := range patternSearchFields {
-			raw += " || ARRAY(SELECT " + f.SQL + " FROM jsonb_array_elements(" + effectivePatternsSQL + ") pattern)"
-		}
-		projection += ", " + raw + " AS authored"
-		conditions = append(conditions, `NOT EXISTS (SELECT 1 FROM unnest(authored) field CROSS JOIN unnest(`+bind(a.ExcludedKeywords)+`::text[]) term WHERE to_tsvector('simple',field) @@ phraseto_tsquery('simple',term))`)
+		projection += `, EXISTS(SELECT 1 FROM ` + a.exactSearchValuesSQL("", false) + `
+			CROSS JOIN unnest(` + bind(a.ExcludedKeywords) + `::text[]) term
+			WHERE to_tsvector('simple',item.value) @@ phraseto_tsquery('simple',term)) AS excluded`
+		conditions = append(conditions, "NOT excluded")
 	}
 	if len(a.Keywords) > 0 {
-		var tests, scores, reliable []string
+		var tests, scores, reliable, computed []string
 		if alternativeTag != "" {
 			projection += ", (" + alternativeTag + ") AS matched_hashtag"
 			tests = append(tests, "matched_hashtag")
 			reliable = append(reliable, "matched_hashtag")
 			scores = append(scores, "matched_hashtag::int * 0.1")
 		}
-		var ordinary []string
-		for _, word := range a.Keywords {
-			if !strings.HasPrefix(word, "\"") {
-				ordinary = append(ordinary, word)
-				continue
-			}
-			exact := `EXISTS(SELECT 1 FROM unnest(search_fields) field WHERE to_tsvector('simple',field) @@ phraseto_tsquery('simple',` + bind(word) + `))`
-			reliable = append(reliable, exact)
-			tests = append(tests, exact)
-			scores = append(scores, "CASE WHEN "+exact+" THEN 1.0 ELSE 0 END")
+		ordinary, phrases := a.splitKeywords()
+		var catalog string
+		if a.PostType != "regular" {
+			catalog = bind(projectcatalog.SearchTermsJSON)
+		}
+		if len(phrases) > 0 {
+			projection += ", " + a.phraseScoreSQL(catalog, bind(phrases)) + " AS phrase_score"
+			reliable = append(reliable, "phrase_score IS NOT NULL")
+			tests = append(tests, "phrase_score IS NOT NULL")
+			scores = append(scores, "coalesce(phrase_score,0)")
 		}
 		factor := "1"
 		if len(ordinary) > 0 {
+			fields, weights := advancedKeywordFieldsSQL(a.PostType, catalog)
+			projection += ", " + fields + " AS search_fields, " + weights + " AS search_weights, EXISTS(SELECT 1 FROM unnest(p.langs) lang WHERE lower(split_part(lang,'-',1))='en') AS search_english"
 			exact := make([]string, 0, len(ordinary))
 			for _, word := range ordinary {
 				exact = append(exact, strings.ToLower(word))
@@ -119,7 +112,7 @@ func (a *AdvancedCriteria) sql(args *[]any, viewer string, now time.Time) (strin
 		if len(ordinary) > 1 && a.KeywordMode != "any" {
 			ordinary = []string{strings.Join(ordinary, " ")}
 		}
-		for _, word := range ordinary {
+		for i, word := range ordinary {
 			concepts, corrections := buildSearchMatchingPlan(word)
 			if len(concepts) == 0 {
 				concepts = [][]string{{word}}
@@ -133,6 +126,11 @@ func (a *AdvancedCriteria) sql(args *[]any, viewer string, now time.Time) (strin
 				dictionary, _ := json.Marshal(searchEquivalenceGroups)
 				plans := correctionPlansSQL(plan, bind(data), bind(dictionary))
 				score = "coalesce(" + score + ", (SELECT max(craftsky_search_score(search_fields,search_weights,search_english,alternative)) FROM unnest(ARRAY(WITH " + plans + " SELECT plan FROM correction_plans)) alternative))"
+				if sort == "relevant" {
+					alias := fmt.Sprintf("term_score_%d", i)
+					computed = append(computed, score+" AS "+alias)
+					score = alias
+				}
 			}
 			tests = append(tests, score+" IS NOT NULL")
 			scores = append(scores, "coalesce("+score+",0)")
@@ -142,9 +140,45 @@ func (a *AdvancedCriteria) sql(args *[]any, viewer string, now time.Time) (strin
 			op = " OR "
 		}
 		conditions = append(conditions, "("+strings.Join(tests, op)+")")
-		return scope, projection, ", (" + strings.Join(scores, " + ") + ")::double precision * " + factor + " AS relevance, (" + strings.Join(reliable, op) + ")::int AS match_tier FROM eligible WHERE " + strings.Join(conditions, " AND ")
+		source := "eligible"
+		if len(computed) > 0 {
+			// OFFSET 0 prevents PostgreSQL from inlining the correction
+			// subqueries twice, once for filtering and again for ordering.
+			source = "(SELECT eligible.*, " + strings.Join(computed, ", ") + " FROM eligible OFFSET 0) scored"
+		}
+		return scope, projection, ", (" + strings.Join(scores, " + ") + ")::double precision * " + factor + " AS relevance, (" + strings.Join(reliable, op) + ")::int AS match_tier FROM " + source + " WHERE " + strings.Join(conditions, " AND ")
 	}
 	return scope, projection, " FROM eligible WHERE " + strings.Join(conditions, " AND ")
+}
+
+// Regular posts only search their own caption, tags and alt text. In a
+// mixed search, avoid evaluating the project JSON expressions for every row.
+func advancedKeywordFieldsSQL(postType, catalog string) (string, string) {
+	if postType == "regular" {
+		return submittedSearchFieldSQL(false, "")
+	}
+	fields, weights := submittedSearchFieldSQL(true, catalog)
+	if postType == "projects" {
+		return fields, weights
+	}
+	regularFields, regularWeights := submittedSearchFieldSQL(false, "")
+	return "CASE WHEN p.is_project THEN " + fields + " ELSE " + regularFields + " END",
+		"CASE WHEN p.is_project THEN " + weights + " ELSE " + regularWeights + " END"
+}
+
+// Each phrase earns 1.5 times a single keyword hit (0.1), once at its best
+// field weight. NULL signals no hits, or an incomplete match in All mode.
+func (a *AdvancedCriteria) phraseScoreSQL(catalog, phrases string) string {
+	having := ""
+	if a.KeywordMode != "any" {
+		having = " HAVING count(*)=cardinality(" + phrases + "::text[])"
+	}
+	return `(SELECT 0.15 * sum(best) FROM (
+		SELECT max(fields.weight) AS best FROM ` + a.exactSearchValuesSQL(catalog, true) + `
+		CROSS JOIN unnest(` + phrases + `::text[]) WITH ORDINALITY AS q(term,idx)
+		WHERE to_tsvector('simple',item.value) @@ phraseto_tsquery('simple',q.term)
+		GROUP BY q.idx
+	) hits` + having + ")"
 }
 
 func (a *AdvancedCriteria) window(now time.Time) (time.Time, time.Time) {

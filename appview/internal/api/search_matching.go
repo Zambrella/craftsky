@@ -1,10 +1,12 @@
 package api
 
 import (
-	"social.craftsky/appview/internal/projectcatalog"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"social.craftsky/appview/internal/projectcatalog"
 )
 
 var searchEquivalenceGroups = projectcatalog.Current.EquivalenceGroups
@@ -36,25 +38,31 @@ func buildSearchMatchingPlan(query string) ([][]string, []searchCorrectionWord) 
 	for i := 0; i < len(words); {
 		alternatives := []string{words[i]}
 		consumed := 1
-		found := false
+		matchedIndex := -1
 		for _, group := range searchEquivalenceGroups {
-			for _, phrase := range group {
+			for index, phrase := range group {
 				parts := strings.Fields(phrase)
 				if len(parts) <= len(words)-i && strings.Join(words[i:i+len(parts)], " ") == phrase {
 					alternatives = group
 					consumed = len(parts)
-					found = true
+					matchedIndex = index
 					break
 				}
 			}
-			if found {
+			if matchedIndex >= 0 {
 				break
 			}
 		}
-		if found || (words[i] != "how" && words[i] != "to") {
+		if matchedIndex >= 0 || (words[i] != "how" && words[i] != "to") {
 			key := strings.Join(alternatives, "|")
 			if !seen[key] {
 				original := words[i : i+consumed]
+				// Deduplicate by the catalogue group, then put the literal
+				// first for scoring without mutating the shared catalogue.
+				if matchedIndex > 0 {
+					alternatives = slices.Clone(alternatives)
+					alternatives[0], alternatives[matchedIndex] = alternatives[matchedIndex], alternatives[0]
+				}
 				for j, word := range original {
 					if utf8.RuneCountInString(word) >= 4 {
 						corrections = append(corrections, searchCorrectionWord{Concept: len(concepts), Position: j, Word: word, Before: strings.Join(original[:j], " "), After: strings.Join(original[j+1:], " ")})

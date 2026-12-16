@@ -74,32 +74,37 @@ func (s *SearchStore) searchProjectsObserved(
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
-	query := strings.ToLower(strings.TrimSpace(req.Query))
-	fts := searchTSQuery(query)
-	queryLimit := req.Limit + 1
-	var cursorWhere string
-	var cursorArgs []any
-	var rankedAt time.Time
-	relationshipParam := "$17"
-	languagesParam := "$18"
-	knittingMethodParam := "$19"
-	feltingMethodParam := "$20"
+	// Text queries use searchProjectsByRelevance above. Keep the common
+	// filter arguments fixed and append only the active sort's cursor keys.
+	args := []any{req.Limit + 1,
+		projectFilterValues(req, "craftType"), projectFilterValues(req, "status"), projectFilterValues(req, "patternDifficulty"),
+		projectFilterValues(req, "projectType"), projectFilterValues(req, "projectSubtype"), projectFilterValues(req, "color"),
+		projectFilterValues(req, "designTag"), projectFilterValues(req, "yarnWeight"), projectFilterValues(req, "piecingTechnique"),
+		projectFilterValues(req, "quiltingMethod"), req.SelfDrafted, viewerDID, contentLanguages,
+		projectFilterValues(req, "knittingMethod"), projectFilterValues(req, "feltingMethod"),
+	}
+	const relationshipParam, languagesParam = "$13", "$14"
 	sortTime := "LEAST(p.created_at, p.indexed_at, p.profile_sort_at)"
 	if req.Advanced != nil {
 		sortTime = "p.created_at"
 	}
-	var matchTier int
-	if req.Sort == "relevant" {
+	var rankedAt time.Time
+	var cursorWhere, orderBy string
+	// buildSearchPostResponses fetches engagement for the returned page.
+	// Only Popular needs counts before pagination to determine the order.
+	scoreColumn := "0::double precision"
+	var popularityProjection, popularityJoins string
+	switch req.Sort {
+	case "relevant":
 		cur, err := DecodeRelevanceSearchCursor(req.Cursor, "advanced", "")
 		if err != nil {
 			return nil, "", err
 		}
-		matchTier = cur.Tier
-		cursorArgs = []any{cur.ScorePtr(), cur.CreatedAtPtr(), cur.URIPtr()}
-		cursorWhere = `AND ($15::double precision IS NULL OR (match_tier,relevance,` + sortTime + `,p.uri) < ($22::int,$15::double precision,$16::timestamptz,$17::text))`
-		rankedAt = now
-		relationshipParam, languagesParam, knittingMethodParam, feltingMethodParam = "$18", "$19", "$20", "$21"
-	} else if req.Sort == SearchSortPopular {
+		args = append(args, cur.Tier, cur.ScorePtr(), cur.CreatedAtPtr(), cur.URIPtr())
+		cursorWhere = `AND ($18::double precision IS NULL OR (match_tier,relevance,` + sortTime + `,p.uri) < ($17::int,$18::double precision,$19::timestamptz,$20::text))`
+		scoreColumn = "relevance, match_tier"
+		orderBy = `ORDER BY match_tier DESC, relevance DESC, ` + sortTime + ` DESC, p.uri DESC`
+	case SearchSortPopular:
 		cur, err := DecodePopularityCursor(req.Cursor)
 		if err != nil {
 			return nil, "", err
@@ -108,40 +113,24 @@ func (s *SearchStore) searchProjectsObserved(
 		if !cur.RankedAt.IsZero() {
 			rankedAt = cur.RankedAt
 		}
-		cursorWhere = `AND ($15::double precision IS NULL OR (popularity_score, ` + sortTime + `, p.uri) < ($15::double precision, $16::timestamptz, $17::text))`
-		cursorArgs = []any{cur.ScorePtr(), cur.CreatedAtPtr(), cur.URIPtr()}
-		relationshipParam = "$18"
-		languagesParam = "$19"
-		knittingMethodParam = "$20"
-		feltingMethodParam = "$21"
-	} else {
+		args = append(args, rankedAt, cur.ScorePtr(), cur.CreatedAtPtr(), cur.URIPtr())
+		cursorWhere = `AND ($18::double precision IS NULL OR (popularity_score, ` + sortTime + `, p.uri) < ($18::double precision, $19::timestamptz, $20::text))`
+		scoreColumn = "popularity_score"
+		orderBy = `ORDER BY popularity_score DESC, ` + sortTime + ` DESC, p.uri DESC`
+		popularityProjection = projectPopularityProjection
+		popularityJoins = projectPopularityJoins
+	default:
 		curCreatedAt, curURI, err := DecodeChronologicalSearchCursor(req.Cursor)
 		if err != nil {
 			return nil, "", err
 		}
-		cursorWhere = `AND ($15::timestamptz IS NULL OR (` + sortTime + `, p.uri) < ($15::timestamptz, $16::text))`
-		cursorArgs = []any{curCreatedAt, curURI}
-	}
-	orderBy := `ORDER BY ` + sortTime + ` DESC, p.uri DESC`
-	if req.Sort == SearchSortPopular {
-		orderBy = `ORDER BY popularity_score DESC, ` + sortTime + ` DESC, p.uri DESC`
-	}
-	scoreColumn := "popularity_score"
-	if req.Sort == "oldest" {
-		orderBy = strings.ReplaceAll(orderBy, " DESC", " ASC")
-		cursorWhere = strings.ReplaceAll(cursorWhere, " < ", " > ")
-	}
-	if req.Sort == "relevant" {
-		scoreColumn = "relevance, match_tier"
-		orderBy = `ORDER BY match_tier DESC, relevance DESC, ` + sortTime + ` DESC, p.uri DESC`
-	}
-	args := []any{queryLimit,
-		projectFilterValues(req, "craftType"), projectFilterValues(req, "status"), projectFilterValues(req, "patternDifficulty"), projectFilterValues(req, "projectType"), projectFilterValues(req, "projectSubtype"), projectFilterValues(req, "color"), projectFilterValues(req, "designTag"), projectFilterValues(req, "yarnWeight"), projectFilterValues(req, "piecingTechnique"), projectFilterValues(req, "quiltingMethod"), req.SelfDrafted, fts, rankedAt,
-	}
-	args = append(args, cursorArgs...)
-	args = append(args, viewerDID, contentLanguages, projectFilterValues(req, "knittingMethod"), projectFilterValues(req, "feltingMethod"))
-	if req.Sort == "relevant" {
-		args = append(args, matchTier)
+		args = append(args, curCreatedAt, curURI)
+		direction, seek := " DESC", " < "
+		if req.Sort == "oldest" {
+			direction, seek = " ASC", " > "
+		}
+		cursorWhere = `AND ($17::timestamptz IS NULL OR (` + sortTime + `, p.uri)` + seek + `($17::timestamptz, $18::text))`
+		orderBy = `ORDER BY ` + sortTime + direction + `, p.uri` + direction
 	}
 	detailFilters := projectDetailFilterSQL(req.Filters, &args)
 	var itemFilter string
@@ -170,35 +159,12 @@ func (s *SearchStore) searchProjectsObserved(
 				break
 			}
 		}
-		extra, projection, matching = a.sql(&args, relationshipParam, now)
+		extra, projection, matching = a.sql(&args, relationshipParam, now, req.Sort)
 	}
 	q := `
   WITH eligible AS (
-		SELECT p.*, pp.raw_project, bp.display_name, bp.avatar_cid,
-			COALESCE(l.like_count, 0)::int AS like_count,
-			COALESCE(r.repost_count, 0)::int AS repost_count,
-			COALESCE(re.reply_count, 0)::int AS reply_count,
-			(COALESCE(l.like_count, 0) + (2 * COALESCE(re.reply_count, 0)) + (3 * COALESCE(r.repost_count, 0))) /
-				pow(1 + greatest(extract(epoch from ($14::timestamptz - LEAST(p.created_at, p.indexed_at, p.profile_sort_at))) / 3600, 0) / 72, 1.5) AS popularity_score ` + projection + `
- FROM ` + source + `
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
-		LEFT JOIN (SELECT subject_uri, count(*) AS like_count FROM pds_set_aggregates WHERE kind='like' AND NOT appview_owner_is_terminal(actor_did) GROUP BY subject_uri) l ON l.subject_uri = p.uri
-		LEFT JOIN (SELECT subject_uri, count(*) AS repost_count FROM pds_set_aggregates WHERE kind='repost' AND NOT appview_owner_is_terminal(actor_did) GROUP BY subject_uri) r ON r.subject_uri = p.uri
-		LEFT JOIN (
-			SELECT reply_root_uri AS subject_uri, count(*) AS reply_count
-			FROM craftsky_posts rp
-			WHERE rp.reply_root_uri IS NOT NULL
-			  AND NOT appview_owner_is_terminal(rp.did)
-			  AND NOT EXISTS (
-				SELECT 1 FROM moderation_outputs mo
-				WHERE mo.action = 'apply'
-				  AND NOT appview_owner_is_terminal(mo.source_did)
-				  AND mo.value IN ('hide', 'takedown')
-				  AND (mo.expires_at IS NULL OR mo.expires_at > now())
-				  AND ((mo.subject_type = 'post' AND mo.subject_uri = rp.uri) OR (mo.subject_type = 'account' AND mo.subject_did = rp.did))
-			  )
-			GROUP BY reply_root_uri
-		) re ON re.subject_uri = p.uri
+		SELECT p.*` + popularityProjection + projection + `
+		FROM ` + source + popularityJoins + `
 		WHERE (cardinality($2::text[]) = 0 OR ` + craftMatch + `)
 		  AND (cardinality($3::text[]) = 0 OR lower(coalesce(pp.common_status, '')) = ANY($3::text[]))
 		  AND ` + patternFilterSQL("$4", "$12") + `
@@ -209,12 +175,8 @@ func (s *SearchStore) searchProjectsObserved(
 		  AND (cardinality($9::text[]) = 0 OR lower(coalesce(pp.knitting_yarn_weight, '')) = ANY($9::text[]) OR lower(coalesce(pp.crochet_yarn_weight, '')) = ANY($9::text[]))
 		  AND (cardinality($10::text[]) = 0 OR lower(coalesce(pp.quilting_piecing_technique, '')) = ANY($10::text[]))
 		  AND (cardinality($11::text[]) = 0 OR lower(coalesce(pp.quilting_quilting_method, '')) = ANY($11::text[]))
-		  AND (cardinality(` + knittingMethodParam + `::text[]) = 0 OR ` + methodsArrayFilterSQL(knittingMethodsArraySQL, "knitting", knittingMethodParam) + `)
-		  AND (cardinality(` + feltingMethodParam + `::text[]) = 0 OR ` + methodsArrayFilterSQL(feltingMethodsArraySQL, "felting", feltingMethodParam) + `)` + detailFilters + extra + `
-		  AND ($13 = '' OR (
-			to_tsvector('simple', coalesce(p.text, '')) @@ plainto_tsquery('simple', $13)
-			OR to_tsvector('simple', coalesce(pp.common_title, '') || ' ' || coalesce(` + patternNamesSQL + `, '') || ' ' || coalesce(craftsky_text_array_to_string(pp.materials, ' '), '') || ' ' || coalesce(craftsky_text_array_to_string(pp.project_tags, ' '), '') || ' ' || coalesce(craftsky_text_array_to_string(pp.design_tags, ' '), '')) @@ plainto_tsquery('simple', $13)
-		  ))
+		  AND (cardinality($15::text[]) = 0 OR ` + methodsArrayFilterSQL(knittingMethodsArraySQL, "knitting", "$15") + `)
+		  AND (cardinality($16::text[]) = 0 OR ` + methodsArrayFilterSQL(feltingMethodsArraySQL, "felting", "$16") + `)` + detailFilters + extra + `
 		` + relationshipTopLevelPredicate(relationshipParam) + `
 		` + postReadPredicate(ctx) + `
 		` + languageVisibilityPredicate("p", relationshipParam, languagesParam) + `
@@ -226,7 +188,16 @@ func (s *SearchStore) searchProjectsObserved(
 		WHERE true ` + cursorWhere + `
 		` + orderBy + `
 		LIMIT $1`
-	rows, err := s.pool.Query(ctx, q, args...)
+	query := s.pool.Query
+	if req.Advanced != nil {
+		tx, err := s.beginSearchNoJIT(ctx)
+		if err != nil {
+			return nil, "", err
+		}
+		defer rollbackSearch(tx)
+		query = tx.Query
+	}
+	rows, err := query(ctx, q, args...)
 	if err != nil {
 		return nil, "", fmt.Errorf("project search: %w", err)
 	}
@@ -270,6 +241,35 @@ func (s *SearchStore) searchProjectsObserved(
 	next, err := EncodeChronologicalSearchCursor(cursorTime, last.Post.URI)
 	return out, next, err
 }
+
+const projectPopularityProjection = `,
+			(COALESCE(i.like_count, 0) + (2 * COALESCE(re.reply_count, 0)) + (3 * COALESCE(i.repost_count, 0))) /
+				pow(1 + greatest(extract(epoch from ($17::timestamptz - LEAST(p.created_at, p.indexed_at, p.profile_sort_at))) / 3600, 0) / 72, 1.5) AS popularity_score`
+
+const projectPopularityJoins = `
+		LEFT JOIN (
+			SELECT subject_uri,
+				count(*) FILTER (WHERE kind='like') AS like_count,
+				count(*) FILTER (WHERE kind='repost') AS repost_count
+			FROM pds_set_aggregates
+			WHERE kind IN ('like','repost') AND NOT appview_owner_is_terminal(actor_did)
+			GROUP BY subject_uri
+		) i ON i.subject_uri = p.uri
+		LEFT JOIN (
+			SELECT reply_root_uri AS subject_uri, count(*) AS reply_count
+			FROM craftsky_posts rp
+			WHERE rp.reply_root_uri IS NOT NULL
+			  AND NOT appview_owner_is_terminal(rp.did)
+			  AND NOT EXISTS (
+				SELECT 1 FROM moderation_outputs mo
+				WHERE mo.action = 'apply'
+				  AND NOT appview_owner_is_terminal(mo.source_did)
+				  AND mo.value IN ('hide', 'takedown')
+				  AND (mo.expires_at IS NULL OR mo.expires_at > now())
+				  AND ((mo.subject_type = 'post' AND mo.subject_uri = rp.uri) OR (mo.subject_type = 'account' AND mo.subject_did = rp.did))
+			  )
+			GROUP BY reply_root_uri
+		) re ON re.subject_uri = p.uri`
 
 func (s *SearchStore) searchProjectsByRelevance(
 	ctx context.Context,

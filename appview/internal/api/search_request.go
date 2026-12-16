@@ -196,52 +196,49 @@ func DecodeSaveRecentSearchRequest(r *http.Request) (SaveRecentSearchRequest, er
 	if len(req.Payload) == 0 || len(req.Payload) > RecentSearchMaxPayloadLen {
 		return SaveRecentSearchRequest{}, ErrSearchValidation
 	}
-	normalized, err := normalizeRecentPayload(req.Type, req.Payload)
+	canonical, err := normalizeRecentPayload(req.Type, req.Payload)
 	if err != nil {
 		return SaveRecentSearchRequest{}, err
 	}
-	req.NormalizedPayload = normalized
-	sum := sha256.Sum256(normalized)
+	req.NormalizedPayload, err = json.Marshal(canonical)
+	if err != nil || len(req.NormalizedPayload) > RecentSearchMaxPayloadLen {
+		return SaveRecentSearchRequest{}, ErrSearchValidation
+	}
+	identity := req.NormalizedPayload
+	if a, ok := canonical.(*AdvancedCriteria); ok && len(a.Keywords) > 1 {
+		identity, err = a.recentIdentity()
+		if err != nil {
+			return SaveRecentSearchRequest{}, ErrSearchValidation
+		}
+	}
+	sum := sha256.Sum256(identity)
 	req.PayloadHash = hex.EncodeToString(sum[:])
 	return req, nil
 }
 
-func normalizeRecentPayload(searchType string, raw json.RawMessage) ([]byte, error) {
+func normalizeRecentPayload(searchType string, raw json.RawMessage) (any, error) {
 	var payload map[string]json.RawMessage
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	if err := dec.Decode(&payload); err != nil || payload == nil {
 		return nil, ErrSearchValidation
 	}
-	var canonical any
-	var err error
 	switch searchType {
 	case "advanced":
-		canonical, err = decodeAdvanced(raw)
+		return decodeAdvanced(raw)
 	case "query":
-		canonical, err = normalizeRecentQueryPayload(payload, false)
+		return normalizeRecentQueryPayload(payload, false)
 	case "hashtag":
-		canonical, err = normalizeRecentHashtagPayload(payload)
+		return normalizeRecentHashtagPayload(payload)
 	case "profile":
-		canonical, err = normalizeRecentProfilePayload(payload)
+		return normalizeRecentProfilePayload(payload)
 	case "post":
-		canonical, err = normalizeRecentQueryPayload(payload, true)
+		return normalizeRecentQueryPayload(payload, true)
 	case "project":
-		canonical, err = normalizeRecentProjectPayload(payload)
+		return normalizeRecentProjectPayload(payload)
 	default:
-		err = ErrSearchValidation
-	}
-	if err != nil {
-		return nil, err
-	}
-	normalized, err := json.Marshal(canonical)
-	if err != nil {
 		return nil, ErrSearchValidation
 	}
-	if len(normalized) > RecentSearchMaxPayloadLen {
-		return nil, ErrSearchValidation
-	}
-	return normalized, nil
 }
 
 func normalizeRecentHashtagPayload(payload map[string]json.RawMessage) (map[string]any, error) {

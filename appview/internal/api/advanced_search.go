@@ -120,7 +120,8 @@ func decodeAdvanced(raw []byte) (*AdvancedCriteria, error) {
 		if len(*list) > 10 {
 			return nil, ErrSearchValidation
 		}
-		for j, v := range *list {
+		unique := (*list)[:0]
+		for _, v := range *list {
 			v = strings.TrimSpace(v)
 			if v == "" || strings.ContainsAny(v, "\r\n") {
 				return nil, ErrSearchValidation
@@ -136,10 +137,15 @@ func decodeAdvanced(raw []byte) (*AdvancedCriteria, error) {
 				}
 				size += utf8.RuneCountInString(v)
 			}
-			(*list)[j] = v
+			if !slices.Contains(unique, v) {
+				unique = append(unique, v)
+			}
 		}
-		slices.Sort(*list)
-		*list = slices.Compact(*list)
+		// Preserve adjacent terms such as "work in progress" for the matcher.
+		if list != &a.Keywords {
+			slices.Sort(unique)
+		}
+		*list = unique
 	}
 	if size > SearchMaxQueryLength || !a.valid() {
 		return nil, ErrSearchValidation
@@ -149,6 +155,42 @@ func decodeAdvanced(raw []byte) (*AdvancedCriteria, error) {
 		return nil, ErrSearchValidation
 	}
 	return a, nil
+}
+
+func (a *AdvancedCriteria) splitKeywords() (ordinary, phrases []string) {
+	for _, word := range a.Keywords {
+		if strings.HasPrefix(word, `"`) {
+			phrases = append(phrases, word)
+		} else {
+			ordinary = append(ordinary, word)
+		}
+	}
+	return ordinary, phrases
+}
+
+// Recent searches retain the submitted keywords for replay. Hash interchangeable
+// orders together, except where changing the order changes a recognised alias
+// (for example "work in progress" versus "in progress work").
+func (a AdvancedCriteria) recentIdentity() ([]byte, error) {
+	var concepts []string
+	if a.KeywordMode != "any" {
+		ordinary, _ := a.splitKeywords()
+		plan, _ := buildSearchMatchingPlan(strings.Join(ordinary, " "))
+		if slices.ContainsFunc(plan, func(group []string) bool { return len(group) > 1 }) {
+			// Keep every concept, including independent words left after
+			// the matcher collapses multiple aliases for the same concept.
+			for _, alternatives := range plan {
+				concepts = append(concepts, alternatives[0])
+			}
+			slices.Sort(concepts)
+		}
+	}
+	a.Keywords = slices.Clone(a.Keywords)
+	slices.Sort(a.Keywords)
+	return json.Marshal(struct {
+		AdvancedCriteria
+		Concepts []string `json:"concepts,omitempty"`
+	}{a, concepts})
 }
 
 // encoding/json also matches case-insensitively. Links must use the same

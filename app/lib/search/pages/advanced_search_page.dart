@@ -446,7 +446,12 @@ class _BuilderState extends ConsumerState<_Builder> {
           words.add(term);
         }
       }
-      if (words.isNotEmpty) a[entry.key] = words.toList()..sort();
+      // AppView recognises multi-word synonyms in the submitted order.
+      if (words.isNotEmpty) {
+        final terms = words.toList();
+        if (entry.key == 'excludedKeywords') terms.sort();
+        a[entry.key] = terms;
+      }
       if (tags.isNotEmpty) a[entry.value.tags] = tags.toList()..sort();
     }
     final any = draft['keywordMode'] == 'any';

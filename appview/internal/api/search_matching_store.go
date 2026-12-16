@@ -18,6 +18,27 @@ func exactTagFactorSQL(param string) string {
 	return "CASE WHEN EXISTS (SELECT 1 FROM unnest(tags) tag WHERE lower(trim(tag)) = ANY(" + param + "::text[])) THEN 1.25 ELSE 1 END"
 }
 
+// Compiling the field and visibility expressions can dominate even short
+// searches. Keep this setting local to the read on the pooled connection.
+func (s *SearchStore) beginSearchNoJIT(ctx context.Context) (pgx.Tx, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, fmt.Errorf("begin search: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL jit = off"); err != nil {
+		rollbackSearch(tx)
+		return nil, fmt.Errorf("disable JIT for search: %w", err)
+	}
+	return tx, nil
+}
+
+func rollbackSearch(tx pgx.Tx) {
+	// A cancelled request still needs to return the connection to the pool.
+	cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = tx.Rollback(cleanup)
+}
+
 func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer string, languages []string, req ProjectSearchRequest, project bool) ([]SearchPostRow, string, error) {
 	if s == nil || s.pool == nil {
 		return nil, "", fmt.Errorf("search store unavailable")
@@ -50,7 +71,7 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 		return nil, "", err
 	}
 
-	fields, weights := submittedSearchFieldSQL(project)
+	fields, weights := submittedSearchFieldSQL(project, "$18")
 	corrections, _ := json.Marshal(correctionWords)
 	dictionary, _ := json.Marshal(searchEquivalenceGroups)
 	// Materialize the correction plans once for the per-row scoring join.
@@ -93,20 +114,11 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 	args = append(args, strings.Fields(normalized))
 	query := s.pool.Query
 	if !project {
-		// JIT compilation dominates some Posts searches. Keep the setting
-		// local to this read so the pooled connection restores it on rollback.
-		tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+		tx, err := s.beginSearchNoJIT(ctx)
 		if err != nil {
-			return nil, "", fmt.Errorf("begin post search: %w", err)
+			return nil, "", err
 		}
-		defer func() {
-			cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_ = tx.Rollback(cleanup)
-		}()
-		if _, err := tx.Exec(ctx, "SET LOCAL jit = off"); err != nil {
-			return nil, "", fmt.Errorf("disable JIT for post search: %w", err)
-		}
+		defer rollbackSearch(tx)
 		query = tx.Query
 	}
 	rows, err := query(ctx, q, args...)
@@ -138,7 +150,9 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 }
 
 // correctionPlansSQL uses only eligible rows, and bounds alternatives per
-// concept before scoring. All inputs are internal parameter placeholders.
+// concept before scoring. Mark only the corrected concept so that the other
+// search terms retain their full weights. Keep the replacement first in its
+// equivalence group, just like the typed word in a reliable plan.
 func correctionPlansSQL(plan, corrections, dictionary string) string {
 	return fmt.Sprintf(`words AS (
   SELECT value AS correction FROM jsonb_array_elements(%[2]s::jsonb)
@@ -158,7 +172,8 @@ func correctionPlansSQL(plan, corrections, dictionary string) string {
   FROM bounded WHERE candidate_number<=8
  ), correction_plans AS MATERIALIZED (
   SELECT jsonb_set(%[1]s::jsonb,ARRAY[correction->>'concept'],
-   coalesce((SELECT value FROM jsonb_array_elements(%[3]s::jsonb) groups WHERE value ? replacement LIMIT 1),jsonb_build_array(replacement))) AS plan
+   jsonb_build_object('correction', jsonb_build_array(replacement) ||
+    coalesce((SELECT value - replacement FROM jsonb_array_elements(%[3]s::jsonb) groups WHERE value ? replacement LIMIT 1),'[]'::jsonb))) AS plan
   FROM replacements
  )`, plan, corrections, dictionary)
 }

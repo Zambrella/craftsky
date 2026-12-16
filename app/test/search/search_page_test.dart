@@ -76,13 +76,18 @@ void main() {
     tester,
   ) async {
     final gate = Completer<SearchPostPage>();
+    final requests = <Map<String, String>>[];
     final token = base64Url
-        .encode(utf8.encode('{"v":1,"keywords":["linen"]}'))
+        .encode(utf8.encode('{"v":1,"keywords":["work","in","progress"]}'))
         .replaceAll('=', '');
     await tester.pumpWidget(
       _searchPageApp(
         home: AdvancedSearchPage(criteria: token),
-        repository: _blankSearchRepository()..onAdvanced = (_) => gate.future,
+        repository: _blankSearchRepository()
+          ..onAdvanced = (args) {
+            requests.add(args);
+            return gate.future;
+          },
       ),
     );
     expect(find.text('Show results', skipOffstage: false), findsNothing);
@@ -92,7 +97,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit filters'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextField, 'linen'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'work in progress'), findsOneWidget);
+    await tester.tap(find.text('Show results'));
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(2));
+    final submitted = jsonDecode(
+      utf8.decode(
+        base64Url.decode(base64Url.normalize(requests.last['criteria']!)),
+      ),
+    ) as Map<String, dynamic>;
+    expect(submitted['keywords'], ['work', 'in', 'progress']);
   });
 
   testWidgets('advanced search shows the feed shimmer before results arrive', (
@@ -300,7 +314,7 @@ void main() {
         base64Url.decode(base64Url.normalize(requests.single['criteria']!)),
       ),
     ) as Map<String, dynamic>;
-    expect(criteria['keywords'], ['"exact phrase"', 'word']);
+    expect(criteria['keywords'], ['word', '"exact phrase"']);
     expect(criteria['hashtags'], ['hashtag1']);
     expect(criteria['sort'], 'relevant');
     expect(find.textContaining(' · Most relevant'), findsNothing);

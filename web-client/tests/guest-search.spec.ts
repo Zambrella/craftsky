@@ -219,7 +219,7 @@ test('advanced Any combines words, phrases and tags and restores exclusions', as
 	await page.getByRole('button', { name: 'Edit filters' }).click();
 	expect(criteria).toEqual({
 		v: 1,
-		keywords: ['"summer dress"', 'linen'],
+		keywords: ['linen', '"summer dress"'],
 		hashtags: ['handmade'],
 		sort: 'relevant',
 		excludedKeywords: ['"baby gift"'],

@@ -165,7 +165,9 @@
 		const a = $state.snapshot(draft);
 		inputs.forEach(({ words, tags }, i) => {
 			const parts = terms(text[i]);
-			const plain = parts.filter((term) => !term.startsWith('#')).sort();
+			// AppView recognises multi-word synonyms in the submitted order.
+			const plain = parts.filter((term) => !term.startsWith('#'));
+			if (words === 'excludedKeywords') plain.sort();
 			const hashtags = [
 				...new Set(
 					parts

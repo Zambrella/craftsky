@@ -101,7 +101,7 @@ test('only explicit submission applies criteria and updates private history', as
 	await expect(show).toBeDisabled();
 	await page
 		.getByRole('textbox', { name: 'Keywords and hashtags', exact: true })
-		.fill('linen "summer dress" #Summer');
+		.fill('work in progress "summer dress" #Summer');
 	await page
 		.getByLabel('Exclude keywords and hashtags', { exact: true })
 		.fill('#gift');
@@ -115,9 +115,10 @@ test('only explicit submission applies criteria and updates private history', as
 			request.url().endsWith('/v1/search/recent') && request.method() === 'POST'
 	);
 	await show.click();
+	const keywords = ['work', 'in', 'progress', '"summer dress"'];
 	expect((await saved).postDataJSON()).toMatchObject({
 		type: 'advanced',
-		payload: { v: 1, excludedHashtags: ['gift'] }
+		payload: { v: 1, keywords, excludedHashtags: ['gift'] }
 	});
 	const empty = page.locator('.social-empty');
 	await expect(
@@ -131,7 +132,7 @@ test('only explicit submission applies criteria and updates private history', as
 		JSON.parse(Buffer.from(requests[0], 'base64url').toString())
 	).toMatchObject({
 		v: 1,
-		keywords: ['"summer dress"', 'linen'],
+		keywords,
 		hashtags: ['summer'],
 		hashtagMode: 'all',
 		excludedHashtags: ['gift'],

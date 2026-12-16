@@ -339,7 +339,7 @@ func TestSearchImprovementsTyposAndProtectedCodes(t *testing.T) {
 	}
 }
 
-func TestSearchImprovementsPostJITIsTransactionLocal(t *testing.T) {
+func TestSearchImprovementsJITIsTransactionLocal(t *testing.T) {
 	fixture, _, now := searchFixture(t)
 	searchFixturePost(t, fixture, false, "post", "hat", nil, now)
 	searchFixturePost(t, fixture, true, "project", "hat", nil, now)
@@ -384,6 +384,16 @@ $$;
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "57014" {
 		t.Fatalf("expected query cancellation, got %v", err)
+	}
+	advanced := api.ProjectSearchRequest{Advanced: &api.AdvancedCriteria{Keywords: []string{"hat"}}, Sort: "relevant", Limit: 10}
+	results, _, err := store.SearchProjectsWithLanguages(ctx, "did:plc:viewer", nil, advanced, now)
+	if err != nil || len(results) != 2 || results[0].Score != 1 || results[1].Score != 1 {
+		t.Fatalf("expected advanced search with JIT off, got %v, %v", results, err)
+	}
+	advanced.Advanced.Keywords = []string{"err"}
+	_, _, err = store.SearchProjectsWithLanguages(ctx, "did:plc:viewer", nil, advanced, now)
+	if !errors.As(err, &pgErr) || pgErr.Code != "57014" {
+		t.Fatalf("expected advanced search cancellation, got %v", err)
 	}
 	projects, _, err := store.SearchProjectsWithLanguages(ctx, "did:plc:viewer", nil, api.ProjectSearchRequest{Query: "hat", Limit: 10}, now)
 	if err != nil || len(projects) != 1 || projects[0].Score != 2 {
@@ -597,7 +607,7 @@ func TestSearchImprovementsRanking(t *testing.T) {
 
 // UT-006 / FR-006 / AC-010.
 func TestSearchImprovementsCursorValidation(t *testing.T) {
-	base := map[string]any{"kind": "searchPostsRelevance", "searchVersion": 5, "catalogVersion": projectcatalog.Current.Version, "query": "socks", "tier": 1, "score": 0.2, "createdAt": "2026-10-09T12:00:00Z", "uri": "at://did:plc:author/social.craftsky.feed.post/test"}
+	base := map[string]any{"kind": "searchPostsRelevance", "searchVersion": 6, "catalogVersion": projectcatalog.Current.Version, "query": "socks", "tier": 1, "score": 0.2, "createdAt": "2026-10-09T12:00:00Z", "uri": "at://did:plc:author/social.craftsky.feed.post/test"}
 	encoded, err := envelope.EncodeCursor(base)
 	if err != nil {
 		t.Fatal(err)
@@ -610,7 +620,7 @@ func TestSearchImprovementsCursorValidation(t *testing.T) {
 		key   string
 		value any
 	}{
-		{"searchVersion", nil}, {"searchVersion", 4}, {"catalogVersion", nil}, {"catalogVersion", projectcatalog.Current.Version - 1},
+		{"searchVersion", nil}, {"searchVersion", 5}, {"catalogVersion", nil}, {"catalogVersion", projectcatalog.Current.Version - 1},
 		{"tier", nil}, {"tier", 2}, {"tier", 0.5}, {"score", -1}, {"score", "NaN"}, {"createdAt", "yesterday"}, {"uri", "not-an-aturi"}, {"query", "hats"}, {"kind", "searchProjectsRelevance"},
 	} {
 		copy := map[string]any{}

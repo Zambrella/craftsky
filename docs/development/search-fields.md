@@ -1,6 +1,6 @@
 # Searchable-field contract
 
-Contract revision **5**. Application taxonomy **catalog-v1.json**, version **8**.
+Contract revision **6**. Application taxonomy **catalog-v1.json**, version **8**.
 
 `appview/internal/api/search_fields.go` is the executable keyword allowlist;
 `appview/internal/projectcatalog/catalog-v1.json` supplies stable values, labels,
@@ -16,6 +16,20 @@ For submitted and advanced keyword searches, multiply relevance by 1.25 once
 when an ordinary query word exactly matches an indexed hashtag, ignoring case.
 Repeated tags do not stack. The factor leaves non-matches, correction tiers,
 publication order and popularity unchanged.
+
+Each search concept earns its strongest field score. One occurrence earns
+0.1 times the field weight. Repetition adds progressively less, with a total
+bonus below 20%. A catalogue synonym earns 80% of the equivalent typed
+expression's score. Spelling correction halves the affected concept's
+credit and leaves the other terms intact, including in Any mode.
+Matches that require a correction still sort after reliable matches.
+
+Each quoted phrase earns 0.15 times the strongest matching field weight,
+once. The words must be consecutive and in order within a single value.
+This applies to positive and excluded phrases. For example, separate tags
+`#blue` and `#scarf` cannot satisfy `"blue scarf"` by themselves. Separate
+materials, catalogue labels, pattern values and image descriptions also
+keep their boundaries.
 
 - Weight 1.0: post text, project title, pattern name.
 - Weight 0.7: pattern designer and publisher.
@@ -90,8 +104,12 @@ the last selected day. Relative windows use the first page's anchor.
   and newest first. At least one restriction is required.
 - Each list of keywords, hashtags or exclusions accepts ten terms. Positive
   and negative keywords share a 256-code-point budget. Straight and curly double quotes delimit
-  phrases. Both clients send straight quotes for phrase matching and keep
-  chip order separate from the canonical order of submitted criteria. The editor defaults to All terms and splits #tags from words.
+  phrases. Both clients send straight quotes for phrase matching and
+  preserve positive keyword order in requests, links and recent searches.
+  In All mode this lets `work in progress` also match `WIP`. Any mode
+  evaluates each term independently. History groups equivalent keyword
+  orders while retaining distinct catalogue matches.
+  The editor defaults to All terms and splits #tags from words.
   It sends hashtagMode=all for included tags in All mode. Any sets each
   active mode to any. Both modes explicitly set to any combine the two
   groups with OR. Other mixed definitions retain the original intersection
@@ -107,6 +125,12 @@ the last selected day. Relative windows use the first page's anchor.
 - All sorts paginate after visibility checks. Relevance requires positive
   keywords. A cursor belongs to the submitted criteria, viewer, languages
   and search contract version.
+
+Advanced Search runs with PostgreSQL JIT disabled inside a read-only
+transaction. Only Most popular aggregates engagement before pagination.
+All sorts fetch counts and viewer state for the returned page through
+the normal post response path. Migration `000148_search_relevance`
+updates the scoring function without changing stored posts.
 
 See [the Go criteria decoder](../../appview/internal/api/advanced_search.go)
 for accepted values and [the scenario set](../changes/2026-12-15-advanced-search/02-acceptance-tests.md)

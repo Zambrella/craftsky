@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/base64"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,19 @@ func TestAdvancedCodec(t *testing.T) {
 	req := advancedRequest(t, `{"v":1,"keywords":["café","café","\"Sophie Scarf\""],"hashtags":["#Summer"],"author":"following","sort":"oldest"}`)
 	if req.Advanced == nil || len(req.Advanced.Keywords) != 2 || req.Advanced.Hashtags[0] != "summer" || !strings.Contains(string(req.Sort), "oldest") {
 		t.Fatalf("lost search: %+v", req)
+	}
+}
+
+func TestAdvancedOrderedKeywords(t *testing.T) {
+	req := advancedRequest(t, `{"v":1,"keywords":["work","in","progress","work","stocking","stitch"],"excludedKeywords":["wool","cotton","wool"]}`)
+	a := req.Advanced
+	if !slices.Equal(a.Keywords, []string{"work", "in", "progress", "stocking", "stitch"}) ||
+		!slices.Equal(a.ExcludedKeywords, []string{"cotton", "wool"}) {
+		t.Fatalf("unexpected keyword order: %v, exclusions: %v", a.Keywords, a.ExcludedKeywords)
+	}
+	plan, _ := buildSearchMatchingPlan(strings.Join(a.Keywords, " "))
+	if len(plan) != 2 || !slices.Contains(plan[0], "wip") || !slices.Contains(plan[1], "stockinette") {
+		t.Fatalf("lost multi-word synonyms: %v", plan)
 	}
 }
 
