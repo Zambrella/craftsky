@@ -1,5 +1,14 @@
 # App Changelog
 
+## 1.19.0+30 - 2026-12-16
+
+- feat: add private in-app feedback and standalone child safety reporting
+- fix(dev): use the pinned Flutter SDK for app-run recipes
+- feat: offer in-app safety reports and UserInput from the Feedback menu
+- style: use shared CraftSky dialogs and fields for safety reports
+- chore(android): refresh Gradle problems report
+- test: align guest navigation and Settings with in-app Feedback
+
 ## 1.18.0+29 - 2026-12-14
 
 - docs(safety): welcome political and social expression
