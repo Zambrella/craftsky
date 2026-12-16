@@ -1180,7 +1180,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Regular post'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'top-level');
+    await tester.enterText(find.byKey(keys.feed.composerBody), 'top-level');
     await tester.pump();
     await tester.tap(find.widgetWithText(ChunkyButton, 'Post'));
     await tester.pumpAndSettle();
