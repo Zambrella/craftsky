@@ -21,6 +21,11 @@ describe('error parity and diagnostic evidence', () => {
 			'network_unavailable',
 			"You're offline. Check your connection and try again."
 		],
+		[
+			502,
+			'image_upload_timeout',
+			'An image took too long to upload. Please try again.'
+		],
 		[401, 'unauthorized', 'Please sign in again.'],
 		[
 			403,

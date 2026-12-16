@@ -1721,6 +1721,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postCreateSuccess => 'Posted.';
 
   @override
+  String get postImageUploadTimeout =>
+      'An image took too long to upload. Please try again.';
+
+  @override
   String get postCreateError => 'Couldn\'t post.';
 
   @override

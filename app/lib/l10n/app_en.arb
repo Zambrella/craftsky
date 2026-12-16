@@ -1327,6 +1327,8 @@
   "postCreateSuccess": "Posted.",
   "@postCreateSuccess": { "description": "Snackbar shown after successfully creating a post." },
 
+  "postImageUploadTimeout": "An image took too long to upload. Please try again.",
+  "@postImageUploadTimeout": { "description": "Shown when a composer image upload times out." },
   "postCreateError": "Couldn't post.",
   "@postCreateError": { "description": "Snackbar shown when creating a post fails." },
 

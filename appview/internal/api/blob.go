@@ -12,6 +12,7 @@ import (
 
 	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/auth"
+	"social.craftsky/appview/internal/federatedhttp"
 	"social.craftsky/appview/internal/middleware"
 	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/pdseffects"
@@ -141,6 +142,10 @@ func ImageBlobUploadHandler(
 					slog.Int64("size", uploadReq.SizeBytes))...)
 			if !errors.Is(err, auth.ErrPDSPermissionsRequired) && !errors.Is(err, auth.ErrPDSSessionExpired) {
 				observability.ReportRequestFailure(r.Context(), err, "api.ImageBlobUploadHandler", string(pdsStagePDSRequest))
+			}
+			if federatedhttp.Classify(err) == federatedhttp.KindTimeout {
+				writePDSError(w, http.StatusBadGateway, "image_upload_timeout", "image upload timed out", runID, err)
+				return
 			}
 			writePDSError(w, http.StatusBadGateway,
 				"pds_write_failed", "could not upload image", runID, err)

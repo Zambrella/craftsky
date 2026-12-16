@@ -136,7 +136,7 @@ void main() {
           return Future.value(_uploaded('cid-b', bytes.length));
         },
       ),
-      throwsA(isA<TimeoutException>()),
+      throwsA(isA<ComposerImageUploadTimeout>()),
     );
     expect(tokens, hasLength(1));
     expect(tokens.single.isCancelled, isTrue);

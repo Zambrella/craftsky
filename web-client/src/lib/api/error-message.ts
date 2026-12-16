@@ -26,6 +26,8 @@ export function apiErrorMessage(error: APIError): string {
 	if (error.status === 403) return "You don't have permission to do that.";
 	if (error.code === 'not_found' || error.status === 404)
 		return 'That content is no longer available.';
+	if (error.code === 'image_upload_timeout')
+		return 'An image took too long to upload. Please try again.';
 	if (error.status >= 500)
 		return 'CraftSky is having trouble right now. Please try again.';
 	if (error.status === 429)

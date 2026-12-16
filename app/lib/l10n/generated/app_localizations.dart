@@ -3070,6 +3070,12 @@ abstract class AppLocalizations {
   /// **'Posted.'**
   String get postCreateSuccess;
 
+  /// Shown when a composer image upload times out.
+  ///
+  /// In en, this message translates to:
+  /// **'An image took too long to upload. Please try again.'**
+  String get postImageUploadTimeout;
+
   /// Snackbar shown when creating a post fails.
   ///
   /// In en, this message translates to:

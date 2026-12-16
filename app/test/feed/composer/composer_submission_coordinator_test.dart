@@ -1,4 +1,5 @@
 import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
+import 'package:craftsky_app/feed/composer/composer_media_uploader.dart';
 import 'package:craftsky_app/feed/composer/composer_ownership.dart';
 import 'package:craftsky_app/feed/composer/composer_submission_coordinator.dart';
 import 'package:craftsky_app/feed/composer/submission_screen_awake.dart';
@@ -12,6 +13,23 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('only image timeouts select the image retry message', () {
+    for (final cause in [
+      ComposerImageUploadTimeout('image transfer timed out', Duration.zero),
+      const ApiNetworkError('image_upload_timeout'),
+    ]) {
+      expect(
+        ComposerSubmissionFailure(diagnosticCause: cause).imageUploadTimedOut,
+        isTrue,
+      );
+    }
+    expect(
+      const ComposerSubmissionFailure(diagnosticCause: ApiCanceled())
+          .imageUploadTimedOut,
+      isFalse,
+    );
+  });
+
   for (final error in <Object>[
     StateError('PRIVATE_COMPOSER_INPUT'),
     const ApiNetworkError('offline'),
