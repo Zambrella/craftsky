@@ -1,5 +1,9 @@
 # AppView Changelog
 
+## 1.10.2 - 2026-12-16
+
+- Monitor Tap relay lag and align production with the European relay
+
 ## 1.10.1 - 2026-12-14
 
 - fix(images): accept verified Bluesky public blob redirects
