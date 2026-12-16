@@ -340,6 +340,7 @@ type Config struct {
 	SentryTracingEnabled      bool
 	SentryTracesSampleRate    float64
 	SentryMetricsEnabled      bool
+	SentryTapLagEnabled       bool
 	SentryTapTracingEnabled   bool
 	SentryTapTracesSampleRate float64
 
@@ -1047,6 +1048,9 @@ func LoadConfig(env Env, envFilePath string) (Config, error) {
 	if cfg.SentryMetricsEnabled, err = boolEnv("SENTRY_METRICS_ENABLED", false); err != nil {
 		return Config{}, err
 	}
+	if cfg.SentryTapLagEnabled, err = boolEnv("SENTRY_TAP_LAG_ENABLED", env == EnvProd); err != nil {
+		return Config{}, err
+	}
 	if cfg.SentryTapTracingEnabled, err = boolEnv("SENTRY_TAP_TRACING_ENABLED", false); err != nil {
 		return Config{}, err
 	}
@@ -1058,6 +1062,7 @@ func LoadConfig(env Env, envFilePath string) (Config, error) {
 		cfg.SentryTracingEnabled = false
 		cfg.SentryTracesSampleRate = 0
 		cfg.SentryMetricsEnabled = false
+		cfg.SentryTapLagEnabled = false
 		cfg.SentryTapTracingEnabled = false
 		cfg.SentryTapTracesSampleRate = 0
 	} else if cfg.SentryTracingEnabled && os.Getenv("SENTRY_TRACES_SAMPLE_RATE") == "" {

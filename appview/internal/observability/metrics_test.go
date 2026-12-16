@@ -2,6 +2,7 @@ package observability
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -64,6 +65,7 @@ func TestObserverSentryMetricsRequireExplicitMetricsGate(t *testing.T) {
 		SentryDSN:       "https://public@example.invalid/1",
 		SentryTransport: disabledTransport,
 	})
+	disabled.ObserveTapRelayLag(60)
 	disabled.ObserveHTTPRequest("GET", "/v1/whoami", 200, time.Millisecond, 12)
 	if !disabled.Flush(50 * time.Millisecond) {
 		t.Fatal("disabled Flush returned false")
@@ -187,4 +189,25 @@ func sentryMetricNames(events []*sentry.Event) []string {
 	}
 	slices.Sort(names)
 	return slices.Compact(names)
+}
+
+func TestTapLagOnlyMetric(t *testing.T) {
+	transport := &sentry.MockTransport{}
+	observer := New(Config{Env: "prod", SentryDSN: "https://public@example.invalid/1", SentryTransport: transport, TapLagEnabled: true})
+	observer.ObserveHTTPRequest("GET", "/private-canary", 200, time.Second, 5)
+	observer.ObserveTapRelayLag(60.25)
+	if !observer.Flush(time.Second) {
+		t.Fatal("flush failed")
+	}
+	if names := sentryMetricNames(transport.Events()); !slices.Equal(names, []string{"tap.relay_lag_seconds"}) {
+		t.Fatalf("unexpected metrics %v", names)
+	}
+	for _, event := range transport.Events() {
+		for _, m := range event.Metrics {
+			raw, err := json.Marshal(m)
+			if err != nil || !strings.Contains(string(raw), `"value":60.25`) || strings.Contains(string(raw), "private-canary") || m.Unit != "second" || m.Type != "gauge" {
+				t.Fatalf("unexpected gauge %+v", m)
+			}
+		}
+	}
 }

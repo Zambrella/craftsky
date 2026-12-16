@@ -342,6 +342,14 @@ is `degraded`. HTTP status remains 200, so monitoring tools must inspect JSON.
 A quiet tracked feed does not cause degradation. `/health` remains the shallow
 Render restart probe.
 
+The [Sentry lag dashboard](https://craftsky.sentry.io/dashboard/6919004/)
+plots the production gauge `tap.relay_lag_seconds`. Failed samples are omitted.
+The [metric monitor](https://craftsky.sentry.io/monitors/2904692/) warns when
+the five-minute average reaches 60 seconds and resolves when that average
+falls below 10 seconds. Missing measurements remain covered by the uptime
+monitor. Set `SENTRY_TAP_LAG_ENABLED=false` to disable this gauge independently
+of the general AppView metrics setting.
+
 The Sentry uptime monitor checks `/healthz` every minute and requires
 `$.status == "ok"`. Three consecutive failures trigger an incident. One
 successful check clears it. The deployment verification script also requires

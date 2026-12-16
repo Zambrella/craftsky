@@ -33,6 +33,7 @@ type telemetryConsumer struct {
 	Consumer
 	admin      *AdminClient
 	relayURL   string
+	observeLag func(float64)
 	mu         sync.RWMutex
 	sample     Telemetry
 	baselineAt time.Time
@@ -41,10 +42,11 @@ type telemetryConsumer struct {
 
 // WithTelemetry polls independently of health requests. Only production
 // probes the public relay. Local and test stacks can run entirely offline.
-func WithTelemetry(consumer Consumer, admin *AdminClient, monitorRelay bool) Consumer {
+func WithTelemetry(consumer Consumer, admin *AdminClient, monitorRelay bool, observeLag func(float64)) Consumer {
 	c := &telemetryConsumer{Consumer: consumer, admin: admin}
 	if monitorRelay {
 		c.relayURL = productionRelayURL
+		c.observeLag = observeLag
 	}
 	return c
 }
@@ -86,6 +88,9 @@ func (c *telemetryConsumer) poll(ctx context.Context) {
 		}
 	}
 	c.record(sample, err, sampledAt)
+	if sample.RelayLagSeconds != nil && c.observeLag != nil {
+		c.observeLag(*sample.RelayLagSeconds)
+	}
 }
 
 func (c *telemetryConsumer) record(sample Telemetry, err error, now time.Time) {

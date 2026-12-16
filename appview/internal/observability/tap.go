@@ -110,6 +110,12 @@ func (o *Observer) ObserveTapEventAcknowledged(err error) {
 	o.metricRecorder.TapEventAcknowledged(context.Background(), "success")
 }
 
+func (o *Observer) ObserveTapRelayLag(seconds float64) {
+	if o != nil && o.tapLagRecorder != nil {
+		o.tapLagRecorder.gauge(context.Background(), "tap.relay_lag_seconds", seconds, "second", nil)
+	}
+}
+
 func (o *Observer) ObserveTapLastEventAt(t time.Time) {
 	if o == nil || t.IsZero() {
 		return

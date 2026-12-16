@@ -346,7 +346,8 @@ Metric names are internal ops details and use the `craftsky_appview` prefix wher
 - `craftsky_appview_http_requests_in_flight` gauge.
 - `craftsky_appview_db_operation_duration_seconds` histogram for bounded DB operations such as `search.posts`.
 - `craftsky_appview_pds_write_duration_seconds` histogram for bounded PDS/OAuth write-proxy operations.
-- `craftsky_appview_tap_last_event_age_seconds` gauge for firehose freshness.
+- `craftsky_appview_tap_last_event_age_seconds` gauge for time since the last tracked event.
+- `tap.relay_lag_seconds` measures the age of the exact relay event at the Tap cursor every 30 seconds. Missing measurements are omitted.
 - Tap and indexer counters/histograms for bounded firehose processing stages.
 - `craftsky_appview_scheduled_posts_status`, `_due`, `_overdue`, and
   `_oldest_due_age_seconds` gauges for scheduled-publication queue health.
@@ -376,7 +377,8 @@ Sentry export is disabled unless `SENTRY_DSN` is set. With `SENTRY_DSN` alone, A
 
 - `SENTRY_LOGS_ENABLED=true` sends safe filtered AppView log entries to Sentry logs. Local stdout JSON logs remain available either way.
 - `SENTRY_TRACING_ENABLED=true` exports bounded HTTP, DB, PDS/OAuth, and work-boundary transactions/spans. `SENTRY_TRACES_SAMPLE_RATE` controls normal trace sampling; production defaults conservatively when omitted.
-- `SENTRY_METRICS_ENABLED=true` exports AppView metrics to Sentry metrics.
+- `SENTRY_METRICS_ENABLED=true` exports general AppView metrics to Sentry.
+- `SENTRY_TAP_LAG_ENABLED` independently controls the relay lag gauge. It defaults on in production with a Sentry DSN. Set it to false to disable export without changing health checks.
 - `SENTRY_TAP_TRACING_ENABLED=true` enables sampled Tap/indexer success-path tracing. `SENTRY_TAP_TRACES_SAMPLE_RATE` controls that volume; forced error/panic Tap spans still bypass the success sampler when tracing is enabled.
 
 Sentry-bound events, logs, spans, and metrics use bounded route patterns, operation names, status/result classes, and sentinel error codes. Panic event values stay redacted. Local stdout logs may retain existing raw error strings where the current local logging policy already allowed them, but Sentry-bound logs and events do not export arbitrary raw error text. This implementation does not configure OpenTelemetry/OTLP export, Prometheus, or breadcrumbs as a primary log stream.

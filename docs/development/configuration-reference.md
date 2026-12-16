@@ -6,92 +6,92 @@ Go loaders own defaults, types, validation and conditional requirements. Follow 
 
 | Variable | Classification | Definition |
 |---|---|---|
-| `ACCOUNT_DELETION_INTENT_SWEEP_BATCH` | Server configuration | [config.go:846](../../appview/internal/app/config.go#L846) |
-| `ACCOUNT_DELETION_INTENT_SWEEP_INTERVAL` | Server configuration | [config.go:843](../../appview/internal/app/config.go#L843) |
-| `ACCOUNT_DELETION_INTENT_TTL` | Server configuration | [config.go:840](../../appview/internal/app/config.go#L840) |
-| `ALLOWED_ORIGINS` | Server configuration | [config.go:405](../../appview/internal/app/config.go#L405) |
-| `APPVIEW_DEV_AUTH_SECRET` | Protected server value | [config.go:527](../../appview/internal/app/config.go#L527) |
-| `APPVIEW_DEV_MODERATION_TOKEN` | Protected server value | [config.go:1108](../../appview/internal/app/config.go#L1108) |
-| `APPVIEW_DEV_PROTECTED_TRANSPORT` | Server configuration | [config.go:524](../../appview/internal/app/config.go#L524) |
-| `APPVIEW_DEV_REMOTE_ACCESS` | Server configuration | [config.go:521](../../appview/internal/app/config.go#L521) |
-| `APPVIEW_ENABLE_DEV_MODERATION` | Server configuration | [config.go:1077](../../appview/internal/app/config.go#L1077) |
-| `APPVIEW_ENABLE_DEV_OAUTH_SCHEME` | Server configuration | [config.go:686](../../appview/internal/app/config.go#L686) |
-| `APPVIEW_EXPECTED_HOSTS` | Server configuration | [config.go:540](../../appview/internal/app/config.go#L540) |
-| `APPVIEW_JSON_BODY_LIMIT_BYTES` | Server configuration | [config.go:935](../../appview/internal/app/config.go#L935) |
-| `APPVIEW_PUBLISH_HOST` | Server configuration | [config.go:516](../../appview/internal/app/config.go#L516) |
+| `ACCOUNT_DELETION_INTENT_SWEEP_BATCH` | Server configuration | [config.go:847](../../appview/internal/app/config.go#L847) |
+| `ACCOUNT_DELETION_INTENT_SWEEP_INTERVAL` | Server configuration | [config.go:844](../../appview/internal/app/config.go#L844) |
+| `ACCOUNT_DELETION_INTENT_TTL` | Server configuration | [config.go:841](../../appview/internal/app/config.go#L841) |
+| `ALLOWED_ORIGINS` | Server configuration | [config.go:406](../../appview/internal/app/config.go#L406) |
+| `APPVIEW_DEV_AUTH_SECRET` | Protected server value | [config.go:528](../../appview/internal/app/config.go#L528) |
+| `APPVIEW_DEV_MODERATION_TOKEN` | Protected server value | [config.go:1113](../../appview/internal/app/config.go#L1113) |
+| `APPVIEW_DEV_PROTECTED_TRANSPORT` | Server configuration | [config.go:525](../../appview/internal/app/config.go#L525) |
+| `APPVIEW_DEV_REMOTE_ACCESS` | Server configuration | [config.go:522](../../appview/internal/app/config.go#L522) |
+| `APPVIEW_ENABLE_DEV_MODERATION` | Server configuration | [config.go:1082](../../appview/internal/app/config.go#L1082) |
+| `APPVIEW_ENABLE_DEV_OAUTH_SCHEME` | Server configuration | [config.go:687](../../appview/internal/app/config.go#L687) |
+| `APPVIEW_EXPECTED_HOSTS` | Server configuration | [config.go:541](../../appview/internal/app/config.go#L541) |
+| `APPVIEW_JSON_BODY_LIMIT_BYTES` | Server configuration | [config.go:936](../../appview/internal/app/config.go#L936) |
+| `APPVIEW_PUBLISH_HOST` | Server configuration | [config.go:517](../../appview/internal/app/config.go#L517) |
 | `APPVIEW_REPLICA_COUNT` | Server configuration | [instagram_config.go:467](../../appview/internal/app/instagram_config.go#L467) |
-| `APPVIEW_TRUSTED_MODERATION_SOURCE_DIDS` | Server configuration | [config.go:1110](../../appview/internal/app/config.go#L1110) |
-| `APP_VERIFIED_LINK_ORIGIN` | Server configuration | [config.go:670](../../appview/internal/app/config.go#L670) |
-| `AUTH_AUXILIARY_CLEANUP_BACKOFF_MAX` | Server configuration | [config.go:831](../../appview/internal/app/config.go#L831) |
-| `AUTH_AUXILIARY_CLEANUP_BACKOFF_MIN` | Server configuration | [config.go:828](../../appview/internal/app/config.go#L828) |
-| `AUTH_AUXILIARY_CLEANUP_BATCH_SIZE` | Server configuration | [config.go:816](../../appview/internal/app/config.go#L816) |
-| `AUTH_AUXILIARY_CLEANUP_LEASE_DURATION` | Server configuration | [config.go:819](../../appview/internal/app/config.go#L819) |
-| `AUTH_AUXILIARY_CLEANUP_MAX_ATTEMPTS` | Server configuration | [config.go:825](../../appview/internal/app/config.go#L825) |
-| `AUTH_AUXILIARY_CLEANUP_OPERATION_TIMEOUT` | Server configuration | [config.go:822](../../appview/internal/app/config.go#L822) |
-| `AUTH_AUXILIARY_CLEANUP_POLL_INTERVAL` | Server configuration | [config.go:813](../../appview/internal/app/config.go#L813) |
-| `AUTH_SESSION_EXPIRY_SWEEP_BATCH` | Server configuration | [config.go:837](../../appview/internal/app/config.go#L837) |
-| `AUTH_SESSION_EXPIRY_SWEEP_INTERVAL` | Server configuration | [config.go:834](../../appview/internal/app/config.go#L834) |
-| `BREVO_API_KEY` | Protected server value | [config.go:1087](../../appview/internal/app/config.go#L1087) |
-| `BUNNY_CDN_PURGE_API_KEY` | Protected server value | [config.go:383](../../appview/internal/app/config.go#L383) |
-| `BUNNY_STREAM_API_KEY` | Protected server value | [config.go:381](../../appview/internal/app/config.go#L381) |
-| `BUNNY_STREAM_CDN_HOSTNAME` | Server configuration | [config.go:382](../../appview/internal/app/config.go#L382) |
-| `BUNNY_STREAM_LIBRARY_ID` | Server configuration | [config.go:380](../../appview/internal/app/config.go#L380) |
-| `CHAT_OPERATION_HMAC_KEY` | Protected server value | [config.go:652](../../appview/internal/app/config.go#L652) |
-| `CHAT_OPERATION_HMAC_KEY_VERSION` | Protected server value | [config.go:653](../../appview/internal/app/config.go#L653) |
-| `CRAFTSKY_DEV_DID` | Server configuration | [config.go:386](../../appview/internal/app/config.go#L386) |
-| `CRAFTSKY_DEV_LABELER_DID` | Server configuration | [config.go:1109](../../appview/internal/app/config.go#L1109) |
-| `CRAFTSKY_SESSION_ACTIVITY_WRITE_INTERVAL` | Server configuration | [config.go:622](../../appview/internal/app/config.go#L622) |
-| `CRAFTSKY_SESSION_INACTIVITY` | Server configuration | [config.go:616](../../appview/internal/app/config.go#L616) |
-| `CRAFTSKY_SESSION_LAST_SEEN_THROTTLE` | Server configuration | [config.go:607](../../appview/internal/app/config.go#L607) |
-| `DATABASE_URL` | Protected server value | [config.go:385](../../appview/internal/app/config.go#L385) |
-| `FEDERATED_HTTP_DIAL_TIMEOUT` | Server configuration | [config.go:1329](../../appview/internal/app/config.go#L1329) |
-| `FEDERATED_HTTP_EXPECT_CONTINUE_TIMEOUT` | Server configuration | [config.go:1332](../../appview/internal/app/config.go#L1332) |
-| `FEDERATED_HTTP_IDLE_CONN_TIMEOUT` | Server configuration | [config.go:1333](../../appview/internal/app/config.go#L1333) |
-| `FEDERATED_HTTP_MAX_RESPONSE_HEADER_BYTES` | Server configuration | [config.go:1353](../../appview/internal/app/config.go#L1353) |
-| `FEDERATED_HTTP_RESPONSE_HEADER_TIMEOUT` | Server configuration | [config.go:1331](../../appview/internal/app/config.go#L1331) |
-| `FEDERATED_HTTP_TLS_HANDSHAKE_TIMEOUT` | Server configuration | [config.go:1330](../../appview/internal/app/config.go#L1330) |
-| `FEDERATED_OAUTH_METADATA_RESPONSE_LIMIT_BYTES` | Server configuration | [config.go:1354](../../appview/internal/app/config.go#L1354) |
-| `FEDERATED_OAUTH_METADATA_TIMEOUT` | Server configuration | [config.go:1334](../../appview/internal/app/config.go#L1334) |
-| `FEDERATED_OAUTH_REQUEST_TIMEOUT` | Server configuration | [config.go:1335](../../appview/internal/app/config.go#L1335) |
-| `FEDERATED_OAUTH_RESPONSE_LIMIT_BYTES` | Server configuration | [config.go:1355](../../appview/internal/app/config.go#L1355) |
-| `FEDERATED_PDS_JSON_RESPONSE_LIMIT_BYTES` | Server configuration | [config.go:1356](../../appview/internal/app/config.go#L1356) |
-| `FEDERATED_PDS_JSON_TIMEOUT` | Server configuration | [config.go:1336](../../appview/internal/app/config.go#L1336) |
-| `FEDERATED_PDS_REPOSITORY_RESPONSE_LIMIT_BYTES` | Server configuration | [config.go:1358](../../appview/internal/app/config.go#L1358) |
-| `FEDERATED_PDS_REPOSITORY_TIMEOUT` | Server configuration | [config.go:1338](../../appview/internal/app/config.go#L1338) |
-| `FEDERATED_PDS_UPLOAD_RESPONSE_LIMIT_BYTES` | Server configuration | [config.go:1357](../../appview/internal/app/config.go#L1357) |
-| `FEDERATED_PDS_UPLOAD_TIMEOUT` | Server configuration | [config.go:1337](../../appview/internal/app/config.go#L1337) |
-| `FIREBASE_PROJECT_ID` | Server configuration | [config.go:695](../../appview/internal/app/config.go#L695) |
-| `HTTP_CLIENT_IPV6_PREFIX_BITS` | Server configuration | [config.go:753](../../appview/internal/app/config.go#L753) |
-| `HTTP_IDLE_TIMEOUT` | Server configuration | [config.go:744](../../appview/internal/app/config.go#L744) |
-| `HTTP_JSON_BODY_READ_TIMEOUT` | Server configuration | [config.go:771](../../appview/internal/app/config.go#L771) |
-| `HTTP_LIMITER_CAPACITY` | Server configuration | [config.go:765](../../appview/internal/app/config.go#L765) |
-| `HTTP_LIMITER_IDLE_TTL` | Server configuration | [config.go:768](../../appview/internal/app/config.go#L768) |
-| `HTTP_MAX_CONNECTIONS` | Server configuration | [config.go:729](../../appview/internal/app/config.go#L729) |
-| `HTTP_MAX_HEADER_BYTES` | Server configuration | [config.go:747](../../appview/internal/app/config.go#L747) |
-| `HTTP_MAX_IN_FLIGHT_REQUESTS` | Server configuration | [config.go:732](../../appview/internal/app/config.go#L732) |
-| `HTTP_OUTER_CLIENT_LIMIT` | Server configuration | [config.go:762](../../appview/internal/app/config.go#L762) |
-| `HTTP_OUTER_GLOBAL_LIMIT` | Server configuration | [config.go:759](../../appview/internal/app/config.go#L759) |
-| `HTTP_OUTER_RATE_WINDOW` | Server configuration | [config.go:756](../../appview/internal/app/config.go#L756) |
-| `HTTP_READ_HEADER_TIMEOUT` | Server configuration | [config.go:735](../../appview/internal/app/config.go#L735) |
-| `HTTP_READ_TIMEOUT` | Server configuration | [config.go:738](../../appview/internal/app/config.go#L738) |
-| `HTTP_TRUSTED_PROXY_CIDRS` | Server configuration | [config.go:750](../../appview/internal/app/config.go#L750) |
-| `HTTP_UPLOAD_BODY_READ_TIMEOUT` | Server configuration | [config.go:774](../../appview/internal/app/config.go#L774) |
-| `HTTP_WRITE_TIMEOUT` | Server configuration | [config.go:741](../../appview/internal/app/config.go#L741) |
-| `IDENTITY_CACHE_REFRESH_BATCH_SIZE` | Server configuration | [config.go:867](../../appview/internal/app/config.go#L867) |
-| `IDENTITY_CACHE_REFRESH_OPERATION_TIMEOUT` | Server configuration | [config.go:870](../../appview/internal/app/config.go#L870) |
-| `IDENTITY_CACHE_REFRESH_POLL_INTERVAL` | Server configuration | [config.go:864](../../appview/internal/app/config.go#L864) |
-| `IDENTITY_CACHE_REFRESH_RETRY_DELAY` | Server configuration | [config.go:873](../../appview/internal/app/config.go#L873) |
-| `IMAGE_SAFETY_ALERT_AGE` | Server configuration | [config.go:923](../../appview/internal/app/config.go#L923) |
-| `IMAGE_SAFETY_BACKOFF_MAX` | Server configuration | [config.go:920](../../appview/internal/app/config.go#L920) |
-| `IMAGE_SAFETY_BACKOFF_MIN` | Server configuration | [config.go:917](../../appview/internal/app/config.go#L917) |
-| `IMAGE_SAFETY_CORPUS_VERSION` | Server configuration | [config.go:902](../../appview/internal/app/config.go#L902) |
-| `IMAGE_SAFETY_LEASE_DURATION` | Server configuration | [config.go:908](../../appview/internal/app/config.go#L908) |
-| `IMAGE_SAFETY_MAX_ATTEMPTS` | Server configuration | [config.go:914](../../appview/internal/app/config.go#L914) |
-| `IMAGE_SAFETY_OPERATION_TIMEOUT` | Server configuration | [config.go:911](../../appview/internal/app/config.go#L911) |
-| `IMAGE_SAFETY_POLICY_VERSION` | Server configuration | [config.go:899](../../appview/internal/app/config.go#L899) |
-| `IMAGE_SAFETY_POLL_INTERVAL` | Server configuration | [config.go:905](../../appview/internal/app/config.go#L905) |
-| `IMAGE_SAFETY_SCANNER_ID` | Server configuration | [config.go:897](../../appview/internal/app/config.go#L897) |
-| `IMAGE_SAFETY_SCANNER_MODE` | Server configuration | [config.go:888](../../appview/internal/app/config.go#L888) |
+| `APPVIEW_TRUSTED_MODERATION_SOURCE_DIDS` | Server configuration | [config.go:1115](../../appview/internal/app/config.go#L1115) |
+| `APP_VERIFIED_LINK_ORIGIN` | Server configuration | [config.go:671](../../appview/internal/app/config.go#L671) |
+| `AUTH_AUXILIARY_CLEANUP_BACKOFF_MAX` | Server configuration | [config.go:832](../../appview/internal/app/config.go#L832) |
+| `AUTH_AUXILIARY_CLEANUP_BACKOFF_MIN` | Server configuration | [config.go:829](../../appview/internal/app/config.go#L829) |
+| `AUTH_AUXILIARY_CLEANUP_BATCH_SIZE` | Server configuration | [config.go:817](../../appview/internal/app/config.go#L817) |
+| `AUTH_AUXILIARY_CLEANUP_LEASE_DURATION` | Server configuration | [config.go:820](../../appview/internal/app/config.go#L820) |
+| `AUTH_AUXILIARY_CLEANUP_MAX_ATTEMPTS` | Server configuration | [config.go:826](../../appview/internal/app/config.go#L826) |
+| `AUTH_AUXILIARY_CLEANUP_OPERATION_TIMEOUT` | Server configuration | [config.go:823](../../appview/internal/app/config.go#L823) |
+| `AUTH_AUXILIARY_CLEANUP_POLL_INTERVAL` | Server configuration | [config.go:814](../../appview/internal/app/config.go#L814) |
+| `AUTH_SESSION_EXPIRY_SWEEP_BATCH` | Server configuration | [config.go:838](../../appview/internal/app/config.go#L838) |
+| `AUTH_SESSION_EXPIRY_SWEEP_INTERVAL` | Server configuration | [config.go:835](../../appview/internal/app/config.go#L835) |
+| `BREVO_API_KEY` | Protected server value | [config.go:1092](../../appview/internal/app/config.go#L1092) |
+| `BUNNY_CDN_PURGE_API_KEY` | Protected server value | [config.go:384](../../appview/internal/app/config.go#L384) |
+| `BUNNY_STREAM_API_KEY` | Protected server value | [config.go:382](../../appview/internal/app/config.go#L382) |
+| `BUNNY_STREAM_CDN_HOSTNAME` | Server configuration | [config.go:383](../../appview/internal/app/config.go#L383) |
+| `BUNNY_STREAM_LIBRARY_ID` | Server configuration | [config.go:381](../../appview/internal/app/config.go#L381) |
+| `CHAT_OPERATION_HMAC_KEY` | Protected server value | [config.go:653](../../appview/internal/app/config.go#L653) |
+| `CHAT_OPERATION_HMAC_KEY_VERSION` | Protected server value | [config.go:654](../../appview/internal/app/config.go#L654) |
+| `CRAFTSKY_DEV_DID` | Server configuration | [config.go:387](../../appview/internal/app/config.go#L387) |
+| `CRAFTSKY_DEV_LABELER_DID` | Server configuration | [config.go:1114](../../appview/internal/app/config.go#L1114) |
+| `CRAFTSKY_SESSION_ACTIVITY_WRITE_INTERVAL` | Server configuration | [config.go:623](../../appview/internal/app/config.go#L623) |
+| `CRAFTSKY_SESSION_INACTIVITY` | Server configuration | [config.go:617](../../appview/internal/app/config.go#L617) |
+| `CRAFTSKY_SESSION_LAST_SEEN_THROTTLE` | Server configuration | [config.go:608](../../appview/internal/app/config.go#L608) |
+| `DATABASE_URL` | Protected server value | [config.go:386](../../appview/internal/app/config.go#L386) |
+| `FEDERATED_HTTP_DIAL_TIMEOUT` | Server configuration | [config.go:1334](../../appview/internal/app/config.go#L1334) |
+| `FEDERATED_HTTP_EXPECT_CONTINUE_TIMEOUT` | Server configuration | [config.go:1337](../../appview/internal/app/config.go#L1337) |
+| `FEDERATED_HTTP_IDLE_CONN_TIMEOUT` | Server configuration | [config.go:1338](../../appview/internal/app/config.go#L1338) |
+| `FEDERATED_HTTP_MAX_RESPONSE_HEADER_BYTES` | Server configuration | [config.go:1358](../../appview/internal/app/config.go#L1358) |
+| `FEDERATED_HTTP_RESPONSE_HEADER_TIMEOUT` | Server configuration | [config.go:1336](../../appview/internal/app/config.go#L1336) |
+| `FEDERATED_HTTP_TLS_HANDSHAKE_TIMEOUT` | Server configuration | [config.go:1335](../../appview/internal/app/config.go#L1335) |
+| `FEDERATED_OAUTH_METADATA_RESPONSE_LIMIT_BYTES` | Server configuration | [config.go:1359](../../appview/internal/app/config.go#L1359) |
+| `FEDERATED_OAUTH_METADATA_TIMEOUT` | Server configuration | [config.go:1339](../../appview/internal/app/config.go#L1339) |
+| `FEDERATED_OAUTH_REQUEST_TIMEOUT` | Server configuration | [config.go:1340](../../appview/internal/app/config.go#L1340) |
+| `FEDERATED_OAUTH_RESPONSE_LIMIT_BYTES` | Server configuration | [config.go:1360](../../appview/internal/app/config.go#L1360) |
+| `FEDERATED_PDS_JSON_RESPONSE_LIMIT_BYTES` | Server configuration | [config.go:1361](../../appview/internal/app/config.go#L1361) |
+| `FEDERATED_PDS_JSON_TIMEOUT` | Server configuration | [config.go:1341](../../appview/internal/app/config.go#L1341) |
+| `FEDERATED_PDS_REPOSITORY_RESPONSE_LIMIT_BYTES` | Server configuration | [config.go:1363](../../appview/internal/app/config.go#L1363) |
+| `FEDERATED_PDS_REPOSITORY_TIMEOUT` | Server configuration | [config.go:1343](../../appview/internal/app/config.go#L1343) |
+| `FEDERATED_PDS_UPLOAD_RESPONSE_LIMIT_BYTES` | Server configuration | [config.go:1362](../../appview/internal/app/config.go#L1362) |
+| `FEDERATED_PDS_UPLOAD_TIMEOUT` | Server configuration | [config.go:1342](../../appview/internal/app/config.go#L1342) |
+| `FIREBASE_PROJECT_ID` | Server configuration | [config.go:696](../../appview/internal/app/config.go#L696) |
+| `HTTP_CLIENT_IPV6_PREFIX_BITS` | Server configuration | [config.go:754](../../appview/internal/app/config.go#L754) |
+| `HTTP_IDLE_TIMEOUT` | Server configuration | [config.go:745](../../appview/internal/app/config.go#L745) |
+| `HTTP_JSON_BODY_READ_TIMEOUT` | Server configuration | [config.go:772](../../appview/internal/app/config.go#L772) |
+| `HTTP_LIMITER_CAPACITY` | Server configuration | [config.go:766](../../appview/internal/app/config.go#L766) |
+| `HTTP_LIMITER_IDLE_TTL` | Server configuration | [config.go:769](../../appview/internal/app/config.go#L769) |
+| `HTTP_MAX_CONNECTIONS` | Server configuration | [config.go:730](../../appview/internal/app/config.go#L730) |
+| `HTTP_MAX_HEADER_BYTES` | Server configuration | [config.go:748](../../appview/internal/app/config.go#L748) |
+| `HTTP_MAX_IN_FLIGHT_REQUESTS` | Server configuration | [config.go:733](../../appview/internal/app/config.go#L733) |
+| `HTTP_OUTER_CLIENT_LIMIT` | Server configuration | [config.go:763](../../appview/internal/app/config.go#L763) |
+| `HTTP_OUTER_GLOBAL_LIMIT` | Server configuration | [config.go:760](../../appview/internal/app/config.go#L760) |
+| `HTTP_OUTER_RATE_WINDOW` | Server configuration | [config.go:757](../../appview/internal/app/config.go#L757) |
+| `HTTP_READ_HEADER_TIMEOUT` | Server configuration | [config.go:736](../../appview/internal/app/config.go#L736) |
+| `HTTP_READ_TIMEOUT` | Server configuration | [config.go:739](../../appview/internal/app/config.go#L739) |
+| `HTTP_TRUSTED_PROXY_CIDRS` | Server configuration | [config.go:751](../../appview/internal/app/config.go#L751) |
+| `HTTP_UPLOAD_BODY_READ_TIMEOUT` | Server configuration | [config.go:775](../../appview/internal/app/config.go#L775) |
+| `HTTP_WRITE_TIMEOUT` | Server configuration | [config.go:742](../../appview/internal/app/config.go#L742) |
+| `IDENTITY_CACHE_REFRESH_BATCH_SIZE` | Server configuration | [config.go:868](../../appview/internal/app/config.go#L868) |
+| `IDENTITY_CACHE_REFRESH_OPERATION_TIMEOUT` | Server configuration | [config.go:871](../../appview/internal/app/config.go#L871) |
+| `IDENTITY_CACHE_REFRESH_POLL_INTERVAL` | Server configuration | [config.go:865](../../appview/internal/app/config.go#L865) |
+| `IDENTITY_CACHE_REFRESH_RETRY_DELAY` | Server configuration | [config.go:874](../../appview/internal/app/config.go#L874) |
+| `IMAGE_SAFETY_ALERT_AGE` | Server configuration | [config.go:924](../../appview/internal/app/config.go#L924) |
+| `IMAGE_SAFETY_BACKOFF_MAX` | Server configuration | [config.go:921](../../appview/internal/app/config.go#L921) |
+| `IMAGE_SAFETY_BACKOFF_MIN` | Server configuration | [config.go:918](../../appview/internal/app/config.go#L918) |
+| `IMAGE_SAFETY_CORPUS_VERSION` | Server configuration | [config.go:903](../../appview/internal/app/config.go#L903) |
+| `IMAGE_SAFETY_LEASE_DURATION` | Server configuration | [config.go:909](../../appview/internal/app/config.go#L909) |
+| `IMAGE_SAFETY_MAX_ATTEMPTS` | Server configuration | [config.go:915](../../appview/internal/app/config.go#L915) |
+| `IMAGE_SAFETY_OPERATION_TIMEOUT` | Server configuration | [config.go:912](../../appview/internal/app/config.go#L912) |
+| `IMAGE_SAFETY_POLICY_VERSION` | Server configuration | [config.go:900](../../appview/internal/app/config.go#L900) |
+| `IMAGE_SAFETY_POLL_INTERVAL` | Server configuration | [config.go:906](../../appview/internal/app/config.go#L906) |
+| `IMAGE_SAFETY_SCANNER_ID` | Server configuration | [config.go:898](../../appview/internal/app/config.go#L898) |
+| `IMAGE_SAFETY_SCANNER_MODE` | Server configuration | [config.go:889](../../appview/internal/app/config.go#L889) |
 | `INSTAGRAM_CHALLENGE_DEVICE_PER_15_MINUTES` | Server configuration | [instagram_config.go:388](../../appview/internal/app/instagram_config.go#L388) |
 | `INSTAGRAM_CHALLENGE_DID_PER_15_MINUTES` | Server configuration | [instagram_config.go:385](../../appview/internal/app/instagram_config.go#L385) |
 | `INSTAGRAM_CHALLENGE_IP_PER_15_MINUTES` | Server configuration | [instagram_config.go:391](../../appview/internal/app/instagram_config.go#L391) |
@@ -133,58 +133,58 @@ Go loaders own defaults, types, validation and conditional requirements. Follow 
 | `INSTAGRAM_WORKER_LEASE_DURATION` | Server configuration | [instagram_config.go:439](../../appview/internal/app/instagram_config.go#L439) |
 | `INSTAGRAM_WORKER_MAX_ATTEMPTS` | Server configuration | [instagram_config.go:442](../../appview/internal/app/instagram_config.go#L442) |
 | `INSTAGRAM_WORKER_MAX_PROCESSING_AGE` | Server configuration | [instagram_config.go:454](../../appview/internal/app/instagram_config.go#L454) |
-| `LINK_PREVIEWS_ENABLED` | Server configuration | [config.go:938](../../appview/internal/app/config.go#L938) |
-| `MAX_IMAGE_UPLOAD_BYTES` | Server configuration | [config.go:932](../../appview/internal/app/config.go#L932) |
-| `MAX_POST_IMAGES` | Server configuration | [config.go:929](../../appview/internal/app/config.go#L929) |
-| `MODERATION_ADMIN_ENABLED` | Server configuration | [config.go:1080](../../appview/internal/app/config.go#L1080) |
-| `MODERATION_EXPIRY_BATCH_SIZE` | Server configuration | [config.go:1104](../../appview/internal/app/config.go#L1104) |
-| `MODERATION_EXPIRY_POLL_INTERVAL` | Server configuration | [config.go:1101](../../appview/internal/app/config.go#L1101) |
-| `MODERATION_SOURCE_DID` | Server configuration | [config.go:1100](../../appview/internal/app/config.go#L1100) |
-| `OAUTH_AUTHORITY_METADATA_CACHE_CAPACITY` | Server configuration | [config.go:1376](../../appview/internal/app/config.go#L1376) |
-| `OAUTH_AUTHORITY_METADATA_CACHE_TTL` | Server configuration | [config.go:1368](../../appview/internal/app/config.go#L1368) |
-| `OAUTH_AUTH_REQUEST_EXPIRY` | Server configuration | [config.go:619](../../appview/internal/app/config.go#L619) |
-| `OAUTH_AUTH_REQUEST_SWEEP_BATCH` | Server configuration | [config.go:786](../../appview/internal/app/config.go#L786) |
-| `OAUTH_AUTH_REQUEST_SWEEP_INTERVAL` | Server configuration | [config.go:783](../../appview/internal/app/config.go#L783) |
-| `OAUTH_AUTH_REQUEST_TERMINAL_RETENTION` | Server configuration | [config.go:780](../../appview/internal/app/config.go#L780) |
-| `OAUTH_CALLBACK_OPERATION_TIMEOUT` | Server configuration | [config.go:633](../../appview/internal/app/config.go#L633) |
-| `OAUTH_CALLBACK_URL` | Server configuration | [config.go:499](../../appview/internal/app/config.go#L499) |
-| `OAUTH_CLIENT_SECRET_KEY` | Protected server value | [config.go:494](../../appview/internal/app/config.go#L494) |
-| `OAUTH_CLIENT_SECRET_KEY_ID` | Protected server value | [config.go:494](../../appview/internal/app/config.go#L494) |
-| `OAUTH_HANDOFF_CONFIRMATION_TTL` | Server configuration | [config.go:649](../../appview/internal/app/config.go#L649) |
-| `OAUTH_HANDOFF_EXCHANGE_TTL` | Server configuration | [config.go:646](../../appview/internal/app/config.go#L646) |
-| `OAUTH_HANDOFF_RECEIPT_KEY` | Protected server value | [config.go:661](../../appview/internal/app/config.go#L661) |
-| `OAUTH_HANDOFF_RECEIPT_KEY_VERSION` | Protected server value | [config.go:662](../../appview/internal/app/config.go#L662) |
-| `OAUTH_HOSTNAME` | Server configuration | [config.go:485](../../appview/internal/app/config.go#L485) |
-| `OAUTH_LOGIN_START_TIMEOUT` | Server configuration | [config.go:626](../../appview/internal/app/config.go#L626) |
-| `OAUTH_PENDING_AUTH_REQUEST_CAPACITY` | Server configuration | [config.go:777](../../appview/internal/app/config.go#L777) |
-| `OAUTH_PUBLIC_ORIGIN` | Server configuration | [config.go:494](../../appview/internal/app/config.go#L494) |
-| `OAUTH_REGISTRATION_PROVIDER_ORIGIN` | Server configuration | [config.go:597](../../appview/internal/app/config.go#L597) |
-| `OAUTH_REVOCATION_BACKOFF_MAX` | Server configuration | [config.go:807](../../appview/internal/app/config.go#L807) |
-| `OAUTH_REVOCATION_BACKOFF_MIN` | Server configuration | [config.go:804](../../appview/internal/app/config.go#L804) |
-| `OAUTH_REVOCATION_BATCH_SIZE` | Server configuration | [config.go:792](../../appview/internal/app/config.go#L792) |
-| `OAUTH_REVOCATION_LEASE_DURATION` | Server configuration | [config.go:795](../../appview/internal/app/config.go#L795) |
-| `OAUTH_REVOCATION_MAX_ATTEMPTS` | Server configuration | [config.go:801](../../appview/internal/app/config.go#L801) |
-| `OAUTH_REVOCATION_MAX_CREDENTIAL_RETENTION` | Server configuration | [config.go:810](../../appview/internal/app/config.go#L810) |
-| `OAUTH_REVOCATION_OPERATION_TIMEOUT` | Server configuration | [config.go:798](../../appview/internal/app/config.go#L798) |
-| `OAUTH_REVOCATION_POLL_INTERVAL` | Server configuration | [config.go:789](../../appview/internal/app/config.go#L789) |
-| `OAUTH_SCOPES` | Server configuration | [config.go:488](../../appview/internal/app/config.go#L488) |
-| `OAUTH_SESSION_ABSOLUTE_LIFETIME` | Server configuration | [config.go:613](../../appview/internal/app/config.go#L613) |
-| `OAUTH_SESSION_EXPIRY` | Server configuration | [config.go:605](../../appview/internal/app/config.go#L605) |
-| `OAUTH_SESSION_INACTIVITY` | Server configuration | [config.go:606](../../appview/internal/app/config.go#L606) |
-| `OAUTH_SESSION_OPERATION_TIMEOUT` | Server configuration | [config.go:640](../../appview/internal/app/config.go#L640) |
-| `OWNER_FENCE_ACQUIRE_TIMEOUT` | Server configuration | [config.go:714](../../appview/internal/app/config.go#L714) |
-| `PDS_COMMAND_COMPACTION_BATCH_SIZE` | Server configuration | [config.go:723](../../appview/internal/app/config.go#L723) |
-| `PDS_COMMAND_COMPACTION_POLL_INTERVAL` | Server configuration | [config.go:720](../../appview/internal/app/config.go#L720) |
-| `PDS_EFFECT_TIMEOUT` | Server configuration | [config.go:717](../../appview/internal/app/config.go#L717) |
-| `PUSH_BATCH_SIZE` | Server configuration | [config.go:696](../../appview/internal/app/config.go#L696) |
-| `PUSH_CONCURRENCY` | Server configuration | [config.go:699](../../appview/internal/app/config.go#L699) |
-| `PUSH_ENABLED` | Server configuration | [config.go:692](../../appview/internal/app/config.go#L692) |
-| `PUSH_FINALIZATION_MARGIN` | Server configuration | [config.go:711](../../appview/internal/app/config.go#L711) |
-| `PUSH_LEASE_DURATION` | Server configuration | [config.go:705](../../appview/internal/app/config.go#L705) |
-| `PUSH_POLL_INTERVAL` | Server configuration | [config.go:702](../../appview/internal/app/config.go#L702) |
-| `PUSH_SEND_TIMEOUT` | Server configuration | [config.go:708](../../appview/internal/app/config.go#L708) |
-| `RENDER_GIT_COMMIT` | Server configuration | [config.go:1036](../../appview/internal/app/config.go#L1036) |
-| `REQUIRED_POLICY_VERSION` | Server configuration | [config.go:390](../../appview/internal/app/config.go#L390) |
+| `LINK_PREVIEWS_ENABLED` | Server configuration | [config.go:939](../../appview/internal/app/config.go#L939) |
+| `MAX_IMAGE_UPLOAD_BYTES` | Server configuration | [config.go:933](../../appview/internal/app/config.go#L933) |
+| `MAX_POST_IMAGES` | Server configuration | [config.go:930](../../appview/internal/app/config.go#L930) |
+| `MODERATION_ADMIN_ENABLED` | Server configuration | [config.go:1085](../../appview/internal/app/config.go#L1085) |
+| `MODERATION_EXPIRY_BATCH_SIZE` | Server configuration | [config.go:1109](../../appview/internal/app/config.go#L1109) |
+| `MODERATION_EXPIRY_POLL_INTERVAL` | Server configuration | [config.go:1106](../../appview/internal/app/config.go#L1106) |
+| `MODERATION_SOURCE_DID` | Server configuration | [config.go:1105](../../appview/internal/app/config.go#L1105) |
+| `OAUTH_AUTHORITY_METADATA_CACHE_CAPACITY` | Server configuration | [config.go:1381](../../appview/internal/app/config.go#L1381) |
+| `OAUTH_AUTHORITY_METADATA_CACHE_TTL` | Server configuration | [config.go:1373](../../appview/internal/app/config.go#L1373) |
+| `OAUTH_AUTH_REQUEST_EXPIRY` | Server configuration | [config.go:620](../../appview/internal/app/config.go#L620) |
+| `OAUTH_AUTH_REQUEST_SWEEP_BATCH` | Server configuration | [config.go:787](../../appview/internal/app/config.go#L787) |
+| `OAUTH_AUTH_REQUEST_SWEEP_INTERVAL` | Server configuration | [config.go:784](../../appview/internal/app/config.go#L784) |
+| `OAUTH_AUTH_REQUEST_TERMINAL_RETENTION` | Server configuration | [config.go:781](../../appview/internal/app/config.go#L781) |
+| `OAUTH_CALLBACK_OPERATION_TIMEOUT` | Server configuration | [config.go:634](../../appview/internal/app/config.go#L634) |
+| `OAUTH_CALLBACK_URL` | Server configuration | [config.go:500](../../appview/internal/app/config.go#L500) |
+| `OAUTH_CLIENT_SECRET_KEY` | Protected server value | [config.go:495](../../appview/internal/app/config.go#L495) |
+| `OAUTH_CLIENT_SECRET_KEY_ID` | Protected server value | [config.go:495](../../appview/internal/app/config.go#L495) |
+| `OAUTH_HANDOFF_CONFIRMATION_TTL` | Server configuration | [config.go:650](../../appview/internal/app/config.go#L650) |
+| `OAUTH_HANDOFF_EXCHANGE_TTL` | Server configuration | [config.go:647](../../appview/internal/app/config.go#L647) |
+| `OAUTH_HANDOFF_RECEIPT_KEY` | Protected server value | [config.go:662](../../appview/internal/app/config.go#L662) |
+| `OAUTH_HANDOFF_RECEIPT_KEY_VERSION` | Protected server value | [config.go:663](../../appview/internal/app/config.go#L663) |
+| `OAUTH_HOSTNAME` | Server configuration | [config.go:486](../../appview/internal/app/config.go#L486) |
+| `OAUTH_LOGIN_START_TIMEOUT` | Server configuration | [config.go:627](../../appview/internal/app/config.go#L627) |
+| `OAUTH_PENDING_AUTH_REQUEST_CAPACITY` | Server configuration | [config.go:778](../../appview/internal/app/config.go#L778) |
+| `OAUTH_PUBLIC_ORIGIN` | Server configuration | [config.go:495](../../appview/internal/app/config.go#L495) |
+| `OAUTH_REGISTRATION_PROVIDER_ORIGIN` | Server configuration | [config.go:598](../../appview/internal/app/config.go#L598) |
+| `OAUTH_REVOCATION_BACKOFF_MAX` | Server configuration | [config.go:808](../../appview/internal/app/config.go#L808) |
+| `OAUTH_REVOCATION_BACKOFF_MIN` | Server configuration | [config.go:805](../../appview/internal/app/config.go#L805) |
+| `OAUTH_REVOCATION_BATCH_SIZE` | Server configuration | [config.go:793](../../appview/internal/app/config.go#L793) |
+| `OAUTH_REVOCATION_LEASE_DURATION` | Server configuration | [config.go:796](../../appview/internal/app/config.go#L796) |
+| `OAUTH_REVOCATION_MAX_ATTEMPTS` | Server configuration | [config.go:802](../../appview/internal/app/config.go#L802) |
+| `OAUTH_REVOCATION_MAX_CREDENTIAL_RETENTION` | Server configuration | [config.go:811](../../appview/internal/app/config.go#L811) |
+| `OAUTH_REVOCATION_OPERATION_TIMEOUT` | Server configuration | [config.go:799](../../appview/internal/app/config.go#L799) |
+| `OAUTH_REVOCATION_POLL_INTERVAL` | Server configuration | [config.go:790](../../appview/internal/app/config.go#L790) |
+| `OAUTH_SCOPES` | Server configuration | [config.go:489](../../appview/internal/app/config.go#L489) |
+| `OAUTH_SESSION_ABSOLUTE_LIFETIME` | Server configuration | [config.go:614](../../appview/internal/app/config.go#L614) |
+| `OAUTH_SESSION_EXPIRY` | Server configuration | [config.go:606](../../appview/internal/app/config.go#L606) |
+| `OAUTH_SESSION_INACTIVITY` | Server configuration | [config.go:607](../../appview/internal/app/config.go#L607) |
+| `OAUTH_SESSION_OPERATION_TIMEOUT` | Server configuration | [config.go:641](../../appview/internal/app/config.go#L641) |
+| `OWNER_FENCE_ACQUIRE_TIMEOUT` | Server configuration | [config.go:715](../../appview/internal/app/config.go#L715) |
+| `PDS_COMMAND_COMPACTION_BATCH_SIZE` | Server configuration | [config.go:724](../../appview/internal/app/config.go#L724) |
+| `PDS_COMMAND_COMPACTION_POLL_INTERVAL` | Server configuration | [config.go:721](../../appview/internal/app/config.go#L721) |
+| `PDS_EFFECT_TIMEOUT` | Server configuration | [config.go:718](../../appview/internal/app/config.go#L718) |
+| `PUSH_BATCH_SIZE` | Server configuration | [config.go:697](../../appview/internal/app/config.go#L697) |
+| `PUSH_CONCURRENCY` | Server configuration | [config.go:700](../../appview/internal/app/config.go#L700) |
+| `PUSH_ENABLED` | Server configuration | [config.go:693](../../appview/internal/app/config.go#L693) |
+| `PUSH_FINALIZATION_MARGIN` | Server configuration | [config.go:712](../../appview/internal/app/config.go#L712) |
+| `PUSH_LEASE_DURATION` | Server configuration | [config.go:706](../../appview/internal/app/config.go#L706) |
+| `PUSH_POLL_INTERVAL` | Server configuration | [config.go:703](../../appview/internal/app/config.go#L703) |
+| `PUSH_SEND_TIMEOUT` | Server configuration | [config.go:709](../../appview/internal/app/config.go#L709) |
+| `RENDER_GIT_COMMIT` | Server configuration | [config.go:1037](../../appview/internal/app/config.go#L1037) |
+| `REQUIRED_POLICY_VERSION` | Server configuration | [config.go:391](../../appview/internal/app/config.go#L391) |
 | `REVENUECAT_API_BASE_URL` | Server configuration | [revenuecat_config.go:122](../../appview/internal/app/revenuecat_config.go#L122) |
 | `REVENUECAT_API_KEY` | Protected server value | [revenuecat_config.go:123](../../appview/internal/app/revenuecat_config.go#L123) |
 | `REVENUECAT_API_MAX_PAGES` | Server configuration | [revenuecat_config.go:226](../../appview/internal/app/revenuecat_config.go#L226) |
@@ -208,34 +208,35 @@ Go loaders own defaults, types, validation and conditional requirements. Follow 
 | `REVENUECAT_WEBHOOK_SIGNATURE_TOLERANCE` | Server configuration | [revenuecat_config.go:217](../../appview/internal/app/revenuecat_config.go#L217) |
 | `REVENUECAT_WEBHOOK_SIGNING_SECRET` | Protected server value | [revenuecat_config.go:127](../../appview/internal/app/revenuecat_config.go#L127) |
 | `REVENUECAT_WEB_PUBLIC_API_KEY` | Protected server value | [revenuecat_config.go:120](../../appview/internal/app/revenuecat_config.go#L120) |
-| `SAFETY_EMAIL_CONSOLE_ORIGIN` | Server configuration | [config.go:1091](../../appview/internal/app/config.go#L1091) |
-| `SAFETY_EMAIL_ENABLED` | Server configuration | [config.go:1083](../../appview/internal/app/config.go#L1083) |
-| `SAFETY_EVIDENCE_S3_ACCESS_KEY_ID` | Protected server value | [config.go:1001](../../appview/internal/app/config.go#L1001) |
-| `SAFETY_EVIDENCE_S3_BUCKET` | Server configuration | [config.go:1000](../../appview/internal/app/config.go#L1000) |
-| `SAFETY_EVIDENCE_S3_ENDPOINT` | Server configuration | [config.go:998](../../appview/internal/app/config.go#L998) |
-| `SAFETY_EVIDENCE_S3_REGION` | Server configuration | [config.go:999](../../appview/internal/app/config.go#L999) |
-| `SAFETY_EVIDENCE_S3_SECRET_ACCESS_KEY` | Protected server value | [config.go:1002](../../appview/internal/app/config.go#L1002) |
-| `SAFETY_INTIMATE_IMAGE_RESPONSE_WITHIN` | Server configuration | [config.go:991](../../appview/internal/app/config.go#L991) |
-| `SCHEDULED_IMAGE_ADMISSION_WAIT` | Server configuration | [config.go:957](../../appview/internal/app/config.go#L957) |
-| `SCHEDULED_IMAGE_MAX_ASPECT_RATIO` | Server configuration | [config.go:951](../../appview/internal/app/config.go#L951) |
-| `SCHEDULED_IMAGE_MAX_CONCURRENT_DECODES` | Server configuration | [config.go:954](../../appview/internal/app/config.go#L954) |
-| `SCHEDULED_IMAGE_MAX_HEIGHT` | Server configuration | [config.go:945](../../appview/internal/app/config.go#L945) |
-| `SCHEDULED_IMAGE_MAX_PIXELS` | Server configuration | [config.go:948](../../appview/internal/app/config.go#L948) |
-| `SCHEDULED_IMAGE_MAX_WIDTH` | Server configuration | [config.go:942](../../appview/internal/app/config.go#L942) |
-| `SCHEDULED_MEDIA_PUT_TIMEOUT` | Server configuration | [config.go:726](../../appview/internal/app/config.go#L726) |
-| `SCHEDULED_POSTS_S3_ACCESS_KEY_ID` | Protected server value | [config.go:965](../../appview/internal/app/config.go#L965) |
-| `SCHEDULED_POSTS_S3_BUCKET` | Server configuration | [config.go:964](../../appview/internal/app/config.go#L964) |
-| `SCHEDULED_POSTS_S3_ENDPOINT` | Server configuration | [config.go:962](../../appview/internal/app/config.go#L962) |
-| `SCHEDULED_POSTS_S3_REGION` | Server configuration | [config.go:963](../../appview/internal/app/config.go#L963) |
-| `SCHEDULED_POSTS_S3_SECRET_ACCESS_KEY` | Protected server value | [config.go:966](../../appview/internal/app/config.go#L966) |
-| `SENTRY_DSN` | Server configuration | [config.go:1032](../../appview/internal/app/config.go#L1032) |
-| `SENTRY_LOGS_ENABLED` | Server configuration | [config.go:1038](../../appview/internal/app/config.go#L1038) |
-| `SENTRY_METRICS_ENABLED` | Server configuration | [config.go:1047](../../appview/internal/app/config.go#L1047) |
-| `SENTRY_RELEASE` | Server configuration | [config.go:1034](../../appview/internal/app/config.go#L1034) |
-| `SENTRY_TAP_TRACES_SAMPLE_RATE` | Server configuration | [config.go:1053](../../appview/internal/app/config.go#L1053) |
-| `SENTRY_TAP_TRACING_ENABLED` | Server configuration | [config.go:1050](../../appview/internal/app/config.go#L1050) |
-| `SENTRY_TRACES_SAMPLE_RATE` | Server configuration | [config.go:1044](../../appview/internal/app/config.go#L1044) |
-| `SENTRY_TRACING_ENABLED` | Server configuration | [config.go:1041](../../appview/internal/app/config.go#L1041) |
+| `SAFETY_EMAIL_CONSOLE_ORIGIN` | Server configuration | [config.go:1096](../../appview/internal/app/config.go#L1096) |
+| `SAFETY_EMAIL_ENABLED` | Server configuration | [config.go:1088](../../appview/internal/app/config.go#L1088) |
+| `SAFETY_EVIDENCE_S3_ACCESS_KEY_ID` | Protected server value | [config.go:1002](../../appview/internal/app/config.go#L1002) |
+| `SAFETY_EVIDENCE_S3_BUCKET` | Server configuration | [config.go:1001](../../appview/internal/app/config.go#L1001) |
+| `SAFETY_EVIDENCE_S3_ENDPOINT` | Server configuration | [config.go:999](../../appview/internal/app/config.go#L999) |
+| `SAFETY_EVIDENCE_S3_REGION` | Server configuration | [config.go:1000](../../appview/internal/app/config.go#L1000) |
+| `SAFETY_EVIDENCE_S3_SECRET_ACCESS_KEY` | Protected server value | [config.go:1003](../../appview/internal/app/config.go#L1003) |
+| `SAFETY_INTIMATE_IMAGE_RESPONSE_WITHIN` | Server configuration | [config.go:992](../../appview/internal/app/config.go#L992) |
+| `SCHEDULED_IMAGE_ADMISSION_WAIT` | Server configuration | [config.go:958](../../appview/internal/app/config.go#L958) |
+| `SCHEDULED_IMAGE_MAX_ASPECT_RATIO` | Server configuration | [config.go:952](../../appview/internal/app/config.go#L952) |
+| `SCHEDULED_IMAGE_MAX_CONCURRENT_DECODES` | Server configuration | [config.go:955](../../appview/internal/app/config.go#L955) |
+| `SCHEDULED_IMAGE_MAX_HEIGHT` | Server configuration | [config.go:946](../../appview/internal/app/config.go#L946) |
+| `SCHEDULED_IMAGE_MAX_PIXELS` | Server configuration | [config.go:949](../../appview/internal/app/config.go#L949) |
+| `SCHEDULED_IMAGE_MAX_WIDTH` | Server configuration | [config.go:943](../../appview/internal/app/config.go#L943) |
+| `SCHEDULED_MEDIA_PUT_TIMEOUT` | Server configuration | [config.go:727](../../appview/internal/app/config.go#L727) |
+| `SCHEDULED_POSTS_S3_ACCESS_KEY_ID` | Protected server value | [config.go:966](../../appview/internal/app/config.go#L966) |
+| `SCHEDULED_POSTS_S3_BUCKET` | Server configuration | [config.go:965](../../appview/internal/app/config.go#L965) |
+| `SCHEDULED_POSTS_S3_ENDPOINT` | Server configuration | [config.go:963](../../appview/internal/app/config.go#L963) |
+| `SCHEDULED_POSTS_S3_REGION` | Server configuration | [config.go:964](../../appview/internal/app/config.go#L964) |
+| `SCHEDULED_POSTS_S3_SECRET_ACCESS_KEY` | Protected server value | [config.go:967](../../appview/internal/app/config.go#L967) |
+| `SENTRY_DSN` | Server configuration | [config.go:1033](../../appview/internal/app/config.go#L1033) |
+| `SENTRY_LOGS_ENABLED` | Server configuration | [config.go:1039](../../appview/internal/app/config.go#L1039) |
+| `SENTRY_METRICS_ENABLED` | Server configuration | [config.go:1048](../../appview/internal/app/config.go#L1048) |
+| `SENTRY_RELEASE` | Server configuration | [config.go:1035](../../appview/internal/app/config.go#L1035) |
+| `SENTRY_TAP_LAG_ENABLED` | Server configuration | [config.go:1051](../../appview/internal/app/config.go#L1051) |
+| `SENTRY_TAP_TRACES_SAMPLE_RATE` | Server configuration | [config.go:1057](../../appview/internal/app/config.go#L1057) |
+| `SENTRY_TAP_TRACING_ENABLED` | Server configuration | [config.go:1054](../../appview/internal/app/config.go#L1054) |
+| `SENTRY_TRACES_SAMPLE_RATE` | Server configuration | [config.go:1045](../../appview/internal/app/config.go#L1045) |
+| `SENTRY_TRACING_ENABLED` | Server configuration | [config.go:1042](../../appview/internal/app/config.go#L1042) |
 | `STRIPE_ACCOUNT_ID` | Server configuration | [revenuecat_config.go:120](../../appview/internal/app/revenuecat_config.go#L120) |
 | `STRIPE_BILLING_RETURN_URL` | Server configuration | [revenuecat_config.go:120](../../appview/internal/app/revenuecat_config.go#L120) |
 | `STRIPE_BUSINESS_PRICE_ID` | Server configuration | [revenuecat_config.go:120](../../appview/internal/app/revenuecat_config.go#L120) |
@@ -245,35 +246,35 @@ Go loaders own defaults, types, validation and conditional requirements. Follow 
 | `STRIPE_PORTAL_CONFIGURATION_ID` | Server configuration | [revenuecat_config.go:121](../../appview/internal/app/revenuecat_config.go#L121) |
 | `STRIPE_PUBLISHABLE_KEY` | Server configuration | [revenuecat_config.go:120](../../appview/internal/app/revenuecat_config.go#L120) |
 | `STRIPE_SECRET_KEY` | Protected server value | [revenuecat_config.go:119](../../appview/internal/app/revenuecat_config.go#L119) |
-| `TAP_ACK_SAFETY_MARGIN` | Server configuration | [config.go:426](../../appview/internal/app/config.go#L426) |
-| `TAP_ACK_TIMEOUT` | Server configuration | [config.go:423](../../appview/internal/app/config.go#L423) |
-| `TAP_MAX_RETRIES` | Server configuration | [config.go:433](../../appview/internal/app/config.go#L433) |
-| `TAP_PROJECTION_BACKOFF_MAX` | Server configuration | [config.go:448](../../appview/internal/app/config.go#L448) |
-| `TAP_PROJECTION_BACKOFF_MIN` | Server configuration | [config.go:445](../../appview/internal/app/config.go#L445) |
-| `TAP_PROJECTION_BATCH_SIZE` | Server configuration | [config.go:442](../../appview/internal/app/config.go#L442) |
-| `TAP_PROJECTION_LEASE_DURATION` | Server configuration | [config.go:439](../../appview/internal/app/config.go#L439) |
-| `TAP_PROJECTION_POLL_INTERVAL` | Server configuration | [config.go:436](../../appview/internal/app/config.go#L436) |
-| `TAP_QUARANTINE_BATCH_SIZE` | Server configuration | [config.go:481](../../appview/internal/app/config.go#L481) |
-| `TAP_QUARANTINE_LEASE_DURATION` | Server configuration | [config.go:475](../../appview/internal/app/config.go#L475) |
-| `TAP_QUARANTINE_OPERATION_TIMEOUT` | Server configuration | [config.go:478](../../appview/internal/app/config.go#L478) |
-| `TAP_QUARANTINE_POLL_INTERVAL` | Server configuration | [config.go:472](../../appview/internal/app/config.go#L472) |
-| `TAP_RECONNECT_MAX` | Server configuration | [config.go:429](../../appview/internal/app/config.go#L429) |
-| `TAP_REPOSITORY_ALERT_AGE` | Server configuration | [config.go:466](../../appview/internal/app/config.go#L466) |
-| `TAP_REPOSITORY_ALERT_ATTEMPTS` | Server configuration | [config.go:469](../../appview/internal/app/config.go#L469) |
-| `TAP_REPOSITORY_BACKOFF_MAX` | Server configuration | [config.go:463](../../appview/internal/app/config.go#L463) |
-| `TAP_REPOSITORY_BACKOFF_MIN` | Server configuration | [config.go:460](../../appview/internal/app/config.go#L460) |
-| `TAP_REPOSITORY_BATCH_SIZE` | Server configuration | [config.go:457](../../appview/internal/app/config.go#L457) |
-| `TAP_REPOSITORY_LEASE_DURATION` | Server configuration | [config.go:454](../../appview/internal/app/config.go#L454) |
-| `TAP_REPOSITORY_POLL_INTERVAL` | Server configuration | [config.go:451](../../appview/internal/app/config.go#L451) |
-| `TAP_WS_URL` | Server configuration | [config.go:415](../../appview/internal/app/config.go#L415) |
-| `TERMINAL_PURGE_COMPONENT_LIMIT` | Server configuration | [config.go:852](../../appview/internal/app/config.go#L852) |
-| `TERMINAL_PURGE_LEASE_DURATION` | Server configuration | [config.go:858](../../appview/internal/app/config.go#L858) |
-| `TERMINAL_PURGE_POLL_INTERVAL` | Server configuration | [config.go:849](../../appview/internal/app/config.go#L849) |
-| `TERMINAL_PURGE_RETRY_DELAY` | Server configuration | [config.go:861](../../appview/internal/app/config.go#L861) |
-| `TERMINAL_PURGE_ROW_BATCH_SIZE` | Server configuration | [config.go:855](../../appview/internal/app/config.go#L855) |
-| `VIDEO_ENABLED` | Server configuration | [config.go:418](../../appview/internal/app/config.go#L418) |
-| `VIDEO_PLAYLIST_URL_TEMPLATE` | Server configuration | [config.go:388](../../appview/internal/app/config.go#L388) |
-| `VIDEO_PROVIDER` | Server configuration | [config.go:379](../../appview/internal/app/config.go#L379) |
-| `VIDEO_SERVICE_URL` | Server configuration | [config.go:387](../../appview/internal/app/config.go#L387) |
-| `VIDEO_THUMBNAIL_URL_TEMPLATE` | Server configuration | [config.go:389](../../appview/internal/app/config.go#L389) |
-| `WEB_APP_ORIGIN` | Server configuration | [config.go:682](../../appview/internal/app/config.go#L682) |
+| `TAP_ACK_SAFETY_MARGIN` | Server configuration | [config.go:427](../../appview/internal/app/config.go#L427) |
+| `TAP_ACK_TIMEOUT` | Server configuration | [config.go:424](../../appview/internal/app/config.go#L424) |
+| `TAP_MAX_RETRIES` | Server configuration | [config.go:434](../../appview/internal/app/config.go#L434) |
+| `TAP_PROJECTION_BACKOFF_MAX` | Server configuration | [config.go:449](../../appview/internal/app/config.go#L449) |
+| `TAP_PROJECTION_BACKOFF_MIN` | Server configuration | [config.go:446](../../appview/internal/app/config.go#L446) |
+| `TAP_PROJECTION_BATCH_SIZE` | Server configuration | [config.go:443](../../appview/internal/app/config.go#L443) |
+| `TAP_PROJECTION_LEASE_DURATION` | Server configuration | [config.go:440](../../appview/internal/app/config.go#L440) |
+| `TAP_PROJECTION_POLL_INTERVAL` | Server configuration | [config.go:437](../../appview/internal/app/config.go#L437) |
+| `TAP_QUARANTINE_BATCH_SIZE` | Server configuration | [config.go:482](../../appview/internal/app/config.go#L482) |
+| `TAP_QUARANTINE_LEASE_DURATION` | Server configuration | [config.go:476](../../appview/internal/app/config.go#L476) |
+| `TAP_QUARANTINE_OPERATION_TIMEOUT` | Server configuration | [config.go:479](../../appview/internal/app/config.go#L479) |
+| `TAP_QUARANTINE_POLL_INTERVAL` | Server configuration | [config.go:473](../../appview/internal/app/config.go#L473) |
+| `TAP_RECONNECT_MAX` | Server configuration | [config.go:430](../../appview/internal/app/config.go#L430) |
+| `TAP_REPOSITORY_ALERT_AGE` | Server configuration | [config.go:467](../../appview/internal/app/config.go#L467) |
+| `TAP_REPOSITORY_ALERT_ATTEMPTS` | Server configuration | [config.go:470](../../appview/internal/app/config.go#L470) |
+| `TAP_REPOSITORY_BACKOFF_MAX` | Server configuration | [config.go:464](../../appview/internal/app/config.go#L464) |
+| `TAP_REPOSITORY_BACKOFF_MIN` | Server configuration | [config.go:461](../../appview/internal/app/config.go#L461) |
+| `TAP_REPOSITORY_BATCH_SIZE` | Server configuration | [config.go:458](../../appview/internal/app/config.go#L458) |
+| `TAP_REPOSITORY_LEASE_DURATION` | Server configuration | [config.go:455](../../appview/internal/app/config.go#L455) |
+| `TAP_REPOSITORY_POLL_INTERVAL` | Server configuration | [config.go:452](../../appview/internal/app/config.go#L452) |
+| `TAP_WS_URL` | Server configuration | [config.go:416](../../appview/internal/app/config.go#L416) |
+| `TERMINAL_PURGE_COMPONENT_LIMIT` | Server configuration | [config.go:853](../../appview/internal/app/config.go#L853) |
+| `TERMINAL_PURGE_LEASE_DURATION` | Server configuration | [config.go:859](../../appview/internal/app/config.go#L859) |
+| `TERMINAL_PURGE_POLL_INTERVAL` | Server configuration | [config.go:850](../../appview/internal/app/config.go#L850) |
+| `TERMINAL_PURGE_RETRY_DELAY` | Server configuration | [config.go:862](../../appview/internal/app/config.go#L862) |
+| `TERMINAL_PURGE_ROW_BATCH_SIZE` | Server configuration | [config.go:856](../../appview/internal/app/config.go#L856) |
+| `VIDEO_ENABLED` | Server configuration | [config.go:419](../../appview/internal/app/config.go#L419) |
+| `VIDEO_PLAYLIST_URL_TEMPLATE` | Server configuration | [config.go:389](../../appview/internal/app/config.go#L389) |
+| `VIDEO_PROVIDER` | Server configuration | [config.go:380](../../appview/internal/app/config.go#L380) |
+| `VIDEO_SERVICE_URL` | Server configuration | [config.go:388](../../appview/internal/app/config.go#L388) |
+| `VIDEO_THUMBNAIL_URL_TEMPLATE` | Server configuration | [config.go:390](../../appview/internal/app/config.go#L390) |
+| `WEB_APP_ORIGIN` | Server configuration | [config.go:683](../../appview/internal/app/config.go#L683) |

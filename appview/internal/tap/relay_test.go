@@ -112,15 +112,24 @@ func TestTelemetryRelayPoll(t *testing.T) {
 		}
 	}))
 	defer relay.Close()
-	c := WithTelemetry(waitingConsumer{}, admin, true).(*telemetryConsumer)
+	var reported []float64
+	c := WithTelemetry(waitingConsumer{}, admin, true, func(seconds float64) { reported = append(reported, seconds) }).(*telemetryConsumer)
 	if c.relayURL != productionRelayURL {
 		t.Fatal("production probe disabled")
 	}
 	c.relayURL = relay.URL
 	for i, want := range []string{"unknown", "progressing", "lagging", "unknown", "unknown", "progressing"} {
 		cursor.Store(int64(i))
+		before := len(reported)
 		c.poll(t.Context())
 		s := c.Telemetry()
+		if s.RelayLagSeconds == nil {
+			if len(reported) != before {
+				t.Fatal("reported unavailable lag")
+			}
+		} else if len(reported) != before+1 || reported[before] != *s.RelayLagSeconds {
+			t.Fatal("expected one gauge matching health telemetry")
+		}
 		if s.Status != want || *s.FirehoseCursor != int64(i) || *s.ResyncDepth != 2 || requests.Load() != int64(i) {
 			t.Fatalf("cursor %d: got %+v, requests %d", i, s, requests.Load())
 		}
