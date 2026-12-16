@@ -28,7 +28,6 @@ func TestRouteInventoryAndV1PoliciesStayExact(t *testing.T) {
 	want := []string{
 		"GET /health",
 		"GET /healthz",
-		"GET /healthz/tap-lag",
 		"GET /v1/dev/media/{name}",
 		"GET /v1/dev/panic",
 		"GET /oauth-client-metadata.json",

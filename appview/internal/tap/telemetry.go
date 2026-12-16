@@ -38,7 +38,6 @@ type telemetryConsumer struct {
 	sample     Telemetry
 	baselineAt time.Time
 	failed     bool
-	warning    lagWarning
 }
 
 // WithTelemetry polls independently of health requests. Only production
@@ -98,7 +97,6 @@ func (c *telemetryConsumer) record(sample Telemetry, err error, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.failed = err != nil
-	c.warning.update(now, sample.RelayLagSeconds)
 	if err != nil {
 		return
 	}
@@ -186,39 +184,4 @@ func (c *AdminClient) getStat(ctx context.Context, path string, target any) erro
 		return fmt.Errorf("tap statistics HTTP %d", resp.StatusCode)
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(target)
-}
-
-// lagWarning tracks consecutive measurements independently of HTTP polling.
-// Missing samples interrupt both timers but cannot clear an active warning.
-type lagWarning struct {
-	active      bool
-	since, last time.Time
-}
-
-func (w *lagWarning) update(now time.Time, seconds *float64) {
-	if now.Sub(w.last) > 2*telemetryPollInterval {
-		w.since = time.Time{}
-	}
-	w.last = now
-	if seconds == nil || (!w.active && *seconds < 60) || (w.active && *seconds >= 10) {
-		w.since = time.Time{}
-		return
-	}
-	if w.since.IsZero() {
-		w.since = now
-	}
-	required := 2 * time.Minute
-	if w.active {
-		required = time.Minute
-	}
-	if now.Sub(w.since) >= required {
-		w.active = !w.active
-		w.since = time.Time{}
-	}
-}
-
-func (c *telemetryConsumer) TapLagWarning() bool {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.warning.active
 }

@@ -113,16 +113,3 @@ func NewHealthHandler(pinger Pinger, stater Stater, optional ...Readiness) http.
 		_ = json.NewEncoder(w).Encode(resp)
 	})
 }
-
-// TapLagHandler reports sustained lag only. The main health check owns
-// connectivity and missing telemetry. Neither endpoint drives Render restarts.
-func TapLagHandler(stater Stater) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		if provider, ok := stater.(interface{ TapLagWarning() bool }); ok && provider.TapLagWarning() {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-	})
-}

@@ -344,13 +344,11 @@ Render restart probe.
 
 The [Sentry lag dashboard](https://craftsky.sentry.io/dashboard/6919004/)
 plots the production gauge `tap.relay_lag_seconds`. Failed samples are omitted.
-The [early warning monitor](https://craftsky.sentry.io/monitors/2904679/)
-checks `GET /healthz/tap-lag` every minute. This endpoint returns 503 after
-two continuous minutes at or above 60 seconds of lag. It returns 200 again
-after a minute below 10 seconds. Missing samples interrupt both timers.
-The warning state is held in memory and resets on restart. One failed HTTP
-check opens an incident, so check service reachability as well as the lag graph.
-Keep the main monitor enabled for unknown measurements and critical lag.
+The [metric monitor](https://craftsky.sentry.io/monitors/2904692/) warns when
+the five-minute average reaches 60 seconds and resolves when that average
+falls below 10 seconds. Missing measurements remain covered by the uptime
+monitor. Set `SENTRY_TAP_LAG_ENABLED=false` to disable this gauge independently
+of the general AppView metrics setting.
 
 The Sentry uptime monitor checks `/healthz` every minute and requires
 `$.status == "ok"`. Three consecutive failures trigger an incident. One
