@@ -4,7 +4,8 @@ WORKDIR /admin
 COPY admin/package.json admin/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY admin/ ./
-RUN npm test && npm run build
+# Console tests share CPU with the Go compiler on Render.
+RUN npm test -- --no-file-parallelism --testTimeout 20000 && npm run build
 
 FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build-base
 WORKDIR /src
