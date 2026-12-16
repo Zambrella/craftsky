@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -83,59 +82,29 @@ func (a *AdvancedCriteria) sql(args *[]any, viewer string, now time.Time, sort S
 		conditions = append(conditions, "NOT excluded")
 	}
 	if len(a.Keywords) > 0 {
-		var tests, scores, reliable, computed []string
+		var tests, scores []string
 		if alternativeTag != "" {
 			projection += ", (" + alternativeTag + ") AS matched_hashtag"
 			tests = append(tests, "matched_hashtag")
-			reliable = append(reliable, "matched_hashtag")
 			scores = append(scores, "matched_hashtag::int * 0.1")
 		}
 		ordinary, phrases := a.splitKeywords()
 		if len(phrases) > 0 {
 			projection += ", " + a.phraseScoreSQL(catalog, bind(phrases)) + " AS phrase_score"
-			reliable = append(reliable, "phrase_score IS NOT NULL")
 			tests = append(tests, "phrase_score IS NOT NULL")
 			scores = append(scores, "coalesce(phrase_score,0)")
 		}
 		factor := "1"
 		if len(ordinary) > 0 {
 			fields, weights := advancedKeywordFieldsSQL(a.PostType, catalog)
-			projection += ", " + fields + " AS search_fields, " + weights + " AS search_weights, EXISTS(SELECT 1 FROM unnest(p.langs) lang WHERE lower(split_part(lang,'-',1))='en') AS search_english"
-			exact := make([]string, 0, len(ordinary))
-			for _, word := range ordinary {
-				exact = append(exact, strings.ToLower(word))
+			terms := searchWords(strings.Join(ordinary, " "), false)
+			projection += ", craftsky_search_words(" + fields + "," + weights + ", EXISTS(SELECT 1 FROM unnest(p.langs) lang WHERE lower(split_part(lang,'-',1))='en')," + bind(terms) + "::text[]," + bind(a.KeywordMode == "any") + "::boolean) AS word_score"
+			tests = append(tests, "word_score IS NOT NULL")
+			scores = append(scores, "coalesce(word_score,0)")
+			for i, word := range ordinary {
+				ordinary[i] = strings.ToLower(word)
 			}
-			factor = exactTagFactorSQL(bind(exact))
-		}
-		// All terms share one plan so at most one spelling correction is
-		// permitted. Any terms are independent alternatives.
-		if len(ordinary) > 1 && a.KeywordMode != "any" {
-			ordinary = []string{strings.Join(ordinary, " ")}
-		} else if a.KeywordMode == "any" {
-			ordinary = groupAnySynonyms(ordinary)
-		}
-		for i, word := range ordinary {
-			concepts, corrections, explicit := buildSearchMatchingPlan(word)
-			if len(concepts) == 0 {
-				concepts = [][]string{{word}}
-			}
-			raw := marshalSearchConcepts(concepts, explicit, a.KeywordMode != "any")
-			plan := bind(raw)
-			score := "craftsky_search_score(search_fields,search_weights,search_english," + plan + "::jsonb)"
-			reliable = append(reliable, score+" IS NOT NULL")
-			if len(corrections) > 0 {
-				data, _ := json.Marshal(corrections)
-				dictionary, _ := json.Marshal(searchEquivalenceGroups)
-				plans := correctionPlansSQL(plan, bind(data), bind(dictionary))
-				score = "coalesce(" + score + ", (SELECT max(craftsky_search_score(search_fields,search_weights,search_english,alternative)) FROM unnest(ARRAY(WITH " + plans + " SELECT plan FROM correction_plans)) alternative))"
-				if sort == "relevant" {
-					alias := fmt.Sprintf("term_score_%d", i)
-					computed = append(computed, score+" AS "+alias)
-					score = alias
-				}
-			}
-			tests = append(tests, score+" IS NOT NULL")
-			scores = append(scores, "coalesce("+score+",0)")
+			factor = exactTagFactorSQL(bind(ordinary))
 		}
 		op := " AND "
 		if a.KeywordMode == "any" {
@@ -143,12 +112,11 @@ func (a *AdvancedCriteria) sql(args *[]any, viewer string, now time.Time, sort S
 		}
 		conditions = append(conditions, "("+strings.Join(tests, op)+")")
 		source := "eligible"
-		if len(computed) > 0 {
-			// OFFSET 0 prevents PostgreSQL from inlining the correction
-			// subqueries twice, once for filtering and again for ordering.
-			source = "(SELECT eligible.*, " + strings.Join(computed, ", ") + " FROM eligible OFFSET 0) scored"
+		if sort == "relevant" {
+			// Evaluate each score once for both filtering and ordering.
+			source = "(SELECT * FROM eligible OFFSET 0) scored"
 		}
-		return scope, projection, ", (" + strings.Join(scores, " + ") + ")::double precision * " + factor + " AS relevance, (" + strings.Join(reliable, op) + ")::int AS match_tier FROM " + source + " WHERE " + strings.Join(conditions, " AND ")
+		return scope, projection, ", (" + strings.Join(scores, " + ") + ")::double precision * " + factor + " AS relevance FROM " + source + " WHERE " + strings.Join(conditions, " AND ")
 	}
 	return scope, projection, " FROM eligible WHERE " + strings.Join(conditions, " AND ")
 }

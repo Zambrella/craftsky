@@ -50,19 +50,15 @@ CREATE TABLE atproto_identity_cache (
 // media probes run this package without a source checkout or database fixtures.
 func searchStoreDDL(t *testing.T) string {
 	t.Helper()
-	contents, err := testdb.ReadMigration("000089_search_matching_helpers.up.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
 	projects, err := testdb.ReadMigration("000138_project_update_projection.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ranking, err := testdb.ReadMigration("000150_search_english_phrases.up.sql")
+	ranking, err := testdb.ReadMigration("000151_search_words.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return searchStoreBaseDDL + string(contents) + string(projects) + string(ranking)
+	return searchStoreBaseDDL + string(projects) + string(ranking)
 }
 
 func hashtagSearchTestPool(t *testing.T) *pgxpool.Pool {

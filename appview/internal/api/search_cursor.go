@@ -10,7 +10,7 @@ import (
 	"social.craftsky/appview/internal/projectcatalog"
 )
 
-const submittedSearchVersion = 8
+const submittedSearchVersion = 9
 
 type PopularityCursor struct {
 	RankedAt  time.Time
@@ -32,7 +32,6 @@ type HashtagCursor struct {
 }
 
 type RelevanceCursor struct {
-	Tier      int
 	Kind      string
 	Query     string
 	Score     float64
@@ -215,12 +214,7 @@ func DecodeHashtagSearchCursor(cursor, query string) (HashtagCursor, error) {
 }
 
 func EncodeRelevanceSearchCursor(kind, query string, score float64, createdAt time.Time, uri string) (string, error) {
-	return encodeTieredRelevanceSearchCursor(kind, query, 1, score, createdAt, uri)
-}
-
-func encodeTieredRelevanceSearchCursor(kind, query string, tier int, score float64, createdAt time.Time, uri string) (string, error) {
 	return envelope.EncodeCursor(map[string]any{
-		"tier":           tier,
 		"searchVersion":  submittedSearchVersion,
 		"catalogVersion": projectcatalog.Current.Version,
 		"kind":           kind,
@@ -239,10 +233,6 @@ func DecodeRelevanceSearchCursor(cursor, kind, query string) (RelevanceCursor, e
 	searchVersion, validSearchVersion := numberAsInt(cur["searchVersion"])
 	catalogVersion, validCatalogVersion := numberAsInt(cur["catalogVersion"])
 	if !validSearchVersion || searchVersion != submittedSearchVersion || !validCatalogVersion || catalogVersion != projectcatalog.Current.Version || cur["kind"] != kind || cur["query"] != query {
-		return RelevanceCursor{}, envelope.ErrInvalidCursor
-	}
-	tier, ok := numberAsInt(cur["tier"])
-	if !ok || (tier != 0 && tier != 1) {
 		return RelevanceCursor{}, envelope.ErrInvalidCursor
 	}
 	score, ok := cur["score"].(float64)
@@ -264,7 +254,7 @@ func DecodeRelevanceSearchCursor(cursor, kind, query string) (RelevanceCursor, e
 	if _, err := syntax.ParseATURI(uri); err != nil {
 		return RelevanceCursor{}, envelope.ErrInvalidCursor
 	}
-	return RelevanceCursor{Tier: tier, Kind: kind, Query: query, Score: score, CreatedAt: parsedCreatedAt, URI: uri}, nil
+	return RelevanceCursor{Kind: kind, Query: query, Score: score, CreatedAt: parsedCreatedAt, URI: uri}, nil
 }
 
 func numberAsInt(v any) (int, bool) {
@@ -279,11 +269,4 @@ func numberAsInt(v any) (int, bool) {
 	default:
 		return 0, false
 	}
-}
-
-func (c RelevanceCursor) TierPtr() any {
-	if c.URI == "" {
-		return nil
-	}
-	return c.Tier
 }

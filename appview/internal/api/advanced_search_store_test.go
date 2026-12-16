@@ -90,13 +90,14 @@ func TestAdvancedRollingWindow(t *testing.T) {
 
 func TestAdvancedPositiveMatching(t *testing.T) {
 	pool, store, now := searchFixture(t)
-	want := searchFixturePost(t, pool, false, "corrected", "crochet blanket", nil, now)
+	want := searchFixturePost(t, pool, false, "literal", "crochet blanket", nil, now)
 	searchFixturePost(t, pool, true, "other", "crochet socks", nil, now)
 	for _, tc := range []struct {
 		terms []string
 		want  []string
 	}{
-		{[]string{"crochett", "blanket"}, []string{want}},
+		{[]string{"crochet", "blanket"}, []string{want}},
+		{[]string{"crochett", "blanket"}, nil},
 		{[]string{"crochett", "blankett"}, nil},
 		{[]string{"\"crochett blanket\""}, nil},
 	} {
@@ -231,12 +232,12 @@ func TestAdvancedExclusionOnlyAndMedia(t *testing.T) {
 	}
 }
 
-func TestAdvancedOrderReliable(t *testing.T) {
+func TestAdvancedNoTypoOnNextPage(t *testing.T) {
 	pool, store, now := searchFixture(t)
 	literal := searchFixturePost(t, pool, false, "literal", "crochet", nil, now.Add(-time.Hour))
-	corrected := searchFixturePost(t, pool, false, "correction", "crochett", nil, now)
+	searchFixturePost(t, pool, false, "correction", "crochett", nil, now)
 	req := api.ProjectSearchRequest{Advanced: &api.AdvancedCriteria{Keywords: []string{"crochet"}, Sort: "relevant"}, Sort: "relevant", Limit: 1}
-	assertAdvancedPages(t, store, now, req, []string{literal, corrected})
+	assertAdvancedPages(t, store, now, req, []string{literal})
 }
 
 func assertAdvancedPages(t *testing.T, store *api.SearchStore, now time.Time, req api.ProjectSearchRequest, want []string) {

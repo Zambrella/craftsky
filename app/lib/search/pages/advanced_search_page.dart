@@ -446,7 +446,7 @@ class _BuilderState extends ConsumerState<_Builder> {
           words.add(term);
         }
       }
-      // AppView recognises multi-word synonyms in the submitted order.
+      // Preserve keyword order when reopening a search.
       if (words.isNotEmpty) {
         final terms = words.toList();
         if (entry.key == 'excludedKeywords') terms.sort();

@@ -165,7 +165,7 @@
 		const a = $state.snapshot(draft);
 		inputs.forEach(({ words, tags }, i) => {
 			const parts = terms(text[i]);
-			// AppView recognises multi-word synonyms in the submitted order.
+			// Preserve keyword order when reopening a search.
 			const plain = parts.filter((term) => !term.startsWith('#'));
 			if (words === 'excludedKeywords') plain.sort();
 			const hashtags = [

@@ -141,7 +141,7 @@ func decodeAdvanced(raw []byte) (*AdvancedCriteria, error) {
 				unique = append(unique, v)
 			}
 		}
-		// Preserve adjacent terms such as "work in progress" for the matcher.
+		// Preserve the submitted chip order when reopening a search.
 		if list != &a.Keywords {
 			slices.Sort(unique)
 		}
@@ -168,33 +168,11 @@ func (a *AdvancedCriteria) splitKeywords() (ordinary, phrases []string) {
 	return ordinary, phrases
 }
 
-// Recent searches retain the submitted keywords for replay. Hash interchangeable
-// orders together, except where changing the order changes a recognised alias
-// (for example "work in progress" versus "in progress work").
+// Preserve input order for replay but deduplicate equivalent searches.
 func (a AdvancedCriteria) recentIdentity() ([]byte, error) {
-	var concepts []string
-	if a.KeywordMode != "any" {
-		ordinary, _ := a.splitKeywords()
-		plan, _, explicit := buildSearchMatchingPlan(strings.Join(ordinary, " "))
-		if slices.ContainsFunc(plan, func(group []string) bool { return len(group) > 1 }) {
-			// Keep every concept, including independent words left after
-			// the matcher collapses multiple aliases for the same concept.
-			for i, alternatives := range plan {
-				if len(explicit[i]) > 1 {
-					concepts = append(concepts, strings.Join(explicit[i], "|"))
-					continue
-				}
-				concepts = append(concepts, alternatives[0])
-			}
-			slices.Sort(concepts)
-		}
-	}
 	a.Keywords = slices.Clone(a.Keywords)
 	slices.Sort(a.Keywords)
-	return json.Marshal(struct {
-		AdvancedCriteria
-		Concepts []string `json:"concepts,omitempty"`
-	}{a, concepts})
+	return json.Marshal(a)
 }
 
 // encoding/json also matches case-insensitively. Links must use the same

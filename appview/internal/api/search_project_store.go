@@ -100,10 +100,10 @@ func (s *SearchStore) searchProjectsObserved(
 		if err != nil {
 			return nil, "", err
 		}
-		args = append(args, cur.Tier, cur.ScorePtr(), cur.CreatedAtPtr(), cur.URIPtr())
-		cursorWhere = `AND ($18::double precision IS NULL OR (match_tier,relevance,` + sortTime + `,p.uri) < ($17::int,$18::double precision,$19::timestamptz,$20::text))`
-		scoreColumn = "relevance, match_tier"
-		orderBy = `ORDER BY match_tier DESC, relevance DESC, ` + sortTime + ` DESC, p.uri DESC`
+		args = append(args, cur.ScorePtr(), cur.CreatedAtPtr(), cur.URIPtr())
+		cursorWhere = `AND ($17::double precision IS NULL OR (relevance,` + sortTime + `,p.uri) < ($17::double precision,$18::timestamptz,$19::text))`
+		scoreColumn = "relevance"
+		orderBy = `ORDER BY relevance DESC, ` + sortTime + ` DESC, p.uri DESC`
 	case SearchSortPopular:
 		cur, err := DecodePopularityCursor(req.Cursor)
 		if err != nil {
@@ -203,16 +203,8 @@ func (s *SearchStore) searchProjectsObserved(
 	}
 	defer rows.Close()
 	out := make([]SearchPostRow, 0, req.Limit)
-	var lastTier int
 	for rows.Next() {
-		var tier *int
-		if req.Sort == "relevant" {
-			tier = new(int)
-		}
-		row, scanErr := scanPostRowWithScoreAndTier(rows, tier)
-		if tier != nil && len(out) < req.Limit {
-			lastTier = *tier
-		}
+		row, scanErr := scanPostRowWithExtraScore(rows)
 		if scanErr != nil {
 			return nil, "", scanErr
 		}
@@ -231,7 +223,7 @@ func (s *SearchStore) searchProjectsObserved(
 		cursorTime = last.Post.CreatedAt
 	}
 	if req.Sort == "relevant" {
-		next, err := encodeTieredRelevanceSearchCursor("advanced", "", lastTier, last.Score, cursorTime, last.Post.URI)
+		next, err := EncodeRelevanceSearchCursor("advanced", "", last.Score, cursorTime, last.Post.URI)
 		return out, next, err
 	}
 	if req.Sort == SearchSortPopular {

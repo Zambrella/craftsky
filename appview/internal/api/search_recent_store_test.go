@@ -240,19 +240,19 @@ func TestAdvancedRecentKeywordIdentity(t *testing.T) {
 	}
 	ordered := save(`"work","in","progress","blue"`)
 	if save(`"sweater","jumper"`).PayloadHash != save(`"jumper","sweater"`).PayloadHash {
-		t.Error("explicit synonyms should share history")
+		t.Error("reordered words should share history")
 	}
 	if ordered.PayloadHash != save(`"blue","work","in","progress"`).PayloadHash {
 		t.Error("equivalent searches should share a history entry")
 	}
-	if ordered.PayloadHash == save(`"in","progress","work","blue"`).PayloadHash {
-		t.Error("a search matching WIP must be distinct from four independent words")
+	if ordered.PayloadHash != save(`"in","progress","work","blue"`).PayloadHash {
+		t.Error("reordering independent terms should preserve history identity")
 	}
 	if save(`"blue","scarf"`).PayloadHash != save(`"scarf","blue"`).PayloadHash {
 		t.Error("independent words should be interchangeable")
 	}
-	if save(`"wip","work","in","progress"`).PayloadHash == save(`"wip","in","progress","work"`).PayloadHash {
-		t.Error("two names for one concept must differ from WIP plus three independent words")
+	if save(`"wip","work","in","progress"`).PayloadHash != save(`"wip","in","progress","work"`).PayloadHash {
+		t.Error("WIP is an independent term")
 	}
 	first := recentReq(t, `{"type":"advanced","displayLabel":"Any","payload":{"v":1,"keywordMode":"any","keywords":["work","in","progress"]}}`)
 	second := recentReq(t, `{"type":"advanced","displayLabel":"Any","payload":{"v":1,"keywordMode":"any","keywords":["in","progress","work"]}}`)
@@ -266,7 +266,7 @@ func TestAdvancedRecentKeywordOrder(t *testing.T) {
 	pool, store, now := searchFixture(t)
 	seedCommandOwners(t, pool, now, "did:plc:author")
 	ctx := ownerlifecycle.WithExpectedGeneration(context.Background(), 1)
-	uri := searchFixturePost(t, pool, false, "in-progress", "Blue WIP", nil, now)
+	uri := searchFixturePost(t, pool, false, "in-progress", "Blue progress in my work", nil, now)
 	saved, err := store.SaveRecentSearch(ctx, "did:plc:author", ordered, now)
 	if err != nil {
 		t.Fatal(err)
@@ -280,6 +280,6 @@ func TestAdvancedRecentKeywordOrder(t *testing.T) {
 	}
 	rows, _, err := store.SearchProjects(ctx, api.ProjectSearchRequest{Advanced: &a, Sort: "relevant", Limit: 20}, now)
 	if err != nil || !slices.Equal(searchURIs(rows), []string{uri}) {
-		t.Fatalf("restoring search should match WIP: %v, %v", searchURIs(rows), err)
+		t.Fatalf("restoring search should match independent words: %v, %v", searchURIs(rows), err)
 	}
 }

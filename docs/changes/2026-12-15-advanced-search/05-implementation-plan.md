@@ -142,3 +142,11 @@ Run UT-001 / ASM-004 for IR-015 with English, non-English, quoted and excluded c
 - IR-016 missed “stocking and stich” in one order. Candidate validation and ranking now carry a single corrected independent word through the All fallback. Both orders passed on one-row pages. Two errors, inferred synonyms and strict quotes did not trigger that fallback.
 - Local migration and AppView restart succeeded. Five public searches returned HTTP 200 across nine pages with no overlap. The named expression “stocking stitch” also matches stockinette, so reversing the words can still change the overall result set. No client changes, installed-client checks or production operations.
 - 136 top-level tests passed for Search, Advanced and Recent across AppView API and DB packages. Go vet, formatting, diff checks and all 19 docs tests passed.
+
+## 16 December — Option A supersedes automatic matching
+
+UT-001 and IT-003 (RULE-002, ASM-004) cover independent words without spelling correction or inferred synonyms. IT-008 (FR-008) covers ranking and pagination. UT-005 covers equivalent recent searches. Keep stemming, explicit quotes, exclusions, tags and structured catalogue labels and aliases.
+
+The regression tests initially returned crochet for crochett and expanded WIP in both directions. After removing the candidate queries and equivalence groups, the matching cases pass. Relevance uses weighted scores and stable time/URI ties with revision 9 cursors. The new scorer in migration 151 leaves the previous SQL helpers available to the old binary during rollout. Recent entries preserve the original input order and deduplicate reordered words.
+
+137 top-level search, advanced, recent and catalogue tests passed, including migration rollback and reapplication. The final score reuse change also passed 32 targeted cases and a temporary local store benchmark. Five local API searches returned HTTP 200 across nine pages with no overlap. Go vet, formatting, catalogue generation checks and documentation checks passed. The two client edits only update comments. No production operations.

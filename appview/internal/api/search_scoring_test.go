@@ -11,7 +11,7 @@ import (
 	"social.craftsky/appview/internal/api"
 )
 
-func TestAdvancedCorrectionOnlyDiscountsTheMisspelledTerm(t *testing.T) {
+func TestAdvancedScoresOnlyMatchingWords(t *testing.T) {
 	pool, store, now := searchFixture(t)
 	exact := searchFixturePost(t, pool, false, "exact", "blue scarf", nil, now.Add(-time.Hour))
 	corrected := searchFixturePost(t, pool, false, "corrected", "blue scarp", nil, now)
@@ -22,25 +22,24 @@ func TestAdvancedCorrectionOnlyDiscountsTheMisspelledTerm(t *testing.T) {
 			Sort:     "relevant", Limit: 10,
 		}
 		rows, _, err := store.SearchProjects(context.Background(), req, now)
-		want := []string{exact, corrected}
+		want := []string{exact}
 		if mode == "any" {
-			want = append(want, one)
+			want = append(want, one, corrected)
 		}
 		if err != nil || !slices.Equal(searchURIs(rows), want) {
 			t.Fatalf("%s: got %v, %v", mode, searchURIs(rows), err)
 		}
-		// Keep full credit for blue and half credit for the corrected scarf.
-		if math.Abs(rows[1].Score-0.75*rows[0].Score) > 1e-6 {
-			t.Errorf("%s: exact %f, corrected %f", mode, rows[0].Score, rows[1].Score)
+		if mode == "any" && (rows[1].Score != rows[2].Score || rows[1].Score != rows[0].Score/2) {
+			t.Error("Any must credit only blue")
 		}
 	}
 	rows, _ := submittedSearch(t, store, false, "blue scarf", 10, "", now)
-	if len(rows) != 2 || math.Abs(rows[1].Score-0.75*rows[0].Score) > 1e-6 {
-		t.Errorf("submitted search correction scores: %v", rows)
+	if len(rows) != 1 || rows[0].Post.URI != exact {
+		t.Errorf("unexpected match %v", searchURIs(rows))
 	}
 }
 
-func TestSearchLiteralBeatsRepeatedSynonym(t *testing.T) {
+func TestSearchRepetitionWithinLiteralMatches(t *testing.T) {
 	pool, store, now := searchFixture(t)
 	for _, word := range []string{"sweater", "jumper"} {
 		searchFixturePost(t, pool, false, word, word, nil, now)
@@ -48,14 +47,14 @@ func TestSearchLiteralBeatsRepeatedSynonym(t *testing.T) {
 	}
 	for _, word := range []string{"sweater", "jumper"} {
 		rows, _ := submittedSearch(t, store, false, word, 10, "", now)
-		if len(rows) != 4 || rows[1].Post.Text != word || rows[1].Score <= rows[2].Score ||
+		if len(rows) != 2 || rows[1].Post.Text != word ||
 			rows[0].Score <= rows[1].Score || rows[0].Score >= 1.2*rows[1].Score {
-			t.Errorf("literal %s should outrank even a repeated synonym: %v", word, rows)
+			t.Errorf("literal %s should only match the submitted word: %v", word, rows)
 		}
 	}
 }
 
-func TestSearchBothSynonymsExplicit(t *testing.T) {
+func TestSearchExplicitAlternativesRequireAny(t *testing.T) {
 	pool, store, now := searchFixture(t)
 	for _, word := range []string{"jumper", "sweater"} {
 		searchFixturePost(t, pool, false, word, word, nil, now)
@@ -67,13 +66,19 @@ func TestSearchBothSynonymsExplicit(t *testing.T) {
 			}
 		}
 		rows, _ := submittedSearch(t, store, false, strings.Join(words, " "), 10, "", now)
-		check(rows)
+		if len(rows) != 0 {
+			t.Fatal("submitted search requires both words")
+		}
 		for _, mode := range []string{"all", "any"} {
 			rows, _, err := store.SearchProjects(context.Background(), api.ProjectSearchRequest{Advanced: &api.AdvancedCriteria{Keywords: words, KeywordMode: mode}, Sort: "relevant", Limit: 10}, now)
 			if err != nil {
 				t.Fatal(err)
 			}
-			check(rows)
+			if mode == "any" {
+				check(rows)
+			} else if len(rows) != 0 {
+				t.Fatal("All requires both words")
+			}
 		}
 	}
 }

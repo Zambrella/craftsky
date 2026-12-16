@@ -80,3 +80,28 @@ func TestSearchEnglishPhrasesMigrationUpDownUp(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchWordsMigrationUpDownUp(t *testing.T) {
+	pool := testdb.WithSchema(t, "")
+	ctx := t.Context()
+	for _, direction := range []string{"up", "down", "up"} {
+		if err := testdb.ApplyMigrations(ctx, pool, "000151_search_words."+direction+".sql"); err != nil {
+			t.Fatal(err)
+		}
+		if direction == "down" {
+			continue
+		}
+		for _, tc := range []struct {
+			term  string
+			match bool
+		}{{"socks", true}, {"sock", true}, {"sockx", false}, {"jumper", false}} {
+			var matched bool
+			if err := pool.QueryRow(ctx, `SELECT craftsky_search_words(ARRAY['socks sweater'],ARRAY[1.0]::real[],true,ARRAY[$1::text],false) IS NOT NULL`, tc.term).Scan(&matched); err != nil {
+				t.Fatal(err)
+			}
+			if matched != tc.match {
+				t.Errorf("%s matched %v", tc.term, matched)
+			}
+		}
+	}
+}

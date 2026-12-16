@@ -24,7 +24,7 @@ func searchField(name, sql, weight string, project, vocabulary bool) SearchField
 	return SearchFieldContract{name, sql, "ARRAY[" + sql + "]::text[]", weight, project, vocabulary}
 }
 
-// Preserve list boundaries for multiword equivalents in craftsky_search_score.
+// Separate catalogue tokens before expanding their labels and aliases.
 func searchList(name, values, weight string, project, vocabulary bool) SearchFieldContract {
 	return SearchFieldContract{name, "array_to_string(" + values + ",chr(31))", values, weight, project, vocabulary}
 }

@@ -57,10 +57,6 @@ func scanSearchPostRow(scanner pgx.Row) (SearchPostRow, error) {
 }
 
 func scanPostRowWithExtraScore(scanner pgx.Row) (SearchPostRow, error) {
-	return scanPostRowWithScoreAndTier(scanner, nil)
-}
-
-func scanPostRowWithScoreAndTier(scanner pgx.Row, tier *int) (SearchPostRow, error) {
 	post := &PostRow{}
 	var rawProject *[]byte
 	var score float64
@@ -74,9 +70,6 @@ func scanPostRowWithScoreAndTier(scanner pgx.Row, tier *int) (SearchPostRow, err
 		&post.AuthorDisplayName, &post.AuthorAvatarCID, &post.AuthorAvatarMime,
 		&post.ModerationWarningKind,
 		&score,
-	}
-	if tier != nil {
-		destinations = append(destinations, tier)
 	}
 	err := scanner.Scan(destinations...)
 	if err != nil {

@@ -141,7 +141,7 @@ Apply UI scenarios on Flutter and web wherever the actor is supported. Verify ma
 | AC-016 | BR-002, FR-012, NFR-001 | Copy a submitted search including quoted words, Unicode, hashtags and exclusions. Open it from web to mobile and vice versa. Criteria and sort round-trip and results start at page one. No sender identity, cursor or credentials are included. |
 | AC-017 | FR-012, RULE-005 | A guest can build, edit, run and share a public search. Opening a personal link prompts sign-in and retains the criteria. After sign-in, My posts and People I follow use the recipient's identity. Guests cannot access private history. |
 | AC-018 | NFR-001, NFR-002 | On a stable dataset with tied values, traverse each sort across pages without duplicates or omissions. Changing criteria or sort starts a fresh page. A mismatched cursor is rejected. Resolve relative dates once per run so later pages use the same time window. Rerunning from a link or history resolves the period anew. Check viewer access on every page. |
-| AC-019 | NFR-002 | Compare direct, shared and recent searches for viewers with different access. Ineligible posts stay absent, including in keyword fallback and subsequent pages. Guest opt-outs and existing language rules remain effective. |
+| AC-019 | NFR-002 | Compare direct, shared and recent searches for viewers with different access. Ineligible posts stay absent, including on subsequent pages. Guest opt-outs and existing language rules remain effective. |
 | AC-020 | NFR-003 | Submit malformed, oversized and unsupported criteria through links and direct requests. Return a recoverable error without running a broader query. Inspect diagnostics for unique test terms, raw URLs and private payloads and verify they are absent. |
 
 ## 14. Edge cases
@@ -197,7 +197,7 @@ The user approved ASM-001 through ASM-005 for test design on 15 December 2026.
 | ASM-001 | Allow exclusion-only searches. With no criteria at all, keep Show results disabled. | Changes whether Advanced Search can act as an unrestricted global feed. |
 | ASM-002 | Custom dates include both endpoints in the viewer's local calendar. Last 3 months and Last year are rolling calendar periods. | Boundary results may differ across time zones. |
 | ASM-003 | Media means attached images or video. A link preview or quoted post alone does not count. | Changes classification of embeds and text-only results. |
-| ASM-004 | Preserve existing top-level post eligibility and ordinary positive keyword matching. Exact phrases stay within one searchable field. A hashtag typed in the tag control uses existing tag identity rules. | Changes phrase, reply and hashtag coverage. |
+| ASM-004 | Preserve top-level eligibility, stemming and structured catalogue aliases. Match ordinary words independently without spelling correction or automatic synonyms. Exact phrases stay within one searchable field. A hashtag typed in the tag control uses existing tag identity rules. | Changes phrase, reply and hashtag coverage. |
 | ASM-005 | Opening a link or recent entry runs it immediately. Editing any criteria afterwards requires Show results. Reset restores defaults. | Changes the number of steps to revisit a search. |
 
 ## 21. Open questions

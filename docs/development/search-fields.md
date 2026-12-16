@@ -1,6 +1,6 @@
 # Searchable-field contract
 
-Contract revision **8**. Application taxonomy **catalog-v1.json**, version **8**.
+Contract revision **9**. Application taxonomy **catalog-v1.json**, version **8**.
 
 `appview/internal/api/search_fields.go` is the executable keyword allowlist;
 `appview/internal/projectcatalog/catalog-v1.json` supplies stable values, labels,
@@ -14,27 +14,18 @@ mixing rankings. Records retain their original values and require no rewrite.
 
 For submitted and advanced keyword searches, multiply relevance by 1.25 once
 when an ordinary query word exactly matches an indexed hashtag, ignoring case.
-Repeated tags do not stack. The factor leaves non-matches, correction tiers,
-publication order and popularity unchanged.
+Repeated tags do not stack. The bonus does not affect chronological or
+popularity sorting.
 
-Each search concept earns its strongest field score. One occurrence earns
-0.1 times the field weight. Repetition adds progressively less, with a total
-bonus below 20%. A catalogue synonym earns 80% of the equivalent typed
-expression's score. Spelling correction halves the affected concept's
-credit and leaves the other terms intact, including in Any mode.
-Matches that require a correction still sort after reliable matches.
-
-When both spellings of a synonym are entered, each earns full credit and
-the concept scores once. Multiword equivalents must occur in one value
-with every word present, including short words such as “in”. On English
-posts, `wip` matches “works in progress” and rejects “works on progress”.
-Advanced All also accepts the individual words of a typed expression
-across fields.
-This fallback earns 80% of their average score and remains available for
-one spelling correction, with the usual half credit for the corrected
-concept. Quoted phrases and inferred equivalents do not use the fallback.
-Exclusions check authored text and
-canonical English catalogue labels without expanding aliases or parents.
+Each distinct ordinary word earns its strongest field score. One occurrence
+earns 0.1 times the field weight. Repetition adds progressively less, with
+a total bonus below 20%. Matching ignores case and supports English word
+forms on English posts. Search does not correct spelling, infer phrases or
+expand keywords into synonyms. For example, `WIP` and `work in progress`
+are independent searches in captions. In Advanced Search use Any with
+`WIP "work in progress"` to request both explicitly. Exclusions check
+authored text and canonical English catalogue labels without expanding
+aliases or parents.
 
 Each quoted phrase earns 0.15 times the strongest matching field weight,
 once. The words must be consecutive and in order within a single value.
@@ -85,11 +76,11 @@ self-drafted field with the weights above.
 
 Vocabulary fields use English catalog labels, aliases, and ancestor labels.
 Thus a cardigan is also searchable as a sweater, while an unspecified sweater
-does not acquire a cardigan label. Equivalence groups are explicit; no fuzzy
-merging of pattern identities or rewriting of authored metadata takes place.
+does not acquire a cardigan label. These aliases apply only to structured
+values. They never rewrite authored metadata.
 Custom item names are keyword searchable. Their authors' selected project type
 sets the browse category.
-Language-aware matching, bounded typo fallback, result tiers, weights, stable
+Language-aware matching, field weights, stable
 tie breaks, and query-bound cursors retain the established search semantics.
 
 ## Advanced Search
@@ -118,9 +109,8 @@ the last selected day. Relative windows use the first page's anchor.
   and negative keywords share a 256-code-point budget. Straight and curly double quotes delimit
   phrases. Both clients send straight quotes for phrase matching and
   preserve positive keyword order in requests, links and recent searches.
-  In All mode this lets `work in progress` also match `WIP`. Any mode
-  evaluates each term independently. History groups equivalent keyword
-  orders while retaining distinct catalogue matches.
+  Unquoted words match independently. History groups reordered terms
+  while preserving word order within quoted phrases.
   The editor defaults to All terms and splits #tags from words.
   It sends hashtagMode=all for included tags in All mode. Any sets each
   active mode to any. Both modes explicitly set to any combine the two
@@ -141,8 +131,8 @@ the last selected day. Relative windows use the first page's anchor.
 Advanced Search runs with PostgreSQL JIT disabled inside a read-only
 transaction. Only Most popular aggregates engagement before pagination.
 All sorts fetch counts and viewer state for the returned page through
-the normal post response path. Migration `000150_search_english_phrases`
-updates the scoring function without changing stored posts.
+the normal post response path. Migration `000151_search_words`
+adds the word scorer without changing stored posts.
 
 See [the Go criteria decoder](../../appview/internal/api/advanced_search.go)
 for accepted values and [the scenario set](../changes/2026-12-15-advanced-search/02-acceptance-tests.md)
@@ -199,7 +189,7 @@ same entry when combined. Keyword requests remain text-only.
 The primary/additional crafts are also used for grouped tag discovery. Public
 records contain no private project-management state.
 
-Eligibility is applied before matching and typo candidates. Existing media,
+Eligibility is applied before matching. Existing media,
 moderation, owner lifecycle, block/mute, and content-language restrictions on
 each search surface remain in force. No business/subscription boost is added.
 Timeline ordering remains chronological and independent of search relevance.
