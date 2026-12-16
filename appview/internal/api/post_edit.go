@@ -74,7 +74,7 @@ func CommandEditPostHandler(store postAuthorReader, commands AddressedPutCommand
 			return
 		}
 		for field := range input.Changes {
-			if field != "text" && field != "sponsored" && field != "langs" && field != "facets" && field != "project" && field != "images" && field != "embed" {
+			if field != "text" && field != "sponsored" && field != "crafts" && field != "langs" && field != "facets" && field != "project" && field != "images" && field != "embed" {
 				envelope.WriteError(w, 400, "unexpected_field", "unsupported edit field", runID, nil)
 				return
 			}
@@ -115,6 +115,21 @@ func CommandEditPostHandler(store postAuthorReader, commands AddressedPutCommand
 					}
 				}
 				for field, value := range input.Changes {
+					if field == "crafts" {
+						if fields["project"] != nil || fields["reply"] != nil {
+							return nil, &FieldError{Code: "validation_failed", Fields: map[string]string{"crafts": "only regular posts can edit crafts"}}
+						}
+						if string(value) == "null" {
+							delete(fields, field)
+							continue
+						}
+						merged, err := mergePostEditCrafts(fields[field], value)
+						if err != nil {
+							return nil, err
+						}
+						fields[field] = merged
+						continue
+					}
 					if field == "embed" {
 						merged, err := mergePostEditEmbed(fields[field], value)
 						if err != nil {

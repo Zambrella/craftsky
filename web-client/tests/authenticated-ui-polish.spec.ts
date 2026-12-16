@@ -139,25 +139,20 @@ test('compact filter action uses primary colour and Clear all closes with filter
 	await page.goto(
 		'/feed?craft=knitting&sort=popular&status=finished&selfDrafted=true'
 	);
-	const filter = page.getByRole('button', { name: /^Filter projects/ });
-	await expect(filter).toHaveCSS('background-color', 'rgb(21, 53, 214)');
-	await expect(filter).toHaveCSS('color', 'rgb(255, 255, 255)');
-	await testInfo.attach('compact-filter-action', {
-		body: await page.screenshot({
-			animations: 'disabled',
-			timeout: 5000,
-			path: testInfo.outputPath('compact-filter-action.png')
-		}),
-		contentType: 'image/png'
-	});
-	await filter.click();
-	const form = page.getByRole('region', {
-		name: 'Filter Knitting projects',
+	const shortcut = page.getByRole('link', {
+		name: 'Search projects',
 		exact: true
 	});
-	await form.getByRole('button', { name: 'Clear all', exact: true }).click();
-	await expect(form).not.toBeVisible();
-	await expect(page).toHaveURL('/feed?craft=knitting&sort=popular');
+	await expect(shortcut).toBeVisible();
+	await testInfo.attach('compact-search-action', {
+		body: await page.screenshot(),
+		contentType: 'image/png'
+	});
+	await shortcut.click();
+	await page.getByRole('button', { name: 'Clear all filters' }).click();
+	await expect(
+		page.getByRole('button', { name: 'Show results' })
+	).toBeDisabled();
 });
 
 test('jump to top has a circular touch target and respects reduced motion', async ({

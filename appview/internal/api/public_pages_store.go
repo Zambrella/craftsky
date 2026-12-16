@@ -215,7 +215,7 @@ func (s *PublicPageStore) publicPost(row *PostRow, author PublicAuthor) *PublicP
 	if images == nil {
 		images = []PostImageView{}
 	}
-	return &PublicPost{URI: syntax.ATURI(row.URI), CID: syntax.CID(row.CID), Facets: response.Facets, ExternalImport: response.ExternalImport, Tags: nonNilStrings(response.Tags), Langs: nonNilStrings(response.Langs), External: response.External, Rkey: syntax.RecordKey(row.Rkey), Text: row.Text, Author: author, CreatedAt: response.CreatedAt, EditedAt: response.EditedAt, Images: images, Video: response.Video, Project: response.Project, Sponsored: row.Sponsored}
+	return &PublicPost{URI: syntax.ATURI(row.URI), CID: syntax.CID(row.CID), Facets: response.Facets, Crafts: response.Crafts, ExternalImport: response.ExternalImport, Tags: nonNilStrings(response.Tags), Langs: nonNilStrings(response.Langs), External: response.External, Rkey: syntax.RecordKey(row.Rkey), Text: row.Text, Author: author, CreatedAt: response.CreatedAt, EditedAt: response.EditedAt, Images: images, Video: response.Video, Project: response.Project, Sponsored: row.Sponsored}
 }
 
 var publicPostPredicate = strings.ReplaceAll(postVisibleModerationPredicate, "('hide', 'takedown')", "('hide', 'takedown', 'warn')") + guestPostOwnerPredicate

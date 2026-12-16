@@ -20,6 +20,10 @@ class FakeSearchRepository implements SearchRepository {
     this.onSaveRecentSearch,
     this.onDeleteRecentSearch,
   });
+  Future<SearchPostPage> Function(Map<String, String>)? onAdvanced;
+  @override
+  Future<SearchPostPage> searchAdvanced(Map<String, String> parameters) =>
+      onAdvanced!(parameters);
 
   final Future<SearchSuggestions> Function({
     required String q,

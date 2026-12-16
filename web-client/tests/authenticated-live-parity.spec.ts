@@ -121,14 +121,12 @@ test('Home tabs and compact post authors use the native bare glyphs in craft ord
 		await feeds
 			.getByRole('link', { name: 'Punch Needle', exact: true })
 			.click();
-		await page.getByRole('button', { name: 'Filter projects' }).click();
-		const heading = page.getByRole('heading', {
-			name: 'Filter Punch Needle projects'
-		});
-		await expect(heading.locator('.feed-craft-icon')).toHaveCSS(
-			'mask-image',
-			/\/craft_icons\/punch-needle\.svg/
-		);
+		await page
+			.getByRole('link', { name: 'Search projects', exact: true })
+			.click();
+		await expect(
+			page.getByRole('button', { name: /Remove Punch Needle from Crafts/ })
+		).toBeVisible();
 	}
 });
 

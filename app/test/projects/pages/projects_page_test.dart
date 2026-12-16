@@ -41,8 +41,6 @@ import 'package:craftsky_app/shared/widgets/craftsky_skeleton.dart';
 import 'package:craftsky_app/shared/widgets/sort_menu_button.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
 import 'package:craftsky_app/theme/craftsky_card.dart';
-import 'package:craftsky_app/theme/craftsky_floating_action_button.dart';
-import 'package:craftsky_app/theme/craftsky_form_builder_select_fields.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:craftsky_app/theme/form_factor.dart';
 import 'package:dio/dio.dart';
@@ -50,7 +48,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../fakes/auth_session_fakes.dart';
 import '../../fakes/recording_messenger.dart';
@@ -901,7 +898,7 @@ void main() {
     await tester.tap(find.text('Knitting'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('New post'), findsNothing);
-    expect(find.byTooltip('Filters'), findsOneWidget);
+    expect(find.byTooltip('Search projects'), findsOneWidget);
     final sort = find.byType(SortMenuButton<SearchSort>);
     expect(sort, findsOneWidget);
     tester
@@ -1223,7 +1220,7 @@ void main() {
     );
   }
 
-  testWidgets('preferred tabs drive the project query and filter craft', (
+  testWidgets('preferred tabs drive the project query and offer search', (
     tester,
   ) async {
     final gate = Completer<Profile>();
@@ -1310,11 +1307,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quilting'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.widgetWithText(CraftskyFloatingActionButton, 'Filters'),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Filter Quilting projects'), findsOneWidget);
+    expect(find.byTooltip('Search projects'), findsOneWidget);
+    expect(requestedCrafts.last, ProjectOptionCatalogs.quiltingCraftToken);
   });
 
   testWidgets('shows three project post skeletons while initially loading', (
@@ -1351,7 +1345,9 @@ void main() {
     );
   });
 
-  testWidgets('shows Filters as an extended floating action', (tester) async {
+  testWidgets('shows a project search shortcut in place of feed filters', (
+    tester,
+  ) async {
     await _pumpProjects(
       tester,
       FakeProjectRepository(
@@ -1361,17 +1357,10 @@ void main() {
     );
     await pumpUntilFound(
       tester,
-      find.widgetWithText(CraftskyFloatingActionButton, 'Filters'),
-      description: 'the project filters action',
+      find.byTooltip('Search projects'),
+      description: 'the project search shortcut',
     );
-
-    expect(
-      find.widgetWithText(CraftskyFloatingActionButton, 'Filters'),
-      findsOneWidget,
-    );
-    expect(find.widgetWithText(OutlinedButton, 'Filters'), findsNothing);
-    expect(CraftskyIconsBold.filter, PhosphorIconsBold.funnelSimple);
-    expect(find.byIcon(CraftskyIconsBold.filter), findsOneWidget);
+    expect(find.text('Filters'), findsNothing);
   });
 
   testWidgets('project posts offer owner delete and visitor report actions', (
@@ -1443,276 +1432,6 @@ void main() {
     expect(deleted, ['did:plc:alice/project-0']);
     expect(find.text('Project 0'), findsNothing);
     expect(find.text('Project 1'), findsOneWidget);
-  });
-
-  testWidgets('Embroidery filters offer independent method and style', (
-    tester,
-  ) async {
-    await _pumpProjects(
-      tester,
-      FakeProjectRepository(
-        onListProjects: ({required query, limit, cursor}) async =>
-            const PostPage(items: []),
-      ),
-      craftTypes: [
-        ProjectOptionCatalogs.craftTypes.singleWhere(
-          (craft) => craft.value == ProjectOptionCatalogs.embroideryCraftToken,
-        ),
-      ],
-    );
-    await pumpUntilFound(
-      tester,
-      find.text('Filters'),
-      description: 'the project filters action',
-    );
-
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Filter Embroidery projects'), findsOneWidget);
-    expect(find.text('Pattern difficulty'), findsOneWidget);
-    expect(find.text('Materials and style'), findsNothing);
-    expect(find.text('Embroidery method'), findsOneWidget);
-    expect(
-      tester
-          .widget<TextField>(
-            find.byKey(const Key('Embroidery style-search-input')),
-          )
-          .enabled,
-      isTrue,
-    );
-    expect(find.text('Project type'), findsOneWidget);
-    expect(find.text('Project subtype'), findsNothing);
-  });
-
-  testWidgets('Sewing item filters reach the feed and can be removed', (
-    tester,
-  ) async {
-    final requests = <ProjectBrowseQuery>[];
-    await _pumpProjects(
-      tester,
-      FakeProjectRepository(
-        onListProjects: ({required query, limit, cursor}) async {
-          requests.add(query);
-          return const PostPage(items: []);
-        },
-      ),
-      craftTypes: [
-        ProjectOptionCatalogs.craftTypes.singleWhere(
-          (craft) => craft.value == ProjectOptionCatalogs.sewingCraftToken,
-        ),
-      ],
-    );
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
-
-    final typeFilter = find.byKey(const Key('Project type-select-button'));
-    await tester.ensureVisible(typeFilter);
-    await tester.pumpAndSettle();
-    await tester.tap(typeFilter);
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('Project type-search-input')),
-      'Garment',
-    );
-    await tester.pumpAndSettle();
-    final option = find.widgetWithText(CheckboxListTile, 'Garment');
-    await tester.ensureVisible(option);
-    await tester.tap(option);
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('Project type-search-input')),
-      'overalls',
-    );
-    await tester.pumpAndSettle();
-    final dungarees = find.widgetWithText(CheckboxListTile, 'Dungarees');
-    expect(
-      find.descendant(of: dungarees, matching: find.text('Overalls')),
-      findsOneWidget,
-    );
-    await tester.ensureVisible(dungarees);
-    await tester.tap(dungarees);
-    await tester.pumpAndSettle();
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Apply filters'));
-    await tester.pumpAndSettle();
-
-    final chip = find.widgetWithText(InputChip, 'Garment');
-    final subtypeChip = find.widgetWithText(InputChip, 'Garment · Dungarees');
-    expect(chip, findsOneWidget);
-    expect(subtypeChip, findsOneWidget);
-    expect(requests.last.filters.toQueryParameters(), {
-      'projectItem': [
-        'social.craftsky.project.defs#garment',
-        'social.craftsky.project.sewing.defs#dungarees',
-      ],
-    });
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
-    CraftskySearchableMultiSelectInput<String> filter(String label) =>
-        tester.widget(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is CraftskySearchableMultiSelectInput<String> &&
-                widget.label == label,
-          ),
-        );
-    expect(filter('Project type').values, [
-      'social.craftsky.project.defs#garment',
-      'social.craftsky.project.sewing.defs#dungarees',
-    ]);
-    await tester.tap(find.widgetWithText(TextButton, 'Clear all').last);
-    await tester.pumpAndSettle();
-    expect(filter('Project type').values, isEmpty);
-    await tester.tap(find.widgetWithIcon(IconButton, CraftskyIconsBold.close));
-    await tester.pumpAndSettle();
-    tester.widget<InputChip>(chip).onDeleted!();
-    await tester.pumpAndSettle();
-    expect(chip, findsNothing);
-    expect(requests.last.filters.toQueryParameters(), {
-      'projectItem': ['social.craftsky.project.sewing.defs#dungarees'],
-    });
-    tester.widget<InputChip>(subtypeChip).onDeleted!();
-    await tester.pumpAndSettle();
-    expect(requests.last.filters.toQueryParameters(), isEmpty);
-  });
-
-  testWidgets('filter sheet orders controls and nests item options', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(800, 1600);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    await _pumpProjects(
-      tester,
-      FakeProjectRepository(
-        onListProjects: ({required query, limit, cursor}) async =>
-            const PostPage(items: []),
-      ),
-    );
-    await pumpUntilFound(
-      tester,
-      find.text('Filters'),
-      description: 'the project filters action',
-    );
-
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
-
-    CraftskySearchableMultiSelectInput<String> itemInput() => tester.widget(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is CraftskySearchableMultiSelectInput<String> &&
-            widget.label == 'Project type',
-      ),
-    );
-    expect(find.byKey(const Key('Status-search-input')), findsOneWidget);
-    expect(find.byType(ExpansionTile), findsNothing);
-    expect(find.text('Pattern details'), findsNothing);
-    expect(find.text('Craft details'), findsNothing);
-    final positions = [
-      for (final label in [
-        'Status',
-        'Pattern difficulty',
-        'Self drafted',
-        'Project type',
-        'Knitting methods',
-      ])
-        tester.getTopLeft(find.text(label)).dy,
-    ];
-    expect(positions, [...positions]..sort());
-    expect(find.text('Project subtype'), findsNothing);
-    for (final input
-        in tester.widgetList<CraftskySearchableMultiSelectInput<String>>(
-          find.byType(CraftskySearchableMultiSelectInput<String>),
-        )) {
-      final labels = input.options
-          .where((option) => option.parentValue == null)
-          .map((option) => option.label)
-          .toList();
-      if (input.label == 'Project type') {
-        expect(labels.removeLast(), 'Other');
-      }
-      expect(labels, [...labels]..sort());
-    }
-
-    await tester.tap(find.byKey(const Key('Project type-select-button')));
-    await tester.pumpAndSettle();
-    final itemOptions = itemInput().options;
-    final nextGroup = itemOptions.indexWhere(
-      (option) => option.parentValue == null,
-      1,
-    );
-    Finder itemTile(int index) =>
-        find.byKey(Key('Project type-option-${itemOptions[index].value}'));
-    final firstGroup = itemTile(0);
-    final firstChild = itemTile(1);
-    final secondGroup = itemTile(nextGroup);
-    final previousChild = itemTile(nextGroup - 1);
-    final panel = find.byKey(const Key('Project type-options-panel'));
-    expect(
-      tester.getTopLeft(firstGroup).dy - tester.getTopLeft(panel).dy,
-      8,
-    );
-    expect(
-      tester.getTopLeft(firstChild).dy,
-      tester.getBottomLeft(firstGroup).dy,
-    );
-    expect(
-      tester.getTopLeft(secondGroup).dy -
-          tester.getBottomLeft(previousChild).dy,
-      6,
-    );
-    expect(
-      itemOptions
-          .where((option) => option.parentValue?.endsWith('#garment') ?? false)
-          .map((option) => option.label),
-      containsAll(['Jumper', 'Coat or jacket']),
-    );
-    final itemSearch = find.byKey(const Key('Project type-search-input'));
-    await tester.enterText(itemSearch, 'costume');
-    await tester.pumpAndSettle();
-    final costume = find.widgetWithText(CheckboxListTile, 'Costume');
-    expect(
-      (tester.widget<CheckboxListTile>(costume).title! as Text)
-          .style
-          ?.fontWeight,
-      FontWeight.bold,
-    );
-    await tester.enterText(itemSearch, 'pullover');
-    await tester.pumpAndSettle();
-    final jumper = find.widgetWithText(CheckboxListTile, 'Jumper');
-    final garment = find.widgetWithText(CheckboxListTile, 'Garment');
-    expect(garment, findsOneWidget);
-    expect(
-      (tester.widget<CheckboxListTile>(garment).title! as Text)
-          .style
-          ?.fontWeight,
-      FontWeight.bold,
-    );
-    expect(
-      (tester.widget<CheckboxListTile>(jumper).title! as Text).style,
-      isNull,
-    );
-    expect(
-      tester.getTopLeft(garment).dx,
-      lessThan(tester.getTopLeft(jumper).dx),
-    );
-    expect(
-      find.descendant(of: jumper, matching: find.text('Pullover')),
-      findsOneWidget,
-    );
-    await tester.ensureVisible(jumper);
-    await tester.tap(jumper);
-    await tester.pumpAndSettle();
-    expect(itemInput().values, [
-      'social.craftsky.project.knitting.defs#pullover',
-    ]);
-    for (final retired in ['Color', 'Design', 'Yarn weight', 'Techniques']) {
-      expect(find.text(retired), findsNothing);
-    }
   });
 
   testWidgets('each active project list refreshes, including empty data', (
@@ -1988,180 +1707,7 @@ void main() {
     expect(find.byTooltip('Back to top'), findsNothing);
   });
 
-  testWidgets('applying a filter returns the project list to the top', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(800, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    final posts = List.generate(20, _post);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          testMemberBrowsingOverride,
-          testDefaultHomeFeedPreferencesOverride,
-          authSessionProvider.overrideWith(SignedOutAuthSession.new),
-          activeLanguagePreferencesProvider.overrideWith(
-            (ref) => const LanguagePreferences(
-              primaryLanguage: 'en',
-              contentLanguages: ['en'],
-            ),
-          ),
-          projectRepositoryProvider.overrideWithValue(
-            FakeProjectRepository(
-              onListProjects: ({required query, limit, cursor}) async =>
-                  PostPage(items: posts),
-            ),
-          ),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.lightThemeData,
-          localizationsDelegates: appLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const HomePage(craft: 'knitting'),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.drag(
-      find.byType(CustomScrollView).first,
-      const Offset(0, -1200),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Project 0'), findsNothing);
-
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CheckboxListTile, 'Self drafted'));
-    await tester.pump();
-    tester
-        .widget<FilledButton>(
-          find.widgetWithText(FilledButton, 'Apply filters'),
-        )
-        .onPressed!();
-    await tester.pumpAndSettle();
-
-    expect(find.text('Project 0'), findsOneWidget);
-
-    await tester.drag(
-      find.byType(CustomScrollView).first,
-      const Offset(0, -1200),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Project 0'), findsNothing);
-
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CheckboxListTile, 'Self drafted'));
-    await tester.pump();
-    tester
-        .widget<FilledButton>(
-          find.widgetWithText(FilledButton, 'Apply filters'),
-        )
-        .onPressed!();
-    await tester.pumpAndSettle();
-
-    expect(find.text('Project 0'), findsOneWidget);
-  });
-
-  testWidgets('each craft retains its own filters and clears independently', (
-    tester,
-  ) async {
-    final queries = <ProjectBrowseQuery>[];
-    await _pumpProjects(
-      tester,
-      FakeProjectRepository(
-        onListProjects: ({required query, limit, cursor}) async {
-          queries.add(query);
-          return PostPage(items: List.generate(20, _post));
-        },
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    Future<void> openFilters({required bool selected}) async {
-      await tester.tap(find.text('Filters'));
-      await tester.pumpAndSettle();
-      final checkbox = find.widgetWithText(CheckboxListTile, 'Self drafted');
-      await tester.ensureVisible(checkbox);
-      await tester.pumpAndSettle();
-      expect(tester.widget<CheckboxListTile>(checkbox).value, selected);
-    }
-
-    Future<void> applyFilters() async {
-      await tester.tap(find.widgetWithText(FilledButton, 'Apply filters'));
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> toggleSelfDrafted() async {
-      await tester.tap(find.widgetWithText(CheckboxListTile, 'Self drafted'));
-      await tester.pump();
-      await applyFilters();
-    }
-
-    Future<void> switchTo(String label) async {
-      await tester.tap(find.text(label));
-      await tester.pumpAndSettle();
-    }
-
-    await openFilters(selected: false);
-    await toggleSelfDrafted();
-    expect(find.widgetWithText(InputChip, 'Self drafted'), findsOneWidget);
-    await switchTo('Crochet');
-    await openFilters(selected: false);
-    await toggleSelfDrafted();
-    final knittingRequests = queries
-        .where(
-          (query) =>
-              query.craftTypes.single ==
-              ProjectOptionCatalogs.knittingCraftToken,
-        )
-        .length;
-
-    await switchTo('Knitting');
-    await openFilters(selected: true);
-    await applyFilters();
-    expect(
-      queries
-          .where(
-            (query) =>
-                query.craftTypes.single ==
-                ProjectOptionCatalogs.knittingCraftToken,
-          )
-          .length,
-      knittingRequests,
-    );
-
-    // Removing a chip only changes the current craft.
-    tester
-        .widget<InputChip>(find.widgetWithText(InputChip, 'Self drafted'))
-        .onDeleted!();
-    await tester.pumpAndSettle();
-    expect(find.byType(InputChip), findsNothing);
-    await switchTo('Crochet');
-    await openFilters(selected: true);
-    await applyFilters();
-    await switchTo('Knitting');
-    await openFilters(selected: false);
-    await toggleSelfDrafted();
-
-    // Clear-all is scoped to the current craft too.
-    await switchTo('Crochet');
-    await tester.tap(find.widgetWithText(TextButton, 'Clear all'));
-    await tester.pumpAndSettle();
-    expect(find.byType(InputChip), findsNothing);
-    await switchTo('Knitting');
-    await openFilters(selected: true);
-    await applyFilters();
-    await switchTo('Crochet');
-    await openFilters(selected: false);
-    await applyFilters();
-  });
-
-  testWidgets('swiping craft tabs updates the filter sheet craft', (
+  testWidgets('swiping craft tabs keeps the project search shortcut', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -2195,11 +1741,7 @@ void main() {
 
     await tester.drag(find.byType(TabBarView), const Offset(-500, 0));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Filter Crochet projects'), findsOneWidget);
-    expect(find.text('Crochet methods'), findsOneWidget);
+    expect(find.byTooltip('Search projects'), findsOneWidget);
   });
 }
 

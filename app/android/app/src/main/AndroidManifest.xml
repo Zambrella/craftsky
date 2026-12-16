@@ -41,6 +41,7 @@
                 <data android:path="/account-deletion/reauth-complete" />
                 <data android:pathPrefix="/posts/" />
                 <data android:pathPrefix="/profiles/" />
+                <data android:path="/search/advanced" />
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

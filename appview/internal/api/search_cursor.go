@@ -10,7 +10,7 @@ import (
 	"social.craftsky/appview/internal/projectcatalog"
 )
 
-const submittedSearchVersion = 4
+const submittedSearchVersion = 5
 
 type PopularityCursor struct {
 	RankedAt  time.Time

@@ -7,6 +7,7 @@ import 'package:craftsky_app/search/models/search_suggestions.dart';
 import 'package:craftsky_app/search/models/top_hashtags.dart';
 
 abstract interface class SearchRepository {
+  Future<SearchPostPage> searchAdvanced(Map<String, String> parameters);
   Future<SearchSuggestions> searchSuggestions({
     required String q,
     List<SearchSuggestionType>? types,

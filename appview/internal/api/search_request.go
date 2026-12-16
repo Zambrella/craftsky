@@ -75,6 +75,7 @@ type HashtagSearchRequest struct {
 }
 
 type ProjectSearchRequest struct {
+	Advanced    *AdvancedCriteria
 	Query       string
 	Sort        SearchSort
 	Limit       int
@@ -185,7 +186,7 @@ func DecodeSaveRecentSearchRequest(r *http.Request) (SaveRecentSearchRequest, er
 		return SaveRecentSearchRequest{}, ErrSearchValidation
 	}
 	req.Type = strings.ToLower(strings.TrimSpace(req.Type))
-	if req.Type != "query" && req.Type != "hashtag" && req.Type != "profile" && req.Type != "post" && req.Type != "project" {
+	if req.Type != "advanced" && req.Type != "query" && req.Type != "hashtag" && req.Type != "profile" && req.Type != "post" && req.Type != "project" {
 		return SaveRecentSearchRequest{}, ErrSearchValidation
 	}
 	req.DisplayLabel = strings.TrimSpace(req.DisplayLabel)
@@ -215,6 +216,8 @@ func normalizeRecentPayload(searchType string, raw json.RawMessage) ([]byte, err
 	var canonical any
 	var err error
 	switch searchType {
+	case "advanced":
+		canonical, err = decodeAdvanced(raw)
 	case "query":
 		canonical, err = normalizeRecentQueryPayload(payload, false)
 	case "hashtag":

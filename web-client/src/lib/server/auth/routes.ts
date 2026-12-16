@@ -47,6 +47,7 @@ const routes: [string, RegExp][] = [
 	['GET', /^\/v1\/search\/hashtags$/],
 	['GET', /^\/v1\/search\/profiles$/],
 	['GET', /^\/v1\/search\/posts$/],
+	['GET', /^\/v1\/search\/advanced$/],
 	['GET', /^\/v1\/search\/projects$/],
 	['GET', /^\/v1\/search\/hashtags\/top$/],
 	['GET', /^\/v1\/search\/recent$/],

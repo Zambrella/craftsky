@@ -210,3 +210,25 @@ func TestSearchStoreDeleteRecentSearchRejectsStaleOwnerGeneration(t *testing.T) 
 		t.Fatalf("recent search rows = %d, want 1", count)
 	}
 }
+
+func TestAdvancedRecentOwner(t *testing.T) {
+	pool, store, now := searchFixture(t)
+	seedMember(t, pool, "did:plc:other")
+	seedCommandOwners(t, pool, now, "did:plc:author")
+	seedCommandOwners(t, pool, now, "did:plc:other")
+	ctx := ownerlifecycle.WithExpectedGeneration(context.Background(), 1)
+	req := recentReq(t, `{"type":"advanced","displayLabel":"My images","payload":{"v":1,"media":"images","author":"me"}}`)
+	row, err := store.SaveRecentSearch(ctx, "did:plc:author", req, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteRecentSearch(ctx, "did:plc:other", row.ID); err != nil {
+		t.Fatal(err)
+	}
+	for did, want := range map[string]int{"did:plc:author": 1, "did:plc:other": 0} {
+		rows, err := store.ListRecentSearches(ctx, did)
+		if err != nil || len(rows) != want {
+			t.Errorf("history size=%d want=%d err=%v", len(rows), want, err)
+		}
+	}
+}

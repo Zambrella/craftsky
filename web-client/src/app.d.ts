@@ -4,6 +4,8 @@ declare global {
 	namespace App {
 		interface PageState {
 			navigationIndex?: number;
+			simpleSearchDraft?: string;
+			advancedFilters?: boolean;
 			projectDetail?: string;
 			photoDetails?: string;
 			videoDetails?: string;

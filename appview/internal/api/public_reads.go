@@ -396,3 +396,12 @@ func (s *PublicPageStore) PublicTagPosts(ctx context.Context, tag string, limit 
 	}
 	return page, nil
 }
+
+func (s *PublicPageStore) PublicAdvanced(ctx context.Context, req ProjectSearchRequest) (*PublicPostPage, error) {
+	ctx = withReadAudience(ctx, GuestAudience)
+	rows, cursor, err := NewSearchStore(s.pool, nil).SearchProjectsWithLanguages(ctx, "", nil, req, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	return s.publicSearchPosts(ctx, rows, cursor)
+}

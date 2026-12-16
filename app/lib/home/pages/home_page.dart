@@ -19,13 +19,9 @@ import 'package:craftsky_app/keys.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/moderation/widgets/report_flow.dart';
 import 'package:craftsky_app/projects/models/project_browse_filters.dart';
-import 'package:craftsky_app/projects/options/project_detail_filters.dart';
-import 'package:craftsky_app/projects/options/project_option.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/providers/project_feed_provider.dart';
-import 'package:craftsky_app/projects/widgets/project_item_select_options.dart';
 import 'package:craftsky_app/router/app_shell_drawer.dart';
-import 'package:craftsky_app/router/responsive_modal_navigation.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/search/models/search_sort.dart';
 import 'package:craftsky_app/shared/browsing/browsing_context.dart';
@@ -41,7 +37,6 @@ import 'package:craftsky_app/theme/craftsky_context_menu.dart';
 import 'package:craftsky_app/theme/craftsky_dialog.dart';
 import 'package:craftsky_app/theme/craftsky_divider.dart';
 import 'package:craftsky_app/theme/craftsky_floating_action_button.dart';
-import 'package:craftsky_app/theme/craftsky_form_builder_select_fields.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:craftsky_app/theme/form_factor.dart';
 import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
@@ -52,8 +47,6 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-
-part 'project_filter_sheet.dart';
 
 class HomePage extends ConsumerStatefulWidget {
   const new({this.craft, this.source, super.key});
@@ -81,7 +74,6 @@ class _HomePageState extends ConsumerState<HomePage>
   var _hasShownVisibleFeeds = false;
   final _sorts = <String, SearchSort>{};
   SearchSort _sortFor(String id) => _sorts[id] ?? SearchSort.chronological;
-  final _craftFilters = <String, ProjectBrowseFilters>{};
   var _isPastScrollThreshold = false;
 
   @override
@@ -287,15 +279,10 @@ class _HomePageState extends ConsumerState<HomePage>
             false);
     ref.listen(feedReselectProvider, (_, _) => unawaited(_reselectHome()));
     return Scaffold(
-      floatingActionButton: activeFeed.supportsFilters
-          ? CraftskyFloatingActionButton.extended(
-              tooltip: l10n.projectsFilterAction,
-              onPressed: _openFilters,
-              icon: const Icon(CraftskyIconsBold.adjustments),
-              label: Text(l10n.projectsFilterAction),
-            )
-          : !ref.watch(isGuestBrowsingProvider) &&
-                FormFactor.fromWidth(MediaQuery.sizeOf(context).width).isSmall
+      floatingActionButton:
+          !activeFeed.supportsFilters &&
+              !ref.watch(isGuestBrowsingProvider) &&
+              FormFactor.fromWidth(MediaQuery.sizeOf(context).width).isSmall
           ? Builder(
               builder: (buttonContext) => CraftskyFloatingActionButton.extended(
                 key: keys.feed.compose,
@@ -319,6 +306,13 @@ class _HomePageState extends ConsumerState<HomePage>
           _showingHiddenFeed ? homeFeedLabel(activeFeed, l10n) : l10n.homeTitle,
         ),
         actions: [
+          if (activeFeed.supportsFilters)
+            IconButton(
+              tooltip: 'Search projects',
+              icon: const Icon(CraftskyIcons.search),
+              onPressed: () =>
+                  AdvancedSearchRoute(craft: activeCraft).push<void>(context),
+            ),
           if (activeFeed.supportsSort)
             Padding(
               padding: EdgeInsetsDirectional.only(end: spacing.sp4),
@@ -403,17 +397,7 @@ class _HomePageState extends ConsumerState<HomePage>
       key: key,
       craftType: craft,
       controller: _controllerFor(feed.id),
-      filters: _filtersFor(craft),
       sort: _sortFor(feed.id),
-      onRemoveFilter: (family, value) => _setFilters(
-        craft,
-        ProjectDetailFilters.retainCompatibleSelections(
-          craft,
-          _filtersFor(craft),
-          _filtersFor(craft).withoutValue(family, value),
-        ),
-      ),
-      onClearFilters: () => _setFilters(craft, const ProjectBrowseFilters()),
     );
   }
 
@@ -421,7 +405,6 @@ class _HomePageState extends ConsumerState<HomePage>
     final craft = feed.craftType!;
     return ProjectBrowseQuery(
       craftTypes: craft.isEmpty ? [] : [craft],
-      filters: _filtersFor(craft),
       sort: _sortFor(feed.id),
     );
   }
@@ -537,19 +520,6 @@ class _HomePageState extends ConsumerState<HomePage>
     );
   }
 
-  ProjectBrowseFilters _filtersFor(String craftType) =>
-      _craftFilters[craftType] ?? const ProjectBrowseFilters();
-
-  void _setFilters(String craftType, ProjectBrowseFilters filters) {
-    if (filters == _filtersFor(craftType)) return;
-    final controller = _controllerFor(HomeFeedDefinition.projectId(craftType));
-    setState(() => _craftFilters[craftType] = filters);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !controller.hasClients) return;
-      controller.jumpTo(0);
-    });
-  }
-
   void _setSort(String id, SearchSort sort) {
     if (sort == _sortFor(id)) return;
     final controller = _controllerFor(id);
@@ -557,22 +527,6 @@ class _HomePageState extends ConsumerState<HomePage>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && controller.hasClients) controller.jumpTo(0);
     });
-  }
-
-  Future<void> _openFilters() async {
-    final craftType = _activeFeed.craftType;
-    if (craftType == null) return;
-    final filters = await responsiveModalNavigator(context)
-        .push<ProjectBrowseFilters>(
-          FullscreenModalRoute<ProjectBrowseFilters>(
-            builder: (_) => _ProjectFilterSheet(
-              craftType: craftType,
-              initialFilters: _filtersFor(craftType),
-            ),
-          ),
-        );
-    if (filters == null || !mounted) return;
-    _setFilters(craftType, filters);
   }
 
   List<SortMenuOption<SearchSort>> _sortOptions(AppLocalizations l10n) => [
@@ -700,22 +654,14 @@ class _HomeFeedTabBar extends StatelessWidget {
 class _ProjectTabScrollView extends ConsumerStatefulWidget {
   const new({
     required this.craftType,
-    required this.filters,
     required this.sort,
     required this.controller,
-    required this.onRemoveFilter,
-    required this.onClearFilters,
     super.key,
   });
 
   final String craftType;
-  final ProjectBrowseFilters filters;
   final SearchSort sort;
   final ScrollController controller;
-  final void Function(ProjectBrowseFilterFamily family, String value)
-  onRemoveFilter;
-  final VoidCallback onClearFilters;
-
   @override
   ConsumerState<_ProjectTabScrollView> createState() =>
       _ProjectTabScrollViewState();
@@ -733,7 +679,6 @@ class _ProjectTabScrollViewState extends ConsumerState<_ProjectTabScrollView>
     super.build(context);
     final query = ProjectBrowseQuery(
       craftTypes: widget.craftType.isEmpty ? [] : [widget.craftType],
-      filters: widget.filters,
       sort: widget.sort,
     );
     final projectFeedAsync = ref.watch(
@@ -750,21 +695,11 @@ class _ProjectTabScrollViewState extends ConsumerState<_ProjectTabScrollView>
         );
       },
       slivers: [
-        SliverToBoxAdapter(
-          child: _ActiveFilterChips(
-            craftType: widget.craftType,
-            filters: widget.filters,
-            onRemove: widget.onRemoveFilter,
-            onClear: widget.onClearFilters,
-          ),
-        ),
         switch (projectFeedAsync) {
           AsyncValue(:final value?) => _ProjectPostSlivers(
             posts: value.items,
             isLoadingMore: projectFeedAsync.isLoading,
             hasLoadMoreError: projectFeedAsync.hasError,
-            hasActiveFilters: widget.filters.toQueryParameters().isNotEmpty,
-            onClearFilters: widget.onClearFilters,
             onNearEnd: () => ref
                 .read(
                   projectFeedProvider(
@@ -800,16 +735,12 @@ class _ProjectPostSlivers extends ConsumerWidget {
     required this.posts,
     required this.isLoadingMore,
     required this.hasLoadMoreError,
-    required this.hasActiveFilters,
-    required this.onClearFilters,
     required this.onNearEnd,
   });
 
   final List<Post> posts;
   final bool isLoadingMore;
   final bool hasLoadMoreError;
-  final bool hasActiveFilters;
-  final VoidCallback onClearFilters;
   final VoidCallback onNearEnd;
 
   @override
@@ -825,8 +756,6 @@ class _ProjectPostSlivers extends ConsumerWidget {
         icon: CraftskyIcons.projects,
         title: l10n.projectsTitle,
         subtitle: l10n.projectsEmpty,
-        actionLabel: hasActiveFilters ? l10n.projectsClearFiltersAction : null,
-        onAction: hasActiveFilters ? onClearFilters : null,
       ),
       isLoadingMore: isLoadingMore,
       hasLoadMoreError: hasLoadMoreError,
@@ -907,147 +836,4 @@ class _ProjectErrorSliver extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ActiveFilterChips extends StatelessWidget {
-  const new({
-    required this.craftType,
-    required this.filters,
-    required this.onRemove,
-    required this.onClear,
-  });
-
-  final String craftType;
-  final ProjectBrowseFilters filters;
-  final void Function(ProjectBrowseFilterFamily family, String value) onRemove;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final spacing =
-        Theme.of(context).extension<SpacingTheme>() ?? const SpacingTheme();
-    final chips = _activeFilters(
-      filters,
-      craftType,
-      l10n.projectsFilterSelfDrafted,
-    );
-    if (chips.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: EdgeInsets.fromLTRB(spacing.sp4, 0, spacing.sp4, spacing.sp2),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Wrap(
-          spacing: spacing.sp2,
-          runSpacing: spacing.sp2,
-          children: [
-            for (final chip in chips)
-              InputChip(
-                label: Text(chip.label),
-                onDeleted: () => onRemove(chip.family, chip.value),
-              ),
-            TextButton(
-              onPressed: onClear,
-              child: Text(l10n.projectsClearFiltersAction),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterChipData {
-  const new({
-    required this.family,
-    required this.value,
-    required this.label,
-  });
-
-  final ProjectBrowseFilterFamily family;
-  final String value;
-  final String label;
-}
-
-List<_FilterChipData> _activeFilters(
-  ProjectBrowseFilters filters,
-  String craftType,
-  String selfDraftedLabel,
-) => [
-  for (final value in filters.status)
-    _FilterChipData(
-      family: ProjectBrowseFilterFamily.status,
-      value: value,
-      label: _optionLabel(ProjectOptionCatalogs.statuses, value),
-    ),
-  for (final value in filters.patternDifficulty)
-    _FilterChipData(
-      family: ProjectBrowseFilterFamily.patternDifficulty,
-      value: value,
-      label: _optionLabel(ProjectOptionCatalogs.patternDifficulties, value),
-    ),
-  if (filters.selfDrafted)
-    _FilterChipData(
-      family: ProjectBrowseFilterFamily.selfDrafted,
-      value: 'true',
-      label: selfDraftedLabel,
-    ),
-  for (final value in filters.color)
-    _FilterChipData(
-      family: ProjectBrowseFilterFamily.color,
-      value: value,
-      label: _optionLabel(ProjectOptionCatalogs.colours, value),
-    ),
-  for (final value in filters.designTag)
-    _FilterChipData(
-      family: ProjectBrowseFilterFamily.designTag,
-      value: value,
-      label: _optionLabel(ProjectOptionCatalogs.designTags, value),
-    ),
-  for (final value in filters.selectedProjectItems)
-    _FilterChipData(
-      family: ProjectBrowseFilterFamily.projectItem,
-      value: value,
-      label: projectItemFilterLabel(
-        projectItemSelectOptions(craftType),
-        value,
-      ),
-    ),
-  for (final value in filters.yarnWeight)
-    _FilterChipData(
-      family: ProjectBrowseFilterFamily.yarnWeight,
-      value: value,
-      label: _optionLabel(ProjectOptionCatalogs.yarnWeights, value),
-    ),
-  for (final value in filters.piecingTechnique)
-    _FilterChipData(
-      family: ProjectBrowseFilterFamily.piecingTechnique,
-      value: value,
-      label: _optionLabel(
-        ProjectOptionCatalogs.quiltingPiecingTechniques,
-        value,
-      ),
-    ),
-  for (final value in filters.quiltingMethod)
-    _FilterChipData(
-      family: ProjectBrowseFilterFamily.quiltingMethod,
-      value: value,
-      label: _optionLabel(ProjectOptionCatalogs.quiltingMethods, value),
-    ),
-  for (final filter in ProjectDetailFilters.forCraft(craftType))
-    for (final value in filters.valuesFor(filter.family))
-      _FilterChipData(
-        family: filter.family,
-        value: value,
-        label: _optionLabel(filter.allOptionsFor(craftType), value),
-      ),
-];
-
-String _optionLabel(Iterable<ProjectOption> options, String value) {
-  for (final option in options) {
-    if (option.value == value) return option.label;
-  }
-  final hash = value.lastIndexOf('#');
-  if (hash >= 0 && hash < value.length - 1) return value.substring(hash + 1);
-  return value;
 }

@@ -26,6 +26,7 @@ void main() {
       '/account-deletion/reauth-complete',
       '/posts/did:plc:alice/first',
       '/profiles/alice.test',
+      '/search/advanced',
     ]) {
       expect(accepts(path), isTrue, reason: path);
     }
@@ -134,6 +135,7 @@ void main() {
           '/account-deletion/reauth-complete',
           '/posts/*',
           '/profiles/*',
+          '/search/advanced',
         ],
       );
     },

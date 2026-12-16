@@ -129,10 +129,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		await audit(page);
 		await page.keyboard.press('Enter');
 		await expect(craft).toBeFocused();
-		await page.goto('/feed/filters?craft=knitting');
+		await page.goto('/search/advanced?craft=knitting');
 		await expect(
-			page.getByRole('button', { name: 'Back to projects' })
-		).toBeFocused();
+			page.getByRole('heading', { name: 'Advanced search' })
+		).toBeVisible();
 		await audit(page);
 		const status = page.getByRole('searchbox', { name: 'Status' });
 		await status.focus();
@@ -153,7 +153,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		await audit(page);
 		await page.keyboard.press('Escape');
 		await expect(status).toBeFocused();
-		await expect(page).toHaveURL(/\/feed\/filters/);
+		await expect(page).toHaveURL(/\/search\/advanced/);
 	});
 }
 

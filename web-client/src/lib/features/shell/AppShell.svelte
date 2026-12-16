@@ -98,12 +98,8 @@
 				navigationDepth +
 					(navigation.type === 'popstate' ? navigation.delta : 1),
 				navigation.type === 'popstate',
-				(/^\/feed(?:\/(?:filters|manage))?\/?$/.test(
-					navigation.from.url.pathname
-				) &&
-					/^\/feed(?:\/(?:filters|manage))?\/?$/.test(
-						navigation.to.url.pathname
-					)) ||
+				(/^\/feed(?:\/manage)?\/?$/.test(navigation.from.url.pathname) &&
+					/^\/feed(?:\/manage)?\/?$/.test(navigation.to.url.pathname)) ||
 					(navigation.from.url.pathname === '/search' &&
 						navigation.to.url.pathname === '/search' &&
 						navigation.from.url.searchParams.get('q') ===
@@ -272,6 +268,7 @@
 			onRelationshipChanged: () => {
 				if (!dead) {
 					pageHistory.invalidate('feed');
+					pageHistory.invalidate('advanced-search');
 					messagesSession.invalidateRelationships();
 				}
 			}
@@ -484,9 +481,20 @@
 	}
 	setContext('craftsky-access', () => subscriptionAccess.confirmed);
 	setContext('craftsky-refresh-access', () => refreshAccess(true));
-	const nav = [
+	let resumeAdvanced = $state(false);
+	afterNavigate(() => {
+		if (page.url.pathname.startsWith('/search'))
+			resumeAdvanced = page.url.pathname === '/search/advanced';
+	});
+	const nav = $derived([
 		['home', 'Home', '/feed'],
-		['search', 'Search', '/search'],
+		[
+			'search',
+			'Search',
+			resumeAdvanced && !page.url.pathname.startsWith('/search')
+				? '/search/advanced?resume=1'
+				: '/search'
+		],
 		['messages', 'Messages', '/messages'],
 		['activity', 'Activity', '/notifications'],
 		['profile', 'Profile', '/profile'],
@@ -494,7 +502,7 @@
 		['scheduled', 'Scheduled', '/scheduled'],
 		['drafts', 'Drafts', '/drafts'],
 		['settings', 'Settings', '/settings']
-	];
+	]);
 	async function boot() {
 		error = '';
 		try {

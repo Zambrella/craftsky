@@ -42,7 +42,7 @@
 		>
 	</section>{/snippet}
 
-{#key ['profile', 'profiles'].includes(section) || (section === 'search' && path[1] !== 'tags') ? page.url.pathname : (section === 'feed' ? '/feed' : page.url.pathname) + page.url.search}
+{#key ['profile', 'profiles'].includes(section) || (section === 'search' && !path[1]) ? page.url.pathname : (section === 'feed' ? '/feed' : page.url.pathname) + page.url.search}
 	{#if isPushURL(page.url)}<p class="empty" role="status">
 			Opening notification…
 		</p>
@@ -53,7 +53,10 @@
 			{api}
 			did={data.session.did}
 			tag={page.url.searchParams.get('tag') || ''}
-		/>{:else if section === 'search'}{#await loadPage(() => import('#lib/features/social/Search.svelte'))}{@render loading()}{:then Module}<Module.default
+		/>{:else if section === 'search' && path[1] === 'advanced'}{#await loadPage(() => import('#lib/features/social/AdvancedSearch.svelte'))}{@render loading()}{:then Module}<Module.default
+				{api}
+				did={data.session.did}
+			/>{:catch}{@render loadError()}{/await}{:else if section === 'search'}{#await loadPage(() => import('#lib/features/social/Search.svelte'))}{@render loading()}{:then Module}<Module.default
 				{api}
 				did={data.session.did}
 			/>{:catch}{@render loadError()}{/await}{:else if section === 'profile' && path[1] === 'edit'}{#await loadPage(() => import('#lib/features/social/ProfileEditor.svelte'))}{@render loading()}{:then Module}<Module.default

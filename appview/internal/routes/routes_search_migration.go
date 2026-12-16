@@ -33,6 +33,7 @@ func registerSearchRoutes(routes searchRouteBundle) {
 	routes.mux.Handle("GET /v1/search/hashtags", routes.middleware.wrap(mustPolicy("GET", "/v1/search/hashtags"), api.SearchHashtagsHandler(routes.searchStore, routes.logger)))
 	routes.mux.Handle("GET /v1/search/profiles", routes.middleware.wrap(mustPolicy("GET", "/v1/search/profiles"), api.SearchProfilesHandler(routes.searchStore, routes.logger)))
 	routes.mux.Handle("GET /v1/search/posts", routes.middleware.wrap(mustPolicy("GET", "/v1/search/posts"), api.SearchPostsHandler(routes.searchStore, routes.handleResolver, routes.logger, routes.languages)))
+	routes.mux.Handle("GET /v1/search/advanced", routes.middleware.wrap(mustPolicy("GET", "/v1/search/advanced"), api.AdvancedSearchHandler(routes.searchStore, routes.handleResolver, routes.logger, routes.languages)))
 	routes.mux.Handle("GET /v1/search/projects", routes.middleware.wrap(mustPolicy("GET", "/v1/search/projects"), api.SearchProjectsHandler(routes.searchStore, routes.handleResolver, routes.logger, routes.languages)))
 	routes.mux.Handle("GET /v1/search/hashtags/top", routes.middleware.wrap(mustPolicy("GET", "/v1/search/hashtags/top"), api.TopHashtagsHandler(routes.searchStore, routes.logger)))
 	routes.mux.Handle("GET /v1/search/recent", routes.middleware.wrap(mustPolicy("GET", "/v1/search/recent"), api.ListRecentSearchesHandler(routes.searchStore, routes.logger)))

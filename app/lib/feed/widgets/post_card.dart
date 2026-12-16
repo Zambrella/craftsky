@@ -549,6 +549,15 @@ class PostCard extends ConsumerWidget {
                         ],
                       ),
                     ),
+                    if (post.project == null &&
+                        (post.crafts?.isNotEmpty ?? false)) ...[
+                      SizedBox(height: spacing.sp2),
+                      CraftBadges(
+                        crafts: [
+                          for (final craft in post.crafts!) craft.craftType,
+                        ],
+                      ),
+                    ],
                     if (post.externalImport?.isInstagram ?? false) ...[
                       SizedBox(height: spacing.sp2),
                       const ImportedPostLabel(),

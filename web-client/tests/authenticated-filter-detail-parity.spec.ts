@@ -31,434 +31,18 @@ test.beforeEach(async ({ context, page }) => {
 		route.fulfill({ json: { items: [] } })
 	);
 });
-test('compact filters show a flat list with searchable nested project types', async ({
+test('native sort sheets preserve craft selection and move to a pointer menu on wide layouts', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 402, height: 874 });
 	await page.goto('/feed?craft=knitting');
-	const open = () =>
-		page.getByRole('button', { name: /^Filter projects/ }).click();
-	await open();
-	const dialog = page.getByRole('region', {
-		name: 'Filter Knitting projects',
-		exact: true
-	});
-	await expect(dialog).toBeVisible();
-	const fields = dialog.locator('.filter-fields > [data-filter]');
-	await expect(fields).toHaveCount(5);
-	expect(
-		await fields.evaluateAll((controls) =>
-			controls.map((control) => control.getAttribute('data-filter'))
-		)
-	).toEqual([
-		'status',
-		'patternDifficulty',
-		'selfDrafted',
-		'projectItem',
-		'knittingMethod'
-	]);
-	await expect(dialog.getByText('Status', { exact: true })).toHaveCount(1);
-	await expect(
-		dialog.getByRole('searchbox', { name: 'Status', exact: true })
-	).toBeVisible();
-	await expect(dialog.locator('summary')).toHaveCount(0);
-	for (const family of ['patternDifficulty', 'projectItem']) {
-		await expect(dialog.locator(`[data-filter="${family}"]`)).toBeVisible();
-	}
-	expect(
-		await dialog.evaluate((x) => ({
-			top: x.getBoundingClientRect().top,
-			height: x.clientHeight,
-			width: x.clientWidth
-		}))
-	).toEqual({ top: 0, height: 874, width: 402 });
-	const type = dialog.getByRole('searchbox', {
-		name: 'Project type',
-		exact: true
-	});
-	await expect(
-		dialog.getByRole('searchbox', { name: 'Project subtype', exact: true })
-	).toHaveCount(0);
-	await expect(type).toHaveCSS('border-top-width', '0px');
-	await expect(type).toHaveCSS('box-shadow', 'none');
-	const choices = dialog.getByRole('group', {
-		name: 'Project type options',
-		exact: true
-	});
-	await type.click();
-	const rows = choices.getByRole('checkbox');
-	const garment = choices.getByRole('checkbox', {
-		name: 'Garment',
-		exact: true
-	});
-	await expect(rows.last()).toHaveAccessibleName('Other');
-	await expect(garment.locator('..')).toHaveCSS('margin-block-start', '6px');
-	await type.fill('garment');
-	await expect(rows.first()).toHaveAccessibleName('Garment');
-	await expect(rows.first().locator('..')).toHaveCSS(
-		'margin-block-start',
-		'0px'
-	);
-	await expect(
-		choices.getByRole('checkbox', { name: 'Jumper', exact: true })
-	).toBeVisible();
-	await page.screenshot({
-		path: test.info().outputPath('native-filter-picker.png')
-	});
-	// Click the option label, as a person does, rather than the checkbox itself.
-	await choices.getByText('Garment', { exact: true }).click();
-	await expect(choices).toHaveCount(0);
-	await expect(type).toBeFocused();
-	await expect(type).toHaveValue('');
-	await type.fill('pullover');
-	await expect(rows).toHaveCount(2);
-	await expect(rows.first()).toHaveAccessibleName('Garment');
-	const jumperOption = rows.last();
-	await expect(jumperOption).toHaveAccessibleName('Jumper');
-	await expect(jumperOption).toHaveAccessibleDescription(
-		'Garment · Jumper Pullover'
-	);
-	expect((await jumperOption.boundingBox())!.x).toBeGreaterThan(
-		(await rows.first().boundingBox())!.x
-	);
-	await expect(rows.first().locator('..')).toHaveCSS('font-weight', '700');
-	await expect(jumperOption.locator('..')).toHaveCSS('font-weight', '400');
-	await expect(jumperOption.locator('..')).toHaveCSS(
-		'margin-block-start',
-		'0px'
-	);
-	await type.press('Enter');
-	const jumper = dialog.getByRole('button', {
-		name: 'Remove Garment · Jumper from Project type',
-		exact: true
-	});
-	await expect(jumper).toBeVisible();
-	await expect(dialog).toBeVisible();
-	await dialog
-		.getByRole('button', {
-			name: 'Remove Garment from Project type',
-			exact: true
-		})
-		.click();
-	await expect(jumper).toBeVisible();
-	await jumper.click();
-	await expect(jumper).toHaveCount(0);
-	const method = dialog.getByRole('searchbox', {
-		name: 'Knitting method',
-		exact: true
-	});
-	const methods = dialog.getByRole('group', {
-		name: 'Knitting method options',
-		exact: true
-	});
-	await method.click();
-	const labels = await methods
-		.getByRole('checkbox')
-		.evaluateAll((options) =>
-			options.map((option) => option.getAttribute('aria-label'))
-		);
-	expect(labels).toEqual(['Hand', 'Loom', 'Machine']);
-	await method.fill('Loom knitting');
-	await expect(methods).toHaveText('Loom');
-	await method.fill('Machine knitting');
-	await expect(methods.getByRole('checkbox')).toHaveCount(1);
-	await expect(
-		methods.getByRole('checkbox', { name: 'Machine' })
-	).toBeVisible();
-	await expect(methods).toHaveText('Machine');
-	await methods.getByRole('checkbox', { name: 'Machine', exact: true }).click();
-	await expect(dialog).toBeVisible();
-	expect(new URL(page.url()).searchParams.has('knittingMethod')).toBe(false);
-	await dialog
-		.getByRole('button', { name: 'Back to projects', exact: true })
-		.click();
-	await open();
-	await expect(type).toHaveValue('');
-	await expect(
-		dialog.getByRole('button', { name: 'Remove Machine from Knitting method' })
-	).toHaveCount(0);
-	expect(
-		await page.evaluate(
-			() => document.documentElement.scrollWidth <= innerWidth
-		)
-	).toBe(true);
-});
-test('embroidery styles can be selected independently and historical selections can be cleared', async ({
-	page
-}) => {
-	const style = 'social.craftsky.project.embroidery.defs#sashiko';
-	await page.goto(
-		`/feed?craft=embroidery&embroideryStyle=${encodeURIComponent(style)}`
-	);
-	await page.getByRole('button', { name: /^Filter projects/ }).click();
-	const dialog = page.getByRole('region', {
-		name: 'Filter Embroidery projects',
-		exact: true
-	});
-	const styleInput = dialog.getByRole('searchbox', {
-		name: 'Embroidery style',
-		exact: true
-	});
-	await expect(styleInput).toBeEnabled();
-	await expect(
-		dialog.getByRole('searchbox', { name: 'Project type', exact: true })
-	).toBeEnabled();
-	await dialog
-		.getByRole('button', { name: 'Remove Sashiko from Embroidery style' })
-		.click();
-	await styleInput.fill('Needlepoint');
-	await dialog
-		.getByRole('checkbox', { name: 'Needlepoint', exact: true })
-		.click();
-	await dialog.getByRole('button', { name: 'Apply filters' }).click();
-	await expect(dialog).toBeHidden();
-	await expect(page).toHaveURL(
-		(url) =>
-			url.searchParams.get('embroideryStyle') ===
-			'social.craftsky.project.embroidery.defs#needlepoint'
-	);
-	const query = new URL(page.url()).searchParams;
-	expect(query.getAll('embroideryStyle')).toEqual([
-		'social.craftsky.project.embroidery.defs#needlepoint'
-	]);
-	expect(query.has('embroideryMethod')).toBe(false);
-});
-test('native selection limit and Clear all apply cleared filters and return to the craft feed', async ({
-	page
-}) => {
-	await page.goto('/feed?craft=knitting&sort=popular&selfDrafted=true');
-	await page.getByRole('button', { name: /^Filter projects/ }).click();
-	const dialog = page.getByRole('region', {
-		name: 'Filter Knitting projects',
-		exact: true
-	});
-	await expect(
-		dialog.getByRole('switch', { name: 'Self drafted' })
-	).toBeChecked();
-	const type = dialog.getByRole('searchbox', {
-		name: 'Project type',
-		exact: true
-	});
-	const choices = dialog.getByRole('group', {
-		name: 'Project type options',
-		exact: true
-	});
-	for (let i = 0; i < 10; i++) {
-		await type.click();
-		await choices.locator('input:not(:checked):not(:disabled)').first().click();
-	}
-	await type.click();
-	await expect(choices.locator('input:checked')).toHaveCount(10);
-	await expect(
-		choices.locator('input:not(:checked):not(:disabled)')
-	).toHaveCount(0);
-	await type.press('Escape');
-	await dialog.getByRole('button', { name: 'Clear all', exact: true }).click();
-	await expect(dialog).not.toBeVisible();
-	await expect(page).toHaveURL('/feed?craft=knitting&sort=popular');
-});
-
-test('project item filters show alternative names in the dropdown', async ({
-	page
-}) => {
-	await page.goto('/feed?craft=sewing');
-	await page
-		.getByRole('button', { name: 'Filter projects', exact: true })
-		.click();
-	const filters = page.getByRole('region', {
-		name: 'Filter Sewing projects',
-		exact: true
-	});
-	const type = filters.getByRole('searchbox', {
-		name: 'Project type',
-		exact: true
-	});
-	await type.fill('costume');
-	await expect(
-		filters
-			.getByRole('checkbox', { name: 'Costume', exact: true })
-			.locator('..')
-	).toHaveCSS('font-weight', '700');
-	await type.fill('home decor');
-	const homeGoods = filters.getByRole('checkbox', {
-		name: 'Home goods',
-		exact: true
-	});
-	await expect(homeGoods).toHaveAccessibleDescription('Home decor');
-	await type.fill('overalls');
-	const dungarees = filters.getByRole('checkbox', {
-		name: 'Dungarees',
-		exact: true
-	});
-	await expect(dungarees).toHaveAccessibleDescription(
-		'Garment · Dungarees Overalls'
-	);
-	await expect(filters.getByText('Overalls', { exact: true })).toBeVisible();
-	await dungarees.click();
-	await expect(
-		filters.getByRole('button', {
-			name: 'Remove Garment · Dungarees from Project type'
-		})
-	).toHaveText('Garment · Dungarees');
-	await type.fill('mending');
-	await expect(
-		filters.getByRole('checkbox', { name: 'Repair', exact: true })
-	).toHaveAccessibleDescription('Alteration and repair · Repair Mending');
-});
-
-test('Sewing item filters apply, reopen and clear through the projects request', async ({
-	page
-}) => {
-	await page.goto(
-		'/feed?craft=sewing&settUnit=ends-per-inch&technique=frenchSeams'
-	);
-	const open = () =>
-		page.getByRole('button', { name: 'Filter projects', exact: true }).click();
-	await expect(page.getByLabel('Filters applied', { exact: true })).toHaveCount(
-		0
-	);
-	await open();
-	const filters = page.getByRole('region', {
-		name: 'Filter Sewing projects',
-		exact: true
-	});
-	await expect(
-		filters.getByRole('searchbox', { name: 'Techniques', exact: true })
-	).toHaveCount(0);
-	const type = filters.getByRole('searchbox', {
-		name: 'Project type',
-		exact: true
-	});
-	await type.fill('Garment');
-	await filters.getByRole('checkbox', { name: 'Garment', exact: true }).click();
-	await type.fill('Tote bag');
-	await filters
-		.getByRole('checkbox', { name: 'Tote bag', exact: true })
-		.click();
-	const request = page.waitForRequest((request) => {
-		const url = new URL(request.url());
-		return (
-			url.pathname === '/api/appview/v1/projects' &&
-			url.searchParams.has('projectItem')
-		);
-	});
-	await filters
-		.getByRole('button', { name: 'Apply filters', exact: true })
-		.click();
-	const query = new URL((await request).url()).searchParams;
-	const items = [
-		'social.craftsky.project.defs#garment',
-		'social.craftsky.project.sewing.defs#tote'
-	];
-	expect(query.getAll('projectItem').sort()).toEqual(items);
-	expect(query.has('projectType')).toBe(false);
-	expect(query.has('projectSubtype')).toBe(false);
-	expect(query.has('settUnit')).toBe(false);
-	expect(query.has('technique')).toBe(false);
-	await expect(
-		page.getByLabel('Filters applied', { exact: true })
-	).toBeVisible();
-	expect(new URL(page.url()).searchParams.getAll('projectItem').sort()).toEqual(
-		items
-	);
-	await open();
-	await expect(
-		filters.getByRole('button', {
-			name: 'Remove Garment from Project type',
-			exact: true
-		})
-	).toBeVisible();
-	await expect(
-		filters.getByRole('button', {
-			name: 'Remove Accessory · Tote bag from Project type',
-			exact: true
-		})
-	).toBeVisible();
-	await filters.getByRole('button', { name: 'Clear all', exact: true }).click();
-	await expect(filters).not.toBeVisible();
-	await expect
-		.poll(() => new URL(page.url()).searchParams.has('projectItem'))
-		.toBe(false);
-});
-
-test('legacy type and subtype filters narrow the results until the item selection is edited', async ({
-	page
-}) => {
-	const typeId = 'social.craftsky.project.defs#garment';
-	const subtypeId = 'social.craftsky.project.knitting.defs#pullover';
-	const accessoryId = 'social.craftsky.project.defs#accessory';
-	const requests: URLSearchParams[] = [];
-	await page.route('**/api/appview/v1/projects*', (route) => {
-		requests.push(new URL(route.request().url()).searchParams);
-		return route.fulfill({ json: { items: [] } });
-	});
-	const legacyQuery = new URLSearchParams({
-		craft: 'knitting',
-		projectType: typeId,
-		projectSubtype: subtypeId
-	});
-	await page.goto(`/feed?${legacyQuery}`);
-	const open = () =>
-		page.getByRole('button', { name: /^Filter projects/ }).click();
-	const dialog = page.getByRole('region', { name: 'Filter Knitting projects' });
-	const apply = () =>
-		dialog.getByRole('button', { name: 'Apply filters' }).click();
-	await open();
-	await expect(
-		dialog.getByRole('button', {
-			name: 'Remove Garment · Jumper from Project type',
-			exact: true
-		})
-	).toBeVisible();
-	await expect(
-		dialog.getByRole('button', {
-			name: 'Remove Garment from Project type',
-			exact: true
-		})
-	).toHaveCount(0);
-	await dialog.getByRole('switch', { name: 'Self drafted' }).check();
-	await apply();
-	await expect(page).toHaveURL(
-		({ searchParams }) =>
-			searchParams.get('selfDrafted') === 'true' &&
-			searchParams.get('projectType') === typeId &&
-			searchParams.get('projectSubtype') === subtypeId &&
-			!searchParams.has('projectItem')
-	);
-	await expect.poll(() => requests.at(-1)?.get('selfDrafted')).toBe('true');
-	const legacy = requests.at(-1)!;
-	expect(legacy.get('projectType')).toBe(typeId);
-	expect(legacy.get('projectSubtype')).toBe(subtypeId);
-	expect(legacy.has('projectItem')).toBe(false);
-
-	await open();
-	await dialog
-		.getByRole('searchbox', { name: 'Project type', exact: true })
-		.fill('Accessory');
-	await dialog
-		.getByRole('checkbox', { name: 'Accessory', exact: true })
-		.click();
-	await apply();
-	await expect(page).toHaveURL((url) => url.searchParams.has('projectItem'));
-	await expect
-		.poll(() => requests.at(-1)?.getAll('projectItem').sort())
-		.toEqual([accessoryId, subtypeId]);
-	expect(requests.at(-1)!.has('projectType')).toBe(false);
-	expect(requests.at(-1)!.has('projectSubtype')).toBe(false);
-});
-
-test('native sort sheets preserve craft filters and move to a pointer menu on wide layouts', async ({
-	page
-}) => {
-	await page.setViewportSize({ width: 402, height: 874 });
-	await page.goto('/feed?craft=knitting&status=finished');
 	await page.getByLabel('Sort projects: Newest', { exact: true }).click();
 	const menu = page.locator('.choice-menu[open] .menu-items');
 	await expect(menu).toHaveCSS('position', 'fixed');
 	await menu.getByRole('link', { name: 'Popular', exact: true }).click();
 	await expect(page).toHaveURL(/sort=popular/);
 	expect(new URL(page.url()).searchParams.get('craft')).toBe('knitting');
-	expect(new URL(page.url()).searchParams.get('status')).toBe('finished');
+	expect(new URL(page.url()).searchParams.has('status')).toBe(false);
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await page.getByLabel('Sort projects: Popular', { exact: true }).click();
 	await expect(menu).toHaveCSS('border-top-left-radius', '14px');
@@ -470,47 +54,332 @@ test('native sort sheets preserve craft filters and move to a pointer menu on wi
 	await expect(page.locator('.choice-menu[open]')).toHaveCount(0);
 });
 
-test('project filters are a content-column route with Back and Forward and no modal history after Apply', async ({
+for (const [craft, fields] of [
+	['knitting', ['Project type', 'Knitting method']],
+	['embroidery', ['Project type', 'Embroidery method', 'Embroidery style']],
+	['sewing', ['Project type']],
+	['spinning', []]
+] as const) {
+	test(
+		'advanced search from ' + craft + ' preserves feed context',
+		async ({ page }) => {
+			await page.setViewportSize({ width: 402, height: 874 });
+			await page.goto('/feed?craft=' + craft);
+			await page
+				.getByRole('link', { name: 'Search projects', exact: true })
+				.click();
+			await expect(
+				page.getByRole('heading', { name: 'Advanced search' })
+			).toBeVisible();
+			await expect(
+				page.getByRole('combobox', { name: 'Post type', exact: true })
+			).toHaveValue('Projects');
+			for (const name of ['Status', 'Pattern difficulty', ...fields]) {
+				await expect(
+					page.getByRole('searchbox', { name, exact: true })
+				).toBeVisible();
+			}
+			if (!fields.length)
+				await expect(
+					page.getByRole('searchbox', { name: 'Project type', exact: true })
+				).toHaveCount(0);
+			await page.goBack();
+			await expect(page).toHaveURL('/feed?craft=' + craft);
+		}
+	);
+}
+test('only explicit submission applies criteria and updates private history', async ({
 	page
 }) => {
-	await page.goto('/feed');
+	const requests: string[] = [];
+	await page.route('**/api/appview/v1/search/advanced*', (route) => {
+		requests.push(new URL(route.request().url()).searchParams.get('criteria')!);
+		return route.fulfill({ json: { items: [] } });
+	});
+	await page.goto('/search/advanced');
+	const show = page.getByRole('button', { name: 'Show results' });
+	await expect(show).toBeDisabled();
 	await page
-		.getByRole('navigation', { name: 'Home feeds' })
-		.getByRole('link', { name: 'Knitting', exact: true })
-		.click();
-	await expect(page).toHaveURL(/craft=.*knitting/);
-	const origin = page.url();
-	// Wait for route navigation, which can outlast the default assertion timeout
-	// when the local Worker is serving the filter route's server data.
-	await Promise.all([
-		page.waitForURL(/\/feed\/filters\?/),
-		page.getByRole('button', { name: 'Filter projects', exact: true }).click()
-	]);
-	const filters = page.getByRole('region', {
-		name: 'Filter Knitting projects',
+		.getByRole('textbox', { name: 'Keywords and hashtags', exact: true })
+		.fill('linen "summer dress" #Summer');
+	await page
+		.getByLabel('Exclude keywords and hashtags', { exact: true })
+		.fill('#gift');
+	await page.getByLabel('Self drafted').check();
+	await expect(
+		page.getByRole('combobox', { name: 'Post type', exact: true })
+	).toHaveValue('Projects');
+	expect(requests).toHaveLength(0);
+	const saved = page.waitForRequest(
+		(request) =>
+			request.url().endsWith('/v1/search/recent') && request.method() === 'POST'
+	);
+	await show.click();
+	expect((await saved).postDataJSON()).toMatchObject({
+		type: 'advanced',
+		payload: { v: 1, excludedHashtags: ['gift'] }
+	});
+	const empty = page.locator('.social-empty');
+	await expect(
+		empty.getByRole('heading', { name: 'No results found' })
+	).toBeVisible();
+	await expect(empty.locator('.empty-icon svg')).toBeVisible();
+	await expect(
+		empty.getByText('Try a different keyword or remove a filter.')
+	).toBeVisible();
+	expect(
+		JSON.parse(Buffer.from(requests[0], 'base64url').toString())
+	).toMatchObject({
+		v: 1,
+		keywords: ['"summer dress"', 'linen'],
+		hashtags: ['summer'],
+		hashtagMode: 'all',
+		excludedHashtags: ['gift'],
+		projectFilters: { selfDrafted: ['true'] }
+	});
+	await page.getByRole('button', { name: 'Edit filters' }).click();
+	await page.getByRole('button', { name: 'Clear all filters' }).click();
+	await expect(show).toBeDisabled();
+	await expect(page.locator('.summary')).toHaveCount(0);
+	await expect(
+		page.getByRole('button', { name: 'Copy search link' })
+	).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Hide filters' })).toHaveCount(
+		0
+	);
+	await expect(page.getByText(/No results found/)).toHaveCount(0);
+	expect(requests).toHaveLength(1);
+});
+
+test('advanced editor pops on submit and cancels on Back', async ({ page }) => {
+	let runs = 0;
+	await page.route('**/api/appview/v1/search/advanced*', (route) => {
+		runs++;
+		return route.fulfill({ json: { items: [] } });
+	});
+	await page.goto('/search/advanced?q=linen');
+	const show = page.getByRole('button', { name: 'Show results' });
+	const edit = page.getByRole('button', { name: 'Edit filters' });
+	const input = page.getByRole('textbox', {
+		name: 'Keywords and hashtags',
 		exact: true
 	});
-	await expect(filters).toBeVisible();
-	await expect(page.locator('dialog[open]')).toHaveCount(0);
-	const main = (await page.locator('.app-main').boundingBox())!;
-	const bounds = (await filters.boundingBox())!;
-	expect(Math.abs(main.x - bounds.x)).toBeLessThan(2);
-	expect(Math.abs(main.width - bounds.width)).toBeLessThan(2);
-	await filters
-		.getByRole('switch', { name: 'Self drafted', exact: true })
-		.check();
+	await show.click();
+	await edit.click();
+	await expect(page).toHaveURL(/#filters$/);
+	await expect(page.getByText(/No results found/)).toBeHidden();
+	await input.fill('wool');
 	await page.goBack();
-	await expect(page).toHaveURL(origin);
-	await page.goForward();
-	await expect(filters).toBeVisible();
-	await filters
-		.getByRole('switch', { name: 'Self drafted', exact: true })
-		.check();
-	await filters
-		.getByRole('button', { name: 'Apply filters', exact: true })
+	await expect(page.locator('.summary')).toContainText('linen');
+	await edit.click();
+	await expect(input).toHaveValue('linen');
+	await input.fill('silk');
+	await show.click();
+	await expect(page).not.toHaveURL(/#filters$/);
+	await expect(page.locator('.summary')).toContainText('silk');
+	await expect(edit).toBeEnabled();
+	expect(runs).toBe(2);
+});
+
+test('returning via Search keeps applied results and pending edits', async ({
+	page
+}) => {
+	let runs = 0;
+	await page.route('**/api/appview/v1/search/advanced*', (route) => {
+		runs++;
+		return route.fulfill({ json: { items: [] } });
+	});
+	await page.goto('/search/advanced?q=linen');
+	await page.getByRole('button', { name: 'Show results' }).click();
+	await page.getByRole('button', { name: 'Edit filters' }).click();
+	const words = page.getByRole('textbox', {
+		name: 'Keywords and hashtags',
+		exact: true
+	});
+	await words.fill('wool');
+	const nav = page.getByRole('navigation', { name: 'App navigation' });
+	await nav.getByRole('link', { name: 'Home', exact: true }).click();
+	await expect(
+		page.getByRole('heading', { name: 'Home', exact: true })
+	).toBeVisible();
+	await nav.getByRole('link', { name: 'Search', exact: true }).click();
+	await expect(words).toHaveValue('wool');
+	await expect(page.locator('.summary')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Clear all filters' }).click();
+	await expect(page).toHaveURL(/\/search\/advanced$/);
+	await nav.getByRole('link', { name: 'Home', exact: true }).click();
+	await expect(
+		page.getByRole('heading', { name: 'Home', exact: true })
+	).toBeVisible();
+	await nav.getByRole('link', { name: 'Search', exact: true }).click();
+	await expect(words).toHaveValue('');
+	await expect(page.locator('.summary')).toHaveCount(0);
+	expect(runs).toBe(1);
+});
+
+test('a shared search reaches the signed-in AppView proxy without an interception', async ({
+	page
+}) => {
+	const token = Buffer.from(
+		JSON.stringify({ v: 1, author: 'me', media: 'images' })
+	).toString('base64url');
+	const response = page.waitForResponse((r) =>
+		r.url().includes('/api/appview/v1/search/advanced?')
+	);
+	await page.goto('/search/advanced?criteria=' + token);
+	const result = await response;
+	expect(result.status()).toBe(200);
+	expect(new URL(result.url()).searchParams.get('criteria')).toBe(token);
+	await expect(
+		page.getByRole('button', { name: 'Copy search link' })
+	).toBeVisible();
+});
+
+test('remove individual terms without changing applied criteria', async ({
+	page
+}) => {
+	let runs = 0;
+	await page.route('**/api/appview/v1/search/advanced*', (route) => {
+		runs++;
+		return route.fulfill({ json: { items: [] } });
+	});
+	await page.goto('/search/advanced?q=wool+linen');
+	const sort = page.getByRole('combobox', { name: 'Sort by' });
+	await expect(sort).toHaveCount(0);
+	await page.getByRole('button', { name: 'Show results' }).click();
+	await page.getByRole('button', { name: 'Edit filters' }).click();
+	await page
+		.getByRole('button', { name: 'Remove Keywords and hashtags: linen' })
 		.click();
-	await expect(page).toHaveURL(/selfDrafted=true/);
-	await expect(filters).toHaveCount(0);
+	await expect(
+		page.getByRole('textbox', { name: 'Keywords and hashtags', exact: true })
+	).toHaveValue('wool');
+	await page
+		.getByRole('button', { name: 'Remove Keywords and hashtags: wool' })
+		.click();
+	await expect(page.locator('.summary')).toHaveCount(0);
+	await expect(
+		page.getByRole('button', { name: 'Show results' })
+	).toBeDisabled();
+	expect(runs).toBe(1);
+});
+
+test('simple search retains unsubmitted words when switching modes', async ({
+	page
+}) => {
+	await page.goto('/search');
+	const input = page.getByRole('searchbox', { name: 'Search CraftSky' });
+	await input.fill('linen');
+	await page.getByRole('link', { name: 'Advanced search' }).click();
+	await expect(
+		page.getByRole('textbox', { name: 'Keywords and hashtags', exact: true })
+	).toHaveValue('linen');
+	await page.getByRole('link', { name: 'Simple search' }).click();
+	await expect(input).toHaveValue('linen');
+	expect(new URL(page.url()).searchParams.has('q')).toBe(false);
+	await input.press('Enter');
+	await expect(page).toHaveURL(/q=linen/);
+	for (const name of ['Projects', 'Profiles', 'Tags', 'Posts']) {
+		await page.getByRole('link', { name, exact: true }).click();
+		await expect(input).toHaveValue('linen');
+	}
+});
+
+test('advanced results show craft badges and compact actions on narrow screens', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 375, height: 812 });
+	await page.route('**/api/appview/v1/search/advanced*', (route) =>
+		route.fulfill({ json: { items: [] } })
+	);
+	const token = Buffer.from(
+		JSON.stringify({
+			v: 1,
+			crafts: ['social.craftsky.feed.defs#crochet'],
+			postType: 'regular',
+			keywords: ['cotton', 'linen'],
+			hashtags: ['summer'],
+			sort: 'relevant'
+		})
+	).toString('base64url');
+	await page.goto('/search/advanced?criteria=' + token);
+	await expect(page.locator('.summary .craft-badge')).toHaveText('Crochet');
+	await expect(page.locator('.sort-action summary')).toHaveText(
+		'Most relevant'
+	);
+	await expect(
+		page.getByRole('button', { name: 'Copy search link' })
+	).toHaveText('');
+	const positions = () =>
+		page
+			.locator('.summary .craft-badge, .result-toolbar .tools')
+			.evaluateAll((nodes) =>
+				nodes.map((node) => node.getBoundingClientRect().toJSON())
+			);
+	const before = await positions();
+	expect(before[0].y + before[0].height / 2).toBeCloseTo(
+		before[1].y + before[1].height / 2
+	);
+	const edit = page.getByRole('button', { name: 'Edit filters' });
+	await edit.hover();
+	await page.mouse.down();
+	await expect(edit).toHaveCSS('box-shadow', 'none');
+	await page.mouse.move(0, 0);
+	await page.mouse.up();
+	await page.getByRole('button', { name: '+3 more' }).click();
+	await expect(page.locator('.summary')).toContainText('Regular posts');
+	const toolbar = await page.locator('.result-toolbar').boundingBox();
+	const summary = await page.locator('.summary').boundingBox();
+	expect(before[1].right).toBeCloseTo(toolbar!.x + toolbar!.width);
+	expect(before[1].top).toBe(toolbar!.y);
+	expect(summary!.x + summary!.width).toBeLessThan(before[1].left);
+	expect(await positions()).toEqual(before);
+	await page.getByRole('button', { name: 'Show less' }).click();
+	expect(await positions()).toEqual(before);
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth)
+	).toBeLessThanOrEqual(375);
+});
+
+test('changing advanced sort starts a new first page', async ({ page }) => {
+	const sorts: string[] = [];
+	const cursors: (string | null)[] = [];
+	await page.route('**/api/appview/v1/search/advanced*', (route) => {
+		const token = new URL(route.request().url()).searchParams.get('criteria')!;
+		sorts.push(JSON.parse(Buffer.from(token, 'base64url').toString()).sort);
+		cursors.push(new URL(route.request().url()).searchParams.get('cursor'));
+		return route.fulfill({
+			json: {
+				items: [],
+				cursor: cursors.length === 1 ? 'previous-page' : undefined
+			}
+		});
+	});
+	await page.goto('/search/advanced?q=linen');
+	const submit = page.getByRole('button', { name: 'Show results' });
+	await submit.click();
+	await expect(page.getByRole('button', { name: 'Load more' })).toBeVisible();
+	const edit = page.getByRole('button', { name: 'Edit filters' });
+	const input = page.getByRole('textbox', {
+		name: 'Keywords and hashtags',
+		exact: true
+	});
+	await edit.click();
+	await input.fill('discarded');
 	await page.goBack();
-	await expect(page).toHaveURL(/\/feed$/);
+	await expect(page.locator('.summary')).toHaveText('linen');
+	await page.getByLabel('Sort results: Most relevant', { exact: true }).click();
+	const menu = page.locator('.choice-menu[open] .menu-items');
+	await expect(menu.getByRole('button')).toHaveCount(4);
+	await menu.getByRole('button', { name: 'Oldest' }).click();
+	await expect(page.getByLabel('Sort results: Oldest')).toBeVisible();
+	await expect(page.locator('.summary')).toHaveText('linen');
+	await expect(
+		page.getByRole('button', { name: 'Edit filters' })
+	).toBeEnabled();
+	await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
+	expect(sorts).toEqual(['relevant', 'oldest']);
+	expect(cursors).toEqual([null, null]);
+	await edit.click();
+	await expect(input).toHaveValue('linen');
 });

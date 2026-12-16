@@ -4,7 +4,7 @@
 	import Feed from '../social/Feed.svelte';
 	import Thread from '../social/Thread.svelte';
 	import Event from '../social/Event.svelte';
-	import ProjectFiltersPage from '../social/ProjectFiltersPage.svelte';
+	import AdvancedSearch from '../social/AdvancedSearch.svelte';
 	import Search from '../social/Search.svelte';
 	import Tag from '../social/Tag.svelte';
 	import { page } from '$app/state';
@@ -12,8 +12,8 @@
 	const api = getContext<CraftskyAPI>('craftsky-api');
 </script>
 
-{#key path[0] === 'search' && path[1] !== 'tags' ? path[0] : page.url.pathname + page.url.search}
-	{#if path[0] === 'feed' && path[1] === 'filters'}<ProjectFiltersPage />
+{#key path[0] === 'search' && !path[1] ? path[0] : page.url.pathname + page.url.search}
+	{#if path[0] === 'search' && path[1] === 'advanced'}<AdvancedSearch {api} />
 	{:else if path[0] === 'feed'}<Feed {api} />
 	{:else if path[0] === 'search' && path[1] === 'tags'}<Tag
 			{api}

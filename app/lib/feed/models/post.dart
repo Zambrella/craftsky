@@ -50,6 +50,7 @@ class Post with PostMappable {
     this.editedAt,
     this.recordRevision,
     this.langs = const [],
+    this.crafts,
     this.quoteCount = 0,
     this.viewerHasReplied = false,
     this.viewerSavedFolderId,
@@ -78,6 +79,7 @@ class Post with PostMappable {
   final List<Map<String, dynamic>>? facets;
   final List<String> tags;
   final List<String> langs;
+  final List<ProjectCraft>? crafts;
   final PostReply? reply;
   final PostRef? quote;
   final QuoteView? quoteView;

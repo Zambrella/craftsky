@@ -22,12 +22,14 @@ final class StandardDraftContent extends LocalDraftContent {
     required this.languages,
     this.projectLinkFacets = const [],
     this.sponsored = false,
+    this.crafts = const [],
   });
 
   final String text;
   final List<String> languages;
   final List<Map<String, dynamic>> projectLinkFacets;
   final bool sponsored;
+  final List<Map<String, dynamic>> crafts;
 
   @override
   String toString() => 'StandardDraftContent(<redacted>)';

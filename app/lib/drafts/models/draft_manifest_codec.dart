@@ -128,10 +128,12 @@ abstract final class DraftManifestCodec {
           :final text,
           :final languages,
           :final projectLinkFacets,
+          :final crafts,
           :final sponsored,
         ) =>
           {
             'type': 'standard',
+            if (crafts.isNotEmpty) 'crafts': crafts,
             'text': text,
             'languages': languages,
             'sponsored': sponsored,
@@ -163,6 +165,10 @@ abstract final class DraftManifestCodec {
     final languages = (content['languages']! as List<Object?>).cast<String>();
     return switch (content['type']) {
       'standard' => StandardDraftContent(
+        crafts: [
+          for (final c in content['crafts'] as List? ?? const [])
+            (c as Map).cast<String, dynamic>(),
+        ],
         text: content['text']! as String,
         languages: List.unmodifiable(languages),
         projectLinkFacets: [

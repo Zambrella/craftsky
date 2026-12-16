@@ -21,6 +21,10 @@
           {
             "/": "/profiles/*",
             "comment": "CraftSky shared profiles"
+          },
+          {
+            "/": "/search/advanced",
+            "comment": "Shared advanced searches"
           }
         ]
       }

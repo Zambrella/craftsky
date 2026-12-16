@@ -130,6 +130,12 @@ RouteBase get $authenticatedShellRoute => ShellRouteData.$route(
               factory: $SearchRoute._fromState,
               routes: [
                 GoRouteData.$route(
+                  path: 'advanced',
+                  name: 'advanced-search',
+                  hasOverriddenOnExit: false,
+                  factory: $AdvancedSearchRoute._fromState,
+                ),
+                GoRouteData.$route(
                   path: 'tags',
                   name: 'search-tag',
                   hasOverriddenOnExit: false,
@@ -615,6 +621,40 @@ const _$SearchResultsTabEnumMap = {
   SearchResultsTab.profiles: 'profiles',
   SearchResultsTab.tags: 'tags',
 };
+
+mixin $AdvancedSearchRoute on GoRouteData {
+  static AdvancedSearchRoute _fromState(GoRouterState state) =>
+      AdvancedSearchRoute(
+        criteria: state.uri.queryParameters['criteria'],
+        craft: state.uri.queryParameters['craft'],
+        words: state.uri.queryParameters['words'],
+      );
+
+  AdvancedSearchRoute get _self => this as AdvancedSearchRoute;
+
+  @override
+  String get location => GoRouteData.$location(
+    '/search/advanced',
+    queryParams: {
+      if (_self.criteria != null) 'criteria': _self.criteria,
+      if (_self.craft != null) 'craft': _self.craft,
+      if (_self.words != null) 'words': _self.words,
+    },
+  );
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
 
 mixin $TagSearchRoute on GoRouteData {
   static TagSearchRoute _fromState(GoRouterState state) =>

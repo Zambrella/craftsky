@@ -12,8 +12,7 @@ export class GuestSession {
 		} catch {}
 	}
 	enter(path: string) {
-		if (!this.explored && /^\/(?:feed(?:\/filters)?)?\/?$/.test(path))
-			this.promptOpen = true;
+		if (!this.explored && /^\/(?:feed)?\/?$/.test(path)) this.promptOpen = true;
 	}
 	signIn() {
 		this.promptOpen = true;

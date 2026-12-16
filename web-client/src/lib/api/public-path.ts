@@ -46,6 +46,7 @@ export function publicReadPath(
 		return invalid();
 	const [area, id, record, section] = parts;
 	const feed = path === 'projects';
+	const advanced = path === 'search/advanced';
 	const search =
 		parts.length === 2 &&
 		area === 'search' &&
@@ -88,9 +89,19 @@ export function publicReadPath(
 		/^did:/.test(id || '') &&
 		identifier(id) &&
 		key(record || '');
-	if (!feed && !search && !tag && !profile && !post && !event && !caption)
+	if (
+		!advanced &&
+		!feed &&
+		!search &&
+		!tag &&
+		!profile &&
+		!post &&
+		!event &&
+		!caption
+	)
 		return invalid();
 	const paged =
+		advanced ||
 		feed ||
 		search ||
 		tag ||
@@ -99,6 +110,12 @@ export function publicReadPath(
 	const allowed = new Set(paged ? ['cursor', 'limit'] : []);
 	if (post && section === 'project-history') allowed.add('direction');
 	if (search) allowed.add('q');
+	if (advanced) {
+		for (const key of ['criteria', 'fromInstant', 'untilInstant'])
+			allowed.add(key);
+		if (!/^[A-Za-z0-9_-]{1,2000}$/.test(query.get('criteria') ?? ''))
+			return invalid();
+	}
 	if (feed) {
 		allowed.add('sort');
 		for (const filter of filters) allowed.add(filter);

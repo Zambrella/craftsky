@@ -4,12 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"social.craftsky/appview/internal/projectcatalog"
 )
+
+// Award one bonus per post, independent of tag repetition and aliases.
+// Multiplying NULL preserves non-matches and the reliable/corrected tiers.
+func exactTagFactorSQL(param string) string {
+	return "CASE WHEN EXISTS (SELECT 1 FROM unnest(tags) tag WHERE lower(trim(tag)) = ANY(" + param + "::text[])) THEN 1.25 ELSE 1 END"
+}
 
 func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer string, languages []string, req ProjectSearchRequest, project bool) ([]SearchPostRow, string, error) {
 	if s == nil || s.pool == nil {
@@ -47,6 +54,10 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 	corrections, _ := json.Marshal(correctionWords)
 	dictionary, _ := json.Marshal(searchEquivalenceGroups)
 	// Materialize the correction plans once for the per-row scoring join.
+	tagParam := "$18"
+	if project {
+		tagParam = "$19"
+	}
 	q := `WITH eligible AS MATERIALIZED (
   SELECT p.*, ` + fields + ` AS search_fields, ` + weights + ` AS search_weights,
    EXISTS(SELECT 1 FROM unnest(p.langs) lang WHERE lower(split_part(lang,'-',1))='en') AS search_english
@@ -55,30 +66,10 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
   WHERE ` + scope + relationshipTopLevelPredicate("$6") + postReadPredicate(ctx) + languageVisibilityPredicate("p", "$6", "$7") + `
  ), reliable AS MATERIALIZED (
   SELECT p.*,craftsky_search_score(search_fields,search_weights,search_english,$1::jsonb) AS reliable_score FROM eligible p
- ), words AS (
-  SELECT value AS correction FROM jsonb_array_elements($16::jsonb)
- ), vocabulary AS (
-  SELECT DISTINCT correction, word COLLATE "C" AS word
-  FROM words CROSS JOIN eligible p
-  CROSS JOIN LATERAL unnest(tsvector_to_array(to_tsvector('simple',array_to_string(p.search_fields,' ')))) word
-  WHERE (jsonb_array_length($1::jsonb)=1 OR craftsky_search_score(search_fields,search_weights,search_english,$1::jsonb - (correction->>'concept')::int) IS NOT NULL)
-    AND craftsky_search_one_edit(correction->>'word',word)
-    AND craftsky_search_score(search_fields,search_weights,search_english,
-      jsonb_set($1::jsonb,ARRAY[correction->>'concept'],
-        jsonb_build_array(concat_ws(' ',nullif(correction->>'before',''),word,nullif(correction->>'after',''))))) IS NOT NULL
- ), bounded AS (
-  SELECT *,row_number() OVER (PARTITION BY correction ORDER BY word COLLATE "C") AS candidate_number FROM vocabulary
- ), replacements AS (
-  SELECT correction,concat_ws(' ',nullif(correction->>'before',''),word,nullif(correction->>'after','')) AS replacement
-  FROM bounded WHERE candidate_number<=8
- ), correction_plans AS MATERIALIZED (
-  SELECT jsonb_set($1::jsonb,ARRAY[correction->>'concept'],
-   coalesce((SELECT value FROM jsonb_array_elements($17::jsonb) groups WHERE value ? replacement LIMIT 1),jsonb_build_array(replacement))) AS plan
-  FROM replacements
- ), ranked AS (
+ ), ` + correctionPlansSQL("$1", "$16", "$17") + `, ranked AS (
   SELECT p.*,
    CASE WHEN reliable_score IS NOT NULL THEN 1 ELSE 0 END AS match_tier,
-   coalesce(reliable_score, corrected.score) AS relevance_score
+   coalesce(reliable_score, corrected.score) * ` + exactTagFactorSQL(tagParam) + ` AS relevance_score
   FROM reliable p
   LEFT JOIN LATERAL (
    SELECT max(craftsky_search_score(search_fields,search_weights,search_english,plan)) AS score
@@ -99,6 +90,7 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 		args = append(args, projectcatalog.SearchTermsJSON)
 	}
 
+	args = append(args, strings.Fields(normalized))
 	query := s.pool.Query
 	if !project {
 		// JIT compilation dominates some Posts searches. Keep the setting
@@ -143,4 +135,30 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 	last := out[len(out)-1]
 	next, err := encodeTieredRelevanceSearchCursor(kind, normalized, tiers[req.Limit-1], last.Score, last.Post.SortAt(), last.Post.URI)
 	return out, next, err
+}
+
+// correctionPlansSQL uses only eligible rows, and bounds alternatives per
+// concept before scoring. All inputs are internal parameter placeholders.
+func correctionPlansSQL(plan, corrections, dictionary string) string {
+	return fmt.Sprintf(`words AS (
+  SELECT value AS correction FROM jsonb_array_elements(%[2]s::jsonb)
+ ), vocabulary AS (
+  SELECT DISTINCT correction, word COLLATE "C" AS word
+  FROM words CROSS JOIN eligible p
+  CROSS JOIN LATERAL unnest(tsvector_to_array(to_tsvector('simple',array_to_string(p.search_fields,' ')))) word
+  WHERE (jsonb_array_length(%[1]s::jsonb)=1 OR craftsky_search_score(search_fields,search_weights,search_english,%[1]s::jsonb - (correction->>'concept')::int) IS NOT NULL)
+    AND craftsky_search_one_edit(correction->>'word',word)
+    AND craftsky_search_score(search_fields,search_weights,search_english,
+      jsonb_set(%[1]s::jsonb,ARRAY[correction->>'concept'],
+        jsonb_build_array(concat_ws(' ',nullif(correction->>'before',''),word,nullif(correction->>'after',''))))) IS NOT NULL
+ ), bounded AS (
+  SELECT *,row_number() OVER (PARTITION BY correction ORDER BY word COLLATE "C") AS candidate_number FROM vocabulary
+ ), replacements AS (
+  SELECT correction,concat_ws(' ',nullif(correction->>'before',''),word,nullif(correction->>'after','')) AS replacement
+  FROM bounded WHERE candidate_number<=8
+ ), correction_plans AS MATERIALIZED (
+  SELECT jsonb_set(%[1]s::jsonb,ARRAY[correction->>'concept'],
+   coalesce((SELECT value FROM jsonb_array_elements(%[3]s::jsonb) groups WHERE value ? replacement LIMIT 1),jsonb_build_array(replacement))) AS plan
+  FROM replacements
+ )`, plan, corrections, dictionary)
 }

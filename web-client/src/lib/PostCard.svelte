@@ -241,6 +241,11 @@
 			></a
 		>
 	</div>
+	{#if !post.project && post.crafts?.length}
+		<div class="project-chips">
+			{#each post.crafts as craft}<CraftBadge craft={craft.craftType} />{/each}
+		</div>
+	{/if}
 	<ImportedPostLabel source={post.externalImport?.source} />
 	{#if post.sponsored}<SponsoredLabel />{/if}
 	{#if !post.project}
@@ -363,6 +368,12 @@
 </article>
 
 <style>
+	.author:has(+ .project-chips) {
+		margin-bottom: 4px;
+	}
+	.author + .project-chips {
+		margin-block: 0 8px;
+	}
 	.pattern-extra {
 		display: block;
 	}

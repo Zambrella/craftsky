@@ -320,6 +320,8 @@ void main() {
     ]);
     expect(find.text('One pattern'), findsOneWidget);
 
+    await tester.ensureVisible(find.byTooltip('Next link preview'));
+    await tester.pump();
     await tester.tap(find.byTooltip('Next link preview'));
     await tester.pump();
     expect(find.text('Two pattern'), findsOneWidget);
@@ -374,6 +376,8 @@ void main() {
     expect(find.text('Link preview 1 of 3'), findsOneWidget);
     expect(messenger.calls.where((call) => call.$1 == 'error'), isEmpty);
 
+    await tester.ensureVisible(find.byTooltip('Next link preview'));
+    await tester.pump();
     await tester.tap(find.byTooltip('Next link preview'));
     await tester.pump();
     expect(find.text('Three pattern'), findsOneWidget);

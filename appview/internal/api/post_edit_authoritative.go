@@ -86,7 +86,6 @@ func NewPostEditSeedLoader(store *PostStore, read PostEditRecordReader) PostEdit
 			CreatedAt      time.Time       `json:"createdAt"`
 			EditedAt       *time.Time      `json:"editedAt"`
 			Embed          json.RawMessage `json:"embed"`
-			Crafts         json.RawMessage `json:"crafts"`
 			ExternalImport *struct {
 				Source string `json:"source"`
 			} `json:"externalImport"`
@@ -102,7 +101,7 @@ func NewPostEditSeedLoader(store *PostStore, read PostEditRecordReader) PostEdit
 		if err != nil {
 			return nil, err
 		}
-		row := &PostRow{URI: "at://" + owner.String() + "/" + craftskyPostNSID + "/" + key.String(), DID: owner.String(), Rkey: key.String(), CID: cid.String(), Text: candidate.Text, Sponsored: candidate.Sponsored, Facets: candidate.Facets, Langs: candidate.Langs, Project: candidate.Project, CreatedAt: fields.CreatedAt, IndexedAt: time.Now().UTC(), Images: images, RawEmbed: fields.Embed, Crafts: fields.Crafts, EditedAt: fields.EditedAt}
+		row := &PostRow{URI: "at://" + owner.String() + "/" + craftskyPostNSID + "/" + key.String(), DID: owner.String(), Rkey: key.String(), CID: cid.String(), Text: candidate.Text, Sponsored: candidate.Sponsored, Facets: candidate.Facets, Langs: candidate.Langs, Project: candidate.Project, CreatedAt: fields.CreatedAt, IndexedAt: time.Now().UTC(), Images: images, RawEmbed: fields.Embed, Crafts: supported["crafts"], EditedAt: fields.EditedAt}
 		if author != nil {
 			row.AuthorDisplayName = author.DisplayName
 			row.AuthorAvatarCID = author.AvatarCID

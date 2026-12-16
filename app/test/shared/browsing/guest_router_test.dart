@@ -237,6 +237,17 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(tester.takeException(), isNull);
       expect(find.text('Submit a search to explore CraftSky'), findsOneWidget);
+      await tester.tap(find.text('Advanced'));
+      await tester.pumpAndSettle();
+      expect(find.text('Advanced search'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'sewing'), findsOneWidget);
+      expect(
+        find.byTooltip('Remove Keywords and hashtags: sewing'),
+        findsOneWidget,
+      );
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('sewing'), findsOneWidget);
     },
   );
 

@@ -485,6 +485,16 @@ export class CraftskyAPI {
 			}>('POST', '/v1/profile-link-previews', { body: { url }, signal })
 	};
 	readonly search = {
+		advanced: (
+			criteria: string,
+			bounds: Record<string, string>,
+			options: T.PageQuery = {}
+		) =>
+			this.transport.page<T.PostPresentation>(
+				'/v1/search/advanced',
+				{ criteria, ...bounds, ...pageQuery(options) },
+				options.signal
+			),
 		suggestions: (
 			q: string,
 			options: {

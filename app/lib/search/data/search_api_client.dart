@@ -15,6 +15,14 @@ class SearchApiClient {
   const new(this._dio);
 
   final Dio _dio;
+  Future<SearchPostPage> searchAdvanced(Map<String, String> parameters) =>
+      unwrapApi(() async {
+        final res = await _dio.get<Map<String, dynamic>>(
+          '/v1/search/advanced',
+          queryParameters: parameters,
+        );
+        return SearchPostPageMapper.fromMap(res.data!);
+      });
 
   /// GET /v1/search/suggestions
   Future<SearchSuggestions> searchSuggestions({
