@@ -24,6 +24,7 @@ type Config struct {
 	TracingEnabled      bool
 	TracesSampleRate    float64
 	MetricsEnabled      bool
+	TapLagEnabled       bool
 	TapTracingEnabled   bool
 	TapTracesSampleRate float64
 	MetricRecorder      MetricRecorder
@@ -40,6 +41,7 @@ type Observer struct {
 	logsEnabled         bool
 	logSink             LogSink
 	metricsEnabled      bool
+	tapLagRecorder      *sentryMetricRecorder
 	metricRecorder      MetricRecorder
 	tracingEnabled      bool
 	tapTracingEnabled   bool
@@ -134,6 +136,10 @@ func newObserver(cfg Config) (*Observer, error) {
 	}
 	observer.sentryClient = sentryClient
 	observer.sentryHub = sentryHub
+	// Keep the single operational gauge independent of high-volume application metrics.
+	if cfg.TapLagEnabled && sentryHub != nil {
+		observer.tapLagRecorder = &sentryMetricRecorder{hub: sentryHub}
+	}
 
 	if observer.metricRecorder == nil {
 		if observer.metricsEnabled {

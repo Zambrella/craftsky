@@ -22,6 +22,7 @@ func newObservabilityDependencies(
 		LogsEnabled:         cfg.SentryLogsEnabled,
 		TracingEnabled:      cfg.SentryTracingEnabled,
 		TracesSampleRate:    cfg.SentryTracesSampleRate,
+		TapLagEnabled:       cfg.SentryTapLagEnabled,
 		MetricsEnabled:      cfg.SentryMetricsEnabled,
 		TapTracingEnabled:   cfg.SentryTapTracingEnabled,
 		TapTracesSampleRate: cfg.SentryTapTracesSampleRate,
