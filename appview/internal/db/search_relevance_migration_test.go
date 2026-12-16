@@ -35,3 +35,48 @@ func TestSearchRelevanceMigrationUpDownUp(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchConceptsMigrationUpDownUp(t *testing.T) {
+	pool := testdb.WithSchema(t, "")
+	ctx := t.Context()
+	if err := testdb.ApplyMigrations(ctx, pool, "000148_search_relevance.up.sql"); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		direction string
+		match     bool
+	}{{"up", false}, {"down", true}, {"up", false}} {
+		if err := testdb.ApplyMigrations(ctx, pool, "000149_search_concepts."+step.direction+".sql"); err != nil {
+			t.Fatal(err)
+		}
+		var matched bool
+		if err := pool.QueryRow(ctx, `SELECT craftsky_search_score(ARRAY['work on progress'],ARRAY[1.0]::real[],true,'[["wip","work in progress"]]') IS NOT NULL`).Scan(&matched); err != nil {
+			t.Fatal(err)
+		}
+		if matched != step.match {
+			t.Fatalf("%s: matched %v", step.direction, matched)
+		}
+	}
+}
+
+func TestSearchEnglishPhrasesMigrationUpDownUp(t *testing.T) {
+	pool := testdb.WithSchema(t, "")
+	ctx := t.Context()
+	if err := testdb.ApplyMigrations(ctx, pool, "000149_search_concepts.up.sql"); err != nil {
+		t.Fatal(err)
+	}
+	for _, direction := range []string{"up", "down", "up"} {
+		if err := testdb.ApplyMigrations(ctx, pool, "000150_search_english_phrases."+direction+".sql"); err != nil {
+			t.Fatal(err)
+		}
+		for _, caption := range []string{"works in progress", "works on progress"} {
+			var matched bool
+			if err := pool.QueryRow(ctx, `SELECT craftsky_search_score(ARRAY[$1::text],ARRAY[1.0]::real[],true,'[["wip","work in progress"]]') IS NOT NULL`, caption).Scan(&matched); err != nil {
+				t.Fatal(err)
+			}
+			if matched != (direction == "up" && caption == "works in progress") {
+				t.Fatalf("%s: %s matched %v", direction, caption, matched)
+			}
+		}
+	}
+}

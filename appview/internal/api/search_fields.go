@@ -24,8 +24,9 @@ func searchField(name, sql, weight string, project, vocabulary bool) SearchField
 	return SearchFieldContract{name, sql, "ARRAY[" + sql + "]::text[]", weight, project, vocabulary}
 }
 
+// Preserve list boundaries for multiword equivalents in craftsky_search_score.
 func searchList(name, values, weight string, project, vocabulary bool) SearchFieldContract {
-	return SearchFieldContract{name, "array_to_string(" + values + ",' ')", values, weight, project, vocabulary}
+	return SearchFieldContract{name, "array_to_string(" + values + ",chr(31))", values, weight, project, vocabulary}
 }
 
 var submittedSearchFields = []SearchFieldContract{
@@ -249,18 +250,22 @@ func submittedSearchFieldSQL(project bool, catalog string) (string, string) {
 }
 
 func vocabularySearchValueSQL(expression, catalog string) string {
-	return `array_to_string(ARRAY(SELECT term FROM unnest(string_to_array(coalesce(` + expression + `,''),' ')) value CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(` + catalog + `::jsonb->lower(value),jsonb_build_array(value))) term),' ')`
+	return `array_to_string(ARRAY(SELECT term FROM unnest(string_to_array(coalesce(` + expression + `,''),chr(31))) value CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(` + catalog + `::jsonb->lower(value),jsonb_build_array(value))) term),chr(31))`
 }
 
 // exactSearchValuesSQL emits one row per individual searchable value.
-// Exclusions use the authored values alone, without aliases or alt text.
+// Exclusions use authored text and canonical labels, without aliases or alt text.
 func (a *AdvancedCriteria) exactSearchValuesSQL(catalog string, includeAlt bool) string {
 	var common, projects []string
 	add := func(field SearchFieldContract, values string) {
 		if field.Project && a.PostType == "regular" {
 			return
 		}
-		if catalog != "" && field.Vocabulary {
+		if catalog != "" && field.Vocabulary && !includeAlt {
+			// SearchTerms stores the displayed label first, before aliases and parents.
+			values = `ARRAY(SELECT coalesce(` + catalog + `::jsonb->lower(token)->>0,token)
+                FROM unnest(` + values + `) AS source(token) WHERE token IS NOT NULL)`
+		} else if catalog != "" && field.Vocabulary {
 			values = `ARRAY(SELECT term FROM unnest(` + values + `) AS source(token)
 				CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(` + catalog + `::jsonb->lower(token),jsonb_build_array(token))) AS expanded(term)
 				WHERE token IS NOT NULL)`

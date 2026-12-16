@@ -175,11 +175,15 @@ func (a AdvancedCriteria) recentIdentity() ([]byte, error) {
 	var concepts []string
 	if a.KeywordMode != "any" {
 		ordinary, _ := a.splitKeywords()
-		plan, _ := buildSearchMatchingPlan(strings.Join(ordinary, " "))
+		plan, _, explicit := buildSearchMatchingPlan(strings.Join(ordinary, " "))
 		if slices.ContainsFunc(plan, func(group []string) bool { return len(group) > 1 }) {
 			// Keep every concept, including independent words left after
 			// the matcher collapses multiple aliases for the same concept.
-			for _, alternatives := range plan {
+			for i, alternatives := range plan {
+				if len(explicit[i]) > 1 {
+					concepts = append(concepts, strings.Join(explicit[i], "|"))
+					continue
+				}
 				concepts = append(concepts, alternatives[0])
 			}
 			slices.Sort(concepts)

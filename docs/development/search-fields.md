@@ -1,6 +1,6 @@
 # Searchable-field contract
 
-Contract revision **6**. Application taxonomy **catalog-v1.json**, version **8**.
+Contract revision **8**. Application taxonomy **catalog-v1.json**, version **8**.
 
 `appview/internal/api/search_fields.go` is the executable keyword allowlist;
 `appview/internal/projectcatalog/catalog-v1.json` supplies stable values, labels,
@@ -23,6 +23,18 @@ bonus below 20%. A catalogue synonym earns 80% of the equivalent typed
 expression's score. Spelling correction halves the affected concept's
 credit and leaves the other terms intact, including in Any mode.
 Matches that require a correction still sort after reliable matches.
+
+When both spellings of a synonym are entered, each earns full credit and
+the concept scores once. Multiword equivalents must occur in one value
+with every word present, including short words such as “in”. On English
+posts, `wip` matches “works in progress” and rejects “works on progress”.
+Advanced All also accepts the individual words of a typed expression
+across fields.
+This fallback earns 80% of their average score and remains available for
+one spelling correction, with the usual half credit for the corrected
+concept. Quoted phrases and inferred equivalents do not use the fallback.
+Exclusions check authored text and
+canonical English catalogue labels without expanding aliases or parents.
 
 Each quoted phrase earns 0.15 times the strongest matching field weight,
 once. The words must be consecutive and in order within a single value.
@@ -129,7 +141,7 @@ the last selected day. Relative windows use the first page's anchor.
 Advanced Search runs with PostgreSQL JIT disabled inside a read-only
 transaction. Only Most popular aggregates engagement before pagination.
 All sorts fetch counts and viewer state for the returned page through
-the normal post response path. Migration `000148_search_relevance`
+the normal post response path. Migration `000150_search_english_phrases`
 updates the scoring function without changing stored posts.
 
 See [the Go criteria decoder](../../appview/internal/api/advanced_search.go)

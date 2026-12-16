@@ -83,3 +83,133 @@ func TestAdvancedPhraseRanking(t *testing.T) {
 	criteria.PostType = "regular"
 	assertAdvancedPages(t, store, now, req, []string{caption, alt})
 }
+
+func TestAdvancedDisplayedLabelExclusion(t *testing.T) {
+	pool, store, now := searchFixture(t)
+	ctx := context.Background()
+	uri := searchFixturePost(t, pool, true, "status", "", nil, now)
+	if _, err := pool.Exec(ctx, `UPDATE craftsky_project_posts SET common_status='social.craftsky.feed.defs#wip' WHERE uri=$1`, uri); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		term string
+		want int
+	}{{`"work in progress"`, 0}, {"progress", 0}, {"wip", 1}} {
+		a := &api.AdvancedCriteria{Keywords: []string{`"work in progress"`}, ExcludedKeywords: []string{tc.term}}
+		rows, _, err := store.SearchProjects(ctx, api.ProjectSearchRequest{Advanced: a, Sort: "relevant", Limit: 10}, now)
+		if err != nil || len(rows) != tc.want {
+			t.Errorf("exclude %s: got %v err %v", tc.term, searchURIs(rows), err)
+		}
+	}
+}
+
+func TestAdvancedSynonymBoundaries(t *testing.T) {
+	pool, store, now := searchFixture(t)
+	ctx := context.Background()
+	split := searchFixturePost(t, pool, true, "split", "", nil, now)
+	whole := searchFixturePost(t, pool, true, "whole", "", nil, now)
+	if _, err := pool.Exec(ctx, `UPDATE craftsky_project_posts SET materials=CASE WHEN uri=$1 THEN ARRAY['stocking','stitch'] ELSE ARRAY['stocking stitch'] END WHERE uri IN ($1,$2)`, split, whole); err != nil {
+		t.Fatal(err)
+	}
+	a := &api.AdvancedCriteria{Keywords: []string{"stockinette"}}
+	rows, _, err := store.SearchProjects(ctx, api.ProjectSearchRequest{Advanced: a, Sort: "relevant", Limit: 10}, now)
+	if err != nil || !slices.Equal(searchURIs(rows), []string{whole}) {
+		t.Errorf("got %v err %v", searchURIs(rows), err)
+	}
+}
+
+func TestAdvancedAllAlias(t *testing.T) {
+	pool, store, now := searchFixture(t)
+	add := func(id, text string) string { return searchFixturePost(t, pool, false, id, text, []string{"en"}, now) }
+	literal := add("literal", "work in progress")
+	spaced := add("spaced", "work still in slow progress")
+	short := add("short", "WIP")
+	wrong := add("wrong", "work on progress")
+	for _, tc := range []struct {
+		words []string
+		mode  string
+		want  []string
+	}{
+		{[]string{"work", "in", "progress"}, "all", []string{literal, short, spaced}},
+		{[]string{"wip"}, "all", []string{literal, short}},
+		{[]string{`"work in progress"`}, "all", []string{literal}},
+		{[]string{"work", "in", "progress"}, "any", []string{literal, spaced, wrong}},
+	} {
+		req := api.ProjectSearchRequest{Advanced: &api.AdvancedCriteria{Keywords: tc.words, KeywordMode: tc.mode}, Sort: "relevant", Limit: 1}
+		var got []string
+		for i := 0; i < 5; i++ {
+			rows, next, err := store.SearchProjects(context.Background(), req, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, searchURIs(rows)...)
+			if next == "" {
+				break
+			}
+			req.Cursor = next
+		}
+		slices.Sort(got)
+		slices.Sort(tc.want)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s %v got %v want %v", tc.mode, tc.words, got, tc.want)
+		}
+	}
+}
+
+func TestAdvancedEnglishAliasForms(t *testing.T) {
+	pool, store, now := searchFixture(t)
+	add := func(id, text, lang string) string {
+		return searchFixturePost(t, pool, false, id, text, []string{lang}, now)
+	}
+	works := add("works", "works in progress", "en")
+	stitches := add("stitches", "stocking stitches", "en")
+	add("other", "works on progress", "en")
+	add("foreign", "works in progress", "fr")
+	for _, tc := range []struct{ word, exclude, want string }{
+		{"wip", "", works}, {"stockinette", "", stitches}, {`"work in progress"`, "", ""}, {"wip", `"work in progress"`, works}, {"wip", `"works in progress"`, ""},
+	} {
+		a := &api.AdvancedCriteria{Keywords: []string{tc.word}}
+		if tc.exclude != "" {
+			a.ExcludedKeywords = []string{tc.exclude}
+		}
+		rows, _, err := store.SearchProjects(context.Background(), api.ProjectSearchRequest{Advanced: a, Sort: "relevant", Limit: 10}, now)
+		var want []string
+		if tc.want != "" {
+			want = []string{tc.want}
+		}
+		if err != nil || !slices.Equal(searchURIs(rows), want) {
+			t.Errorf("%+v got %v err %v", tc, searchURIs(rows), err)
+		}
+	}
+}
+
+func TestAdvancedSeparatedAliasCorrection(t *testing.T) {
+	pool, store, now := searchFixture(t)
+	add := func(id, text string) string { return searchFixturePost(t, pool, false, id, text, []string{"en"}, now) }
+	reliable := add("exact", "stocking and stitch")
+	contiguous := add("together", "stocking stich")
+	spaced := add("apart", "stocking and stich")
+	add("two", "stockin and stich")
+	for _, words := range [][]string{{"stocking", "stitch"}, {"stitch", "stocking"}, {"stockinette"}, {`"stocking stitch"`}} {
+		req := api.ProjectSearchRequest{Advanced: &api.AdvancedCriteria{Keywords: words}, Sort: "relevant", Limit: 1}
+		var got []string
+		for i := 0; i < 5; i++ {
+			rows, next, err := store.SearchProjects(context.Background(), req, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, searchURIs(rows)...)
+			if next == "" {
+				break
+			}
+			req.Cursor = next
+		}
+		if len(words) == 1 {
+			if len(got) != 0 {
+				t.Errorf("unexpected expansion of %v: %v", words, got)
+			}
+		} else if len(got) != 3 || got[0] != reliable || !slices.Contains(got, contiguous) || !slices.Contains(got, spaced) {
+			t.Errorf("%v: got %v", words, got)
+		}
+	}
+}

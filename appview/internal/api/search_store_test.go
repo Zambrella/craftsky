@@ -58,7 +58,7 @@ func searchStoreDDL(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ranking, err := testdb.ReadMigration("000148_search_relevance.up.sql")
+	ranking, err := testdb.ReadMigration("000150_search_english_phrases.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -32,7 +32,7 @@ func TestAdvancedOrderedKeywords(t *testing.T) {
 		!slices.Equal(a.ExcludedKeywords, []string{"cotton", "wool"}) {
 		t.Fatalf("unexpected keyword order: %v, exclusions: %v", a.Keywords, a.ExcludedKeywords)
 	}
-	plan, _ := buildSearchMatchingPlan(strings.Join(a.Keywords, " "))
+	plan, _, _ := buildSearchMatchingPlan(strings.Join(a.Keywords, " "))
 	if len(plan) != 2 || !slices.Contains(plan[0], "wip") || !slices.Contains(plan[1], "stockinette") {
 		t.Fatalf("lost multi-word synonyms: %v", plan)
 	}

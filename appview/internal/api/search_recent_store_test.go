@@ -239,6 +239,9 @@ func TestAdvancedRecentKeywordIdentity(t *testing.T) {
 		return recentReq(t, `{"type":"advanced","displayLabel":"Search","payload":{"v":1,"keywords":[`+words+`]}}`)
 	}
 	ordered := save(`"work","in","progress","blue"`)
+	if save(`"sweater","jumper"`).PayloadHash != save(`"jumper","sweater"`).PayloadHash {
+		t.Error("explicit synonyms should share history")
+	}
 	if ordered.PayloadHash != save(`"blue","work","in","progress"`).PayloadHash {
 		t.Error("equivalent searches should share a history entry")
 	}

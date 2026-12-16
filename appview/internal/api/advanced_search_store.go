@@ -70,10 +70,14 @@ func (a *AdvancedCriteria) sql(args *[]any, viewer string, now time.Time, sort S
 	if len(a.Keywords)+len(a.ExcludedKeywords) == 0 {
 		return scope, "", " FROM eligible"
 	}
+	var catalog string
+	if a.PostType != "regular" {
+		catalog = bind(projectcatalog.SearchTermsJSON)
+	}
 	var projection string
 	var conditions []string
 	if len(a.ExcludedKeywords) > 0 {
-		projection += `, EXISTS(SELECT 1 FROM ` + a.exactSearchValuesSQL("", false) + `
+		projection += `, EXISTS(SELECT 1 FROM ` + a.exactSearchValuesSQL(catalog, false) + `
 			CROSS JOIN unnest(` + bind(a.ExcludedKeywords) + `::text[]) term
 			WHERE to_tsvector('simple',item.value) @@ phraseto_tsquery('simple',term)) AS excluded`
 		conditions = append(conditions, "NOT excluded")
@@ -87,10 +91,6 @@ func (a *AdvancedCriteria) sql(args *[]any, viewer string, now time.Time, sort S
 			scores = append(scores, "matched_hashtag::int * 0.1")
 		}
 		ordinary, phrases := a.splitKeywords()
-		var catalog string
-		if a.PostType != "regular" {
-			catalog = bind(projectcatalog.SearchTermsJSON)
-		}
 		if len(phrases) > 0 {
 			projection += ", " + a.phraseScoreSQL(catalog, bind(phrases)) + " AS phrase_score"
 			reliable = append(reliable, "phrase_score IS NOT NULL")
@@ -111,13 +111,15 @@ func (a *AdvancedCriteria) sql(args *[]any, viewer string, now time.Time, sort S
 		// permitted. Any terms are independent alternatives.
 		if len(ordinary) > 1 && a.KeywordMode != "any" {
 			ordinary = []string{strings.Join(ordinary, " ")}
+		} else if a.KeywordMode == "any" {
+			ordinary = groupAnySynonyms(ordinary)
 		}
 		for i, word := range ordinary {
-			concepts, corrections := buildSearchMatchingPlan(word)
+			concepts, corrections, explicit := buildSearchMatchingPlan(word)
 			if len(concepts) == 0 {
 				concepts = [][]string{{word}}
 			}
-			raw, _ := json.Marshal(concepts)
+			raw := marshalSearchConcepts(concepts, explicit, a.KeywordMode != "any")
 			plan := bind(raw)
 			score := "craftsky_search_score(search_fields,search_weights,search_english," + plan + "::jsonb)"
 			reliable = append(reliable, score+" IS NOT NULL")

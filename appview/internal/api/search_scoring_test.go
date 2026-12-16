@@ -54,3 +54,26 @@ func TestSearchLiteralBeatsRepeatedSynonym(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchBothSynonymsExplicit(t *testing.T) {
+	pool, store, now := searchFixture(t)
+	for _, word := range []string{"jumper", "sweater"} {
+		searchFixturePost(t, pool, false, word, word, nil, now)
+	}
+	for _, words := range [][]string{{"sweater", "jumper"}, {"jumper", "sweater"}} {
+		check := func(rows []api.SearchPostRow) {
+			if len(rows) != 2 || math.Abs(rows[0].Score-0.1) > 1e-6 || rows[0].Score != rows[1].Score {
+				t.Errorf("%v: expected two full-credit matches, got %v", words, searchURIs(rows))
+			}
+		}
+		rows, _ := submittedSearch(t, store, false, strings.Join(words, " "), 10, "", now)
+		check(rows)
+		for _, mode := range []string{"all", "any"} {
+			rows, _, err := store.SearchProjects(context.Background(), api.ProjectSearchRequest{Advanced: &api.AdvancedCriteria{Keywords: words, KeywordMode: mode}, Sort: "relevant", Limit: 10}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(rows)
+		}
+	}
+}

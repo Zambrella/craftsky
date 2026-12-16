@@ -122,3 +122,23 @@ Follow IR-008 through IR-010. Start with AT-020 / AC-020 (invalid personal links
 - Flutter passed 286 tests covering search, browsing, feed data, post and draft composers, draft models and project pages. Analysis and formatting passed. The focused editor test also passed with a knitting method in the shared definition. No CraftSky Dart Tooling Daemon was available for hot reload.
 - Web passed 769 unit tests, Svelte checks, lint and formatting. The focused decoder suite also passed with a valid personal knitting search including a leap-day range. Playwright passed 32 guest search cases across four browser profiles and 79 signed-in cases. Two diagnostic cases skipped in the standard run passed separately with the local diagnostic build. The ordinary production build was restored.
 - Catalogue and whitespace checks passed. IR-008 to IR-010 are ready for re-review. Earlier external verification gaps remain open, including installed-device links, live OAuth, full publication paths and representative PostgreSQL performance. No commit, push or deployment.
+
+## 16 December — Review corrections
+
+Run PostgreSQL red/green cases for UT-001 (RULE-003, displayed labels), IT-003 (RULE-002, material boundaries), AT-005 (RULE-002, All terms and aliases) and IT-008 (FR-008, explicit synonym scoring). Verify the broader search and migration suites afterwards.
+
+- UT-001 reproduced the status exclusion failure. Matching the canonical English label now vetoes the project and leaves alias-only exclusions inactive.
+- IT-003 reproduced a false stockinette hit across two material entries. Migration 149 distinguishes list values for multiword equivalents.
+- AT-005 reproduced a missing separated match and an incorrect “work on progress” hit. Advanced All accepts independent words at 80% of average credit. Multiword aliases retain short words. Quoted, Any and one-row page cases passed.
+- IT-008 reproduced order-dependent ranking and history identity. Explicit synonyms now receive full credit once in submitted and advanced searches. Relevance cursors use revision 7.
+- Local AppView was rebuilt and migrated. Health and all four public search smoke requests returned HTTP 200. The contradictory phrase check returned zero projects. Both sampled regular matches contained the phrase only in alt text, which RULE-003 ignores for exclusions. No production changes.
+- 133 top-level search, advanced and recent tests passed, including both up/down/up migration tests. Go vet and documentation checks passed. No browser or installed-client runs for this server-only change.
+
+## 16 December — Follow-up matching corrections
+
+Run UT-001 / ASM-004 for IR-015 with English, non-English, quoted and excluded controls. Then run IT-003 / RULE-002 for IR-016 with both word orders, one-row pages and a two-error control. Verify the migration and broader search tests.
+
+- IR-015 failed for “works in progress” and “stocking stitches”. Migration 150 keeps short words in English phrase positions while allowing inflection. The English, non-English, wrong-preposition, quoted and exclusion controls passed, including rollback and reapplication.
+- IR-016 missed “stocking and stich” in one order. Candidate validation and ranking now carry a single corrected independent word through the All fallback. Both orders passed on one-row pages. Two errors, inferred synonyms and strict quotes did not trigger that fallback.
+- Local migration and AppView restart succeeded. Five public searches returned HTTP 200 across nine pages with no overlap. The named expression “stocking stitch” also matches stockinette, so reversing the words can still change the overall result set. No client changes, installed-client checks or production operations.
+- 136 top-level tests passed for Search, Advanced and Recent across AppView API and DB packages. Go vet, formatting, diff checks and all 19 docs tests passed.

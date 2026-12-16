@@ -65,11 +65,8 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 	if err != nil {
 		return nil, "", err
 	}
-	concepts, correctionWords := buildSearchMatchingPlan(req.Query)
-	plan, err := json.Marshal(concepts)
-	if err != nil {
-		return nil, "", err
-	}
+	concepts, correctionWords, explicit := buildSearchMatchingPlan(req.Query)
+	plan := marshalSearchConcepts(concepts, explicit, false)
 
 	fields, weights := submittedSearchFieldSQL(project, "$18")
 	corrections, _ := json.Marshal(correctionWords)
@@ -155,25 +152,32 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 // equivalence group, just like the typed word in a reliable plan.
 func correctionPlansSQL(plan, corrections, dictionary string) string {
 	return fmt.Sprintf(`words AS (
-  SELECT value AS correction FROM jsonb_array_elements(%[2]s::jsonb)
+  SELECT value AS correction,
+    %[1]s::jsonb -> (value->>'concept')::int -> 'allWords' AS all_words
+  FROM jsonb_array_elements(%[2]s::jsonb)
  ), vocabulary AS (
-  SELECT DISTINCT correction, word COLLATE "C" AS word
+  SELECT DISTINCT correction, word COLLATE "C" AS word, edited_words
   FROM words CROSS JOIN eligible p
   CROSS JOIN LATERAL unnest(tsvector_to_array(to_tsvector('simple',array_to_string(p.search_fields,' ')))) word
+  -- Only the typed All expression can supply independent words. A
+  -- single-word synonym in the same group must not edit that expression.
+  CROSS JOIN LATERAL (SELECT CASE WHEN all_words -> (correction->>'position')::int ->> 0 = correction->>'word'
+    THEN jsonb_set(all_words, ARRAY[correction->>'position'], jsonb_build_array(word)) END AS edited_words) edited
   WHERE (jsonb_array_length(%[1]s::jsonb)=1 OR craftsky_search_score(search_fields,search_weights,search_english,%[1]s::jsonb - (correction->>'concept')::int) IS NOT NULL)
     AND craftsky_search_one_edit(correction->>'word',word)
-    AND craftsky_search_score(search_fields,search_weights,search_english,
-      jsonb_set(%[1]s::jsonb,ARRAY[correction->>'concept'],
-        jsonb_build_array(concat_ws(' ',nullif(correction->>'before',''),word,nullif(correction->>'after',''))))) IS NOT NULL
+    AND (craftsky_search_score(search_fields,search_weights,search_english,
+      jsonb_build_array(jsonb_build_array(concat_ws(' ',nullif(correction->>'before',''),word,nullif(correction->>'after',''))))) IS NOT NULL
+      OR (edited_words IS NOT NULL AND craftsky_search_score(search_fields,search_weights,search_english,edited_words) IS NOT NULL))
  ), bounded AS (
   SELECT *,row_number() OVER (PARTITION BY correction ORDER BY word COLLATE "C") AS candidate_number FROM vocabulary
  ), replacements AS (
-  SELECT correction,concat_ws(' ',nullif(correction->>'before',''),word,nullif(correction->>'after','')) AS replacement
+  SELECT correction,edited_words,concat_ws(' ',nullif(correction->>'before',''),word,nullif(correction->>'after','')) AS replacement
   FROM bounded WHERE candidate_number<=8
  ), correction_plans AS MATERIALIZED (
   SELECT jsonb_set(%[1]s::jsonb,ARRAY[correction->>'concept'],
    jsonb_build_object('correction', jsonb_build_array(replacement) ||
-    coalesce((SELECT value - replacement FROM jsonb_array_elements(%[3]s::jsonb) groups WHERE value ? replacement LIMIT 1),'[]'::jsonb))) AS plan
+    coalesce((SELECT value - replacement FROM jsonb_array_elements(%[3]s::jsonb) groups WHERE value ? replacement LIMIT 1),'[]'::jsonb)) ||
+    CASE WHEN edited_words IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('allWords',edited_words) END) AS plan
   FROM replacements
  )`, plan, corrections, dictionary)
 }
