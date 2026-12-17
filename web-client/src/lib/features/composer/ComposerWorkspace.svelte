@@ -832,8 +832,17 @@
 					})
 					.catch((error) => void reportFailure(error, 'composer.capacity'));
 			}
-			if (next.kind === 'project' && !next.project)
-				next.project = defaultProject();
+			if (next.kind === 'project' && !next.project) {
+				const profile =
+					next.instagramImport && !next.pending
+						? await ownedApi.profiles.me().catch((error) => {
+								void reportFailure(error, 'composer.profile');
+								return undefined;
+							})
+						: undefined;
+				if (seq !== generation || destroyed) return;
+				next.project = defaultProject(profile?.crafts);
+			}
 			const updateDID = query.get('updateDid');
 			const updateRkey = query.get('updateRkey');
 			if (

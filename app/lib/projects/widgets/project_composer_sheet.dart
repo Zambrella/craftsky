@@ -386,7 +386,10 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         () => ProjectOptionCatalogs.finishedStatusToken,
       );
     }
-    if (widget.draftSeed == null &&
+    final isUnseededImport =
+        widget.draftSeed?.draft.instagramImport != null &&
+        _initialFormValues[ProjectComposerFields.craftType] == null;
+    if ((widget.draftSeed == null || isUnseededImport) &&
         widget.scheduledPost == null &&
         widget.publishedEdit == null &&
         widget.updateSeed == null) {

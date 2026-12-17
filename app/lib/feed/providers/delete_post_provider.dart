@@ -106,6 +106,7 @@ class DeletePost extends _$DeletePost {
           return;
         }
 
+        notifyPostRecordOverlays(ref);
         state = AsyncData<Post?>(post);
         return;
       }

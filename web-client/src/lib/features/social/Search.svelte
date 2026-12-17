@@ -518,7 +518,15 @@
 			<Avatar author={authorValue(author)} /><CompactIdentity {author} />
 			>
 		</a>{/each}
-	{#each posts as post}<MemberPost value={post} {api} {did} />{/each}
+	{#each posts as post}<MemberPost
+			value={post}
+			{api}
+			{did}
+			onRemove={() => {
+				posts = posts.filter((item) => item.uri !== post.uri);
+				saveView();
+			}}
+		/>{/each}
 	{#each tags as tag}
 		<SearchResultRow
 			href={'/search/tags?tag=' + encodeURIComponent(tag.tag)}

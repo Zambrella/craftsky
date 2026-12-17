@@ -1,12 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:craftsky_app/auth/models/auth_state.dart';
-import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/feed/models/post.dart';
-import 'package:craftsky_app/feed/widgets/post_card.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
-import 'package:craftsky_app/moderation/widgets/report_flow.dart';
 import 'package:craftsky_app/profile/models/profile_account_summary.dart';
 import 'package:craftsky_app/profile/models/profile_handle.dart';
 import 'package:craftsky_app/profile/providers/recent_members_provider.dart';
@@ -32,6 +28,7 @@ import 'package:craftsky_app/search/providers/profile_search_provider.dart';
 import 'package:craftsky_app/search/providers/project_search_provider.dart';
 import 'package:craftsky_app/search/providers/recent_searches_provider.dart';
 import 'package:craftsky_app/search/providers/search_suggestions_provider.dart';
+import 'package:craftsky_app/search/widgets/search_result_post_card.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/shared/browsing/browsing_context.dart';
 import 'package:craftsky_app/shared/browsing/browsing_provider.dart';
@@ -462,7 +459,7 @@ class _SearchInputHeader extends StatelessWidget {
   }
 }
 
-class _PostList extends ConsumerWidget {
+class _PostList extends StatelessWidget {
   const new({
     required this.posts,
     required this.emptyState,
@@ -478,8 +475,7 @@ class _PostList extends ConsumerWidget {
   final VoidCallback onNearEnd;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final auth = ref.watch(authSessionProvider).value;
+  Widget build(BuildContext context) {
     return AutoPaginatedSliverList(
       itemCount: posts.length,
       emptyState: emptyState,
@@ -488,20 +484,7 @@ class _PostList extends ConsumerWidget {
       onNearEnd: onNearEnd,
       itemBuilder: (context, index) {
         final post = posts[index];
-        return PostCard(
-          post: post,
-          collapseBody: true,
-          imageInteractionMode: PostCardImageInteractionMode.navigate,
-          hideWhenAuthorProtected: true,
-          onOpenPost: (imageCid) => PostThreadRoute(
-            imageCid: imageCid,
-            did: post.author.did,
-            rkey: post.rkey,
-          ).push<void>(context),
-          onReport: auth is SignedIn && post.author.did != auth.did
-              ? () => showPostReportSheet(context, ref, post)
-              : null,
-        );
+        return SearchResultPostCard(key: ValueKey(post.uri), post: post);
       },
     );
   }

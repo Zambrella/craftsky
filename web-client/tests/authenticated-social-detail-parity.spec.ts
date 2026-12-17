@@ -1463,9 +1463,22 @@ test('inline carousel arrows and mouse swipe retain the feed and centre mixed ra
 	);
 	await page.goto('/feed');
 	const carousel = page.locator('.post-images').first();
-	await carousel
-		.getByRole('button', { name: 'Next image', exact: true })
-		.click();
+	const next = carousel.getByRole('button', {
+		name: 'Next image',
+		exact: true
+	});
+	const previous = carousel.getByRole('button', {
+		name: 'Previous image',
+		exact: true
+	});
+	const forwardIcon = (await next.locator('svg path').getAttribute('d'))!;
+	await next.click();
+	await expect(previous.locator('svg path')).toHaveAttribute('d', forwardIcon);
+	await previous.click();
+	await expect(
+		carousel.getByRole('button', { name: 'Show image 1 of 2', exact: true })
+	).toHaveAttribute('aria-pressed', 'true');
+	await next.click();
 	await expect(
 		carousel.getByRole('button', { name: 'Show image 2 of 2', exact: true })
 	).toHaveAttribute('aria-pressed', 'true');

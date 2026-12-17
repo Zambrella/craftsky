@@ -5,6 +5,10 @@ import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/bootstrap.dart';
 import 'package:craftsky_app/business/models/business_profile.dart';
 import 'package:craftsky_app/feed/models/post.dart';
+import 'package:craftsky_app/feed/providers/post_repository_provider.dart';
+import 'package:craftsky_app/feed/providers/toggle_like_post_provider.dart';
+import 'package:craftsky_app/feed/providers/toggle_repost_post_provider.dart';
+import 'package:craftsky_app/keys.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
@@ -45,6 +49,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../fakes/auth_session_fakes.dart';
+import '../feed/fakes/fake_post_repository.dart';
 import '../support/native_reference_capture.dart';
 import '../test_support/member_browsing_context.dart';
 import 'fakes/fake_search_repository.dart';
@@ -584,6 +589,72 @@ void main() {
     },
   );
   setUpAll(initializeMappers);
+
+  testWidgets('search cards allow likes, comments, reposts, and quotes', (
+    tester,
+  ) async {
+    final toggle = _RecordingToggleLike();
+    final repost = _RecordingToggleRepost();
+    final post = _post('other');
+    await tester.pumpWidget(
+      _searchPageApp(
+        home: const SearchPage(q: 'knitting', tab: SearchResultsTab.posts),
+        signedIn: true,
+        toggleLike: toggle,
+        toggleRepost: repost,
+        repository: FakeSearchRepository(
+          onSearchPosts: ({required q, limit, cursor}) async =>
+              SearchPostPage(items: [post]),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(keys.feed.action('Like')));
+    await tester.pumpAndSettle();
+    expect(toggle.toggled, [post]);
+    final comment = find.descendant(
+      of: find.byKey(keys.feed.action('Comment')),
+      matching: find.byType(TextButton),
+    );
+    expect(tester.widget<TextButton>(comment).onPressed, isNotNull);
+
+    await tester.tap(find.byIcon(CraftskyIconsBold.repost));
+    await tester.pumpAndSettle();
+    expect(find.text('Quote'), findsOneWidget);
+    await tester.tap(find.text('Repost'));
+    await tester.pumpAndSettle();
+    expect(repost.toggled, [post]);
+  });
+
+  testWidgets('deleting your own result removes it from the search list', (
+    tester,
+  ) async {
+    final own = _post('own', did: 'did:plc:test');
+    final deleted = <String>[];
+    await tester.pumpWidget(
+      _searchPageApp(
+        home: const SearchPage(q: 'knitting', tab: SearchResultsTab.posts),
+        signedIn: true,
+        postRepository: FakePostRepository(
+          onDelete: (_, rkey) async => deleted.add(rkey),
+        ),
+        repository: FakeSearchRepository(
+          onSearchPosts: ({required q, limit, cursor}) async =>
+              SearchPostPage(items: [own]),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete post'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(deleted, [own.rkey]);
+    expect(find.text('search result own'), findsNothing);
+    expect(find.text('No posts found.'), findsOneWidget);
+  });
 
   for (final tab in [SearchResultsTab.posts, SearchResultsTab.projects]) {
     testWidgets('can report another maker’s ${tab.name} result', (
@@ -1432,6 +1503,9 @@ Widget _searchPageApp({
   required Widget home,
   bool signedIn = false,
   FakeSearchRepository? repository,
+  FakePostRepository? postRepository,
+  ToggleLikePost? toggleLike,
+  ToggleRepostPost? toggleRepost,
   GoRouter? router,
   List<String> crafts = const [],
   List<ProfileAccountSummary> makers = const [],
@@ -1439,6 +1513,12 @@ Widget _searchPageApp({
   return ProviderScope(
     overrides: [
       testMemberBrowsingOverride,
+      if (postRepository != null)
+        postRepositoryProvider.overrideWithValue(postRepository),
+      if (toggleLike != null)
+        toggleLikePostProvider.overrideWith(() => toggleLike),
+      if (toggleRepost != null)
+        toggleRepostPostProvider.overrideWith(() => toggleRepost),
       if (signedIn) authSessionProvider.overrideWith(SignedInAuthSession.new),
       // This override belongs to the test harness's root ProviderScope.
       // ignore: riverpod_lint/scoped_providers_should_specify_dependencies
@@ -1499,6 +1579,24 @@ FakeSearchRepository _blankSearchRepository() {
       ],
     ),
   );
+}
+
+class _RecordingToggleLike extends ToggleLikePost {
+  final toggled = <Post>[];
+
+  @override
+  Future<void> toggle({required Post post}) async {
+    toggled.add(post);
+  }
+}
+
+class _RecordingToggleRepost extends ToggleRepostPost {
+  final toggled = <Post>[];
+
+  @override
+  Future<void> toggle({required Post post}) async {
+    toggled.add(post);
+  }
 }
 
 class _SearchProfile extends UserProfile {

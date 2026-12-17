@@ -15,8 +15,8 @@
 		video.aspectRatio &&
 			video.aspectRatio.width > 0 &&
 			video.aspectRatio.height > 0
-			? `${video.aspectRatio.width} / ${video.aspectRatio.height}`
-			: '16 / 9'
+			? `${video.aspectRatio.width / video.aspectRatio.height}`
+			: String(16 / 9)
 	);
 	onMount(() => {
 		const url = new URL(embed);
@@ -43,7 +43,7 @@
 	}
 </script>
 
-<div class="bunny-video" style:aspect-ratio={aspect}>
+<div class="bunny-video" style:--video-ratio={aspect}>
 	{#if src}<iframe
 			use:connect
 			{src}
@@ -68,10 +68,14 @@
 <style>
 	.bunny-video {
 		position: relative;
-		width: 100%;
+		width: min(100%, calc(70svh * var(--video-ratio)));
+		aspect-ratio: var(--video-ratio);
+		margin-inline: auto;
 		background: #000;
 	}
 	iframe {
+		position: absolute;
+		inset: 0;
 		display: block;
 		width: 100%;
 		height: 100%;

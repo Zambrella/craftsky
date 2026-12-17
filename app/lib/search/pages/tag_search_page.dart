@@ -1,11 +1,10 @@
 import 'package:craftsky_app/feed/models/post.dart';
-import 'package:craftsky_app/feed/widgets/post_card.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
-import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/safety/search_support_notice.dart';
 import 'package:craftsky_app/search/models/search_queries.dart';
 import 'package:craftsky_app/search/models/search_sort.dart';
 import 'package:craftsky_app/search/providers/hashtag_search_provider.dart';
+import 'package:craftsky_app/search/widgets/search_result_post_card.dart';
 import 'package:craftsky_app/shared/browsing/browsing_provider.dart';
 import 'package:craftsky_app/shared/widgets/auto_paginated_list_view.dart';
 import 'package:craftsky_app/shared/widgets/craftsky_empty_state.dart';
@@ -136,17 +135,7 @@ class _TagPostList extends StatelessWidget {
           onNearEnd: onNearEnd,
           itemBuilder: (context, index) {
             final post = posts[index];
-            return PostCard(
-              post: post,
-              collapseBody: true,
-              imageInteractionMode: PostCardImageInteractionMode.navigate,
-              hideWhenAuthorProtected: true,
-              onOpenPost: (imageCid) => PostThreadRoute(
-                imageCid: imageCid,
-                did: post.author.did,
-                rkey: post.rkey,
-              ).push<void>(context),
-            );
+            return SearchResultPostCard(key: ValueKey(post.uri), post: post);
           },
         ),
       ],

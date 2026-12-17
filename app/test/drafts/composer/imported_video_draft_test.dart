@@ -19,6 +19,8 @@ import 'package:craftsky_app/feed/widgets/post_composer_sheet.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
+import 'package:craftsky_app/projects/composer/project_composer_fields.dart';
+import 'package:craftsky_app/projects/providers/preferred_project_crafts_provider.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
@@ -93,6 +95,13 @@ void main() {
         await tester.pumpAndSettle();
         expect(drafts.writes, hasLength(1));
         expect(drafts.writes.single.video, isNull);
+        if (kind == LocalPostDraftKind.project) {
+          final content = drafts.writes.single.content as ProjectDraftContent;
+          expect(
+            content.knownProjectFieldValues[ProjectComposerFields.craftType],
+            'social.craftsky.feed.defs#knitting',
+          );
+        }
         expect(find.text('Open imported draft'), findsOneWidget);
       },
     );
@@ -135,6 +144,9 @@ Future<_GatedVideoDraftRepository> _openImportedDraft(
         accountLocalPostDraftRepositoryProvider(
           draft.owner,
         ).overrideWith((ref) async => drafts),
+        defaultProjectCraftProvider.overrideWithValue(
+          'social.craftsky.feed.defs#knitting',
+        ),
         activeLanguagePreferencesProvider.overrideWith(
           (ref) => const LanguagePreferences(
             primaryLanguage: 'en',
