@@ -32,6 +32,8 @@ type CompoundCommandService struct {
 }
 
 type CompoundPutRecordRequest struct {
+	// ReadOnly includes a source in the stable snapshot but never dispatches a write.
+	ReadOnly    bool
 	URI         syntax.ATURI
 	BuildRecord func(AuthoritativeRecord) (json.RawMessage, error)
 	// Delete is reserved for explicit removal of an owner's profile-link record.
@@ -93,11 +95,18 @@ func (service *CompoundCommandService) Put(ctx context.Context, request Compound
 	if err != nil {
 		return CommandResult{}, err
 	}
+	selected := 0
+	for selected < len(request.Records) && request.Records[selected].ReadOnly {
+		selected++
+	}
+	if selected == len(request.Records) {
+		return CommandResult{}, ErrMalformedCommand
+	}
 	prepared, err := service.store.PrepareOrReplay(ctx, PrepareRequest{
 		Owner: request.Owner, OwnerGeneration: request.OwnerGeneration,
 		OperationKind: request.OperationKind, OperationKey: request.OperationKey,
 		FingerprintVersion: 1, Fingerprint: fingerprint, ImmutableRequest: request.Intent,
-		SelectedURI: request.Records[0].URI, SelectedRkey: rkeys[0],
+		SelectedURI: request.Records[selected].URI, SelectedRkey: rkeys[selected],
 		ExpectedOwner: request.Owner, ExpectedOwnerGeneration: request.OwnerGeneration,
 	})
 	if err != nil {
@@ -158,6 +167,9 @@ func validateCompoundPutRequest(request CompoundPutCommandRequest) ([]syntax.Rec
 		if err != nil || parsed.Authority().DID() != request.Owner || parsed.Collection() == "" || parsed.RecordKey() == "" {
 			return nil, ErrMalformedCommand
 		}
+		if record.ReadOnly && (record.Delete || parsed.Collection() != "app.bsky.actor.profile" || request.BuildRecords == nil) {
+			return nil, ErrMalformedCommand
+		}
 		if record.Delete && parsed.Collection() != "app.bsky.actor.link" {
 			return nil, ErrMalformedCommand
 		}
@@ -212,6 +224,11 @@ func (service *CompoundCommandService) putFenced(
 		unchanged := make([]bool, len(request.Records))
 		allMatch := true
 		for index, record := range request.Records {
+			if record.ReadOnly {
+				unchanged[index] = true
+				desired[index] = current[index].Record
+				continue
+			}
 			if record.Delete {
 				if len(desired[index]) != 0 {
 					return service.reject(ctx, command.ID, request, ErrMalformedCommand)

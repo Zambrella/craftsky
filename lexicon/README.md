@@ -19,7 +19,7 @@ After a schema change, run `just lexgen` from the repository root and commit the
 | `social.craftsky.feed.defs` | Shared feed/project tokens for craft type, project status, and pattern difficulty. |
 | `social.craftsky.feed.repost` | A repost of a Craftsky post |
 | `social.craftsky.feed.like` | A like on a Craftsky post (distinct NSID for firehose-filter efficiency) |
-| `social.craftsky.actor.profile` | Craftsky-specific profile extension (single record, key `self`); signals active Craftsky users and stores craft preferences |
+| `social.craftsky.actor.profile` | CraftSky membership, craft preferences, optional independent identity and ordered links (key `self`). See [ADR 033](../docs/adr/033-independent-profiles.md). |
 | `social.craftsky.business.defs` | Shared action, product, price, and image objects for business records. |
 | `social.craftsky.business.profile` | Optional public business declaration (single record, key `self`) with general details and ordered featured products. |
 | `social.craftsky.business.event` | Independently addressable TID-keyed public business event appearance. |
@@ -37,7 +37,7 @@ After a schema change, run `just lexgen` from the repository root and commit the
 
 | Lexicon | Why reuse |
 |---|---|
-| `app.bsky.actor.profile` | Base profile (display name, avatar, bio) — unchanged across apps |
+| `app.bsky.actor.profile` | Source for one-way sync and import. The guest visibility label remains shared. |
 | `app.bsky.graph.follow` | Standard follow semantics |
 | `app.bsky.graph.block` | Standard block semantics |
 | `app.bsky.richtext.facet` | Byte-range rich-text annotations (mentions/links/tags); referenced from `social.craftsky.feed.post.facets` |

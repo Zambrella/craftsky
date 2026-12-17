@@ -82,6 +82,67 @@ final class _ErrorFlow extends OnboardingFlow {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  for (final copyProfile in [true, false]) {
+    testWidgets(
+      'Bluesky setup starts with an explicit choice (copyProfile $copyProfile)',
+      (tester) async {
+        Future<void> pump(OnboardingFlow flow) => tester.pumpWidget(
+          ProviderScope(
+            retry: (_, _) => null,
+            overrides: [
+              activeAccountInitializationProvider.overrideWith(
+                (ref) => ActiveAccountInitialization(
+                  lease: _lease,
+                  languagePreferences: const LanguagePreferences(
+                    primaryLanguage: 'en',
+                    contentLanguages: ['en'],
+                  ),
+                  onboardingComplete: false,
+                ),
+              ),
+              onboardingFlowProvider.overrideWith2((_) => flow),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightThemeData,
+              localizationsDelegates: appLocalizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const OnboardingPage(),
+            ),
+          ),
+        );
+
+        final flow = _Flow(
+          OnboardingFlowState.fromProfile(
+            Profile(
+              did: 'did:plc:alice',
+              handle: 'alice.test',
+              crafts: const [],
+              blueskyCid: 'source',
+              displayName: 'Blue Maker',
+              description: 'Blue bio',
+            ),
+          ),
+        );
+        await pump(flow);
+        await tester.pumpAndSettle();
+        expect(find.text('Import from Bluesky'), findsOneWidget);
+        expect(find.text('Start from scratch'), findsOneWidget);
+        await tester.tap(
+          find.text(copyProfile ? 'Import from Bluesky' : 'Start from scratch'),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Blue Maker'),
+          copyProfile ? findsOneWidget : findsNothing,
+        );
+        if (copyProfile) {
+          await tester.tap(find.text('Keep in sync with Bluesky'));
+          await tester.pumpAndSettle();
+          expect(find.text('Blue Maker'), findsOneWidget);
+        }
+      },
+    );
+  }
   testWidgets('Skip is absent during prefill loading and error', (
     tester,
   ) async {

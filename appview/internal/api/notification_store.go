@@ -237,7 +237,7 @@ func (s *PostStore) ListNotifications(ctx context.Context, viewerDID string, lim
 			sp.is_project, sp.project_craft_type, spp.raw_project,
 			sbp.display_name, sbp.avatar_cid
 		FROM page_events e
-		LEFT JOIN bluesky_profiles actor_bp ON actor_bp.did = e.actor_did
+		LEFT JOIN effective_profiles actor_bp ON actor_bp.did = e.actor_did
 		LEFT JOIN blocked_reference_events blocked_reference ON blocked_reference.id = e.id
 		LEFT JOIN visible_posts source_post ON source_post.uri=e.source_uri AND blocked_reference.id IS NULL
 		LEFT JOIN visible_posts sp ON sp.uri=e.subject_uri AND blocked_reference.id IS NULL
@@ -246,7 +246,7 @@ func (s *PostStore) ListNotifications(ctx context.Context, viewerDID string, lim
 		LEFT JOIN visible_posts quoted_post ON quoted_post.uri=e.quoted_uri AND blocked_reference.id IS NULL
 		LEFT JOIN visible_posts subject_quote ON subject_quote.uri=sp.quote_uri
 		LEFT JOIN craftsky_project_posts spp ON spp.uri = sp.uri
-		LEFT JOIN bluesky_profiles sbp ON sbp.did = sp.did
+		LEFT JOIN effective_profiles sbp ON sbp.did = sp.did
 		ORDER BY e.indexed_at DESC, e.id DESC
 	`
 	queryLimit := limit + 1

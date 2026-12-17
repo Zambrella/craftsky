@@ -48,7 +48,7 @@ Map<String, Object?> personalBlueskyProfileControlledContent(Profile profile) =>
 
 Map<String, Object?> personalCraftskyProfileControlledContent(
   Profile profile,
-) => {'crafts': profile.crafts};
+) => {'crafts': profile.crafts, 'syncBluesky': ?profile.syncBluesky};
 
 Profile applyPersonalProfileOverlay(
   Ref ref,
@@ -87,6 +87,8 @@ final class AcceptedPersonalProfile {
   final bool clearBanner;
 
   Profile applyTo(Profile authoritative) => authoritative.copyWith(
+    syncBluesky: profile.syncBluesky,
+    blueskyCid: profile.blueskyCid,
     displayName: profile.displayName,
     pronouns: profile.pronouns,
     description: profile.description,

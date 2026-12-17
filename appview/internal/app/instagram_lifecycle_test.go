@@ -106,6 +106,7 @@ func TestProfileIndexerDeletionQueuesScheduledPrivateMediaCleanup(t *testing.T) 
 	scheduledGenerationMigration := readMigration("000048_scheduled_post_owner_generation.up.sql")
 	pool := testdb.WithSchema(t, `
 		CREATE TABLE craftsky_profiles (
+ identity_record JSONB NOT NULL DEFAULT '{}',
 			did TEXT NOT NULL PRIMARY KEY,
 			crafts TEXT[] NOT NULL DEFAULT '{}',
 			record_cid TEXT NOT NULL,

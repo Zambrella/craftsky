@@ -14,6 +14,27 @@ func init() {
 
 type ActorProfile struct {
 	LexiconTypeID string `json:"$type" cborgen:"$type,const=social.craftsky.actor.profile"`
+	// avatar: Small image to be displayed next to posts from account. AKA, 'profile picture'
+	Avatar *lexutil.LexBlob `json:"avatar,omitempty" cborgen:"avatar,omitempty"`
+	// banner: Larger horizontal image to display behind profile view.
+	Banner *lexutil.LexBlob `json:"banner,omitempty" cborgen:"banner,omitempty"`
 	// crafts: The crafts this user practices. Free-form but clients may normalize against the craftType tokens defined in social.craftsky.feed.defs (knitting, crochet, sewing, embroidery, quilting, etc.).
 	Crafts []string `json:"crafts,omitempty" cborgen:"crafts,omitempty"`
+	// description: Free-form profile description text.
+	Description *string              `json:"description,omitempty" cborgen:"description,omitempty"`
+	DisplayName *string              `json:"displayName,omitempty" cborgen:"displayName,omitempty"`
+	Links       []*ActorProfile_Link `json:"links,omitempty" cborgen:"links,omitempty"`
+	// pronouns: Free-form pronouns text.
+	Pronouns *string `json:"pronouns,omitempty" cborgen:"pronouns,omitempty"`
+	// syncBluesky: Mirror the Bluesky profile, allowing a local pronoun override. False selects only this record.
+	SyncBluesky *bool `json:"syncBluesky,omitempty" cborgen:"syncBluesky,omitempty"`
+}
+
+// ActorProfile_Link is a "link" in the social.craftsky.actor.profile schema.
+type ActorProfile_Link struct {
+	CreatedAt string           `json:"createdAt" cborgen:"createdAt"`
+	Icon      *lexutil.LexBlob `json:"icon,omitempty" cborgen:"icon,omitempty"`
+	Rkey      string           `json:"rkey" cborgen:"rkey"`
+	Title     *string          `json:"title,omitempty" cborgen:"title,omitempty"`
+	Url       string           `json:"url" cborgen:"url"`
 }

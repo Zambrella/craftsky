@@ -184,7 +184,7 @@ func (s *SearchStore) searchProjectsObserved(
 		SELECT ` + postSelectColumns + `, ` + scoreColumn + `
 		FROM candidate p
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE true ` + cursorWhere + `
 		` + orderBy + `
 		LIMIT $1`

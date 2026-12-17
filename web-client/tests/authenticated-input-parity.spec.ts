@@ -350,3 +350,72 @@ for (const width of [390, 470, 900]) {
 		).toBeVisible();
 	});
 }
+
+for (const mode of ['scratch', 'copy', 'sync']) {
+	test('onboarding Bluesky profile ' + mode, async ({ page }) => {
+		await fetch('http://127.0.0.1:19847/__test/control', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ owners: { alice: { completed: false } } })
+		});
+		const profile = {
+			did: alice.did,
+			handle: alice.handle,
+			displayName: 'Blue Maker',
+			description: 'Blue bio',
+			blueskyCid: 'source',
+			crafts: [],
+			links: [
+				{
+					uri: 'at://did:plc:alice/app.bsky.actor.link/3m5abc2345672',
+					cid: 'old',
+					url: 'https://example.com/',
+					title: 'Shop',
+					createdAt: '2026-10-27T12:00:00Z'
+				}
+			]
+		};
+		const writes: Record<string, unknown>[] = [];
+		await page.route('**/api/appview/v1/profiles/me', async (route) => {
+			if (route.request().method() === 'PUT')
+				writes.push(route.request().postDataJSON());
+			await route.fulfill({ json: profile });
+		});
+		await page.goto('/feed');
+		await page
+			.getByRole('button', {
+				name: mode === 'scratch' ? 'Start from scratch' : 'Import from Bluesky'
+			})
+			.click();
+		if (mode !== 'scratch') {
+			const toggle = page.getByRole('switch', {
+				name: 'Keep in sync with Bluesky'
+			});
+			await expect(toggle).toBeChecked();
+			await expect(page.getByText('Blue Maker', { exact: true })).toBeVisible();
+			if (mode === 'copy') await toggle.click();
+		}
+		if (mode !== 'sync') {
+			const name = page.locator('input[name=displayName]');
+			await expect(name).toHaveValue(mode === 'scratch' ? '' : 'Blue Maker');
+			await name.fill('Craft Maker');
+		}
+		await page.getByRole('button', { name: 'Save & next' }).click();
+		await expect.poll(() => writes.length).toBe(1);
+		expect(writes[0].syncBluesky).toBe(mode === 'sync');
+		expect(writes[0].removedLinks).toBeUndefined();
+		if (mode === 'scratch')
+			expect(writes[0]).toMatchObject({
+				displayName: 'Craft Maker',
+				description: '',
+				avatar: null,
+				banner: null,
+				links: []
+			});
+		if (mode === 'copy')
+			expect(writes[0]).toMatchObject({
+				displayName: 'Craft Maker',
+				links: [{ url: 'https://example.com/' }]
+			});
+	});
+}

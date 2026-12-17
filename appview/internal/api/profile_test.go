@@ -1060,3 +1060,36 @@ func TestPutProfile_ReadBeforeWriteFailure(t *testing.T) {
 		t.Errorf("code = %q", env.Error)
 	}
 }
+
+func TestPutIndependentProfileOnlyTargetsCraftSky(t *testing.T) {
+	commands := &fakeCompoundProfileCommands{}
+	commands.put = func(request pdscommands.CompoundPutCommandRequest) (pdscommands.CommandResult, error) {
+		if len(request.Records) != 2 || !request.Records[0].ReadOnly || request.Records[1].ReadOnly || request.Records[1].URI.Collection() != "social.craftsky.actor.profile" {
+			t.Fatalf("unexpected write targets: %+v", request.Records)
+		}
+		current := []pdscommands.AuthoritativeRecord{
+			{URI: request.Records[0].URI, CID: "source", Record: json.RawMessage(`{"$type":"app.bsky.actor.profile","displayName":"Blue","links":[]}`)},
+			{URI: request.Records[1].URI, CID: "old", Record: json.RawMessage(`{"$type":"social.craftsky.actor.profile","crafts":[]}`)},
+		}
+		desired, err := request.BuildRecords(current)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(desired[0], current[0].Record) {
+			t.Fatal("Bluesky source changed")
+		}
+		current[1].Record = desired[1]
+		current[1].CID = "bafkreie3w2xq7u6rs5szu6vllsq5xh7y7uv3f6blql6uz4ep6txv6m4o6a"
+		terminal, err := request.Accepted(current)
+		return pdscommands.CommandResult{TerminalResult: terminal}, err
+	}
+	handler := newPutHandler(t, &fakeStore{}, &fakePDSForPut{}, fakeResolver{handleFor: "alice.example"}, commands)
+	request := httptest.NewRequest(http.MethodPut, "/v1/profiles/me", strings.NewReader(`{"syncBluesky":false,"blueskyCid":"source","displayName":"Maker","links":[{"url":"https://example.com/","rkey":"3m5abc2345672","createdAt":"2026-10-27T12:00:00Z"}]}`))
+	request.Header.Set("Idempotency-Key", "018f4d5c-7a61-7d40-a1a2-aaaaaaaaaaad")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request.WithContext(middleware.WithDID(request.Context(), "did:plc:me")))
+	var saved api.ProfileResponse
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &saved) != nil || saved.SyncBluesky == nil || *saved.SyncBluesky || len(saved.Links) != 1 || saved.DisplayName == nil || *saved.DisplayName != "Maker" {
+		t.Fatalf("unexpected save response: %d %s", response.Code, response.Body)
+	}
+}

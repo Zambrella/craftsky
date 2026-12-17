@@ -180,6 +180,10 @@ func initializeProfile(
 			"$type":  craftskyProfileNSID,
 			"crafts": []string{},
 		}
+		// A later Bluesky signup must not silently replace an independent profile.
+		if fetchedBluesky == nil {
+			empty["syncBluesky"] = false
+		}
 		createdCID, putErr := writer.PutOnboardingProfile(ctx, client, OnboardingProfileWrite{
 			Owner: did, OwnerGeneration: attempt.OwnerGeneration, Record: empty,
 		})

@@ -49,7 +49,7 @@ func (s *Store) OpenOperatorCase(ctx context.Context, c OperatorCaseCommand) (Ca
 				return ErrInvalidCommand
 			}
 			subject = normalized
-			if subject != c.URI.String() && !(c.SubjectType == SubjectAccount && (subject == "at://"+c.DID.String()+"/app.bsky.actor.profile/self" || subject == "at://"+c.DID.String()+"/social.craftsky.business.profile/self")) {
+			if subject != c.URI.String() && !(c.SubjectType == SubjectAccount && (subject == "at://"+c.DID.String()+"/app.bsky.actor.profile/self" || subject == "at://"+c.DID.String()+"/social.craftsky.actor.profile/self" || subject == "at://"+c.DID.String()+"/social.craftsky.business.profile/self")) {
 				return ErrInvalidCommand
 			}
 			origin = "externalIntake"

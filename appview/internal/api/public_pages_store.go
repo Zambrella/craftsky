@@ -46,14 +46,14 @@ func (s *PublicPageStore) publicProfileBase(ctx context.Context, did syntax.DID)
 	err := s.pool.QueryRow(ctx, `
  SELECT cp.did,cp.crafts,cp.created_at,bp.display_name,bp.description,bp.pronouns,
  bp.avatar_cid,bp.avatar_mime,bp.banner_cid,bp.banner_mime
- FROM craftsky_profiles cp LEFT JOIN bluesky_profiles bp ON bp.did=cp.did
+ FROM craftsky_profiles cp LEFT JOIN effective_profiles bp ON bp.did=cp.did
  WHERE cp.did=$1 `+publicOwnerPredicate, did).Scan(&row.DID, &row.Crafts, &row.CreatedAt, &row.DisplayName, &row.Description, &row.Pronouns, &row.AvatarCID, &row.AvatarMime, &row.BannerCID, &row.BannerMime)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// A known opt-out may offer sign-in, but other public-policy exclusions
 		// remain indistinguishable from unavailable.
 		var optedOut bool
 		if err := s.pool.QueryRow(ctx, `SELECT EXISTS(
-			SELECT 1 FROM craftsky_profiles cp LEFT JOIN bluesky_profiles bp ON bp.did=cp.did
+			SELECT 1 FROM craftsky_profiles cp LEFT JOIN effective_profiles bp ON bp.did=cp.did
 			WHERE cp.did=$1 `+publicOwnerBasePredicate+`
 			AND bp.guest_visibility_hidden IS TRUE
 		)`, did).Scan(&optedOut); err != nil {
@@ -132,7 +132,7 @@ func (s *PublicPageStore) PublicPost(ctx context.Context, did syntax.DID, key sy
 	}
 	row, err := scanPostRow(s.pool.QueryRow(ctx, `SELECT `+postSelectColumns+`
  FROM craftsky_posts p LEFT JOIN craftsky_project_posts pp ON pp.uri=p.uri
- LEFT JOIN bluesky_profiles bp ON bp.did=p.did
+ LEFT JOIN effective_profiles bp ON bp.did=p.did
  WHERE p.did=$1 AND p.rkey=$2
  `+publicPostPredicate, did, key))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -168,7 +168,7 @@ func (s *PublicPageStore) PublicPosts(ctx context.Context, did syntax.DID, proje
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+postSelectColumns+`
  FROM craftsky_posts p LEFT JOIN craftsky_project_posts pp ON pp.uri=p.uri
- LEFT JOIN bluesky_profiles bp ON bp.did=p.did
+ LEFT JOIN effective_profiles bp ON bp.did=p.did
  WHERE p.did=$1 AND p.is_project=$2 AND p.reply_root_uri IS NULL AND p.reply_parent_uri IS NULL
  AND (NOT $2 OR EXISTS (SELECT 1 FROM craftsky_current_projects current_project WHERE current_project.did=$1 AND current_project.uri=p.uri))
  `+publicPostPredicate+`

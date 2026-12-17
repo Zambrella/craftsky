@@ -64,6 +64,7 @@ CREATE TABLE bluesky_profiles (
     record_cid   TEXT        NOT NULL,
     indexed_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE VIEW effective_profiles AS SELECT * FROM bluesky_profiles;
 CREATE TABLE craftsky_posts (
     uri              TEXT        NOT NULL PRIMARY KEY,
     did              TEXT        NOT NULL,

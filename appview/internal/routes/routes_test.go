@@ -1024,6 +1024,7 @@ CREATE TABLE bluesky_profiles (
 	avatar_cid TEXT,
 	avatar_mime TEXT
 );
+CREATE VIEW effective_profiles AS SELECT * FROM bluesky_profiles;
 CREATE TABLE craftsky_posts (
 	uri TEXT PRIMARY KEY,
 	did TEXT NOT NULL,

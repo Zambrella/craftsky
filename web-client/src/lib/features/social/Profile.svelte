@@ -700,7 +700,7 @@
 								}}
 							>
 								<Icon name="flag" />Report profile
-							</button>{#each profile.links || [] as link}{#if safeLink(link.url)}<button
+							</button>{#each profile.links || [] as link}{#if !link.rkey && safeLink(link.url)}<button
 										disabled={work.busy ||
 											followWork.busy ||
 											!!work.retry ||

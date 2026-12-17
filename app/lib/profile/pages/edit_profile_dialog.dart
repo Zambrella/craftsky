@@ -322,6 +322,8 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
 
   /// Existing craft IDs that are not currently selectable. These include
   /// legacy enum values and unknown values from newer clients.
+  late bool _sync;
+  (String, String)? _independentText;
   late Profile _ordinaryBaseline;
   late List<ProfileLink> _links;
   late BusinessDeclarationDraft _businessBaseline;
@@ -337,6 +339,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     super.initState();
     _unsavedGuard = ref.read(unsavedWorkGuardProvider);
     _ordinaryBaseline = widget.profile;
+    _sync = widget.profile.mirrorsBluesky;
     _links = List.of(widget.profile.editingLinks);
     _businessBaseline = BusinessDeclarationDraft.fromProfile(
       widget.profile.business,
@@ -379,6 +382,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     final values = _formValues;
     if (values.isEmpty) return false;
 
+    if (_sync != _ordinaryBaseline.mirrorsBluesky) return true;
     final initialDisplayName = _ordinaryBaseline.displayName ?? '';
     final initialPronouns = _ordinaryBaseline.pronouns ?? '';
     final initialBio = _ordinaryBaseline.description ?? '';
@@ -456,10 +460,25 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
             pronouns: pronounsValue.isEmpty ? null : pronounsValue,
             description: description,
             crafts: craftsPayload,
-            links: _links,
-            avatar: _avatarDraft.uploaded?.blob,
+            syncBluesky: _sync,
+            blueskyCid: _ordinaryBaseline.blueskyCid,
+            links: _sync ? null : _links,
+            avatar: _sync ? null : _avatarDraft.uploaded?.blob,
           ),
     );
+  }
+
+  void _changeSync(bool enabled) {
+    final source = widget.profile.blueskyPreview ?? widget.profile;
+    if (enabled) {
+      _independentText = (_displayNameController.text, _bioController.text);
+      _displayNameController.text = source.displayName ?? '';
+      _bioController.text = source.description ?? '';
+    } else if (_independentText case final draft?) {
+      _displayNameController.text = draft.$1;
+      _bioController.text = draft.$2;
+    }
+    setState(() => _sync = enabled);
   }
 
   Future<void> _pickProfileImage(ImageSource source) async {
@@ -650,10 +669,14 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
                     ),
                   if (!widget.businessDetails)
                     EditProfileBannerAvatar(
-                      profile: widget.profile,
-                      avatarPreviewBytes: _avatarDraft.previewBytes,
+                      profile: _sync
+                          ? widget.profile.blueskyPreview ?? widget.profile
+                          : widget.profile,
+                      avatarPreviewBytes: _sync
+                          ? null
+                          : _avatarDraft.previewBytes,
                       avatarUploading: _avatarDraft.isUploading,
-                      onPickAvatar: isSaving
+                      onPickAvatar: _sync || isSaving
                           ? null
                           : () => unawaited(_chooseProfileImageSource()),
                     ),
@@ -668,6 +691,24 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (!widget.businessDetails) ...[
+                          if (widget.profile.blueskyCid != null ||
+                              widget.profile.mirrorsBluesky)
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('Keep in sync with Bluesky'),
+                              subtitle: Text(
+                                _sync
+                                    ? 'Your name, bio, images and links '
+                                          'come from Bluesky. Turn this off '
+                                          'to edit them here.'
+                                    : 'Turning this on replaces your '
+                                          'CraftSky details when you save.',
+                              ),
+                              value: _sync,
+                              onChanged: isSaving || _imageUploadInFlight
+                                  ? null
+                                  : _changeSync,
+                            ),
                           FormBuilderField<String>(
                             name: _fieldDisplayName,
                             // Shared node — see _displayNameFocusNode docstring
@@ -689,7 +730,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
                               hintText: l10n.editProfileDisplayNameHint,
                               textInputAction: TextInputAction.next,
                               textCapitalization: TextCapitalization.words,
-                              enabled: !isSaving,
+                              enabled: !_sync && !isSaving,
                               onChanged: field.didChange,
                               errorText: field.errorText,
                             ),
@@ -737,15 +778,19 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
                               keyboardType: TextInputType.multiline,
                               textInputAction: TextInputAction.newline,
                               textCapitalization: TextCapitalization.sentences,
-                              enabled: !isSaving,
+                              enabled: !_sync && !isSaving,
                               onChanged: field.didChange,
                               errorText: field.errorText,
                             ),
                           ),
                           SizedBox(height: spacing.sp5),
                           ProfileLinksEditor(
-                            links: _links,
-                            enabled: !isSaving,
+                            links: _sync
+                                ? (widget.profile.blueskyPreview ??
+                                          widget.profile)
+                                      .editingLinks
+                                : _links,
+                            enabled: !_sync && !isSaving,
                             onChanged: (links) =>
                                 setState(() => _links = links),
                           ),

@@ -21,10 +21,12 @@ class OnboardingProfileStep extends StatefulWidget {
     required this.onBioChanged,
     required this.onLinksChanged,
     required this.onPickAvatar,
+    this.onSyncChanged,
     super.key,
   });
 
   final OnboardingFlowState state;
+  final ValueChanged<bool>? onSyncChanged;
   final ValueChanged<String> onDisplayNameChanged;
   final ValueChanged<String> onPronounsChanged;
   final ValueChanged<String> onBioChanged;
@@ -51,9 +53,19 @@ class _OnboardingProfileStepState extends State<OnboardingProfileStep> {
   @override
   void didUpdateWidget(covariant OnboardingProfileStep oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _syncController(_name, widget.state.identity.displayName);
+    final source =
+        widget.state.baseline.blueskyPreview ?? widget.state.baseline;
+    _syncController(
+      _name,
+      widget.state.sync
+          ? source.displayName ?? ''
+          : widget.state.identity.displayName,
+    );
     _syncController(_pronouns, widget.state.identity.pronouns);
-    _syncController(_bio, widget.state.identity.bio);
+    _syncController(
+      _bio,
+      widget.state.sync ? source.description ?? '' : widget.state.identity.bio,
+    );
   }
 
   void _syncController(TextEditingController controller, String value) {
@@ -76,12 +88,29 @@ class _OnboardingProfileStepState extends State<OnboardingProfileStep> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final profile = widget.state.baseline;
-    final onPickAvatar = widget.state.saving || widget.state.uploadingAvatar
+    final avatar = widget.state.scratch ? null : profile.avatar;
+    final preview = widget.state.sync ? null : widget.state.avatarPreview;
+    final onPickAvatar =
+        widget.state.sync || widget.state.saving || widget.state.uploadingAvatar
         ? null
         : widget.onPickAvatar;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!widget.state.scratch &&
+            (profile.blueskyCid != null || widget.state.sync))
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Keep in sync with Bluesky'),
+            subtitle: const Text(
+              'Changes to your name, bio, images and links '
+              'on Bluesky will appear here.',
+            ),
+            value: widget.state.sync,
+            onChanged: widget.state.saving || widget.state.uploadingAvatar
+                ? null
+                : widget.onSyncChanged,
+          ),
         Text(
           l10n.onboardingProfileTitle,
           style: Theme.of(context).textTheme.headlineMedium,
@@ -99,11 +128,10 @@ class _OnboardingProfileStepState extends State<OnboardingProfileStep> {
               child: CircleAvatar(
                 radius: 52,
                 backgroundImage: _avatarImage(
-                  widget.state.avatarPreview,
-                  profile.avatar,
+                  preview,
+                  avatar,
                 ),
-                child:
-                    profile.avatar == null && widget.state.avatarPreview == null
+                child: avatar == null && preview == null
                     ? const Icon(CraftskyIconsBold.addPhoto, size: 32)
                     : null,
               ),
@@ -172,7 +200,7 @@ class _OnboardingProfileStepState extends State<OnboardingProfileStep> {
           label: l10n.editProfileDisplayNameLabel,
           textFieldKey: const Key('onboarding-display-name'),
           controller: _name,
-          enabled: !widget.state.saving,
+          enabled: !widget.state.sync && !widget.state.saving,
           maxLength: profileDisplayNameMaxLength,
           maxBytes: RecordTextLimits.displayName.bytes,
           textCapitalization: TextCapitalization.words,
@@ -196,15 +224,17 @@ class _OnboardingProfileStepState extends State<OnboardingProfileStep> {
           label: l10n.editProfileBioLabel,
           textFieldKey: keys.onboarding.bio,
           controller: _bio,
-          enabled: !widget.state.saving,
+          enabled: !widget.state.sync && !widget.state.saving,
           maxLength: profileBioMaxLength,
           maxBytes: RecordTextLimits.bio.bytes,
           onChanged: widget.onBioChanged,
         ),
         const SizedBox(height: 24),
         ProfileLinksEditor(
-          links: widget.state.identity.links,
-          enabled: !widget.state.saving,
+          links: widget.state.sync
+              ? profile.editingLinks
+              : widget.state.identity.links,
+          enabled: !widget.state.sync && !widget.state.saving,
           onChanged: widget.onLinksChanged,
         ),
       ],

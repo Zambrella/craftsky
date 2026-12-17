@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A Craftsky-specific profile extension. Signals that an account is active on Craftsky and stores craft-specific preferences. The base profile (display name, avatar, bio) continues to live in app.bsky.actor.profile. Use a fixed record key of 'self'.",
+      "description": "CraftSky membership, crafts and optional independent public profile. Missing syncBluesky retains legacy Bluesky display.",
       "key": "literal:self",
       "record": {
         "type": "object",
@@ -18,7 +18,91 @@
             },
             "maxLength": 10,
             "description": "The crafts this user practices. Free-form but clients may normalize against the craftType tokens defined in social.craftsky.feed.defs (knitting, crochet, sewing, embroidery, quilting, etc.)."
+          },
+          "syncBluesky": {
+            "type": "boolean",
+            "description": "Mirror the Bluesky profile, allowing a local pronoun override. False selects only this record."
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 640,
+            "maxGraphemes": 64
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2560,
+            "description": "Free-form profile description text.",
+            "maxGraphemes": 256
+          },
+          "pronouns": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Free-form pronouns text.",
+            "maxGraphemes": 20
+          },
+          "avatar": {
+            "type": "blob",
+            "accept": [
+              "image/png",
+              "image/jpeg"
+            ],
+            "maxSize": 1000000,
+            "description": "Small image to be displayed next to posts from account. AKA, 'profile picture'"
+          },
+          "banner": {
+            "type": "blob",
+            "accept": [
+              "image/png",
+              "image/jpeg"
+            ],
+            "maxSize": 1000000,
+            "description": "Larger horizontal image to display behind profile view."
+          },
+          "links": {
+            "type": "array",
+            "maxLength": 10,
+            "items": {
+              "type": "ref",
+              "ref": "#link"
+            }
           }
+        }
+      }
+    },
+    "link": {
+      "type": "object",
+      "required": [
+        "url",
+        "rkey",
+        "createdAt"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 320,
+          "maxGraphemes": 40
+        },
+        "rkey": {
+          "type": "string",
+          "format": "tid"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "icon": {
+          "type": "blob",
+          "accept": [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ],
+          "maxSize": 100000
         }
       }
     }

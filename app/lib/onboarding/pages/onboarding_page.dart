@@ -103,6 +103,40 @@ class _OnboardingFlowScaffold extends ConsumerWidget {
         RecordTextLimits.bio.accepts(state.identity.bio) &&
         !state.uploadingAvatar &&
         !state.avatarUploadFailed;
+    if (state.needsChoice) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Set up your profile')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Use your Bluesky profile?',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Import your details and choose whether to keep '
+                  'them in sync, or create a separate CraftSky profile.',
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: () => notifier.chooseSource(true),
+                  child: const Text('Import from Bluesky'),
+                ),
+                TextButton(
+                  onPressed: () => notifier.chooseSource(false),
+                  child: const Text('Start from scratch'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final stepValid =
         valid &&
         (state.step != OnboardingStep.guidelines || state.meetsMinimumAge);
@@ -178,6 +212,7 @@ class _OnboardingFlowScaffold extends ConsumerWidget {
                             child: switch (state.step) {
                               OnboardingStep.profile => OnboardingProfileStep(
                                 state: state,
+                                onSyncChanged: notifier.setSync,
                                 onDisplayNameChanged: (value) =>
                                     notifier.updateIdentity(displayName: value),
                                 onPronounsChanged: (value) =>

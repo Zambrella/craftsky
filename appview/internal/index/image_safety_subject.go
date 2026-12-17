@@ -94,6 +94,13 @@ func (projector *imageSafetySubject) Project(ctx context.Context, tx pgx.Tx, sou
 		states = append(states, state)
 	}
 	if !imagesafety.ParentDisplayEligible(states) {
+		// Independent text must replace the previous identity immediately. The
+		// effective profile view hides media until the matching revision clears.
+		if projector.kind == "craftsky_profile" {
+			if _, err := projector.next.Project(ctx, tx, source); err != nil {
+				return tap.Retryable(tap.ReasonProjectionFailure), err
+			}
+		}
 		return tap.Blocked(tap.ReasonImageScanPending, tap.Dependency{Kind: "image_subject_uri", Key: event.URI.String()}), nil
 	}
 	if _, err := tx.Exec(ctx, `
@@ -138,4 +145,26 @@ func extractBusinessProfileImages(raw json.RawMessage) ([]imageRequirement, erro
 		}
 	}
 	return requirements, nil
+}
+
+func NewImageSafetyCraftskyProfile(next TransactionalIndexer, key imagesafety.ScanKey) TransactionalIndexer {
+	return &imageSafetySubject{next: next, key: key, kind: "craftsky_profile", extract: func(raw json.RawMessage) ([]imageRequirement, error) {
+		var p craftskylex.ActorProfile
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, err
+		}
+		var out []imageRequirement
+		if p.Avatar != nil {
+			out = append(out, imageRequirement{"avatar", p.Avatar})
+		}
+		if p.Banner != nil {
+			out = append(out, imageRequirement{"banner", p.Banner})
+		}
+		for i, l := range p.Links {
+			if l != nil && l.Icon != nil {
+				out = append(out, imageRequirement{fmt.Sprintf("link:%d", i), l.Icon})
+			}
+		}
+		return out, nil
+	}}
 }

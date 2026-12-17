@@ -313,6 +313,13 @@ func writeProfileResponse(
 		return
 	}
 	resp := BuildProfileResponse(row, handle, row.IsCraftskyProfile)
+	if concrete, ok := store.(*ProfileStore); ok && viewerDID == did.String() && row.BlueskyCID != "" && row.SyncBluesky != nil && !*row.SyncBluesky {
+		resp.BlueskyPreview, err = concrete.blueskyPreview(r.Context(), did, handle, row.BlueskyCID)
+		if err != nil {
+			envelope.WriteError(w, http.StatusServiceUnavailable, "profile_unavailable", "Could not load the Bluesky profile. Please retry.", runID, nil)
+			return
+		}
+	}
 	if businessProfiles != nil && !row.Blocking && !row.BlockedBy {
 		accountType, err := businessProfiles.ReadAccountType(r.Context(), did)
 		if err != nil {
@@ -446,7 +453,7 @@ func PutMeProfileHandler(
 				"validation_failed", "validation failed", runID, nil)
 			return
 		}
-		if reqBody.Links != nil && !commandMode {
+		if (reqBody.SyncBluesky != nil || reqBody.Links != nil) && !commandMode {
 			envelope.WriteError(w, http.StatusServiceUnavailable, "pds_unavailable", "profile link commands are unavailable", runID, nil)
 			return
 		}
@@ -493,6 +500,9 @@ func PutMeProfileHandler(
 								return nil, err
 							}
 						}
+						if _, chosen := craftsky["syncBluesky"]; chosen && reqBody.SyncBluesky == nil {
+							return nil, pdscommands.ErrRepositoryConflict
+						}
 						return json.Marshal(mergeCraftskyRecord(craftsky, reqBody))
 					}},
 				},
@@ -501,15 +511,41 @@ func PutMeProfileHandler(
 						return pdscommands.TerminalResult{}, errors.New("compound profile result is incomplete")
 					}
 					var bsky map[string]any
-					if err := recordjson.Unmarshal(records[0].Record, &bsky); err != nil {
-						return pdscommands.TerminalResult{}, err
+					if len(records[0].Record) > 0 {
+						if err := recordjson.Unmarshal(records[0].Record, &bsky); err != nil {
+							return pdscommands.TerminalResult{}, err
+						}
 					}
 					handle, err := resolver.ResolveHandle(r.Context(), did)
 					if err != nil {
 						return pdscommands.TerminalResult{}, err
 					}
 					saved := syntheticRow(did.String(), bsky, reqBody.Crafts)
-					if reqBody.Links != nil {
+					if reqBody.SyncBluesky != nil {
+						var local map[string]any
+						if err := recordjson.Unmarshal(records[1].Record, &local); err != nil {
+							return pdscommands.TerminalResult{}, err
+						}
+						if !*reqBody.SyncBluesky {
+							saved = syntheticRow(did.String(), local, reqBody.Crafts)
+							saved.Links, saved.EditableLinks, err = inlineProfileLinks(did, records[1].CID, records[1].Record, true, false)
+							if err != nil {
+								return pdscommands.TerminalResult{}, err
+							}
+						} else {
+							if override, ok := local["pronouns"].(string); ok && override != "" {
+								saved.Pronouns = &override
+							}
+							if concrete, ok := store.(*ProfileStore); ok {
+								saved.Links, saved.EditableLinks, err = concrete.readBlueskyLinks(r.Context(), did, did.String())
+								if err != nil {
+									return pdscommands.TerminalResult{}, err
+								}
+							}
+						}
+						saved.SyncBluesky = reqBody.SyncBluesky
+						saved.BlueskyCID = records[0].CID.String()
+					} else if reqBody.Links != nil {
 						saved.EditableLinks, err = acceptedLinkViews(records[2 : 2+len(*reqBody.Links)])
 						if err != nil {
 							return pdscommands.TerminalResult{}, err
@@ -538,7 +574,12 @@ func PutMeProfileHandler(
 					return RejectedCommandResult(runID, err, r.Context())
 				},
 			}
-			if reqBody.Links != nil {
+			if reqBody.SyncBluesky != nil {
+				commandRequest.Records[0].ReadOnly = true
+				commandRequest.BuildRecords = func(current []pdscommands.AuthoritativeRecord) ([]json.RawMessage, error) {
+					return buildSeparateProfile(current, reqBody)
+				}
+			} else if reqBody.Links != nil {
 				for _, link := range *reqBody.Links {
 					commandRequest.Records = append(commandRequest.Records, pdscommands.CompoundPutRecordRequest{URI: syntax.ATURI("at://" + did.String() + "/app.bsky.actor.link/" + link.Rkey.String())})
 				}
@@ -660,6 +701,10 @@ func PutMeProfileHandler(
 				"pds_read_failed", "could not read current CraftSky profile", runID, err)
 			return
 		}
+		if _, chosen := craftsky["syncBluesky"]; chosen {
+			envelope.WriteError(w, http.StatusConflict, "profile_changed", "Reload your profile before saving.", runID, nil)
+			return
+		}
 		mergedBsky := mergeBlueskyRecord(bsky, reqBody)
 		cskyBody := mergeCraftskyRecord(craftsky, reqBody)
 		logger.Debug("profile put: prepared PDS records",
@@ -755,6 +800,13 @@ func PutMeProfileHandler(
 
 func profileCommandIntent(request ProfilePutRequest) (json.RawMessage, []pdscommands.BlobReference, error) {
 	intent := map[string]any{"crafts": nonNilStrings(request.Crafts)}
+	if request.SyncBluesky != nil {
+		if request.CraftsOnly {
+			intent["craftsOnly"] = true
+		}
+		intent["syncBluesky"] = *request.SyncBluesky
+		intent["blueskyCid"] = request.BlueskyCID
+	}
 	if request.Links != nil {
 		intent["links"] = *request.Links
 		intent["removedLinks"] = request.RemovedLinks

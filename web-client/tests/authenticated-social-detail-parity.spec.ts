@@ -709,7 +709,7 @@ const editableProfile = {
 		}
 	]
 };
-async function profileEditor(page: Page) {
+async function profileEditor(page: Page, withPreview = false) {
 	const writes: { body: Record<string, unknown>; accountId: string }[] = [];
 	await page.route('**/api/appview/v1/profiles/me', (route) => {
 		if (route.request().method() === 'PUT') {
@@ -719,7 +719,21 @@ async function profileEditor(page: Page) {
 			});
 		}
 		return route.fulfill({
-			json: { ...editableProfile, editableLinks: editableProfile.links }
+			json: {
+				...editableProfile,
+				editableLinks: editableProfile.links,
+				...(withPreview
+					? {
+							syncBluesky: false,
+							blueskyCid: 'source',
+							blueskyPreview: {
+								...editableProfile,
+								displayName: 'Blue Preview',
+								links: []
+							}
+						}
+					: {})
+			}
 		});
 	});
 	await page.goto('/profile/edit');
@@ -892,7 +906,7 @@ test('profile link edit and reorder stay local until the authoritative profile s
 	expect(
 		(writes[0].body.links as Record<string, unknown>[])[1]
 	).not.toHaveProperty('icon');
-	expect(writes[0].body.removedLinks).toEqual([]);
+	expect(writes[0].body.removedLinks).toBeUndefined();
 });
 
 test('link add Cancel and duplicate validation never write; removal retains the owned reference until profile save', async ({
@@ -923,9 +937,8 @@ test('link add Cancel and duplicate validation never write; removal retains the 
 	await page.getByRole('button', { name: 'Save profile', exact: true }).click();
 	await expect.poll(() => writes.length).toBe(1);
 	expect(writes[0].accountId).toBe(account.id);
-	expect(writes[0].body.removedLinks).toEqual([
-		{ uri: `at://${account.did}/app.bsky.actor.link/alpha`, cid: 'cid-alpha' }
-	]);
+	expect(writes[0].body.removedLinks).toBeUndefined();
+	expect(writes[0].body.syncBluesky).toBe(false);
 	expect(writes[0].body.links).toEqual([
 		expect.objectContaining({
 			rkey: 'beta',
@@ -2494,3 +2507,27 @@ for (const width of [390, 1280])
 			0
 		);
 	});
+
+test('reconnecting a separate profile previews Bluesky and preserves the unsaved draft until Save', async ({
+	page
+}) => {
+	const writes = await profileEditor(page, true);
+	const name = page.locator('input[name=displayName]');
+	await name.fill('Unsaved Maker');
+	const toggle = page.getByRole('switch', {
+		name: 'Keep in sync with Bluesky'
+	});
+	await toggle.click();
+	await expect(page.getByText('Blue Preview', { exact: true })).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: 'Edit link Alpha' })
+	).toHaveCount(0);
+	await toggle.click();
+	await expect(name).toHaveValue('Unsaved Maker');
+	expect(writes).toHaveLength(0);
+	await toggle.click();
+	await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+	await expect.poll(() => writes.length).toBe(1);
+	expect(writes[0].body.syncBluesky).toBe(true);
+	expect(writes[0].body.links).toBeUndefined();
+});
