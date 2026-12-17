@@ -2,9 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:craftsky_app/feed/models/post.dart';
-import 'package:craftsky_app/feed/widgets/post_card.dart';
+import 'package:craftsky_app/feed/providers/post_record_overlay.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
-import 'package:craftsky_app/moderation/widgets/report_flow.dart';
 import 'package:craftsky_app/projects/options/project_detail_filters.dart';
 import 'package:craftsky_app/projects/options/project_option.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
@@ -15,6 +14,7 @@ import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/search/models/recent_search.dart';
 import 'package:craftsky_app/search/providers/recent_searches_provider.dart';
 import 'package:craftsky_app/search/providers/search_repository_provider.dart';
+import 'package:craftsky_app/search/widgets/search_result_post_card.dart';
 import 'package:craftsky_app/shared/browsing/browsing_context.dart';
 import 'package:craftsky_app/shared/browsing/browsing_provider.dart';
 import 'package:craftsky_app/shared/browsing/guest_frame.dart';
@@ -949,7 +949,9 @@ class _BuilderState extends ConsumerState<_Builder> {
   }
 
   Widget resultsPage() {
-    final cards = posts;
+    final cards = posts
+        ?.where((post) => ref.watch(postRecordListItemProvider(post)) != null)
+        .toList();
     return Scaffold(
       appBar: AppBar(
         leading: outerBack(),
@@ -1000,20 +1002,9 @@ class _BuilderState extends ConsumerState<_Builder> {
               itemCount: cards.length,
               itemBuilder: (context, index) {
                 final post = cards[index];
-                return PostCard(
+                return SearchResultPostCard(
+                  key: ValueKey(post.uri),
                   post: post,
-                  collapseBody: true,
-                  imageInteractionMode: PostCardImageInteractionMode.navigate,
-                  hideWhenAuthorProtected: true,
-                  onOpenPost: (imageCid) => PostThreadRoute(
-                    imageCid: imageCid,
-                    did: post.author.did,
-                    rkey: post.rkey,
-                  ).push<void>(context),
-                  onReport:
-                      !guest && post.author.did != widget.audience.viewerDid
-                      ? () => showPostReportSheet(context, ref, post)
-                      : null,
                 );
               },
             ),

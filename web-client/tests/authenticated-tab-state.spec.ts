@@ -1424,6 +1424,30 @@ test('another maker’s search result can be reported from its card', async ({
 	await expect(page.getByRole('dialog', { name: 'Report post' })).toBeVisible();
 });
 
+test('deleting your final search result shows the empty state', async ({
+	page
+}) => {
+	const own = posts('own', 1)[0];
+	await page.route('**/api/appview/v1/search/posts?*', (route) =>
+		route.fulfill({ json: { items: [own] } })
+	);
+	await page.route('**/api/appview/v1/posts/**', (route) =>
+		route.request().method() === 'DELETE'
+			? route.fulfill({ status: 204 })
+			: route.continue()
+	);
+	await page.goto('/search?q=knitting');
+	await page.getByLabel('More post actions').click();
+	await page.getByRole('button', { name: 'Delete', exact: true }).click();
+	await page
+		.getByRole('dialog')
+		.getByRole('button', { name: 'Delete', exact: true })
+		.click();
+	await expect(
+		page.getByText('No results found', { exact: true })
+	).toBeVisible();
+});
+
 test('switching away from a loading search tab ignores its late result', async ({
 	page
 }) => {

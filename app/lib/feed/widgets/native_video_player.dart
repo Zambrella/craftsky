@@ -325,7 +325,11 @@ final class _NativeVideoPlayerState extends State<NativeVideoPlayer>
         children: [
           Align(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
+              constraints: BoxConstraints(
+                minWidth: 640,
+                maxWidth: 640,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+              ),
               child: DecoratedBox(
                 key: const Key('native-video-outline'),
                 position: DecorationPosition.foreground,
@@ -440,7 +444,7 @@ class _NativeVideoThumbnail extends ConsumerWidget {
             CachedNetworkImage(
               imageUrl: uri.toString(),
               cacheManager: ref.watch(feedImageCacheManagerProvider),
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
               errorWidget: (_, _, _) => const SizedBox(
                 key: Key('native-video-thumbnail-fallback'),
               ),

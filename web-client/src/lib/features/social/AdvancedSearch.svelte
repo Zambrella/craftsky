@@ -632,7 +632,12 @@
 </section>
 {#if !editing}
 	{#if busy && pending !== 'more'}<Skeleton kind="posts" />{/if}
-	{#each posts as post (post.uri)}<MemberPost value={post} {api} {did} />{/each}
+	{#each posts as post (post.uri)}<MemberPost
+			value={post}
+			{api}
+			{did}
+			onRemove={() => (posts = posts.filter((item) => item.uri !== post.uri))}
+		/>{/each}
 	{#if cursor && applied}<button
 			disabled={busy}
 			onclick={() => applied && run(applied, 'more')}

@@ -377,6 +377,20 @@ test('Bunny iframe is lazy, supports fullscreen and pauses when scrolled out of 
 	await expect(page.locator('.bunny-video iframe')).toHaveCount(0);
 });
 
+test('a portrait video fits inside the inline frame', async ({ page }) => {
+	await page.setViewportSize({ width: 402, height: 650 });
+	await hostedVideo(page, { aspectRatio: { width: 9, height: 16 } });
+	await page.route('https://player.mediadelivery.net/**', (route) =>
+		route.fulfill({ contentType: 'text/html', body: playerFixture })
+	);
+	await page.goto('/feed');
+	const frame = page.locator('.bunny-video iframe');
+	await expect(frame).toBeVisible();
+	const { width, height } = (await frame.boundingBox())!;
+	expect(height).toBeLessThanOrEqual(455);
+	expect(width / height).toBeCloseTo(9 / 16);
+});
+
 test('Bunny player has spacing above it and no standard-player button', async ({
 	page
 }) => {

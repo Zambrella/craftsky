@@ -153,6 +153,16 @@ test('verified users review locally, see durable duplicate status and can reuse 
 					})
 				: route.fulfill({ json: { items: published ? [published] : [] } })
 	);
+	await page.route('**/api/appview/v1/profiles/me', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({
+			response,
+			json: {
+				...(await response.json()),
+				crafts: ['social.craftsky.feed.defs#knitting']
+			}
+		});
+	});
 	await page.route('**/api/appview/v1/posts', async (route) => {
 		if (route.request().method() !== 'POST') return route.continue();
 		createBody = route.request().postDataJSON();
@@ -262,10 +272,9 @@ test('verified users review locally, see durable duplicate status and can reuse 
 	await createProject.click();
 	await expect(page).toHaveURL(/\/compose\/project\?draft=/);
 	await expect(page.getByLabel('Project description')).toHaveValue(caption);
-	await page
-		.getByRole('combobox', { name: 'Primary craft required', exact: true })
-		.click();
-	await page.getByRole('option', { name: 'Knitting', exact: true }).click();
+	await expect(
+		page.getByRole('combobox', { name: 'Primary craft required', exact: true })
+	).toHaveValue('Knitting');
 	await page.getByRole('button', { name: 'Post', exact: true }).click();
 	await expect(page).toHaveURL(/\/settings\/instagram\/posts$/, {
 		timeout: 20000

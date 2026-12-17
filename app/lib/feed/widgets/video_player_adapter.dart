@@ -320,7 +320,17 @@ final class _PlaybackController extends VideoPlayerController {
     final generation = _positionGeneration;
     final sampledPosition = await super.position;
     // A poll already in flight can overwrite completion or a newer seek.
-    return generation == _positionGeneration ? sampledPosition : null;
+    if (generation != _positionGeneration || sampledPosition == null) {
+      return null;
+    }
+    // Let the native completion event stop playback before exposing Replay.
+    // A position poll can reach the end before Android delivers that event.
+    if (!value.isCompleted &&
+        value.duration > Duration.zero &&
+        sampledPosition >= value.duration) {
+      return value.duration - const Duration(microseconds: 1);
+    }
+    return sampledPosition;
   }
 
   @override

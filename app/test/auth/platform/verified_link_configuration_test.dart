@@ -27,6 +27,7 @@ void main() {
       '/posts/did:plc:alice/first',
       '/profiles/alice.test',
       '/search/advanced',
+      '/',
     ]) {
       expect(accepts(path), isTrue, reason: path);
     }
@@ -131,6 +132,7 @@ void main() {
           (component) => component['/'],
         ),
         [
+          '/',
           '/auth/complete',
           '/account-deletion/reauth-complete',
           '/posts/*',

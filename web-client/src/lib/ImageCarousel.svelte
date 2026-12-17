@@ -304,7 +304,7 @@
 					disabled={active === 0}
 					onclick={() => select(active - 1)}
 				>
-					<Icon name="back" />
+					<span class="previous-chevron"><Icon name="chevron" /></span>
 				</button>
 				<button
 					class="image-arrow next"
@@ -368,6 +368,10 @@
 		background: #16121099;
 		color: white;
 		box-shadow: none;
+	}
+	.previous-chevron {
+		display: flex;
+		transform: scaleX(-1);
 	}
 	.image-arrow:hover {
 		background: #161210cc;

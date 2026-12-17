@@ -105,15 +105,21 @@ String? _laterRevision(String? current, String? incoming) =>
 final ProviderFamily<Post, Post> postRecordPresentationProvider = Provider
     .autoDispose
     .family<Post, Post>(
+      (ref, post) => ref.watch(postRecordListItemProvider(post)) ?? post,
+    );
+
+/// A confirmed delete removes the row even while the public read is stale.
+final ProviderFamily<Post?, Post> postRecordListItemProvider = Provider
+    .autoDispose
+    .family<Post?, Post>(
       (ref, post) {
         ref
           ..watch(_postRecordOverlayRevisionProvider)
           ..watch(
             sessionRegistryProvider.select((value) => value.value?.activeLease),
           );
-        // Input may already contain a local overlay. It is not a fresh public
-        // observation and must not clear that overlay merely by rendering it.
-        return applyPostRecordOverlay(ref, post, reconcile: false) ?? post;
+        // Cached cards are not fresh public observations.
+        return applyPostRecordOverlay(ref, post, reconcile: false);
       },
     );
 

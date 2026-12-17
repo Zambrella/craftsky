@@ -198,6 +198,9 @@
 	video {
 		display: block;
 		width: 100%;
+		max-height: 70svh;
+		object-fit: contain;
+		background: #000;
 	}
 	/* The picture is clickable; the browser's transport controls remain exposed. */
 	.video-toggle {
