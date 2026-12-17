@@ -1666,13 +1666,13 @@ void main() {
       const ProjectBrowseQuery(craftTypes: [knitting]),
       audience: testMemberBrowsingAudience,
     );
-    expect(container.exists(feed), isTrue);
+    expect(container.read(feed.exists), isTrue);
     Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute<void>(builder: (_) => const SizedBox()),
     );
     await tester.pumpAndSettle();
     await tester.pump();
-    expect(container.exists(feed), isFalse);
+    expect(container.read(feed.exists), isFalse);
   });
 
   testWidgets('back-to-top jumps immediately with reduced motion', (

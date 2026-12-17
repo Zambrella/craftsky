@@ -59,7 +59,7 @@ void refreshChatAfterPush(Ref ref, AccountKey account) {
   // Force loaded lists and the visible conversation to reconcile even if
   // the heartbeat revision has not advanced. Retain controllers and drafts.
   final coordinator = chatSyncCoordinatorProvider(account);
-  if (ref.exists(coordinator)) ref.read(coordinator).value?.retry();
+  if (ref.read(coordinator.exists)) ref.read(coordinator).value?.retry();
 }
 
 @riverpod
@@ -337,7 +337,7 @@ Future<Raw<ChatConversationController>> chatConversationController(
       operation.requireCurrent();
       if (!sent) ref.invalidate(chatUnreadCountsProvider(account));
       final family = chatInboxControllerProvider(account, summary.bucket);
-      if (!ref.exists(family)) return;
+      if (!ref.read(family.exists)) return;
       final inbox = ref.read(family).value;
       if (inbox == null) {
         // The first fetch may predate the mutation.
@@ -353,7 +353,7 @@ Future<Raw<ChatConversationController>> chatConversationController(
       final updates = <Future<void>>[];
       for (final bucket in ChatBucket.values) {
         final family = chatInboxControllerProvider(account, bucket);
-        if (ref.exists(family)) {
+        if (ref.read(family.exists)) {
           final controller = ref.read(family).value;
           if (controller != null) {
             updates.add(controller.refresh(afterCurrent: true));
@@ -550,7 +550,9 @@ Future<Raw<ChatSyncCoordinator>> chatSyncCoordinator(
       if (code == 'chat_conversation_unavailable') {
         if (id != null) {
           final family = chatConversationControllerProvider(account, id);
-          if (ref.exists(family)) ref.read(family).value?.invalidateAccess();
+          if (ref.read(family.exists)) {
+            ref.read(family).value?.invalidateAccess();
+          }
         }
         return;
       }
@@ -578,7 +580,7 @@ Future<Raw<ChatSyncCoordinator>> chatSyncCoordinator(
       }
       if (refresh.conversation && id != null) {
         final family = chatConversationControllerProvider(account, id);
-        if (ref.exists(family)) {
+        if (ref.read(family.exists)) {
           final controller = ref.read(family).value;
           if (controller != null) {
             unawaited(
@@ -594,7 +596,7 @@ Future<Raw<ChatSyncCoordinator>> chatSyncCoordinator(
       ref.invalidate(chatUnreadCountsProvider(account));
       for (final bucket in ChatBucket.values) {
         final family = chatInboxControllerProvider(account, bucket);
-        if (ref.exists(family)) {
+        if (ref.read(family.exists)) {
           final controller = ref.read(family).value;
           if (controller != null) {
             unawaited(controller.refresh(afterCurrent: true));

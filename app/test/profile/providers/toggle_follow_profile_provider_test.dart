@@ -40,13 +40,15 @@ void main() {
         .toggle(cacheKey: bobDid, profile: profile);
     subscription.close();
     await container.pump();
-    final retainedDuringWrite = container.exists(toggleFollowProfileProvider);
+    final retainedDuringWrite = container.read(
+      toggleFollowProfileProvider.exists,
+    );
     response.complete(profile.copyWith(viewerIsFollowing: true));
     await pending;
     expect(retainedDuringWrite, isTrue);
     expect(controller.activeOverlays, hasLength(1));
     await container.pump();
-    expect(container.exists(toggleFollowProfileProvider), isFalse);
+    expect(container.read(toggleFollowProfileProvider.exists), isFalse);
   });
 
   group('ToggleFollowProfile', () {

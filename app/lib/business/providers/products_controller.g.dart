@@ -34,7 +34,7 @@ final class ProductsControllerProvider
 }
 
 String _$productsControllerHash() =>
-    r'20b1330ff550c12f1c88a2f6b193da87fccd615a';
+    r'9b3bfba68acbe238d52c7ef3e12acaadf6b04d10';
 
 abstract class _$ProductsController extends $AsyncNotifier<ProductsState> {
   FutureOr<ProductsState> build();

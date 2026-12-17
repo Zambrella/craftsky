@@ -913,7 +913,8 @@ class ComposerImages extends _$ComposerImages {
   }
 
   // Diagnostics never initialize a dependency just to obtain attribution.
-  String? _existingOperationAccountDid() => ref.exists(sessionRegistryProvider)
+  String? _existingOperationAccountDid() =>
+      ref.read(sessionRegistryProvider.exists)
       ? ref
             .read(sessionRegistryProvider)
             .value

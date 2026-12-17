@@ -56,4 +56,4 @@ final class NotificationRoutingStorageProvider
 }
 
 String _$notificationRoutingStorageHash() =>
-    r'bbd3146f4b65a2355721c7e08022d4d7b634494d';
+    r'6a3ae1a06ba660e677195446e00befabdc0a78b5';

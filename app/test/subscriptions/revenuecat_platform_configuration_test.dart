@@ -116,8 +116,8 @@ void main() {
       'lib/subscriptions/services/revenuecat_service_native.dart',
     ).readAsStringSync();
 
-    expect(pubspec, contains('purchases_flutter: ^10.15.2'));
-    expect(pubspec, contains('purchases_ui_flutter: ^10.15.2'));
+    expect(pubspec, contains('purchases_flutter: ^12.4.0'));
+    expect(pubspec, contains('purchases_ui_flutter: ^12.4.0'));
     final targets = RegExp('IPHONEOS_DEPLOYMENT_TARGET = ([^;]+);')
         .allMatches(project)
         .map((match) => match[1]);

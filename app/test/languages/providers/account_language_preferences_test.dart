@@ -74,7 +74,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     subscription.close();
     await container.pump();
-    expect(container.exists(provider), isFalse);
+    expect(container.read(provider.exists), isFalse);
 
     loaded.completeError(const ApiBadRequest('language_preferences_not_found'));
     await canceled;

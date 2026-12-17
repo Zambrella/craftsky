@@ -53,7 +53,7 @@ class _ChatSessionScopeState extends ConsumerState<ChatSessionScope> {
         .account;
     if (account == null) return;
     ref.invalidate(chatStatusProvider(account));
-    if (ref.exists(chatUnreadCountsProvider(account))) {
+    if (ref.read(chatUnreadCountsProvider(account).exists)) {
       ref.invalidate(chatUnreadCountsProvider(account));
     }
   }

@@ -28,7 +28,7 @@ class AboutPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final packageInfo = ref.exists(appDependenciesProvider)
+    final packageInfo = ref.read(appDependenciesProvider.exists)
         ? ref.watch(packageInfoProvider)
         : null;
     final visibleVersion = buildVersionLabel(

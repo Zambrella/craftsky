@@ -145,10 +145,10 @@ class ProfilePins extends _$ProfilePins {
     switch (slot) {
       case ProfilePinSlot.standard:
         final provider = userPostsProvider(did, audience: audience);
-        if (ref.exists(provider)) ref.invalidate(provider);
+        if (ref.read(provider.exists)) ref.invalidate(provider);
       case ProfilePinSlot.project:
         final provider = userProjectsProvider(did, audience: audience);
-        if (ref.exists(provider)) ref.invalidate(provider);
+        if (ref.read(provider.exists)) ref.invalidate(provider);
     }
   }
 }

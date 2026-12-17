@@ -50,7 +50,7 @@ final class UserProjectsProvider
   }
 }
 
-String _$userProjectsHash() => r'47546bd5c06bf62ee5bb3382b1fd00968c354a8a';
+String _$userProjectsHash() => r'd0111b792cd262501190c4d5d68bb16b866058ee';
 
 final class UserProjectsFamily extends $Family
     with
