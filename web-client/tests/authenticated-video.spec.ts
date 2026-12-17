@@ -535,7 +535,7 @@ test('reported Bunny errors switch to the standard player', async ({
 });
 
 for (const surface of ['quote', 'saved', 'composer']) {
-	test(`${surface} video previews show a thumbnail and badge without loading a player`, async ({
+	test(`${surface} video previews show the full thumbnail and badge without loading a player`, async ({
 		page
 	}) => {
 		const video = {
@@ -608,7 +608,7 @@ for (const surface of ['quote', 'saved', 'composer']) {
 		);
 		await expect(preview.locator('svg')).toBeVisible();
 		await expect(preview).toHaveCSS('aspect-ratio', '16 / 9');
-		await expect(preview.locator('img')).toHaveCSS('object-fit', 'cover');
+		await expect(preview.locator('img')).toHaveCSS('object-fit', 'contain');
 		await expect(page.locator('video,iframe')).toHaveCount(0);
 		if (surface !== 'composer')
 			await expect(preview.locator('..')).toHaveAttribute('href', expected);
