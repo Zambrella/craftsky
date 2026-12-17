@@ -24,7 +24,8 @@ jobs:
     container:
       # Match the Playwright version in web-client/package-lock.json.
       image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
-      options: --ipc=host
+      # Reap exited preview processes so Vite can release stale locks between suites.
+      options: --init --ipc=host
     # Sequential Vite and Worker suites can exceed 35m on hosted runners.
     # Leave headroom for setup, both guest suites, and the final release build.
     timeout-minutes: 50
