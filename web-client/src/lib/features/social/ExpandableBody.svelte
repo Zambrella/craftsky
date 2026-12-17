@@ -13,17 +13,18 @@
 	);
 </script>
 
-<span
-	><RichText
+<span>
+	<RichText
 		text={expanded ? text : preview.text}
 		{facets}
 	/>{#if preview.collapsible}{expanded ? ' ' : '… '}<button
 			type="button"
 			aria-expanded={expanded}
 			onclick={() => (expanded = !expanded)}
-			>{expanded ? 'Show less' : 'Show more'}</button
-		>{/if}</span
->
+		>
+			{expanded ? 'Show less' : 'Show more'}
+		</button>{/if}
+</span>
 
 <style>
 	button {

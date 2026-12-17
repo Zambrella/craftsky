@@ -63,8 +63,10 @@
 				<button
 					class="copy"
 					aria-label="Copy handle"
-					onclick={() => copy(current?.handle || session.handle)}>Copy</button
+					onclick={() => copy(current?.handle || session.handle)}
 				>
+					Copy
+				</button>
 			</dd>
 		</div>
 		<div>
@@ -74,8 +76,10 @@
 				<button
 					class="copy"
 					aria-label="Copy account ID"
-					onclick={() => copy(session.did)}>Copy</button
+					onclick={() => copy(session.did)}
 				>
+					Copy
+				</button>
 			</dd>
 		</div>
 		{#if current?.hostingProvider}<div>
@@ -95,19 +99,21 @@
 			href={manage}
 			target="_blank"
 			rel="noopener noreferrer"
-			><SettingsIcon name="account" /><span class="tile-copy"
-				>Manage account with provider</span
-			><SettingsIcon name="external" size={24} /></a
-		>{/if}
+		>
+			<SettingsIcon name="account" /><span class="tile-copy">
+				Manage account with provider
+			</span><SettingsIcon name="external" size={24} />
+		</a>{/if}
 	{#if password}<a
 			class="settings-tile"
 			href={password}
 			target="_blank"
 			rel="noopener noreferrer"
-			><SettingsIcon name="lock" /><span class="tile-copy"
-				>Change password in Bluesky</span
-			><SettingsIcon name="external" size={24} /></a
-		>{/if}
+		>
+			<SettingsIcon name="lock" /><span class="tile-copy">
+				Change password in Bluesky
+			</span><SettingsIcon name="external" size={24} />
+		</a>{/if}
 	{#if manage}<p>
 			Available settings vary by provider. You may need to sign in again.{#if password}{' '}
 				In Bluesky account settings, select Password to change it.{/if}

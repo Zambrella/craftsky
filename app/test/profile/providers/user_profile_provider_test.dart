@@ -39,7 +39,7 @@ void main() {
             FakeProfileRepository(
               onFetch: (_) {
                 if (!delay) {
-                  return Future.value(
+                  return Future.syncValue(
                     _profile(did: 'did:plc:alice', handle: 'alice.test'),
                   );
                 }

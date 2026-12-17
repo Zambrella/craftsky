@@ -1617,7 +1617,7 @@ void main() {
           final count = requests.update(craft, (n) => n + 1, ifAbsent: () => 1);
           // A repeat request stays pending to expose loading-state scroll loss.
           return count == 1
-              ? Future.value(PostPage(items: List.generate(30, _post)))
+              ? Future.syncValue(PostPage(items: List.generate(30, _post)))
               : reload.future;
         },
       ),
@@ -1666,13 +1666,13 @@ void main() {
       const ProjectBrowseQuery(craftTypes: [knitting]),
       audience: testMemberBrowsingAudience,
     );
-    expect(container.exists(feed), isTrue);
+    expect(container.read(feed.exists), isTrue);
     Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute<void>(builder: (_) => const SizedBox()),
     );
     await tester.pumpAndSettle();
     await tester.pump();
-    expect(container.exists(feed), isFalse);
+    expect(container.read(feed.exists), isFalse);
   });
 
   testWidgets('back-to-top jumps immediately with reduced motion', (

@@ -36,7 +36,7 @@ final class AuthControllerProvider
   AuthController create() => AuthController();
 }
 
-String _$authControllerHash() => r'818e6c29fdd379223705f592f7f73981f8bc7293';
+String _$authControllerHash() => r'7af6e49e85b3f3fd16c16928875fa07e20b0bbf6';
 
 /// Sign-in / sign-out orchestrator.
 

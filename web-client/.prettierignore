@@ -9,3 +9,4 @@ src/lib/features/composer/project-item-options.json
 src/lib/features/composer/project-taxonomy.json
 .wrangler/
 .deployments/
+.cloudflare/

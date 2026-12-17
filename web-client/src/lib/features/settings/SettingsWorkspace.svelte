@@ -164,15 +164,16 @@
 						}}
 					/>
 				</div>
-				<button class="settings-tile" onclick={openAccounts}
-					><SettingsIcon name="switch" /><span class="tile-copy"
-						>Switch account</span
-					><SettingsIcon name="chevron" size={24} /></button
-				>
+				<button class="settings-tile" onclick={openAccounts}>
+					<SettingsIcon name="switch" /><span class="tile-copy">
+						Switch account
+					</span><SettingsIcon name="chevron" size={24} />
+				</button>
 				{#if !restricted && subscriptionsEnabled()}<a
 						class="panel subscription-callout"
 						href="/settings/subscriptions"
-						><h2>
+					>
+						<h2>
 							<SettingsIcon name="subscription" size={28} />{paid
 								? 'Your CraftSky subscription'
 								: free
@@ -181,15 +182,15 @@
 						</h2>
 						<p>
 							{#if free}
-								Unlock scheduling, saved folders and more with <strong
-									>Plus</strong
-								>
+								Unlock scheduling, saved folders and more with <strong>
+									Plus
+								</strong>
 								or <strong>Business</strong>.
 							{:else}
 								Review your access and subscription details.
 							{/if}
-						</p></a
-					>{/if}
+						</p>
+					</a>{/if}
 				{#each shownGroups as group}<section class="settings-group">
 						<h2 class="section-label">{group.title}</h2>
 						<nav class="nav-list" aria-label={group.title}>
@@ -219,25 +220,28 @@
 														: `/settings/${slug}`)}
 									target={external ? '_blank' : undefined}
 									rel={external ? 'noopener noreferrer' : undefined}
-									><span class="tile-leading"
-										><SettingsIcon
+								>
+									<span class="tile-leading">
+										<SettingsIcon
 											name={slug === 'manage-feeds' ? 'adjustments' : slug}
 										/>{#if subscriptionsEnabled() && free && slug === 'growth'}<span
 												class="plus-mark"
 												aria-hidden="true"
-												data-plus-badge><PlusTierIcon size={12} /></span
-											>{/if}</span
-									><span class="tile-copy"
-										><span>{label}</span>{#if slug === 'appearance'}<small
-												>{theme}</small
-											>{:else if slug === 'instagram'}<small
-												>Verify your account or privately import handles.</small
-											>{/if}</span
-									><SettingsIcon
+												data-plus-badge
+											>
+												<PlusTierIcon size={12} />
+											</span>{/if}
+									</span><span class="tile-copy">
+										<span>{label}</span>{#if slug === 'appearance'}<small>
+												{theme}
+											</small>{:else if slug === 'instagram'}<small>
+												Verify your account or privately import handles.
+											</small>{/if}
+									</span><SettingsIcon
 										name={external ? 'external' : 'chevron'}
 										size={24}
-									/></a
-								>{/each}
+									/>
+								</a>{/each}
 						</nav>
 					</section>{/each}
 				<div class="settings-divider"></div>
@@ -245,9 +249,9 @@
 					class="settings-tile danger"
 					disabled={menu.busy}
 					onclick={signOut}
-					><SettingsIcon name="logout" /><span class="tile-copy">Sign out</span
-					></button
 				>
+					<SettingsIcon name="logout" /><span class="tile-copy">Sign out</span>
+				</button>
 			{/if}
 		{:else if !subscriptionsEnabled() && ['growth', 'subscriptions', 'billing', 'products', 'events', 'business'].includes(section)}<h1
 				class="workspace-heading"

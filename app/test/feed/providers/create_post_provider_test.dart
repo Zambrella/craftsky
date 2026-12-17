@@ -138,7 +138,7 @@ void main() {
             profileRepositoryProvider.overrideWithValue(
               FakeProfileRepository(
                 onFetchMe: () =>
-                    delayedRead?.future ?? Future.value(serverProfile),
+                    delayedRead?.future ?? Future.syncValue(serverProfile),
               ),
             ),
             postRepositoryProvider.overrideWithValue(

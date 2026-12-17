@@ -77,7 +77,7 @@ final class ProfileRelationshipControllerProvider
 }
 
 String _$profileRelationshipControllerHash() =>
-    r'4896c8227f8d1edff52f18e762cbd48028005596';
+    r'6d9ca88ec32e93fb02265954ef08107f175dfe6c';
 
 /// Account-owned relationship overlay for one target.
 ///

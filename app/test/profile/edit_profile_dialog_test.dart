@@ -234,7 +234,7 @@ void main() {
       givesAccess: tier != SubscriptionTier.free,
       assignedTier: tier == SubscriptionTier.free ? null : tier,
     );
-    var next = Future.value(access(SubscriptionTier.business));
+    var next = Future.syncValue(access(SubscriptionTier.business));
     await _pumpEditDialog(
       tester,
       repo: FakeProfileRepository(onFetch: (_) async => profile),
@@ -269,7 +269,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(edited, findsOneWidget);
     expect(tester.widget<ChunkyButton>(save).onPressed, isNull);
-    next = Future.value(access(SubscriptionTier.business));
+    next = Future.syncValue(access(SubscriptionTier.business));
     await tester.ensureVisible(find.text('Refresh status'));
     await tester.tap(find.text('Refresh status'));
     await tester.pumpAndSettle();
@@ -277,7 +277,7 @@ void main() {
     expect(tester.widget<TextField>(edited).enabled, isTrue);
     expect(tester.widget<ChunkyButton>(save).onPressed, isNotNull);
 
-    next = Future.value(access(SubscriptionTier.free));
+    next = Future.syncValue(access(SubscriptionTier.free));
     container.invalidate(subscriptionAccessProvider(lease));
     await tester.pumpAndSettle();
     expect(edited, findsOneWidget);
@@ -1873,7 +1873,7 @@ class _PendingProfileImagePicker extends Fake implements ProfileImagePicker {
     calls++;
     this.isCurrent = isCurrent;
     if (calls == 1 && acceptedBeforePending != null) {
-      return Future.value(acceptedBeforePending);
+      return Future.syncValue(acceptedBeforePending);
     }
     return calls == (acceptedBeforePending == null ? 1 : 2)
         ? pending.future

@@ -49,9 +49,9 @@
 	</div>
 	<div class="snackbar-actions">
 		{#if children}{@render children()}{/if}
-		<button type="button" aria-label="Dismiss notification" onclick={onDismiss}
-			><Icon name="close" /></button
-		>
+		<button type="button" aria-label="Dismiss notification" onclick={onDismiss}>
+			<Icon name="close" />
+		</button>
 	</div>
 </div>
 

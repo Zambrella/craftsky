@@ -79,8 +79,10 @@
 			class="close-card"
 			aria-label="Close share card"
 			disabled={work.busy && !!file}
-			onclick={onClose}><Icon name="close" /></button
+			onclick={onClose}
 		>
+			<Icon name="close" />
+		</button>
 	</header>
 	<div class="card-stage" use:shareCardEffects={!!url && !work.busy}>
 		<div class="artwork" aria-busy={work.busy && !file}>
@@ -104,13 +106,9 @@
 		}}
 		aria-busy={work.busy}
 	>
-		<Icon name="share" /><span
-			>{work.busy
-				? 'Loading...'
-				: !file && work.error
-					? 'Try again'
-					: 'Share'}</span
-		>
+		<Icon name="share" /><span>
+			{work.busy ? 'Loading...' : !file && work.error ? 'Try again' : 'Share'}
+		</span>
 	</button>
 	{#if work.error}<p class="message" role="alert">{work.error}</p>{/if}
 </dialog>

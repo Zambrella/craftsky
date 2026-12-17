@@ -59,7 +59,7 @@ void main() {
             ),
             subscriptionAccessProvider.overrideWith((ref, lease) {
               if (refreshing) return pending.future;
-              return Future.value(
+              return Future.syncValue(
                 SubscriptionAccess(
                   did: lease.account.did,
                   effectiveTier: SubscriptionTier.business,

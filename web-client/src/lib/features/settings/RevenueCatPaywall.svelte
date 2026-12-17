@@ -125,9 +125,9 @@
 >
 	{#if checkoutOpen || loading || presentationFailed || completed}
 		<div class="checkout-controls">
-			<button type="button" onclick={close}
-				>{checkoutOpen ? 'Close checkout' : 'Close'}</button
-			>
+			<button type="button" onclick={close}>
+				{checkoutOpen ? 'Close checkout' : 'Close'}
+			</button>
 		</div>
 	{/if}
 	{#if loading}<p role="status">Loading subscription details…</p>{/if}

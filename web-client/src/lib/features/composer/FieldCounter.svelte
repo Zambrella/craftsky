@@ -4,9 +4,9 @@
 	const count = $derived(textLength(value));
 </script>
 
-<span class="field-counter" class:over={count > maximum} aria-hidden="true"
-	>{count}/{maximum}</span
->
+<span class="field-counter" class:over={count > maximum} aria-hidden="true">
+	{count}/{maximum}
+</span>
 
 <style>
 	.field-counter {

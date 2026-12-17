@@ -361,8 +361,10 @@
 		<button
 			class="icon-button"
 			aria-label="Back to results"
-			onclick={() => window.history.back()}><Icon name="back" /></button
+			onclick={() => window.history.back()}
 		>
+			<Icon name="back" />
+		</button>
 	{:else}
 		<a
 			class="icon-button"
@@ -381,8 +383,10 @@
 					return;
 				event.preventDefault();
 				void goto('/search', { state: { simpleSearchDraft: original } });
-			}}><Icon name="back" /></a
+			}}
 		>
+			<Icon name="back" />
+		</a>
 	{/if}
 	<h1>{editing ? 'Advanced search' : 'Search results'}</h1>
 	{#if !editing && applied}
@@ -420,27 +424,30 @@
 		{@const hidden = parts.length - limit}
 		<div class="result-toolbar">
 			<div class="summary">
-				{#each expanded ? crafts : crafts.slice(0, limit) as craft}<span
-						><CraftBadge {craft} /></span
-					>{/each}
+				{#each expanded ? crafts : crafts.slice(0, limit) as craft}<span>
+						<CraftBadge {craft} />
+					</span>{/each}
 				{#if labels.length}<span>{labels.join(' · ')}</span>{/if}
 				{#if hidden > 0}<button
 						class="more"
 						aria-expanded={expanded}
 						onclick={() => (expanded = !expanded)}
-						>{expanded ? 'Show less' : '+' + hidden + ' more'}</button
-					>{/if}
+					>
+						{expanded ? 'Show less' : '+' + hidden + ' more'}
+					</button>{/if}
 			</div>
 			<div class="tools">
-				<button class="button" disabled={busy} onclick={editFilters}
-					><Icon name="adjustments" size={18} bold />Edit filters</button
-				>
+				<button class="button" disabled={busy} onclick={editFilters}>
+					<Icon name="adjustments" size={18} bold />Edit filters
+				</button>
 				<button
 					class="icon-button"
 					aria-label="Copy search link"
 					title="Copy search link"
-					onclick={copy}><Icon name="link" size={22} /></button
+					onclick={copy}
 				>
+					<Icon name="link" size={22} />
+				</button>
 			</div>
 		</div>
 	{/if}
@@ -460,16 +467,16 @@
 			>
 				{#each inputs as { label: name }, i}
 					<div class="line" class:with-match={i === 0}>
-						<label
-							><span>{name}</span><input
+						<label>
+							<span>{name}</span><input
 								type="text"
 								disabled={!ready}
 								spellcheck={true}
 								placeholder={'#hastags, words or "exact phrases"'}
 								value={text[i]}
 								oninput={(e) => updateTerms(i, e.currentTarget.value)}
-							/></label
-						>
+							/>
+						</label>
 						{#if terms(text[i]).length}
 							<div class="terms">
 								{#each terms(text[i]) as term}
@@ -484,12 +491,9 @@
 													.filter((v) => v !== term)
 													.join(' ')
 											)}
-										><span>{chipLabel}</span><Icon
-											name="close"
-											size={18}
-											bold
-										/></button
 									>
+										<span>{chipLabel}</span><Icon name="close" size={18} bold />
+									</button>
 								{/each}
 							</div>
 						{/if}
@@ -531,14 +535,14 @@
 						<legend>Project filters</legend>
 						{#each groups as key (key)}
 							{#if key === 'selfDrafted'}
-								<label class="toggle"
-									><input
+								<label class="toggle">
+									<input
 										type="checkbox"
 										checked={!!draft.projectFilters?.selfDrafted}
 										onchange={(e) =>
 											detail(key, e.currentTarget.checked ? ['true'] : [])}
-									/>Self drafted</label
-								>
+									/>Self drafted
+								</label>
 							{:else}
 								{@const choices = detailChoices(key, craft)}
 								{#if choices.length}
@@ -566,22 +570,22 @@
 						onchange={(value) => (draft.date = value)}
 					/>
 					{#if draft.date === 'custom'}
-						<label
-							><span>From</span><input
+						<label>
+							<span>From</span><input
 								type="date"
 								required
 								max={draft.to}
 								bind:value={draft.from}
-							/></label
-						><label
-							><span>To</span><input
+							/>
+						</label><label>
+							<span>To</span><input
 								type="date"
 								required
 								min={draft.from}
 								aria-invalid={reversedRange}
 								bind:value={draft.to}
-							/></label
-						>
+							/>
+						</label>
 						{#if reversedRange}<p role="alert" class="range-error">
 								To must be on or after From.
 							</p>{/if}
@@ -605,9 +609,11 @@
 					/>
 				</div>
 				<div class="actions submit">
-					<button type="button" onclick={reset}>Clear all filters</button
-					><button class="button" disabled={!valid || busy}>Show results</button
-					>
+					<button type="button" onclick={reset}>
+						Clear all filters
+					</button><button class="button" disabled={!valid || busy}>
+						Show results
+					</button>
 				</div>
 			</form>
 		{/key}
@@ -629,8 +635,10 @@
 	{#each posts as post (post.uri)}<MemberPost value={post} {api} {did} />{/each}
 	{#if cursor && applied}<button
 			disabled={busy}
-			onclick={() => applied && run(applied, 'more')}>Load more</button
-		>{/if}
+			onclick={() => applied && run(applied, 'more')}
+		>
+			Load more
+		</button>{/if}
 {/if}
 
 <style>

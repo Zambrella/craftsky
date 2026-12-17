@@ -52,24 +52,25 @@
 
 {#snippet actions()}
 	{#each topics as topic}
-		<button type="button" onclick={() => report(topic.value)}
-			><Icon name={topic.icon} /><span>{topic.label}</span></button
-		>
+		<button type="button" onclick={() => report(topic.value)}>
+			<Icon name={topic.icon} /><span>{topic.label}</span>
+		</button>
 	{/each}
 	<a
 		href="https://userinput.app/s/did:plc:lmmx63zcns6gewgxqfdt4kof/3mpr5izppvt2k?lang=en"
 		target="_blank"
 		rel="noreferrer"
-		><Icon name="messages" /><span>Report a bug or share feedback</span></a
 	>
+		<Icon name="messages" /><span>Report a bug or share feedback</span>
+	</a>
 {/snippet}
 {#if standalone}
 	<div class="standalone">{@render actions()}</div>
 {:else}
 	<details use:contextMenu>
-		<summary class="sidebar-feedback"
-			><Icon name="messages" size={20} />Feedback</summary
-		>
+		<summary class="sidebar-feedback">
+			<Icon name="messages" size={20} />Feedback
+		</summary>
 		<div class="menu-items">{@render actions()}</div>
 	</details>
 {/if}
@@ -86,8 +87,10 @@
 			<button
 				class="primary-button"
 				type="button"
-				onclick={() => dialog.close()}>Done</button
+				onclick={() => dialog.close()}
 			>
+				Done
+			</button>
 		</div>
 	{:else}
 		<form onsubmit={submit}>
@@ -101,29 +104,30 @@
 					Describe where the concern occurred. Never download, copy or share
 					suspected abuse material.
 				</p>
-				<label for={id + '-message'}
-					>Your message
+				<label for={id + '-message'}>
+					Your message
 					<textarea
 						id={id + '-message'}
 						bind:value={details}
 						rows="5"
 						maxlength="1000"
 						spellcheck="true"
-						required></textarea></label
-				>
+						required></textarea>
+				</label>
 				{#if status === 'failed'}<p role="alert" class="field-error">
 						Couldn’t send your message. Please try again.
 					</p>{/if}
 				<div class="actions">
-					<button class="cancel" type="button" onclick={() => dialog.close()}
-						>Cancel</button
-					>
+					<button class="cancel" type="button" onclick={() => dialog.close()}>
+						Cancel
+					</button>
 					<button
 						class="primary-button"
 						type="submit"
 						disabled={busy || !details.trim()}
-						>{busy ? 'Sending…' : 'Submit'}</button
 					>
+						{busy ? 'Sending…' : 'Submit'}
+					</button>
 				</div>
 			</fieldset>
 		</form>

@@ -411,13 +411,13 @@ void main() {
       onListQuotes: (did, rkey, {cursor, limit}) {
         cursors.add(cursor);
         if (cursor == null) {
-          return Future.value(
+          return Future.syncValue(
             PostPage(items: [_quote('first', 'Dana')], cursor: 'next'),
           );
         }
         continuationCalls++;
         if (continuationCalls == 1) return continuation.future;
-        return Future.value(PostPage(items: [_quote('second', 'Carol')]));
+        return Future.syncValue(PostPage(items: [_quote('second', 'Carol')]));
       },
     );
     await _pumpPage(tester, repository);

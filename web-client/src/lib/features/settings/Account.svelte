@@ -267,22 +267,25 @@
 			href="https://craftsky.social/terms"
 			target="_blank"
 			rel="noopener noreferrer"
-			><SettingsIcon name="document" /><span class="tile-copy">Terms</span
-			><SettingsIcon name="external" size={24} /></a
 		>
+			<SettingsIcon name="document" /><span class="tile-copy">
+				Terms
+			</span><SettingsIcon name="external" size={24} />
+		</a>
 		<a
 			class="settings-tile"
 			href="https://craftsky.social/privacy"
 			target="_blank"
 			rel="noopener noreferrer"
-			><SettingsIcon name="shield" /><span class="tile-copy"
-				>Privacy policy</span
-			><SettingsIcon name="external" size={24} /></a
 		>
+			<SettingsIcon name="shield" /><span class="tile-copy">
+				Privacy policy
+			</span><SettingsIcon name="external" size={24} />
+		</a>
 		{#if version}<div class="settings-tile">
-				<SettingsIcon name="about" /><span class="tile-copy"
-					><span>Version</span><small>{version}</small></span
-				>
+				<SettingsIcon name="about" /><span class="tile-copy">
+					<span>Version</span><small>{version}</small>
+				</span>
 			</div>{/if}
 	</nav>
 	<section class="native-list" aria-labelledby="about-mobile-app-title">
@@ -320,10 +323,11 @@
 			class="settings-tile delete-account-row"
 			disabled={work.busy}
 			onclick={beginDeletion}
-			><SettingsIcon name="delete" bold /><span class="tile-copy"
-				>Delete CraftSky account</span
-			></button
 		>
+			<SettingsIcon name="delete" bold /><span class="tile-copy">
+				Delete CraftSky account
+			</span>
+		</button>
 	</div>
 	{#if deleteOpen}<dialog
 			class="settings-dialog deletion-confirmation"
@@ -357,26 +361,29 @@
 								permanent deletion, type your complete account identifier
 								exactly:
 							</p>
-							<code>{session.did}</code><label
-								>Account identifier<input
+							<code>{session.did}</code><label>
+								Account identifier<input
 									name="confirmation"
 									required
 									autocomplete="off"
 									spellcheck="false"
 									bind:value={confirmation}
-								/></label
-							>
+								/>
+							</label>
 							<div class="actions">
 								<button
 									type="submit"
 									class="danger"
 									disabled={work.busy || confirmation !== session.did}
-									>Permanently delete CraftSky account</button
-								><button
+								>
+									Permanently delete CraftSky account
+								</button><button
 									type="button"
 									disabled={work.busy}
-									onclick={cancelDeletion}>Cancel deletion</button
+									onclick={cancelDeletion}
 								>
+									Cancel deletion
+								</button>
 							</div>
 						</fieldset>
 					</form>
@@ -389,10 +396,12 @@
 							<button
 								class="danger"
 								disabled={work.busy}
-								onclick={startDeletion}>Verify identity to continue</button
-							><button disabled={work.busy} onclick={cancelDeletion}
-								>Cancel</button
+								onclick={startDeletion}
 							>
+								Verify identity to continue
+							</button><button disabled={work.busy} onclick={cancelDeletion}>
+								Cancel
+							</button>
 						</div>
 					</div>{/if}
 			</div>
@@ -462,9 +471,9 @@
 							</li>{/each}
 					</ul>{/if}
 				<div class="actions">
-					{#if subject.href}<a class="action" href={subject.href}
-							>{subject.label}</a
-						>{/if}
+					{#if subject.href}<a class="action" href={subject.href}>
+							{subject.label}
+						</a>{/if}
 					<button
 						disabled={work.busy}
 						onclick={() =>
@@ -473,28 +482,36 @@
 									navigator.clipboard.writeText('moderation@craftsky.social'),
 								() => {},
 								'Email address copied.'
-							)}>Copy email address</button
+							)}
 					>
+						Copy email address
+					</button>
 					{#if !reference}<a
 							class="action"
 							href={`/settings/moderation/${encodeURIComponent(ref)}`}
-							>Case details</a
-						>{/if}{#if entry.eventType === 'decision' && entry.appealStatus === 'none'}<a
+						>
+							Case details
+						</a>{/if}{#if entry.eventType === 'decision' && entry.appealStatus === 'none'}<a
 							class="action"
-							href={appeal(ref)}>Appeal by email</a
-						>{/if}<button
+							href={appeal(ref)}
+						>
+							Appeal by email
+						</a>{/if}<button
 						disabled={work.busy}
 						onclick={() =>
 							work.run(
 								() => navigator.clipboard.writeText(ref),
 								() => {},
 								'Case reference copied.'
-							)}>Copy reference</button
+							)}
 					>
+						Copy reference
+					</button>
 				</div>
 			</article>{:else}<p class="empty">
-				<SettingsIcon name="moderation" /><strong>No moderation history.</strong
-				>There are no moderation decisions to show for this account.
+				<SettingsIcon name="moderation" /><strong>
+					No moderation history.
+				</strong>There are no moderation decisions to show for this account.
 			</p>{/each}{#if cursor}<LoadMore
 				loading={loadingMore}
 				disabled={work.busy || !!work.retry}

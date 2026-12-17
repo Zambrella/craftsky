@@ -155,10 +155,10 @@
 	bind:this={root}
 	use:observe
 >
-	<label for={uid}
-		>{label}{#if showRequired}
-			<small class="required-note">required</small>{/if}</label
-	>
+	<label for={uid}>
+		{label}{#if showRequired}
+			<small class="required-note">required</small>{/if}
+	</label>
 	<div class="single-field">
 		<input
 			bind:this={input}
@@ -193,11 +193,13 @@
 					type="button"
 					aria-label={'Clear ' + label}
 					{disabled}
-					onclick={() => choose('')}><Icon name="clear" size={24} /></button
-				>{:else}
-				<span class:expanded={open && !searchable}
-					><Icon name={searchable ? 'search' : 'down'} size={24} /></span
-				>{/if}
+					onclick={() => choose('')}
+				>
+					<Icon name="clear" size={24} />
+				</button>{:else}
+				<span class:expanded={open && !searchable}>
+					<Icon name={searchable ? 'search' : 'down'} size={24} />
+				</span>{/if}
 		</div>
 	</div>
 	<div
@@ -231,13 +233,16 @@
 					class:select-option-child={Boolean(option.parentId)}
 					onpointerdown={(event) => event.preventDefault()}
 					onclick={() => choose(option.id)}
-					>{option.label}{#if option.selectionLabel}<span id={contextId} hidden
-							>{option.selectionLabel}</span
-						>{/if}{#if option.description}<small
-							id={descriptionId}
-							class="option-description">{option.description}</small
-						>{/if}</button
 				>
+					{option.label}{#if option.selectionLabel}<span id={contextId} hidden>
+							{option.selectionLabel}
+						</span>{/if}{#if option.description}<small
+							id={descriptionId}
+							class="option-description"
+						>
+							{option.description}
+						</small>{/if}
+				</button>
 			{:else}<p>No results</p>{/each}{/if}
 	</div>
 	{#if helperText}<p class="field-helper">{helperText}</p>{/if}

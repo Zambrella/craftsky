@@ -1211,7 +1211,7 @@ final class _SuppressionAcceptancePreviewRepository
     urls.add(url);
     tokens.add(cancelToken);
     if (url.host == 'one.example') {
-      return Future.value(
+      return Future.syncValue(
         LinkPreview(
           url: url,
           title: 'One pattern',

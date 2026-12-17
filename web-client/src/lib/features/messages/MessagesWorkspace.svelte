@@ -545,21 +545,21 @@
 			{#if !inboxRoute}<a
 					class="back"
 					href={messageBackURL(viewState?.view || 'inbox', viewState?.id)}
-					aria-label="Back to messages"><Icon name="back" /></a
-				>{/if}
+					aria-label="Back to messages"
+				>
+					<Icon name="back" />
+				</a>{/if}
 			{#if contentReady && viewState?.view === 'conversation' && viewState.conversation}<a
 					class="header-peer-avatar avatar"
 					href={`/profiles/${encodeURIComponent(viewState.conversation.peer.did)}`}
 					aria-label="View profile"
-					>{#if safeAvatar(viewState.conversation.peer.avatar)}<img
+				>
+					{#if safeAvatar(viewState.conversation.peer.avatar)}<img
 							src={safeAvatar(viewState.conversation.peer.avatar)}
 							alt=""
 							referrerpolicy="no-referrer"
-						/>{:else}{actorLabel(viewState.conversation.peer).slice(
-							0,
-							1
-						)}{/if}</a
-				>{/if}
+						/>{:else}{actorLabel(viewState.conversation.peer).slice(0, 1)}{/if}
+				</a>{/if}
 			<div class="heading-copy">
 				{#if contentReady && viewState?.view === 'conversation' && viewState.conversation}<h1
 						class="peer-heading"
@@ -596,51 +596,59 @@
 						title="Mark all as read"
 						disabled={viewState.busy}
 						onclick={() => controller?.markInboxRead()}
-						><Icon name="check" /></button
 					>
+						<Icon name="check" />
+					</button>
 				{/if}
 				{#if inboxActionsVisible}<a
 						class="icon-link"
 						href="/messages/requests"
 						aria-label="Requests"
-						><Icon name="mail" />{#if requestCount}<span class="badge"
-								>{requestCount >= 100 ? '99+' : requestCount}</span
-							>{/if}</a
-					><a
+					>
+						<Icon name="mail" />{#if requestCount}<span class="badge">
+								{requestCount >= 100 ? '99+' : requestCount}
+							</span>{/if}
+					</a><a
 						class="icon-link"
 						href="/settings/messaging"
-						aria-label="Direct message settings"><Icon name="settings" /></a
-					>{:else if viewState?.view === 'conversation' && viewState.conversation && viewState.id}<details
+						aria-label="Direct message settings"
+					>
+						<Icon name="settings" />
+					</a>{:else if viewState?.view === 'conversation' && viewState.conversation && viewState.id}<details
 						class="conversation-actions"
 						use:contextMenu
 					>
-						<summary class="icon-link" aria-label="Conversation actions"
-							><Icon name="more" /></summary
-						>
+						<summary class="icon-link" aria-label="Conversation actions">
+							<Icon name="more" />
+						</summary>
 						<div class="menu-items">
 							<button
 								disabled={viewState.busy || viewState.confirming}
 								onclick={() => controller?.conversationAction('mute')}
-								><Icon name="muted" />{viewState.conversation.muted
-									? 'Unmute conversation'
-									: 'Mute conversation'}</button
 							>
+								<Icon name="muted" />{viewState.conversation.muted
+									? 'Unmute conversation'
+									: 'Mute conversation'}
+							</button>
 							{#if !viewState.peerBlocked && !viewState.conversation.peerBlocked}<button
 									class="destructive"
 									disabled={viewState.busy || viewState.confirming}
 									onclick={() => blockDialog.showModal()}
-									><Icon name="shield" />Block account</button
-								>{/if}
+								>
+									<Icon name="shield" />Block account
+								</button>{/if}
 							{#if viewState.status?.capabilities.canReport}<a
 									href={conversationURL(viewState.id) + '/report'}
-									><Icon name="flag" />Report conversation</a
-								>{/if}
+								>
+									<Icon name="flag" />Report conversation
+								</a>{/if}
 							<button
 								class="destructive"
 								disabled={viewState.busy || viewState.confirming}
 								onclick={() => askLeave()}
-								><Icon name="signOut" />Leave conversation</button
 							>
+								<Icon name="signOut" />Leave conversation
+							</button>
 						</div>
 					</details>{/if}
 			</nav>{/if}
@@ -651,12 +659,15 @@
 			onDismiss={() => {
 				if (viewState) viewState.error = '';
 			}}
-			><button
+		>
+			<button
 				type="button"
 				disabled={viewState.busy}
-				onclick={() => controller?.refresh()}>Try again</button
-			></Snackbar
-		>{/if}
+				onclick={() => controller?.refresh()}
+			>
+				Try again
+			</button>
+		</Snackbar>{/if}
 	{#if clipboardNotice}<Snackbar
 			message={clipboardNotice}
 			warning={clipboardError}
@@ -678,11 +689,11 @@
 			class:settings-loading={viewState?.view === 'settings'}
 			role="status"
 		>
-			<span class="visually-hidden"
-				>{viewState?.view === 'settings'
+			<span class="visually-hidden">
+				{viewState?.view === 'settings'
 					? 'Loading message settings…'
-					: 'Loading messages…'}</span
-			>
+					: 'Loading messages…'}
+			</span>
 			{#if viewState?.view === 'settings'}<span
 					class="loading-spinner"
 					aria-hidden="true"
@@ -712,20 +723,20 @@
 					Message reports go to Bluesky only. CraftSky moderators do not receive
 					these reports.
 				</p>{/if}
-			<label class="switch-row"
-				><span
-					><strong>Enable messaging</strong><small
-						>Use messaging in CraftSky. Turning it off stops CraftSky message
-						access and push notifications.</small
-					></span
-				><input
+			<label class="switch-row">
+				<span>
+					<strong>Enable messaging</strong><small>
+						Use messaging in CraftSky. Turning it off stops CraftSky message
+						access and push notifications.
+					</small>
+				</span><input
 					type="checkbox"
 					checked={viewState.status?.enabled || false}
 					disabled={viewState.busy || viewState.confirming}
 					onchange={(event) =>
 						controller?.setEnabled(event.currentTarget.checked)}
-				/></label
-			>
+				/>
+			</label>
 			{#if viewState.status?.state === 'authorizationNeeded'}<div
 					class="permission-panel"
 				>
@@ -736,30 +747,29 @@
 						class="button"
 						disabled={authorizing || viewState.busy}
 						onclick={authorize}
-						>{authorizing
-							? 'Opening permissions…'
-							: 'Review permissions'}</button
 					>
+						{authorizing ? 'Opening permissions…' : 'Review permissions'}
+					</button>
 				</div>{/if}
 			{#if viewState.status?.state === 'restricted'}<p class="feedback">
 					Messaging is restricted by Bluesky. Other CraftSky features are still
 					available.
 				</p>{/if}
 			{#if viewState.status?.enabled}
-				<label class="switch-row"
-					><span
-						><strong>Push notifications</strong><small
-							>Receive push notifications about new messages on your registered
-							CraftSky devices.</small
-						></span
-					><input
+				<label class="switch-row">
+					<span>
+						<strong>Push notifications</strong><small>
+							Receive push notifications about new messages on your registered
+							CraftSky devices.
+						</small>
+					</span><input
 						type="checkbox"
 						checked={viewState.push || false}
 						disabled={viewState.busy || viewState.push === undefined}
 						onchange={(event) =>
 							controller?.setPush(event.currentTarget.checked)}
-					/></label
-				>
+					/>
+				</label>
 				<div class="setting-section">
 					<h2>Who can message me</h2>
 					<p>
@@ -785,9 +795,9 @@
 							Reconnect with incoming-message settings permission to change this
 							shared setting.
 						</p>
-						<button disabled={authorizing} onclick={authorize}
-							>Review permissions</button
-						>{/if}
+						<button disabled={authorizing} onclick={authorize}>
+							Review permissions
+						</button>{/if}
 				</div>
 			{/if}
 		</div>
@@ -803,8 +813,10 @@
 			<button
 				class="button"
 				disabled={viewState.busy}
-				onclick={() => controller?.refresh()}>Refresh</button
+				onclick={() => controller?.refresh()}
 			>
+				Refresh
+			</button>
 		</div>
 	{:else if viewState.view === 'inbox'}
 		{#if viewState.bucket === 'request'}<p class="disclosure">
@@ -812,12 +824,12 @@
 				not accept it.
 			</p>{/if}
 		{#if !viewState.conversations.length && !viewState.error}<div class="empty">
-				<span class="empty-icon"
-					><Icon
+				<span class="empty-icon">
+					<Icon
 						name={viewState.bucket === 'request' ? 'mail' : 'comment'}
 						size={48}
-					/></span
-				>
+					/>
+				</span>
 				<h2>{viewState.bucket === 'request' ? 'Requests' : 'Inbox'}</h2>
 				<p>
 					{viewState.bucket === 'request'
@@ -829,36 +841,37 @@
 			{#each viewState.conversations as conversation (conversation.id)}
 				{@const preview = conversationPreview(conversation, session.did)}
 				<li class="inbox-row" data-scroll-anchor={conversation.id}>
-					<a class="conversation-row" href={conversationURL(conversation.id)}
-						><span class="avatar"
-							>{#if safeAvatar(conversation.peer.avatar)}<img
+					<a class="conversation-row" href={conversationURL(conversation.id)}>
+						<span class="avatar">
+							{#if safeAvatar(conversation.peer.avatar)}<img
 									src={safeAvatar(conversation.peer.avatar)}
 									alt=""
 									loading="lazy"
 									referrerpolicy="no-referrer"
-								/>{:else}{actorLabel(conversation.peer).slice(0, 1)}{/if}</span
-						><span class="conversation-copy"
-							><span class="identity"
-								><ChatIdentity {api} peer={conversation.peer} />
+								/>{:else}{actorLabel(conversation.peer).slice(0, 1)}{/if}
+						</span><span class="conversation-copy">
+							<span class="identity">
+								<ChatIdentity {api} peer={conversation.peer} />
 								{#if preview.time}<time
 										datetime={preview.time}
-										title={date(preview.time)}>{inboxTime(preview.time)}</time
-									>{/if}</span
-							><span class="preview"
-								>{preview.text}{#if conversation.muted}<span
-										class="muted-label"
+										title={date(preview.time)}
 									>
-										· Muted</span
-									>{/if}</span
-							></span
-						>{#if conversation.unreadCount}<span
+										{inboxTime(preview.time)}
+									</time>{/if}
+							</span><span class="preview">
+								{preview.text}{#if conversation.muted}<span class="muted-label">
+										· Muted
+									</span>{/if}
+							</span>
+						</span>{#if conversation.unreadCount}<span
 								class="badge"
 								aria-label={`${conversation.unreadCount} unread messages`}
-								>{conversation.unreadCount >= 100
+							>
+								{conversation.unreadCount >= 100
 									? '99+'
-									: conversation.unreadCount}</span
-							>{/if}</a
-					>
+									: conversation.unreadCount}
+							</span>{/if}
+					</a>
 					{#if conversation.unreadCount}
 						<button
 							class="icon-link"
@@ -867,8 +880,9 @@
 							title="Mark as read"
 							disabled={viewState.busy}
 							onclick={() => controller?.markConversationRead(conversation.id)}
-							><Icon name="check" size={18} /></button
 						>
+							<Icon name="check" size={18} />
+						</button>
 					{/if}
 				</li>{/each}
 		</ul>
@@ -879,8 +893,10 @@
 			/>{/if}
 		{#if viewState.bucket === 'accepted' && viewState.status.capabilities.canSend}<a
 				class="compose-message button"
-				href="/messages/new"><Icon name="edit" />New message</a
-			>{/if}
+				href="/messages/new"
+			>
+				<Icon name="edit" />New message
+			</a>{/if}
 	{:else if viewState.view === 'new'}
 		{#if page.url.searchParams.has('link')}<p
 				class="disclosure"
@@ -898,41 +914,41 @@
 				controller?.search(search);
 			}}
 		>
-			<label
-				><span class="visually-hidden">Search CraftSky profiles</span><input
+			<label>
+				<span class="visually-hidden">Search CraftSky profiles</span><input
 					type="search"
 					value={search}
 					oninput={(event) => searchRecipients(event.currentTarget.value)}
 					placeholder="Search by name or handle"
 					autocomplete="off"
-				/></label
-			><button class="search-submit" type="submit" aria-label="Search"
-				><Icon name="search" /></button
-			>
+				/>
+			</label><button class="search-submit" type="submit" aria-label="Search">
+				<Icon name="search" />
+			</button>
 		</form>
 		{#if search.trim()}<ul
 				class="conversation-list"
 				aria-label="Matching profiles"
 			>
-				{#each viewState.recipients.filter((person) => person.did !== session.did) as person (person.did)}<li
-					>
+				{#each viewState.recipients.filter((person) => person.did !== session.did) as person (person.did)}<li>
 						<button
 							class="conversation-row recipient"
 							disabled={viewState.busy || viewState.confirming}
 							onclick={() => start(person.did)}
-							><span class="avatar"
-								>{#if safeAvatar(person.avatar)}<img
+						>
+							<span class="avatar">
+								{#if safeAvatar(person.avatar)}<img
 										src={safeAvatar(person.avatar)}
 										alt=""
 										loading="lazy"
 										referrerpolicy="no-referrer"
-									/>{:else}{actorLabel(person).slice(0, 1)}{/if}</span
-							><span
-								><strong>{actorLabel(person)}</strong><small
-									>@{person.handle}</small
-								></span
-							><span class="recipient-action">Message →</span></button
-						>
+									/>{:else}{actorLabel(person).slice(0, 1)}{/if}
+							</span><span>
+								<strong>{actorLabel(person)}</strong><small>
+									@{person.handle}
+								</small>
+							</span><span class="recipient-action">Message →</span>
+						</button>
 					</li>{/each}
 			</ul>
 			{#if !viewState.recipients.length}<p class="disclosure">
@@ -952,30 +968,26 @@
 								class="conversation-row recipient"
 								disabled={viewState.busy || viewState.confirming}
 								onclick={() => start(conversation.peer.did)}
-								><span class="avatar"
-									>{#if safeAvatar(conversation.peer.avatar)}<img
+							>
+								<span class="avatar">
+									{#if safeAvatar(conversation.peer.avatar)}<img
 											src={safeAvatar(conversation.peer.avatar)}
 											alt=""
 											referrerpolicy="no-referrer"
-										/>{:else}{actorLabel(conversation.peer).slice(
-											0,
-											1
-										)}{/if}</span
-								><strong>{actorLabel(conversation.peer)}</strong></button
-							>{:else}<a
+										/>{:else}{actorLabel(conversation.peer).slice(0, 1)}{/if}
+								</span><strong>{actorLabel(conversation.peer)}</strong>
+							</button>{:else}<a
 								class="conversation-row"
 								href={conversationURL(conversation.id)}
-								><span class="avatar"
-									>{#if safeAvatar(conversation.peer.avatar)}<img
+							>
+								<span class="avatar">
+									{#if safeAvatar(conversation.peer.avatar)}<img
 											src={safeAvatar(conversation.peer.avatar)}
 											alt=""
 											referrerpolicy="no-referrer"
-										/>{:else}{actorLabel(conversation.peer).slice(
-											0,
-											1
-										)}{/if}</span
-								><strong>{actorLabel(conversation.peer)}</strong></a
-							>{/if}
+										/>{:else}{actorLabel(conversation.peer).slice(0, 1)}{/if}
+								</span><strong>{actorLabel(conversation.peer)}</strong>
+							</a>{/if}
 					</li>{/each}
 			</ul>
 			<p class="disclosure">Search for someone to send a message to.</p>{/if}
@@ -1005,8 +1017,8 @@
 					options={reportReasons.map(([label, id]) => ({ id, label }))}
 					disabled={viewState.busy || !!viewState.report}
 					onchange={(value) => (reportReason = value)}
-				/><label
-					>Explanation (optional)<textarea
+				/><label>
+					Explanation (optional)<textarea
 						spellcheck="true"
 						name="reportExplanation"
 						aria-invalid={!!validateText(reportExplanation, true)}
@@ -1016,10 +1028,10 @@
 						rows="5"
 						bind:value={reportExplanation}
 						readonly={!!viewState.report}
-						disabled={viewState.busy || viewState.confirming}></textarea><small
-						>{graphemeCount(reportExplanation)} / 2,000</small
-					></label
-				>{#if validateText(reportExplanation, true)}<p
+						disabled={viewState.busy || viewState.confirming}></textarea><small>
+						{graphemeCount(reportExplanation)} / 2,000
+					</small>
+				</label>{#if validateText(reportExplanation, true)}<p
 						id="report-explanation-error"
 						class="error"
 						role="alert"
@@ -1034,22 +1046,26 @@
 						<button
 							type="button"
 							disabled={viewState.busy || viewState.confirming}
-							onclick={() => controller?.checkReport()}>Check status</button
-						><button
+							onclick={() => controller?.checkReport()}
+						>
+							Check status
+						</button><button
 							type="submit"
 							disabled={viewState.busy || viewState.confirming}
-							>Retry same report</button
 						>
+							Retry same report
+						</button>
 					</div>{:else if viewState.report?.state === 'failed'}<p role="status">
 						Bluesky did not accept this report. Your explanation has been kept.
 					</p>
-					<button type="button" onclick={() => controller?.editFailedReport()}
-						>Edit report</button
-					>{:else}<button
+					<button type="button" onclick={() => controller?.editFailedReport()}>
+						Edit report
+					</button>{:else}<button
 						class="button"
 						disabled={viewState.busy || !!validateText(reportExplanation, true)}
-						>{viewState.busy ? 'Submitting…' : 'Report to Bluesky'}</button
-					>{/if}
+					>
+						{viewState.busy ? 'Submitting…' : 'Report to Bluesky'}
+					</button>{/if}
 			</form>
 		{:else}
 			<div
@@ -1089,9 +1105,9 @@
 					{#if startsTimeSection(message.sentAt, viewState.messages[index - 1]?.sentAt)}<p
 							class="time-section"
 						>
-							<time datetime={message.sentAt}
-								>{timeSectionLabel(message.sentAt)}</time
-							>
+							<time datetime={message.sentAt}>
+								{timeSectionLabel(message.sentAt)}
+							</time>
 						</p>{/if}
 					<article
 						id={messageNodeId(message.id)}
@@ -1112,8 +1128,10 @@
 									{#each links as part}{#if part.href}<a
 												href={part.href}
 												rel="noreferrer nofollow noopener"
-												target="_blank">{part.text}</a
-											>{:else}{part.text}{/if}{/each}
+												target="_blank"
+											>
+												{part.text}
+											</a>{:else}{part.text}{/if}{/each}
 								</p>{/if}
 							{#if embed && !links.some((part) => part.href === embed)}
 								<p>
@@ -1151,35 +1169,39 @@
 												reaction.value,
 												!reaction.own
 											)}
-										>{reaction.value}{#if reaction.people.length > 1}
-											{reaction.people.length}{/if}</button
 									>
+										{reaction.value}{#if reaction.people.length > 1}
+											{reaction.people.length}{/if}
+									</button>
 								{/each}
 							</div>
 						{/if}
 						<div class="message-meta">
-							<time class="visually-hidden" datetime={message.sentAt}
-								>{date(message.sentAt)}</time
-							>{#if message.kind === 'text'}<details use:contextMenu>
+							<time class="visually-hidden" datetime={message.sentAt}>
+								{date(message.sentAt)}
+							</time>{#if message.kind === 'text'}<details use:contextMenu>
 									<summary aria-label="Message actions">•••</summary>
 									<div class="menu-items">
 										{#if message.text || embed}
 											<button
 												onclick={() => copyMessage(message.text || embed || '')}
-												><Icon name="messageCopy" />Copy</button
 											>
+												<Icon name="messageCopy" />Copy
+											</button>
 										{/if}
 										{#if canParticipate}
 											<button
 												disabled={!canInteract || !!viewState.draft.pending}
 												onclick={() => selectReply(message.id)}
-												><Icon name="messageReply" />Reply</button
 											>
+												<Icon name="messageReply" />Reply
+											</button>
 											<button
 												disabled={!canInteract}
 												onclick={() => openReaction(message.id)}
-												><Icon name="reaction" />React</button
 											>
+												<Icon name="reaction" />React
+											</button>
 										{/if}
 										{#if message.text || embed || canParticipate}
 											<div class="menu-divider"></div>
@@ -1188,8 +1210,9 @@
 											class="destructive"
 											disabled={viewState.busy || viewState.confirming}
 											onclick={() => openDelete(message)}
-											><Icon name="trash" />Delete for me</button
 										>
+											<Icon name="trash" />Delete for me
+										</button>
 										{#if message.senderDid !== session.did && viewState.status?.capabilities.canReport}
 											<div class="menu-divider"></div>
 											<a
@@ -1197,8 +1220,9 @@
 												href={conversationURL(viewState.id) +
 													'/report/' +
 													encodeURIComponent(message.id)}
-												><Icon name="flag" />Report message</a
 											>
+												<Icon name="flag" />Report message
+											</a>
 										{/if}
 									</div>
 								</details>{/if}
@@ -1225,16 +1249,21 @@
 							>
 								<button
 									disabled={viewState.busy || viewState.confirming}
-									onclick={() => controller?.checkSend()}>Check status</button
-								><button
+									onclick={() => controller?.checkSend()}
+								>
+									Check status
+								</button><button
 									disabled={viewState.busy || viewState.confirming}
 									onclick={() => controller?.send(true)}
-									>Retry same message</button
 								>
+									Retry same message
+								</button>
 							</div>{:else if viewState.draft.pending.state === 'failed'}<button
 								disabled={viewState.busy || viewState.confirming}
-								onclick={() => controller?.dismissFailed()}>Edit message</button
-							>{/if}
+								onclick={() => controller?.dismissFailed()}
+							>
+								Edit message
+							</button>{/if}
 					</article>{/if}
 			</div>
 			{#if viewState.conversation.status === 'request'}<div
@@ -1247,14 +1276,17 @@
 					<div class="action-row">
 						<button
 							disabled={viewState.busy || viewState.confirming}
-							onclick={() => askLeave(true)}>Ignore</button
-						><button
+							onclick={() => askLeave(true)}
+						>
+							Ignore
+						</button><button
 							class="button"
 							disabled={viewState.busy || viewState.confirming}
 							aria-describedby="request-disclosure"
 							onclick={() => controller?.conversationAction('accept')}
-							>Accept request</button
 						>
+							Accept request
+						</button>
 					</div>
 				</div>{/if}
 
@@ -1270,30 +1302,32 @@
 						{@const target = replyPreview(viewState.draft.replyToId)}
 						<div class="composer-reply">
 							<div>
-								<strong
-									>{target.senderDid === session.did
+								<strong>
+									{target.senderDid === session.did
 										? 'Replying to yourself'
 										: quoteLabel(target)
 											? `Replying to ${quoteLabel(target)}`
-											: 'Replying to a message'}</strong
-								>
-								<span
-									>{messagesById.has(target.id)
+											: 'Replying to a message'}
+								</strong>
+								<span>
+									{messagesById.has(target.id)
 										? excerpt(messageText(target), 150)
-										: 'Original message unavailable'}</span
-								>
+										: 'Original message unavailable'}
+								</span>
 							</div>
 							<button
 								type="button"
 								aria-label="Cancel reply"
 								disabled={!canInteract}
 								onclick={() => selectReply(undefined)}
-								><Icon name="close" size={20} /></button
 							>
+								<Icon name="close" size={20} />
+							</button>
 						</div>
 					{/if}
-					<label class="visually-hidden" for="chat-compose">Message</label
-					><textarea
+					<label class="visually-hidden" for="chat-compose">
+						Message
+					</label><textarea
 						spellcheck="true"
 						id="chat-compose"
 						bind:this={composerNode}
@@ -1321,8 +1355,9 @@
 							class:visually-hidden={graphemeCount(viewState.draft.text) < 900}
 							class:invalid={!!validateText(viewState.draft.text) &&
 								!!viewState.draft.text}
-							>{graphemeCount(viewState.draft.text)} / 1,000</small
-						><button
+						>
+							{graphemeCount(viewState.draft.text)} / 1,000
+						</small><button
 							class="button send-button"
 							aria-label={viewState.busy &&
 							viewState.draft.pending?.state === 'pending'
@@ -1332,8 +1367,9 @@
 								viewState.confirming ||
 								!!viewState.draft.pending ||
 								!!validateText(viewState.draft.text)}
-							><Icon name="send" filled={true} /></button
 						>
+							<Icon name="send" filled={true} />
+						</button>
 					</div>
 					{#if viewState.draft.text && validateText(viewState.draft.text)}<p
 							class="validation-message"
@@ -1374,8 +1410,9 @@
 			class="danger"
 			disabled={viewState?.busy}
 			onclick={leave}
-			>{ignoreRequest ? 'Ignore request' : 'Leave conversation'}</button
 		>
+			{ignoreRequest ? 'Ignore request' : 'Leave conversation'}
+		</button>
 	</div>
 </dialog>
 <dialog
@@ -1395,8 +1432,10 @@
 		<button onclick={() => deleteDialog.close()}>Cancel</button><button
 			class="danger"
 			disabled={viewState?.busy}
-			onclick={deleteMessage}>Delete for me</button
+			onclick={deleteMessage}
 		>
+			Delete for me
+		</button>
 	</div>
 </dialog>
 
@@ -1420,8 +1459,10 @@
 			<button
 				type="button"
 				disabled={!canInteract}
-				onclick={() => addReaction(reaction)}>{reaction}</button
+				onclick={() => addReaction(reaction)}
 			>
+				{reaction}
+			</button>
 		{/each}
 	</div>
 	{#if reactionError}<p class="error" role="alert">{reactionError}</p>{/if}
@@ -1441,11 +1482,15 @@
 		with each other's content.
 	</p>
 	<div class="action-row">
-		<button disabled={viewState?.busy} onclick={() => blockDialog.close()}
-			>Cancel</button
-		><button class="danger" disabled={viewState?.busy} onclick={blockPeer}
-			>{viewState?.busy ? 'Blocking…' : 'Block account'}</button
+		<button disabled={viewState?.busy} onclick={() => blockDialog.close()}>
+			Cancel
+		</button><button
+			class="danger"
+			disabled={viewState?.busy}
+			onclick={blockPeer}
 		>
+			{viewState?.busy ? 'Blocking…' : 'Block account'}
+		</button>
 	</div>
 </dialog>
 

@@ -218,13 +218,13 @@ void main() {
                   .toggle(post: post);
         subscription.close();
         await container.pump();
-        final retainedDuringWrite = container.exists(provider);
+        final retainedDuringWrite = container.read(provider.exists);
         response.complete(_interaction(post));
         await pending;
         expect(retainedDuringWrite, isTrue);
         expect(controller.activeOverlays, hasLength(1));
         await container.pump();
-        expect(container.exists(provider), isFalse);
+        expect(container.read(provider.exists), isFalse);
       },
     );
   }

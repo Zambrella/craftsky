@@ -163,7 +163,6 @@ class OnboardingFlow extends _$OnboardingFlow {
   }
 
   // This method is passed directly as a ValueChanged<bool> callback.
-  // ignore: avoid_positional_boolean_parameters
   void setMeetsMinimumAge(bool value) {
     final current = state.value;
     if (current == null || current.saving) return;

@@ -39,7 +39,7 @@ NotificationSeenCoordinator notificationSeen(Ref ref) =>
     NotificationSeenCoordinator(
       repository: ref.watch(notificationNewnessRepositoryProvider),
       reporter: ref.watch(errorReporterProvider),
-      accountDid: () => ref.mounted && ref.exists(sessionRegistryProvider)
+      accountDid: () => ref.mounted && ref.read(sessionRegistryProvider.exists)
           ? ref
                 .read(sessionRegistryProvider)
                 .value

@@ -1897,7 +1897,7 @@ final class _Repository implements InstagramMigrationRepository {
   @override
   Future<List<InstagramPublishedImport>> lookupPostImports(
     List<String> keys,
-  ) => onLookupPostImports?.call(keys) ?? Future.value(const []);
+  ) => onLookupPostImports?.call(keys) ?? Future.syncValue(const []);
 
   @override
   Future<InstagramVerificationAttempt> createVerification() =>

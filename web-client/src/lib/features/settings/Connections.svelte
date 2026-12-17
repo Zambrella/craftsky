@@ -235,9 +235,9 @@
 			{#if totalSnapshot?.latestFollowerCount != null}<div
 					class="follower-total"
 				>
-					<strong class="metric"
-						>{countFormat.format(totalSnapshot.latestFollowerCount)}</strong
-					>
+					<strong class="metric">
+						{countFormat.format(totalSnapshot.latestFollowerCount)}
+					</strong>
 					<p class="muted">followers</p>
 					{#if totalSnapshot.latestSnapshotDate}<p class="muted">
 							Latest snapshot: {formatDate(totalSnapshot.latestSnapshotDate)}
@@ -248,8 +248,10 @@
 			<div class="segmented" role="group" aria-label="Growth period">
 				{#each periodOptions as value (value)}<button
 						aria-pressed={period === value}
-						onclick={() => (period = value)}>{periods[value]}</button
-					>{/each}
+						onclick={() => (period = value)}
+					>
+						{periods[value]}
+					</button>{/each}
 			</div>
 			<Feedback {work} reload={() => growthRequest++} />
 			{#if selectedGrowth}
@@ -277,9 +279,9 @@
 									y1={tick.y}
 									y2={tick.y}
 									stroke="var(--hairline)"
-								/><text x="46" y={tick.y + 4} text-anchor="end"
-									>{countFormat.format(tick.count)}</text
-								>{/each}
+								/><text x="46" y={tick.y + 4} text-anchor="end">
+									{countFormat.format(tick.count)}
+								</text>{/each}
 							<rect
 								x="58"
 								y="20"
@@ -311,25 +313,26 @@
 										: index === chart.dates.length - 1
 											? 'end'
 											: 'middle'}
-									>{formatDate(
+								>
+									{formatDate(
 										point.date,
 										selectedGrowth.period === '1y' ? 'month' : 'axis'
-									)}</text
-								>{/each}
+									)}
+								</text>{/each}
 						</svg>
 					</div>
 					<details>
 						<summary>View daily counts</summary>
 						<table>
-							<thead><tr><th>Date</th><th>Followers</th></tr></thead><tbody
-								>{#each selectedGrowth.points as point (point.date)}<tr
-										><td>{point.date}</td><td
-											>{point.count === null
+							<thead><tr><th>Date</th><th>Followers</th></tr></thead><tbody>
+								{#each selectedGrowth.points as point (point.date)}<tr>
+										<td>{point.date}</td><td>
+											{point.count === null
 												? 'Unavailable'
-												: countFormat.format(point.count)}</td
-										></tr
-									>{/each}</tbody
-							>
+												: countFormat.format(point.count)}
+										</td>
+									</tr>{/each}
+							</tbody>
 						</table>
 					</details>{:else}<p class="empty">
 						{selectedGrowth.availableFrom
@@ -348,14 +351,18 @@
 		{:else if access}<p>
 				Follower growth is included with CraftSky Plus and Business.
 			</p>
-			<button class="action" onclick={() => premium.require('Growth')}
-				>Learn about subscriptions</button
-			>
+			<button class="action" onclick={() => premium.require('Growth')}>
+				Learn about subscriptions
+			</button>
 		{:else}
 			<p>Subscription access is unavailable.</p>
-			<button class="action" disabled={refreshingAccess} onclick={refreshAccess}
-				>Check subscription access</button
+			<button
+				class="action"
+				disabled={refreshingAccess}
+				onclick={refreshAccess}
 			>
+				Check subscription access
+			</button>
 		{/if}
 	</section>
 {:else if !work.loading && loaded}
@@ -364,8 +371,9 @@
 				<a
 					class="identity profile-list-identity"
 					href={`/profiles/${encodeURIComponent(profile.did)}`}
-					><Avatar author={profile} /><CompactIdentity author={profile} /></a
 				>
+					<Avatar author={profile} /><CompactIdentity author={profile} />
+				</a>
 				{#if kind === 'mutes' || kind === 'blocks'}<button
 						disabled={work.busy || !!work.retry}
 						onclick={async () => {
@@ -382,12 +390,13 @@
 								return;
 							remove(profile);
 						}}
-						>{kind === 'mutes'
+					>
+						{kind === 'mutes'
 							? 'Unmute'
 							: kind === 'blocks'
 								? 'Unblock'
-								: 'Unfollow'}</button
-					>{/if}
+								: 'Unfollow'}
+					</button>{/if}
 			</div>{:else}<EmptyState
 				fill
 				icon={section === 'muted'

@@ -1471,7 +1471,7 @@ class _Repository implements ChatRepository {
     int limit = 50,
   }) async =>
       await (pendingHistory?.future ??
-          Future.value(
+          Future.syncValue(
             ChatMessagePage.fromMap({
               'items': [
                 if (seedMessage) _message,

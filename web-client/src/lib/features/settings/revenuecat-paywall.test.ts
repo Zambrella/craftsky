@@ -173,7 +173,7 @@ it('pinned SDK paywalls still dispatch purchases through the guarded public meth
 	const installed = JSON.parse(
 		readFileSync('node_modules/@revenuecat/purchases-js/package.json', 'utf8')
 	);
-	expect(installed.version).toBe('1.74.0');
+	expect(installed.version).toBe('1.84.0');
 	const source = readFileSync(
 		'node_modules/@revenuecat/purchases-js/dist/Purchases.es.js',
 		'utf8'

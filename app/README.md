@@ -15,8 +15,8 @@ persisted.
 
 ## Development
 
-The repository pins Flutter **3.47.7** (Dart **3.13.5**) in `.fvmrc` and CI.
-With FVM, run `fvm install` from the repository root, then use the pinned SDK:
+FVM and CI follow the Flutter **stable** channel. The app requires Flutter **3.50.0** or later with Dart **3.14** or later in the 3.x series.
+With FVM, run `fvm install` from the repository root, then use the project SDK:
 
 ```bash
 (cd app && fvm flutter pub get)
@@ -25,10 +25,10 @@ just app-run
 
 Native builds require Android API 26+ or iOS 15+.
 Apple builds use Swift Package Manager; keep it enabled in `pubspec.yaml`.
-See [the Flutter 3.47 upgrade notes](../docs/development/flutter-3.47-upgrade.md)
-for migration details and validation.
+Import Material and Cupertino widgets from `package:material_ui/material_ui.dart`
+and `package:cupertino_ui/cupertino_ui.dart`.
 
-Start the backend with `just dev-d` first. `app-run` creates local config and selects this checkout's AppView port. The `app-run` recipes select the pinned SDK through FVM. For other Flutter recipes, use `fvm exec just …` or put the pinned SDK on your PATH.
+Start the backend with `just dev-d` first. `app-run` creates local config and selects this checkout's AppView port. The `app-run` recipes select the project SDK through FVM. For other Flutter recipes, use `fvm exec just …` or put the project SDK on your PATH.
 
 ## Key Packages
 

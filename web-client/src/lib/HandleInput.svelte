@@ -181,11 +181,11 @@
 						choose(index);
 					}}
 				>
-					<Avatar {author} /><span
-						><strong>{author.displayName || author.handle}</strong><small
-							>@{author.handle}</small
-						></span
-					>
+					<Avatar {author} /><span>
+						<strong>{author.displayName || author.handle}</strong><small>
+							@{author.handle}
+						</small>
+					</span>
 				</div>{/each}
 		</div>{/if}
 </div>

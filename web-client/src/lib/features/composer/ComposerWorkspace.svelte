@@ -2043,8 +2043,10 @@
 			onclick={(event) => {
 				event.preventDefault();
 				requestClose();
-			}}><Icon name="close" /></a
+			}}
 		>
+			<Icon name="close" />
+		</a>
 		<h1>{title}</h1>
 		{#if canSaveDraft && !needsProjectChoice}<button
 				class="save-draft"
@@ -2057,8 +2059,9 @@
 					mediaTasks.length > 0 ||
 					mediaEdits.length > 0 ||
 					!!draft.pending}
-				>{existingDraft ? 'Save changes' : 'Save draft'}</button
-			>{/if}
+			>
+				{existingDraft ? 'Save changes' : 'Save draft'}
+			</button>{/if}
 	</header>
 	{#if error && (!initialized || !draft.instagramImport)}<Snackbar
 			message={error}
@@ -2074,8 +2077,10 @@
 					session.did,
 					path.join('/'),
 					new URLSearchParams(page.url.search)
-				)}>Try loading the editor again</button
-		>{:else if needsProjectChoice}
+				)}
+		>
+			Try loading the editor again
+		</button>{:else if needsProjectChoice}
 		<ProjectPicker {api} {choosingMake} onchoose={chooseProjectUpdate} />
 	{:else}
 		<form
@@ -2099,9 +2104,9 @@
 							Your original action is saved and editing is paused while its
 							outcome is checked.
 						</p>
-						<button class="primary" disabled={busy} onclick={retry}
-							>Check the same action</button
-						>
+						<button class="primary" disabled={busy} onclick={retry}>
+							Check the same action
+						</button>
 					</section>{/if}
 				{#if context}<div class="target-context">
 						<ComposerTarget post={context} fullText={!!draft.reply} />
@@ -2109,12 +2114,12 @@
 				{#if staleProject}
 					<section class="notice" aria-label="Newer project details">
 						<p role="status">This project has a newer update.</p>
-						<button type="button" onclick={() => chooseStaleProject(false)}
-							>Keep draft details</button
-						>
-						<button type="button" onclick={() => chooseStaleProject(true)}
-							>Load latest details</button
-						>
+						<button type="button" onclick={() => chooseStaleProject(false)}>
+							Keep draft details
+						</button>
+						<button type="button" onclick={() => chooseStaleProject(true)}>
+							Load latest details
+						</button>
 					</section>
 				{/if}
 				<fieldset
@@ -2167,8 +2172,8 @@
 										did={draft.edit.post.author.did}
 										rkey={draft.edit.post.rkey}
 									/>
-									<label
-										>Video description<textarea
+									<label>
+										Video description<textarea
 											spellcheck="true"
 											rows="2"
 											maxlength="1000"
@@ -2178,14 +2183,15 @@
 											)}
 											oninput={(e) =>
 												(draft.embedChanges = { alt: e.currentTarget.value })}
-										></textarea></label
-									>
+										></textarea>
+									</label>
 									<button
 										type="button"
 										class="danger"
 										onclick={() => (draft.embedChanges = null)}
-										>Remove published video</button
 									>
+										Remove published video
+									</button>
 								</div>
 							{/if}
 						</section>
@@ -2240,14 +2246,16 @@
 					</div>
 					{#if linkingProjects && pastedProject}
 						<div class="project-link-actions" aria-label="Pasted project link">
-							<button type="button" onclick={convertPastedProject}
-								>Link to project</button
-							>
+							<button type="button" onclick={convertPastedProject}>
+								Link to project
+							</button>
 							<button
 								type="button"
 								aria-label="Keep the original project URL"
-								onclick={() => (pastedProject = undefined)}>Keep URL</button
+								onclick={() => (pastedProject = undefined)}
 							>
+								Keep URL
+							</button>
 						</div>
 					{/if}
 					<p class:over-limit={draftSize > 2000} class="character-count">
@@ -2323,17 +2331,19 @@
 							{#each draft.projectLinks as link, index (`${link.start}:${link.url}`)}
 								{@const address = canonicalProjectPost(link.url)}
 								<li>
-									{#if address}<a href={projectPostPath(address)}
-											>{link.label}</a
-										>{:else}<span>{link.label}</span>{/if}<button
+									{#if address}<a href={projectPostPath(address)}>
+											{link.label}
+										</a>{:else}<span>{link.label}</span>{/if}<button
 										type="button"
 										aria-label={`Remove link to ${link.label}`}
 										onclick={() => {
 											draft.projectLinks = draft.projectLinks?.filter(
 												(_, entry) => entry !== index
 											);
-										}}><Icon name="close" size={18} /></button
+										}}
 									>
+										<Icon name="close" size={18} />
+									</button>
 								</li>
 							{/each}
 						</ul>
@@ -2389,8 +2399,10 @@
 								disabled={locked}
 								onclick={() => {
 									draft.externalDismissed = false;
-								}}>Undo</button
+								}}
 							>
+								Undo
+							</button>
 						</p>{/if}
 					{#if draft.kind !== 'project'}{@render attachments()}{/if}
 				</fieldset>
@@ -2401,8 +2413,10 @@
 					{#if draft.scheduleId && !draft.pending}<button
 							type="button"
 							onclick={() => submit('publish-now')}
-							disabled={busy}>Publish now</button
-						>{/if}<button
+							disabled={busy}
+						>
+							Publish now
+						</button>{/if}<button
 						class="primary"
 						type="button"
 						onclick={() => submit(showSchedule ? 'schedule' : 'publish')}
@@ -2412,7 +2426,8 @@
 							mediaEdits.length > 0 ||
 							(showSchedule && scheduleFull) ||
 							loading}
-						>{busy
+					>
+						{busy
 							? 'Working…'
 							: draft.pending
 								? 'Check action'
@@ -2422,8 +2437,8 @@
 										? 'Save changes'
 										: draft.reply
 											? responseLabel(draft)
-											: 'Post'}</button
-					>
+											: 'Post'}
+					</button>
 				</div>
 			</footer>
 		</form>
@@ -2451,21 +2466,23 @@
 			Finish or cancel your media edit before closing.
 		</p>{/if}
 	<div class="composer-close-actions">
-		<button type="button" disabled={closing} onclick={keepEditing}
-			>Keep editing</button
-		><button
+		<button type="button" disabled={closing} onclick={keepEditing}>
+			Keep editing
+		</button><button
 			type="button"
 			class="danger"
 			disabled={locked || mediaEdits.length > 0}
 			onclick={discardDraft}
-			>{existingDraft ? 'Discard changes' : 'Discard'}</button
-		>{#if canSaveDraft}<button
+		>
+			{existingDraft ? 'Discard changes' : 'Discard'}
+		</button>{#if canSaveDraft}<button
 				type="button"
 				class="primary"
 				disabled={locked || mediaEdits.length > 0 || !changed}
 				onclick={() => saveDraft(closeTarget)}
-				>{existingDraft ? 'Save changes' : 'Save draft'}</button
-			>{/if}
+			>
+				{existingDraft ? 'Save changes' : 'Save draft'}
+			</button>{/if}
 	</div>
 </dialog>
 
@@ -2520,8 +2537,9 @@
 				/>
 				{#if blueskySelected}
 					<div class="composer-close-actions bluesky-remove">
-						<button type="button" onclick={removeBluesky}>Remove Bluesky</button
-						>
+						<button type="button" onclick={removeBluesky}>
+							Remove Bluesky
+						</button>
 					</div>
 				{/if}
 				{#if blueskyMessage}<p role="status">{blueskyMessage}</p>{/if}
@@ -2530,16 +2548,17 @@
 		{#snippet actions()}
 			{#if blueskyNeedsGrant}
 				<div class="composer-close-actions bluesky-consent-actions">
-					<button type="button" onclick={keepOnCraftSky}
-						>Keep CraftSky only</button
-					>
+					<button type="button" onclick={keepOnCraftSky}>
+						Keep CraftSky only
+					</button>
 					<button
 						type="button"
 						class="primary"
 						disabled={blueskyBusy}
 						onclick={startBlueskyConsent}
-						>{blueskyBusy ? 'Working…' : 'Continue to authorization'}</button
 					>
+						{blueskyBusy ? 'Working…' : 'Continue to authorization'}
+					</button>
 				</div>
 			{:else}
 				<ComposerDetailAction

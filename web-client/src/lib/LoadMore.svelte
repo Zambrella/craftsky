@@ -70,10 +70,9 @@
 		aria-label={label}
 		aria-busy={loading}
 		onclick={load}
-		>{#if loading}<StitchSpinner
-				label={loadingLabel}
-			/>{:else}{label}{/if}</button
 	>
+		{#if loading}<StitchSpinner label={loadingLabel} />{:else}{label}{/if}
+	</button>
 </div>
 
 <style>

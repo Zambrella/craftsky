@@ -12,6 +12,7 @@ import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderDisposedException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
@@ -125,7 +126,10 @@ void main() {
       );
       addTearDown(container.dispose);
       final result = container.read(consumer.future);
-      final expectation = expectLater(result, throwsStateError);
+      final expectation = expectLater(
+        result,
+        throwsA(isA<ProviderDisposedException>()),
+      );
       // The read-only async consumer does not keep the loading provider alive.
       await container.pump();
       await expectation;
@@ -140,8 +144,8 @@ void main() {
       );
       // Preserve the native error and stack without exporting provider prose.
       expect(
-        (failures.last.error! as StateError).message,
-        contains('private-provider-canary'),
+        (failures.last.error! as ProviderDisposedException).provider,
+        same(loading),
       );
       final local = <String>[];
       final emitter = DiagnosticEmitter(platformSink: local.add);
@@ -153,7 +157,7 @@ void main() {
       expect(serialized['appErrorKind'], 'backgroundLoadFailed');
       expect(
         (serialized['cause']! as Map<String, Object?>)['type'],
-        'StateError',
+        'ProviderDisposedException',
       );
       expect(local.join(' '), contains('ElementWithFuture.dispose'));
       expect(local.join(' '), isNot(contains('private-provider-canary')));
@@ -193,7 +197,7 @@ void main() {
           sessionGeneration: 1,
         );
         final provider = FutureProvider.family<int, AccountSessionLease>(
-          (ref, lease) => lease == leaseA ? failed.future : Future.value(2),
+          (ref, lease) => lease == leaseA ? failed.future : Future.syncValue(2),
           name: 'accountLoad',
         );
         final container = ProviderContainer(

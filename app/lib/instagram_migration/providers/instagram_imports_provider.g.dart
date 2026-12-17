@@ -50,7 +50,7 @@ final class InstagramImportsProvider
   }
 }
 
-String _$instagramImportsHash() => r'8b2621d9be04a9a05029466c2af663b9a89a25ae';
+String _$instagramImportsHash() => r'e225e6e7e9e9dc421bcc73ab67af60f562495c02';
 
 final class InstagramImportsFamily extends $Family
     with

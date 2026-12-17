@@ -671,7 +671,7 @@ void main() {
         tester,
         PostCard(post: _post(), allowProfilePinAction: true),
         loadPinTier: () => loads++ == 0
-            ? Future.value(SubscriptionTier.plus)
+            ? Future.syncValue(SubscriptionTier.plus)
             : refreshedTier.future,
         overrides: [
           authSessionProvider.overrideWith(

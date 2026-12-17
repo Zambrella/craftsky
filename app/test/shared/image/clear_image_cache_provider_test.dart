@@ -93,7 +93,7 @@ void main() {
           } else {
             subscription.close();
             await container.pump();
-            expect(container.exists(clearImageCacheProvider), isFalse);
+            expect(container.read(clearImageCacheProvider.exists), isFalse);
           }
           profile.pending.completeError(StateError('old cache failure'));
           await completed;

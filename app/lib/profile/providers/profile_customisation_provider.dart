@@ -98,7 +98,7 @@ class ProfileCustomisationEditor extends _$ProfileCustomisationEditor {
         current.profileDid,
         audience: ref.read(browsingContextProvider),
       );
-      if (ref.exists(profileProvider)) {
+      if (ref.read(profileProvider.exists)) {
         final profile = ref.read(profileProvider).value;
         if (profile != null) {
           ref

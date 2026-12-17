@@ -184,7 +184,9 @@ export class APITransport {
 		}
 		let response: Response;
 		try {
-			response = await this.fetcher(
+			// Native browser fetch rejects an APITransport instance as its receiver.
+			const { fetcher } = this;
+			response = await fetcher(
 				`${this.basePath}${path}${queryString(options.query)}`,
 				{
 					method,

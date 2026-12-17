@@ -157,7 +157,7 @@ void paginationContract<T>({
       final subject = createSubject((cursor) {
         requestedCursors.add(cursor);
         if (cursor == null) {
-          return Future.value(
+          return Future.syncValue(
             PaginationContractPage(items: [firstItem], cursor: 'cursor-1'),
           );
         }

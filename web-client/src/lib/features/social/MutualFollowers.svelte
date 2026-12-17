@@ -40,8 +40,10 @@
 		class="icon-button"
 		href={profileURL}
 		aria-label="Back to profile"
-		onclick={back}><Icon name="back" /></a
+		onclick={back}
 	>
+		<Icon name="back" />
+	</a>
 	<h1>Mutual followers</h1>
 </header>
 <Status {work} skeleton="people" reload={() => load()} />

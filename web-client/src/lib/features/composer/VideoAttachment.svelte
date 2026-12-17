@@ -161,9 +161,9 @@
 <div class="video-attachment">
 	<div class="video-summary">
 		<span class="video-icon"><Icon name="video" size={28} /></span>
-		<span class="video-title"
-			><strong>Selected video</strong><small>{media.name}</small></span
-		>
+		<span class="video-title">
+			<strong>Selected video</strong><small>{media.name}</small>
+		</span>
 	</div>
 	<button
 		bind:this={button}
@@ -172,12 +172,13 @@
 		{disabled}
 		onclick={show}
 		aria-label="Inspect selected video"
-		><Icon name="video" />Video details</button
 	>
+		<Icon name="video" />Video details
+	</button>
 	<div class="video-actions">
-		<button type="button" class="danger" {disabled} onclick={onremove}
-			><Icon name="trash" />Remove video</button
-		>
+		<button type="button" class="danger" {disabled} onclick={onremove}>
+			<Icon name="trash" />Remove video
+		</button>
 	</div>
 </div>
 <svelte:window
@@ -199,9 +200,14 @@
 		use:mountComposerPage
 	>
 		<header class="page-appbar">
-			<button type="button" aria-label="Back to post" {disabled} onclick={close}
-				><Icon name="back" /></button
+			<button
+				type="button"
+				aria-label="Back to post"
+				{disabled}
+				onclick={close}
 			>
+				<Icon name="back" />
+			</button>
 			<h2>Video details</h2>
 		</header>
 		<div class="video-details-scroll">
@@ -213,8 +219,10 @@
 					controls
 					playsinline
 					src={url}
-					aria-label="Local video preview"><track kind="captions" /></video
-				>{/if}
+					aria-label="Local video preview"
+				>
+					<track kind="captions" />
+				</video>{/if}
 			{#if customThumbnail || thumbnailURL}
 				<div class="thumbnail-controls">
 					<h3 class="detail-heading">Thumbnail</h3>
@@ -250,9 +258,9 @@
 										{/if}
 									</span>
 									{#if selectedPercent === percent}
-										<span class="thumbnail-selected"
-											><Icon name="check" size={16} /></span
-										>
+										<span class="thumbnail-selected">
+											<Icon name="check" size={16} />
+										</span>
 									{/if}
 								</button>
 							{/each}
@@ -266,8 +274,10 @@
 							onclick={() => {
 								thumbnailError = '';
 								onthumbnail(undefined);
-							}}>Remove custom thumbnail</button
+							}}
 						>
+							Remove custom thumbnail
+						</button>
 					{:else if customThumbnail}
 						<input
 							hidden

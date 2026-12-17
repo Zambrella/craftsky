@@ -274,7 +274,7 @@ void main() {
           ).overrideWith((ref) {
             calls++;
             if (calls == 1) return first.future;
-            return Future.value(
+            return Future.syncValue(
               _growth(
                 FollowerGrowthPeriod.thirtyDays,
                 count: 8,

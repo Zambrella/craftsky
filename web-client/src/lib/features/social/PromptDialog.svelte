@@ -51,20 +51,25 @@
 	<p id={id + '-detail'}>{detail}</p>
 	{#if href}<p class="destination">{href}</p>{/if}
 	<div class="actions">
-		<button class="cancel" onclick={() => onResult(false)}>{cancelLabel}</button
-		>
+		<button class="cancel" onclick={() => onResult(false)}>
+			{cancelLabel}
+		</button>
 		{#if href}<a
 				class="button primary-button"
 				data-external-confirmed
 				{href}
 				{target}
 				rel="noopener noreferrer"
-				onclick={() => onResult(true)}>{confirmLabel}</a
+				onclick={() => onResult(true)}
 			>
+				{confirmLabel}
+			</a>
 		{:else}<button
 				class:danger
 				class:primary-button={!danger}
-				onclick={() => onResult(true)}>{confirmLabel}</button
-			>{/if}
+				onclick={() => onResult(true)}
+			>
+				{confirmLabel}
+			</button>{/if}
 	</div>
 </dialog>

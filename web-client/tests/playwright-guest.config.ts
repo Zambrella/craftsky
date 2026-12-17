@@ -29,7 +29,7 @@ export default defineConfig({
 			cwd: new URL('..', import.meta.url).pathname,
 			command:
 				process.env.WEB_CLIENT_WORKER === '1'
-					? 'npx wrangler dev --ip 127.0.0.1 --port 19850 --var APPVIEW_ORIGIN:http://127.0.0.1:19851'
+					? 'npx wrangler dev --config wrangler.preview.json --ip 127.0.0.1 --port 19850 --var APPVIEW_ORIGIN:http://127.0.0.1:19851'
 					: 'npm run preview -- --port 19850',
 			port: 19850,
 			env: { APPVIEW_ORIGIN: 'http://127.0.0.1:19851' },

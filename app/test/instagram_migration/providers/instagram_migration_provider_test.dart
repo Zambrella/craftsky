@@ -36,7 +36,7 @@ void main() {
       final repositories = <AccountKey, InstagramMigrationRepository>{
         aliceLease.session.account: _Repository(onGetAccount: aliceLoad.future),
         AccountKey('did:plc:bob'): _Repository(
-          onGetAccount: Future.value(
+          onGetAccount: Future.syncValue(
             const InstagramAccountStatus(
               integrationAvailable: true,
               account: null,
@@ -117,7 +117,7 @@ void main() {
       final verificationStorage = _VerificationStorage();
       final repositories = <AccountKey, InstagramMigrationRepository>{
         aliceLease.session.account: _Repository(
-          onGetAccount: Future.value(
+          onGetAccount: Future.syncValue(
             const InstagramAccountStatus(
               integrationAvailable: true,
               account: null,
@@ -126,7 +126,7 @@ void main() {
           onCreateVerification: () => aliceCreate.future,
         ),
         AccountKey('did:plc:bob'): _Repository(
-          onGetAccount: Future.value(
+          onGetAccount: Future.syncValue(
             const InstagramAccountStatus(
               integrationAvailable: true,
               account: null,
@@ -208,7 +208,7 @@ void main() {
       );
       InstagramImportPatch? sentPatch;
       final repository = _Repository(
-        onGetAccount: Future.value(
+        onGetAccount: Future.syncValue(
           const InstagramAccountStatus(
             integrationAvailable: true,
             account: null,
@@ -285,7 +285,7 @@ void main() {
       );
       final repositories = <AccountKey, InstagramMigrationRepository>{
         aliceLease.session.account: _Repository(
-          onGetAccount: Future.value(
+          onGetAccount: Future.syncValue(
             const InstagramAccountStatus(
               integrationAvailable: true,
               account: null,
@@ -295,7 +295,7 @@ void main() {
           onCreateImport: (_) => lateImport.future,
         ),
         AccountKey('did:plc:bob'): _Repository(
-          onGetAccount: Future.value(
+          onGetAccount: Future.syncValue(
             const InstagramAccountStatus(
               integrationAvailable: true,
               account: null,
@@ -382,7 +382,7 @@ void main() {
     final refresh = Completer<InstagramImportPage>();
     var listCalls = 0;
     final repository = _Repository(
-      onGetAccount: Future.value(
+      onGetAccount: Future.syncValue(
         const InstagramAccountStatus(
           integrationAvailable: true,
           account: null,
@@ -466,7 +466,7 @@ void main() {
       final lease = initial.activeLease!;
       var pollCalls = 0;
       final repository = _Repository(
-        onGetAccount: Future.value(
+        onGetAccount: Future.syncValue(
           const InstagramAccountStatus(
             integrationAvailable: true,
             account: null,
@@ -541,7 +541,7 @@ void main() {
       var createCalls = 0;
       InstagramVerificationAttempt? current;
       final repository = _Repository(
-        onGetAccount: Future.value(
+        onGetAccount: Future.syncValue(
           const InstagramAccountStatus(
             integrationAvailable: true,
             account: null,
@@ -647,7 +647,7 @@ void main() {
       expiresAt: now.add(const Duration(minutes: 10)),
     );
     final repository = _Repository(
-      onGetAccount: Future.value(
+      onGetAccount: Future.syncValue(
         const InstagramAccountStatus(
           integrationAvailable: true,
           account: null,
@@ -710,7 +710,7 @@ void main() {
     final storage = _VerificationStorage();
     final now = DateTime.utc(2026, 7, 22, 15);
     final repository = _Repository(
-      onGetAccount: Future.value(
+      onGetAccount: Future.syncValue(
         const InstagramAccountStatus(
           integrationAvailable: true,
           account: null,

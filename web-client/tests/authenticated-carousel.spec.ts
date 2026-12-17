@@ -212,6 +212,9 @@ test('compact navigation displays and announces capped unread counts', async ({
 	await expect(activity).toHaveAccessibleDescription('123 new activities');
 	await expect(messages.locator('.bottom-count')).toHaveText('6');
 	await expect(messages).toHaveAccessibleDescription('6 unread conversations');
+	// The shared carousel fixture is still reading the timeline response when
+	// the badges arrive. Let it finish before Playwright disposes the context.
+	await expect(page.locator('.member-post').first()).toBeVisible();
 });
 
 for (const target of ['body', 'date']) {

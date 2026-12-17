@@ -227,29 +227,33 @@
 		{#if inFolder}<a
 				class="icon-button"
 				href="/saved"
-				aria-label="Back to saved posts"><Icon name="back" /></a
-			>{/if}
+				aria-label="Back to saved posts"
+			>
+				<Icon name="back" />
+			</a>{/if}
 		<h1>{inFolder ? currentFolder?.name || 'Saved posts' : 'Saved posts'}</h1>
 	</div>
 	<div class="saved-actions">
 		{#if inFolder}
 			{@render sortMenu()}
 			<details class="folder-actions" use:contextMenu>
-				<summary class="icon-button" aria-label="Folder actions"
-					><Icon name="more" /></summary
-				>
+				<summary class="icon-button" aria-label="Folder actions">
+					<Icon name="more" />
+				</summary>
 				<div class="menu-items">
-					<button onclick={() => editFolder('rename')}
-						><Icon name="edit" />Rename folder</button
-					>
+					<button onclick={() => editFolder('rename')}>
+						<Icon name="edit" />Rename folder
+					</button>
 					<button
 						class="delete-action"
 						onclick={() => {
 							mutation.error = '';
 							mutation.retry = undefined;
 							deleteDialog.showModal();
-						}}><Icon name="trash" />Delete folder</button
+						}}
 					>
+						<Icon name="trash" />Delete folder
+					</button>
 				</div>
 			</details>
 		{:else}
@@ -260,8 +264,9 @@
 					: 'Folders is coming soon'}
 				title="New folder"
 				onclick={() => editFolder('create')}
-				><PlusActionIcon name="newFolder" locked={!hasPlus} /></button
 			>
+				<PlusActionIcon name="newFolder" locked={!hasPlus} />
+			</button>
 		{/if}
 	</div>
 </div>
@@ -283,12 +288,12 @@
 			<h2 id="folders-heading">Folders</h2>
 		</div>
 		{#each folders as folder (folder.id)}
-			<a href={'/saved/folder?folder=' + encodeURIComponent(folder.id)}
-				><Icon name="folder" /><span>{folder.name}</span><Icon
+			<a href={'/saved/folder?folder=' + encodeURIComponent(folder.id)}>
+				<Icon name="folder" /><span>{folder.name}</span><Icon
 					name="chevron"
 					bold
-				/></a
-			>
+				/>
+			</a>
 		{/each}
 	</section>
 {/if}
@@ -355,15 +360,15 @@
 		<h2 id="folder-dialog-title">
 			{folderMode === 'create' ? 'New folder' : 'Rename folder'}
 		</h2>
-		<label
-			>Folder name<input
+		<label>
+			Folder name<input
 				spellcheck="true"
 				name="folderName"
 				bind:value={folderName}
 				required
 				disabled={mutation.busy}
-			/></label
-		>
+			/>
+		</label>
 		{#if mutation.error}<p class="field-error" role="alert">
 				{mutation.error}
 			</p>{/if}
@@ -371,11 +376,13 @@
 			<button
 				type="button"
 				disabled={mutation.busy}
-				onclick={() => folderDialog.close()}>Cancel</button
+				onclick={() => folderDialog.close()}
 			>
-			<button class="button" disabled={mutation.busy || !folderName.trim()}
-				>{folderMode === 'create' ? 'Create folder' : 'Rename folder'}</button
-			>
+				Cancel
+			</button>
+			<button class="button" disabled={mutation.busy || !folderName.trim()}>
+				{folderMode === 'create' ? 'Create folder' : 'Rename folder'}
+			</button>
 		</div>
 	</form>
 </dialog>
@@ -392,17 +399,19 @@
 			{mutation.error}
 		</p>{/if}
 	<div class="dialog-actions delete-actions">
-		<button disabled={mutation.busy} onclick={() => deleteDialog.close()}
-			>Cancel</button
-		>
-		<button disabled={mutation.busy} onclick={() => remove(false)}
-			>Keep saved posts</button
-		>
+		<button disabled={mutation.busy} onclick={() => deleteDialog.close()}>
+			Cancel
+		</button>
+		<button disabled={mutation.busy} onclick={() => remove(false)}>
+			Keep saved posts
+		</button>
 		<button
 			class="button danger"
 			disabled={mutation.busy}
-			onclick={() => remove(true)}>Delete saved posts</button
+			onclick={() => remove(true)}
 		>
+			Delete saved posts
+		</button>
 	</div>
 </dialog>
 

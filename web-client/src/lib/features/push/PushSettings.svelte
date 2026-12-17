@@ -95,10 +95,11 @@
 			class="primary"
 			disabled={busy || !session.id}
 			onclick={toggle}
-			>{busy
+		>
+			{busy
 				? 'Updating…'
 				: enabled
 					? 'Disable browser notifications'
-					: 'Enable browser notifications'}</button
-		>
+					: 'Enable browser notifications'}
+		</button>
 	</section>{/if}

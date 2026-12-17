@@ -117,8 +117,10 @@
 				class="picker-action"
 				type="button"
 				onclick={() => retry++}
-				{disabled}>Try again</button
+				{disabled}
 			>
+				Try again
+			</button>
 		{:else if !loading && !items.length}
 			<p role="status">
 				{query.trim()
@@ -133,8 +135,9 @@
 				disabled={disabled || loading}
 				onclick={() =>
 					controller && load(api, query.trim(), controller.signal, cursor)}
-				>Load more projects</button
 			>
+				Load more projects
+			</button>
 		{/if}
 	</div>
 </section>

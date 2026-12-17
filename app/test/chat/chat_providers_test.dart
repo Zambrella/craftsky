@@ -130,11 +130,11 @@ void main() {
         );
       }
       expect(
-        container.exists(
+        container.read(
           chatNotificationOpenProvider(
             account,
             ChatOpenReference.parse('00000000-0000-4000-8000-000000000123'),
-          ),
+          ).exists,
         ),
         isFalse,
       );
@@ -266,7 +266,10 @@ void main() {
         expect(repository.heartbeatCalls, 0);
         expect(repository.historyCalls, 0);
         expect(repository.listCalls, 0);
-        expect(container.exists(chatSyncCoordinatorProvider(account)), false);
+        expect(
+          container.read(chatSyncCoordinatorProvider(account).exists),
+          false,
+        );
       },
     );
   }
@@ -545,9 +548,9 @@ void main() {
     searchSub.close();
     reportSub.close();
     await container.pump();
-    expect(container.exists(search), false);
-    expect(container.exists(report), false);
-    expect(container.exists(chatSyncCoordinatorProvider(account)), true);
+    expect(container.read(search.exists), false);
+    expect(container.read(report.exists), false);
+    expect(container.read(chatSyncCoordinatorProvider(account).exists), true);
     expect(repository.heartbeatCalls, 0);
     expect(repository.historyCalls, 0);
     expect(repository.listCalls, 1);
@@ -576,19 +579,22 @@ void main() {
       final owner = container.listen(chatSessionRuntimeProvider, (_, _) {});
       await container.read(sessionRegistryProvider.future);
       await container.pump();
-      expect(container.exists(chatStatusProvider(account)), true);
+      expect(container.read(chatStatusProvider(account).exists), true);
       await container.read(chatStatusProvider(account).future);
       await container.pump();
-      expect(container.exists(chatUnreadCountsProvider(account)), true);
+      expect(container.read(chatUnreadCountsProvider(account).exists), true);
       await container.read(chatUnreadCountsProvider(account).future);
       await container.read(chatSyncCoordinatorProvider(account).future);
       expect(repository.statusCalls, 1);
       expect(repository.countCalls, 1);
-      expect(container.exists(chatSyncCoordinatorProvider(account)), true);
+      expect(container.read(chatSyncCoordinatorProvider(account).exists), true);
       expect(repository.heartbeatCalls, 0);
       owner.close();
       await container.pump();
-      expect(container.exists(chatSyncCoordinatorProvider(account)), false);
+      expect(
+        container.read(chatSyncCoordinatorProvider(account).exists),
+        false,
+      );
     },
   );
   test('UT-006 offline status retains only the exact '

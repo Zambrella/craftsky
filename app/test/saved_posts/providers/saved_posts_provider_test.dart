@@ -474,7 +474,9 @@ final class _CollectionRepository implements SavedPostRepository {
   ) => _listResponses
       .putIfAbsent(_listKey(key, cursor), () => [])
       .add(
-        response is Future<SavedPostPage> ? response : Future.value(response),
+        response is Future<SavedPostPage>
+            ? response
+            : Future.syncValue(response),
       );
 
   void enqueueFolders(
@@ -484,7 +486,7 @@ final class _CollectionRepository implements SavedPostRepository {
       .putIfAbsent(cursor ?? '<first>', () => [])
       .add(
         response is SavedPostFolderPage
-            ? Future.value(response)
+            ? Future.syncValue(response)
             : response is Future<SavedPostFolderPage>
             ? response
             : Future.error(response),

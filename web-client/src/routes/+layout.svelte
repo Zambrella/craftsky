@@ -35,19 +35,21 @@
 	{#if authenticatedData}
 		{#key authenticatedData.session.id}<AppShell
 				session={authenticatedData.session}
-				accounts={authenticatedData.accounts}>{@render children()}</AppShell
-			>{/key}
-	{:else if guestRoute(page.url.pathname)}<GuestRuntime
-			>{@render children()}</GuestRuntime
-		>
+				accounts={authenticatedData.accounts}
+			>
+				{@render children()}
+			</AppShell>{/key}
+	{:else if guestRoute(page.url.pathname)}<GuestRuntime>
+			{@render children()}
+		</GuestRuntime>
 	{:else if page.url.pathname === '/sign-in'}
 		<main id="main" class="welcome-main">{@render children()}</main>
 	{:else}
 		<header class="site-header">
 			<div class="header-content">
-				<a class="brand" href="/" aria-label="CraftSky home"
-					><img src="/favicon.svg" width="36" height="36" alt="" />CraftSky</a
-				><a class="about-link" href="/sign-in">Sign in</a>
+				<a class="brand" href="/" aria-label="CraftSky home">
+					<img src="/favicon.svg" width="36" height="36" alt="" />CraftSky
+				</a><a class="about-link" href="/sign-in">Sign in</a>
 			</div>
 		</header>
 		<main id="main">{@render children()}</main>
@@ -56,8 +58,10 @@
 			<nav aria-label="Information">
 				<a href="/safety">Safety and support</a>
 				<a href="https://craftsky.social/privacy">Privacy</a><a
-					href="https://craftsky.social/terms">Terms</a
-				><a href="https://craftsky.social/reporting">Report a concern</a>
+					href="https://craftsky.social/terms"
+				>
+					Terms
+				</a><a href="https://craftsky.social/reporting">Report a concern</a>
 			</nav>
 		</footer>
 	{/if}

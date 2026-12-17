@@ -50,7 +50,7 @@ final class HashtagSearchProvider
   }
 }
 
-String _$hashtagSearchHash() => r'cf04f4a4cfbd960447ea1f9c7248128172bbe650';
+String _$hashtagSearchHash() => r'05ee1a57c683d9d89630536d28e562d61426c46a';
 
 final class HashtagSearchFamily extends $Family
     with

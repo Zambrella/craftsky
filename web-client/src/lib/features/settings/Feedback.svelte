@@ -9,18 +9,24 @@
 	{#if work.retry}<button
 			type="button"
 			disabled={work.busy}
-			onclick={() => work.retry?.()}>Check and retry action</button
+			onclick={() => work.retry?.()}
 		>
+			Check and retry action
+		</button>
 	{:else if reload}<button
 			type="button"
 			disabled={work.busy || work.loading}
-			onclick={reload}>Try again</button
-		>{/if}
+			onclick={reload}
+		>
+			Try again
+		</button>{/if}
 </Snackbar>{#if !work.error && work.retry}<p class="action-recovery">
 		This action still needs confirmation. <button
 			type="button"
 			disabled={work.busy}
-			onclick={() => work.retry?.()}>Check and retry action</button
+			onclick={() => work.retry?.()}
 		>
+			Check and retry action
+		</button>
 	</p>{/if}
 <Snackbar message={work.notice} onDismiss={() => (work.notice = '')} />

@@ -33,7 +33,7 @@ final class _AccountRepository implements LanguagePreferencesRepository {
     LanguagePreferences preferences,
   ) {
     final completer = replacement;
-    return completer?.future ?? Future.value(preferences);
+    return completer?.future ?? Future.syncValue(preferences);
   }
 }
 
@@ -74,7 +74,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     subscription.close();
     await container.pump();
-    expect(container.exists(provider), isFalse);
+    expect(container.read(provider.exists), isFalse);
 
     loaded.completeError(const ApiBadRequest('language_preferences_not_found'));
     await canceled;
@@ -85,7 +85,7 @@ void main() {
     final aliceLoad = Completer<LanguagePreferences>();
     final repositories = {
       alice: _AccountRepository(aliceLoad.future),
-      bob: _AccountRepository(Future.value(bobPreferences)),
+      bob: _AccountRepository(Future.syncValue(bobPreferences)),
     };
     final container = ProviderContainer.test(
       overrides: [
@@ -117,7 +117,7 @@ void main() {
   });
 
   test('UT-012 invalidated generation discards late replacement', () async {
-    final repository = _AccountRepository(Future.value(alicePreferences));
+    final repository = _AccountRepository(Future.syncValue(alicePreferences));
     final replacement = Completer<LanguagePreferences>();
     repository.replacement = replacement;
     final container = ProviderContainer.test(
@@ -147,7 +147,7 @@ void main() {
   });
 
   test('failed replacement publishes an error with the prior value', () async {
-    final repository = _AccountRepository(Future.value(alicePreferences));
+    final repository = _AccountRepository(Future.syncValue(alicePreferences));
     final replacement = Completer<LanguagePreferences>();
     repository.replacement = replacement;
     final container = ProviderContainer.test(

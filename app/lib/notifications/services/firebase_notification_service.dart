@@ -44,9 +44,14 @@ final class FirebaseNotificationService implements NotificationService {
   }
 
   @override
+  // AppView registers FCM tokens. Switching to register() requires a
+  // coordinated migration to installation IDs and disables the token API.
+  // ignore: deprecated_member_use
   Future<String?> getToken() => _messaging.getToken();
 
   @override
+  // Refresh the same token type that AppView registered.
+  // ignore: deprecated_member_use
   Stream<String> get tokenRefreshes => _messaging.onTokenRefresh;
 
   @override
@@ -79,6 +84,8 @@ final class FirebaseNotificationService implements NotificationService {
   }
 
   @override
+  // Revoke the FCM token used by this installation.
+  // ignore: deprecated_member_use
   Future<void> deleteToken() => _messaging.deleteToken();
 
   @override

@@ -102,7 +102,7 @@ class NotificationPreferencesNotifier
 
   Future<bool> _edit(NotificationPreferencePatch patch) {
     final operationRef = ref;
-    final accountDid = operationRef.exists(sessionRegistryProvider)
+    final accountDid = operationRef.read(sessionRegistryProvider.exists)
         ? operationRef
               .read(sessionRegistryProvider)
               .value

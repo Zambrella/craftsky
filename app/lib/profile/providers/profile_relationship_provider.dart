@@ -204,32 +204,36 @@ class ProfileRelationshipController extends _$ProfileRelationshipController {
         action != ProfileRelationshipAction.block) {
       return;
     }
-    if (ref.exists(timelineProvider)) {
+    // Checking existence neither starts the feed nor keeps it alive.
+    // ignore: riverpod_lint/only_use_keep_alive_inside_keep_alive
+    if (ref.read(timelineProvider.exists)) {
       // Synchronously update an existing feed; no async dependency is retained.
       // ignore: riverpod_lint/only_use_keep_alive_inside_keep_alive
       ref.read(timelineProvider.notifier).suppressActor(did);
     }
-    if (ref.exists(extendedNetworkProvider)) {
+    // Checking existence neither starts the feed nor keeps it alive.
+    // ignore: riverpod_lint/only_use_keep_alive_inside_keep_alive
+    if (ref.read(extendedNetworkProvider.exists)) {
       // Synchronously update an existing feed; no async dependency is retained.
       // ignore: riverpod_lint/only_use_keep_alive_inside_keep_alive
       ref.read(extendedNetworkProvider.notifier).suppressActor(did);
     }
     var removed = 0;
     final accountNotifications = accountNotificationsProvider(account);
-    if (ref.exists(accountNotifications)) {
+    if (ref.read(accountNotifications.exists)) {
       removed = ref.read(accountNotifications.notifier).suppressActor(did);
     }
-    if (ref.exists(notificationsProvider)) {
+    if (ref.read(notificationsProvider.exists)) {
       final legacyRemoved = ref
           .read(notificationsProvider.notifier)
           .suppressActor(did);
       if (legacyRemoved > removed) removed = legacyRemoved;
     }
     final accountCount = accountNotificationNewCountProvider(account);
-    if (ref.exists(accountCount)) {
+    if (ref.read(accountCount.exists)) {
       ref.read(accountCount.notifier).suppress(removed);
     }
-    if (ref.exists(notificationNewCountProvider)) {
+    if (ref.read(notificationNewCountProvider.exists)) {
       ref.read(notificationNewCountProvider.notifier).suppress(removed);
     }
   }

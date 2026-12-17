@@ -2118,7 +2118,7 @@ final class _ScheduledRepository implements ScheduledPostRepository {
   Future<Uint8List> mediaBytes(String id) {
     mediaRequests.add(id);
     if (!mediaStarted.isCompleted) mediaStarted.complete();
-    return mediaResponse?.future ?? Future.value(bytes);
+    return mediaResponse?.future ?? Future.syncValue(bytes);
   }
 
   @override

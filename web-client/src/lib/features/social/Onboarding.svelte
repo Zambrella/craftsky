@@ -53,8 +53,10 @@
 				class="icon-button"
 				aria-label="Previous onboarding step"
 				disabled={editorBusy || work.busy}
-				onclick={() => step--}><Icon name="back" /></button
-			>{/if}
+				onclick={() => step--}
+			>
+				<Icon name="back" />
+			</button>{/if}
 		<h1>Set up your CraftSky profile</h1>
 	</header>
 	<div class="progress-area">
@@ -120,22 +122,24 @@
 					href="https://craftsky.social/community-guidelines"
 					target="_blank"
 					rel="noreferrer"
-					class="secondary-button">View full guidelines ↗</a
-				><label class="check"
-					><input type="checkbox" bind:checked={age} />I confirm that I am at
-					least 16 years old and accept the current CraftSky policies.</label
-				><label class="check"
-					><input type="checkbox" bind:checked={diagnostics} />Enable error
-					reporting (optional)</label
+					class="secondary-button"
 				>
+					View full guidelines ↗
+				</a><label class="check">
+					<input type="checkbox" bind:checked={age} />I confirm that I am at
+					least 16 years old and accept the current CraftSky policies.
+				</label><label class="check">
+					<input type="checkbox" bind:checked={diagnostics} />Enable error
+					reporting (optional)
+				</label>
 				<p class="muted">
 					Send crash reports and diagnostic logs to help improve CraftSky.
 				</p>
 				<Status {work} />
 				<div class="onboarding-action">
-					<button class="button" disabled={!age || work.busy} onclick={finish}
-						>{work.busy ? 'Finishing…' : 'Finish'}</button
-					>
+					<button class="button" disabled={!age || work.busy} onclick={finish}>
+						{work.busy ? 'Finishing…' : 'Finish'}
+					</button>
 				</div>
 			</section>{/if}
 	</div>

@@ -56,7 +56,7 @@ final class _EligibleNotificationAccountsProvider
 }
 
 String _$_eligibleNotificationAccountsHash() =>
-    r'ba337711404bee770691d6db0fd5cc46b3d10a9c';
+    r'51d4db4197bf92d5bc6411c90413162a579198f5';
 
 @ProviderFor(notificationEffectStream)
 final notificationEffectStreamProvider = NotificationEffectStreamProvider._();

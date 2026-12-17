@@ -60,9 +60,9 @@
 			alt=""
 			loading="lazy"
 		/>{/if}
-	{#if loading}<span class="loader" role="status" aria-label="Loading video"
-			><span class="spinner"></span></span
-		>{/if}
+	{#if loading}<span class="loader" role="status" aria-label="Loading video">
+			<span class="spinner"></span>
+		</span>{/if}
 </div>
 
 <style>

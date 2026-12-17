@@ -56,30 +56,38 @@
 			aria-label="Remove preview"
 			title="Remove preview"
 			{disabled}
-			onclick={onremove}><Icon name="close" /></button
+			onclick={onremove}
 		>
+			<Icon name="close" />
+		</button>
 	</div>
 	<div class="preview-copy">
-		{#if external.description}<p>{external.description}</p>{/if}<small
-			>{host}</small
-		>
+		{#if external.description}<p>{external.description}</p>{/if}<small>
+			{host}
+		</small>
 	</div>
 	<div class="preview-navigation">
 		<button
 			type="button"
 			aria-label="Previous link preview"
 			disabled={disabled || total < 2}
-			onclick={onprevious}><Icon name="back" /></button
-		><span aria-live="polite">Link preview {index} of {total}</span><button
+			onclick={onprevious}
+		>
+			<Icon name="back" />
+		</button><span aria-live="polite">
+			Link preview {index} of {total}
+		</span><button
 			type="button"
 			aria-label="Next link preview"
 			disabled={disabled || total < 2}
-			onclick={onnext}><Icon name="chevron" /></button
+			onclick={onnext}
 		>
+			<Icon name="chevron" />
+		</button>
 	</div>
-	{#if loading}<span role="status" class="preview-loading"
-			>Loading link preview</span
-		>{/if}
+	{#if loading}<span role="status" class="preview-loading">
+			Loading link preview
+		</span>{/if}
 </section>
 
 <style>

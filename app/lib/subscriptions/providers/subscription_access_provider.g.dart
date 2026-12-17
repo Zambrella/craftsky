@@ -67,7 +67,7 @@ final class SubscriptionAccessProvider
 }
 
 String _$subscriptionAccessHash() =>
-    r'2f24cf20833b859fbed1312364d5afa215de6bcd';
+    r'9cb057f406b0957e2dbc21b6907af359a53281d2';
 
 final class SubscriptionAccessFamily extends $Family
     with

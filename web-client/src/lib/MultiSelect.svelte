@@ -128,11 +128,11 @@
 	use:outside
 >
 	{#if showLabel}
-		<label for={uid}
-			>{label}{#if required}<small class="required-note" aria-hidden="true"
-					>required</small
-				>{/if}</label
-		>
+		<label for={uid}>
+			{label}{#if required}<small class="required-note" aria-hidden="true">
+					required
+				</small>{/if}
+		</label>
 	{/if}
 	<div class="selection-field">
 		{#if selected.length}<div class="selection-values">
@@ -142,8 +142,9 @@
 						aria-label={`Remove ${value.label} from ${label}`}
 						{disabled}
 						onclick={() => onchange(values.filter((id) => id !== value.id))}
-						>{value.label}<Icon name="close" size={18} bold /></button
-					>{/each}
+					>
+						{value.label}<Icon name="close" size={18} bold />
+					</button>{/each}
 			</div>{/if}
 		<div class="selection-search">
 			<input
@@ -216,7 +217,8 @@
 						class:select-option-parent={parentIds.has(option.id)}
 						class:select-option-child={Boolean(option.parentId)}
 						onpointerdown={(event) => event.preventDefault()}
-						><input
+					>
+						<input
 							type="checkbox"
 							aria-label={option.label}
 							aria-describedby={[
@@ -238,16 +240,20 @@
 								const checked = event.currentTarget.checked;
 								if (!toggle(option.id)) event.currentTarget.checked = !checked;
 							}}
-						/><span
-							>{option.label}{#if option.selectionLabel}<span
+						/><span>
+							{option.label}{#if option.selectionLabel}<span
 									id={contextId}
-									hidden>{option.selectionLabel}</span
-								>{/if}{#if option.description}<small
+									hidden
+								>
+									{option.selectionLabel}
+								</span>{/if}{#if option.description}<small
 									id={descriptionID}
-									class="option-description">{option.description}</small
-								>{/if}</span
-						></label
-					>{/each}
+									class="option-description"
+								>
+									{option.description}
+								</small>{/if}
+						</span>
+					</label>{/each}
 			{:else}<p>No matches found.</p>{/each}
 		</div>{/if}
 	{#if helperText}<p class="field-helper">{helperText}</p>{/if}

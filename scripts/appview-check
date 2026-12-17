@@ -97,6 +97,8 @@ if [[ "$actual_go_version" != "go1.27.5" ]]; then
   exit 1
 fi
 toolchain_goroot=$(go env GOROOT)
+# Tools invoke go themselves. Use the selected SDK for package loading too.
+export PATH="$toolchain_goroot/bin:$PATH"
 
 cd "$appview_dir"
 go mod verify
@@ -126,12 +128,12 @@ go vet ./...
   GOBIN="$tool_bin_dir" go install honnef.co/go/tools/cmd/staticcheck golang.org/x/vuln/cmd/govulncheck
 )
 staticcheck_version=$("$staticcheck_bin" -version)
-if [[ "$staticcheck_version" != "staticcheck 2026.2.1 (0.8.1)" ]]; then
+if [[ "$staticcheck_version" != "staticcheck 2026.2.2 (0.8.2)" ]]; then
   echo "appview-check: unexpected Staticcheck identity: $staticcheck_version" >&2
   exit 1
 fi
 govulncheck_version=$("$govulncheck_bin" -version)
-if ! printf '%s\n' "$govulncheck_version" | rg -q '^Scanner: govulncheck@v1\.8\.0$'; then
+if ! printf '%s\n' "$govulncheck_version" | rg -q '^Scanner: govulncheck@v1\.11\.0$'; then
   echo "appview-check: unexpected govulncheck identity" >&2
   printf '%s\n' "$govulncheck_version" >&2
   exit 1

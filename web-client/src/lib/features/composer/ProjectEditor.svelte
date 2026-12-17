@@ -372,8 +372,10 @@
 								onclick={() =>
 									updatePatterns(
 										patterns.filter((_, current) => index !== current)
-									)}><Icon name="trash" size={18} bold />Remove pattern</button
+									)}
 							>
+								<Icon name="trash" size={18} bold />Remove pattern
+							</button>
 						</div>
 					{/if}
 					<FacetTextInput
@@ -416,8 +418,8 @@
 								updatePattern(index, 'publisher', value || undefined)}
 						/>
 					</div>
-					<label
-						>Link<input
+					<label>
+						Link<input
 							spellcheck="false"
 							inputmode="url"
 							{disabled}
@@ -427,8 +429,8 @@
 							oninput={(e) =>
 								updatePattern(index, 'url', e.currentTarget.value || undefined)}
 							placeholder="https://example.com/pattern"
-						/></label
-					>
+						/>
+					</label>
 					{#if invalidLink}
 						<p class="field-error" id={linkErrorId} role="alert">
 							{patternLinkError}
@@ -446,11 +448,11 @@
 							updatePattern(index, 'difficulty', value || undefined)}
 					/>
 					<label class="switch-row">
-						<span
-							><strong>Self-drafted pattern</strong><small
-								>I drafted this pattern</small
-							></span
-						>
+						<span>
+							<strong>Self-drafted pattern</strong><small>
+								I drafted this pattern
+							</small>
+						</span>
 						<input
 							type="checkbox"
 							role="switch"
@@ -474,8 +476,9 @@
 					{disabled}
 					onclick={() =>
 						updatePatterns(patterns.length ? [...patterns, {}] : [{}, {}])}
-					><Icon name="plus" size={18} bold />Add another pattern</button
 				>
+					<Icon name="plus" size={18} bold />Add another pattern
+				</button>
 			{/if}
 		</ProjectDetail>
 	</div>
@@ -489,16 +492,16 @@
 		onchange={(value) => updateCommon('status', value)}
 	/>
 	<div>
-		<label
-			>Project name<input
+		<label>
+			Project name<input
 				spellcheck="true"
 				use:recordTextLimit={{ graphemes: 200, bytes: 500 }}
 				value={str(common.title)}
 				oninput={(e) =>
 					updateCommon('title', e.currentTarget.value || undefined)}
 				placeholder="Add a project name"
-			/></label
-		><FieldCounter value={str(common.title)} maximum={200} />
+			/>
+		</label><FieldCounter value={str(common.title)} maximum={200} />
 	</div>
 </section>
 

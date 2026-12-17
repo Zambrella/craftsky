@@ -8,6 +8,7 @@ export default ts.config(
 		ignores: [
 			'.deployments/**',
 			'.wrangler/**',
+			'.cloudflare/**',
 			'.svelte-kit/**',
 			'.sentry-artifacts/**',
 			'build/**',

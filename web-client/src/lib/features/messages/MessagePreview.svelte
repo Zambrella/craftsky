@@ -115,13 +115,15 @@
 				loading="lazy"
 				referrerpolicy="no-referrer"
 			/>{/if}
-		<span
-			>{#if !preview.profile}<strong>{preview.title}</strong
-				>{/if}{#if preview.excerpt}<span class="excerpt">{preview.excerpt}</span
-				>{/if}{#if preview.startsAt}<time datetime={preview.startsAt}
-					>{new Date(preview.startsAt).toLocaleString()}</time
-				>{/if}</span
-		>
+		<span>
+			{#if !preview.profile}<strong>
+					{preview.title}
+				</strong>{/if}{#if preview.excerpt}<span class="excerpt">
+					{preview.excerpt}
+				</span>{/if}{#if preview.startsAt}<time datetime={preview.startsAt}>
+					{new Date(preview.startsAt).toLocaleString()}
+				</time>{/if}
+		</span>
 	</a>{/if}
 
 <style>

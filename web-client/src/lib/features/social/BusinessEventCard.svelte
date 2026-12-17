@@ -23,15 +23,16 @@
 					encodeURIComponent(event.did) +
 					'/' +
 					encodeURIComponent(event.rkey)}
-				><h2>
+			>
+				<h2>
 					{event.name}{#if !actions}<span aria-hidden="true">›</span>{/if}
-				</h2></a
-			>{#if actions}<div class="event-actions">{@render actions()}</div>{/if}
+				</h2>
+			</a>{#if actions}<div class="event-actions">{@render actions()}</div>{/if}
 		</div>
 		<p>
-			<Icon name="calendar" size={18} /><time datetime={event.startsAt}
-				>{display.date}</time
-			>
+			<Icon name="calendar" size={18} /><time datetime={event.startsAt}>
+				{display.date}
+			</time>
 		</p>
 		<p><Icon name="clock" size={18} />{display.time}</p>
 		{#if event.venueName}<p>
