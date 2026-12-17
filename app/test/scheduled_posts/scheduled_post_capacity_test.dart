@@ -98,6 +98,10 @@ void main() {
       expect(find.text('Manage scheduled posts'), findsOneWidget);
       expect(_button(tester, 'Post').onPressed, isNotNull);
 
+      await tester.ensureVisible(
+        find.byKey(const Key('composer-schedule-control')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('composer-schedule-control')));
       await tester.pumpAndSettle();
       final laterTile = find.ancestor(
@@ -127,6 +131,10 @@ ChunkyButton _button(WidgetTester tester, String label) =>
     tester.widget<ChunkyButton>(find.widgetWithText(ChunkyButton, label));
 
 Future<void> _selectLater(WidgetTester tester) async {
+  await tester.ensureVisible(
+    find.byKey(const Key('composer-schedule-control')),
+  );
+  await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('composer-schedule-control')));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Schedule for later'));

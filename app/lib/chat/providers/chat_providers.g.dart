@@ -552,7 +552,7 @@ final class ChatConversationControllerProvider
 }
 
 String _$chatConversationControllerHash() =>
-    r'94b9aacbff2534701c7a7b9845deeae562abb167';
+    r'48635fd1db333c59fa7947761d4a993fcd4240c1';
 
 final class ChatConversationControllerFamily extends $Family
     with
@@ -1061,7 +1061,7 @@ final class ChatSyncCoordinatorProvider
 }
 
 String _$chatSyncCoordinatorHash() =>
-    r'1d43480366ffb08daf221544f2bb0464c8e691e6';
+    r'ebdcf66b989b650ccba9eace2a90ffc1e905a19a';
 
 final class ChatSyncCoordinatorFamily extends $Family
     with

@@ -323,10 +323,10 @@
     "query": "jumper",
     "project": false,
     "language": "en",
-    "rationale": "Approved regional equivalent",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "post-sweater",
-      "caption": "Finished sweater"
+      "key": "literal-post-sweater",
+      "caption": "jumper"
     },
     "negatives": [
       {
@@ -356,6 +356,10 @@
       {
         "key": "post-jumper-d6",
         "caption": "Linen trousers"
+      },
+      {
+        "key": "post-sweater",
+        "caption": "Finished sweater"
       }
     ]
   },
@@ -363,10 +367,10 @@
     "query": "jumper",
     "project": true,
     "language": "en",
-    "rationale": "Approved regional equivalent",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "project-sweater",
-      "title": "Finished sweater"
+      "key": "literal-project-sweater",
+      "title": "jumper"
     },
     "negatives": [
       {
@@ -396,6 +400,10 @@
       {
         "key": "project-jumper-d6",
         "title": "Linen trousers"
+      },
+      {
+        "key": "project-sweater",
+        "title": "Finished sweater"
       }
     ]
   },
@@ -403,10 +411,10 @@
     "query": "sweater",
     "project": false,
     "language": "en",
-    "rationale": "Approved reverse regional equivalent",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "post-jumper",
-      "caption": "Finished jumper"
+      "key": "literal-post-jumper",
+      "caption": "sweater"
     },
     "negatives": [
       {
@@ -436,6 +444,10 @@
       {
         "key": "post-jumper-d6",
         "caption": "Linen trousers"
+      },
+      {
+        "key": "post-jumper",
+        "caption": "Finished jumper"
       }
     ]
   },
@@ -443,10 +455,10 @@
     "query": "sweater",
     "project": true,
     "language": "en",
-    "rationale": "Approved reverse regional equivalent",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "project-jumper",
-      "title": "Finished jumper"
+      "key": "literal-project-jumper",
+      "title": "sweater"
     },
     "negatives": [
       {
@@ -476,6 +488,10 @@
       {
         "key": "project-jumper-d6",
         "title": "Linen trousers"
+      },
+      {
+        "key": "project-jumper",
+        "title": "Finished jumper"
       }
     ]
   },
@@ -483,10 +499,10 @@
     "query": "WIP socks",
     "project": false,
     "language": "en",
-    "rationale": "Approved multiword equivalent",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "post-progress",
-      "caption": "Work in progress socks"
+      "key": "literal-post-progress",
+      "caption": "WIP socks"
     },
     "negatives": [
       {
@@ -516,6 +532,10 @@
       {
         "key": "post-progress-d6",
         "caption": "New sock yarn"
+      },
+      {
+        "key": "post-progress",
+        "caption": "Work in progress socks"
       }
     ]
   },
@@ -523,10 +543,10 @@
     "query": "WIP socks",
     "project": true,
     "language": "en",
-    "rationale": "Approved multiword equivalent",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "project-progress",
-      "title": "Work in progress socks"
+      "key": "literal-project-progress",
+      "title": "WIP socks"
     },
     "negatives": [
       {
@@ -556,6 +576,10 @@
       {
         "key": "project-progress-d6",
         "title": "New sock yarn"
+      },
+      {
+        "key": "project-progress",
+        "title": "Work in progress socks"
       }
     ]
   },
@@ -563,10 +587,10 @@
     "query": "work in progress socks",
     "project": false,
     "language": "en",
-    "rationale": "Approved reverse multiword equivalent",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "post-wip",
-      "caption": "WIP socks"
+      "key": "literal-post-wip",
+      "caption": "work in progress socks"
     },
     "negatives": [
       {
@@ -596,6 +620,10 @@
       {
         "key": "post-progress-d6",
         "caption": "New sock yarn"
+      },
+      {
+        "key": "post-wip",
+        "caption": "WIP socks"
       }
     ]
   },
@@ -603,10 +631,10 @@
     "query": "work in progress socks",
     "project": true,
     "language": "en",
-    "rationale": "Approved reverse multiword equivalent",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "project-wip",
-      "title": "WIP socks"
+      "key": "literal-project-wip",
+      "title": "work in progress socks"
     },
     "negatives": [
       {
@@ -636,6 +664,10 @@
       {
         "key": "project-progress-d6",
         "title": "New sock yarn"
+      },
+      {
+        "key": "project-wip",
+        "title": "WIP socks"
       }
     ]
   },
@@ -643,10 +675,10 @@
     "query": "stockinette socks",
     "project": false,
     "language": "en",
-    "rationale": "Approved stitch equivalent",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "post-stocking",
-      "caption": "Stocking stitch socks"
+      "key": "literal-post-stocking",
+      "caption": "stockinette socks"
     },
     "negatives": [
       {
@@ -676,6 +708,10 @@
       {
         "key": "post-stitch-d6",
         "caption": "Moss stitch cardigan"
+      },
+      {
+        "key": "post-stocking",
+        "caption": "Stocking stitch socks"
       }
     ]
   },
@@ -683,10 +719,10 @@
     "query": "stockinette socks",
     "project": true,
     "language": "en",
-    "rationale": "Approved stitch equivalent",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "project-stocking",
-      "title": "Stocking stitch socks"
+      "key": "literal-project-stocking",
+      "title": "stockinette socks"
     },
     "negatives": [
       {
@@ -716,6 +752,10 @@
       {
         "key": "project-stitch-d6",
         "title": "Moss stitch cardigan"
+      },
+      {
+        "key": "project-stocking",
+        "title": "Stocking stitch socks"
       }
     ]
   },
@@ -723,10 +763,10 @@
     "query": "stocking stitch socks",
     "project": false,
     "language": "en",
-    "rationale": "Approved reverse stitch equivalent",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "post-stockinette",
-      "caption": "Stockinette socks"
+      "key": "literal-post-stockinette",
+      "caption": "stocking stitch socks"
     },
     "negatives": [
       {
@@ -756,6 +796,10 @@
       {
         "key": "post-stitch-d6",
         "caption": "Moss stitch cardigan"
+      },
+      {
+        "key": "post-stockinette",
+        "caption": "Stockinette socks"
       }
     ]
   },
@@ -763,10 +807,10 @@
     "query": "stocking stitch socks",
     "project": true,
     "language": "en",
-    "rationale": "Approved reverse stitch equivalent",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "project-stockinette",
-      "title": "Stockinette socks"
+      "key": "literal-project-stockinette",
+      "title": "stocking stitch socks"
     },
     "negatives": [
       {
@@ -796,6 +840,10 @@
       {
         "key": "project-stitch-d6",
         "title": "Moss stitch cardigan"
+      },
+      {
+        "key": "project-stockinette",
+        "title": "Stockinette socks"
       }
     ]
   },
@@ -803,10 +851,10 @@
     "query": "crochett blanket",
     "project": false,
     "language": "en",
-    "rationale": "One query-word correction",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "post-crochet",
-      "caption": "Crochet blanket"
+      "key": "literal-post-crochet",
+      "caption": "crochett blanket"
     },
     "negatives": [
       {
@@ -840,6 +888,10 @@
       {
         "key": "post-crochet-d6",
         "caption": "Crochet basket"
+      },
+      {
+        "key": "post-crochet",
+        "caption": "Crochet blanket"
       }
     ]
   },
@@ -847,10 +899,10 @@
     "query": "crochett blanket",
     "project": true,
     "language": "en",
-    "rationale": "One query-word correction",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "project-crochet",
-      "title": "Crochet blanket"
+      "key": "literal-project-crochet",
+      "title": "crochett blanket"
     },
     "negatives": [
       {
@@ -884,6 +936,10 @@
       {
         "key": "project-crochet-d6",
         "title": "Crochet basket"
+      },
+      {
+        "key": "project-crochet",
+        "title": "Crochet blanket"
       }
     ]
   },
@@ -891,10 +947,10 @@
     "query": "Flaxx Light",
     "project": true,
     "language": "en",
-    "rationale": "One pattern name correction",
+    "rationale": "Match the submitted words without automatic alternatives",
     "useful": {
-      "key": "project-flax",
-      "patternName": "Flax Light"
+      "key": "literal-project-flax",
+      "patternName": "Flaxx Light"
     },
     "negatives": [
       {
@@ -924,6 +980,10 @@
       {
         "key": "project-flax-d6",
         "title": "Wool scarf"
+      },
+      {
+        "key": "project-flax",
+        "patternName": "Flax Light"
       }
     ]
   },

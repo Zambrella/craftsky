@@ -719,7 +719,8 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
         }
       }
       final saved = product();
-      final success = await (widget.persist?.call(saved) ?? Future.value(true));
+      final success =
+          await (widget.persist?.call(saved) ?? Future.syncValue(true));
       if (!_isCurrent(_owner)) return;
       if (!success) {
         setState(() => _saveError = l10n.businessProductsSaveError);

@@ -8,7 +8,6 @@ import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 // The public video_player library does not export the platform test seam.
-// ignore: depend_on_referenced_packages
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 const _duration = Duration(seconds: 5);

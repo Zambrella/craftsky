@@ -257,7 +257,7 @@ void refreshLiveSavedPostListsAfterFolderDeletion(
       scope: SavedPostScope.folder(folderId),
       sort: sort,
     );
-    if (ref.exists(savedPostsProvider(sourceKey))) {
+    if (ref.read(savedPostsProvider(sourceKey).exists)) {
       ref.invalidate(savedPostsProvider(sourceKey));
     }
 
@@ -267,7 +267,7 @@ void refreshLiveSavedPostListsAfterFolderDeletion(
         scope: const SavedPostScope.unfiled(),
         sort: sort,
       );
-      if (ref.exists(savedPostsProvider(destinationKey))) {
+      if (ref.read(savedPostsProvider(destinationKey).exists)) {
         ref.invalidate(savedPostsProvider(destinationKey));
       }
     }

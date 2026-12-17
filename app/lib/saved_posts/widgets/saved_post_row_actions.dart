@@ -63,7 +63,7 @@ Future<void> moveSavedPost(
     savedAt: presentation.savedAt!,
     folderId: destinationFolderId,
   );
-  if (ref.exists(savedPostsProvider(sourceKey))) {
+  if (ref.read(savedPostsProvider(sourceKey).exists)) {
     ref
         .read(savedPostsProvider(sourceKey).notifier)
         .removeConfirmed(item.post.uri);
@@ -74,7 +74,7 @@ Future<void> moveSavedPost(
       scope: destinationScope,
       sort: sort,
     );
-    if (ref.exists(savedPostsProvider(destinationKey))) {
+    if (ref.read(savedPostsProvider(destinationKey).exists)) {
       ref
           .read(savedPostsProvider(destinationKey).notifier)
           .upsertConfirmed(confirmedItem);

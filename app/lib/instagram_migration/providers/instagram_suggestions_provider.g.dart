@@ -55,7 +55,7 @@ final class InstagramSuggestionsProvider
 }
 
 String _$instagramSuggestionsHash() =>
-    r'eb7fb1e01a787fc9dddb29a4b58b8b966c58aac2';
+    r'8410ffda4a7ce364296d44eea84a26755460ff95';
 
 final class InstagramSuggestionsFamily extends $Family
     with

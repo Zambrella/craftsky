@@ -166,7 +166,14 @@ jobs:
         env:
           APPVIEW_CHECK_ARTIFACT_DIR: ${{ runner.temp }}/appview-check
           GOFLAGS: -p=1
-        run: ./scripts/appview-check
+        run: |
+          # All gate images are public. Avoid inheriting stale runner registry credentials.
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/appview-docker.XXXXXX")
+          export DOCKER_CONFIG
+          if [[ -d "$HOME/.docker/cli-plugins" ]]; then
+            ln -s "$HOME/.docker/cli-plugins" "$DOCKER_CONFIG/cli-plugins"
+          fi
+          ./scripts/appview-check
 
       - name: Upload release evidence
         if: always()
@@ -191,7 +198,6 @@ jobs:
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
-          flutter-version: 3.47.7
           cache: true
           pub-cache: true
 

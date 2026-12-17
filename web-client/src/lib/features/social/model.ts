@@ -47,6 +47,7 @@ export function publicPost(post: Post): PublicPost {
 		createdAt: post.createdAt,
 		editedAt: post.editedAt,
 		images: post.images || [],
+		crafts: post.crafts,
 		project: post.project,
 		video: post.video,
 		sponsored: post.sponsored,

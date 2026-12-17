@@ -23,6 +23,12 @@ final class PublicReadRequest {
     }
     final area = parts.first;
     final feed = route == 'projects';
+    final advanced = route == 'search/advanced';
+    if (advanced &&
+        !RegExp(r'^[a-zA-Z0-9_-]{1,2000}$')
+            .hasMatch('${parameters["criteria"] ?? ""}')) {
+      throw const FormatException('Invalid search');
+    }
     final search =
         parts.length == 2 &&
         area == 'search' &&
@@ -67,7 +73,14 @@ final class PublicReadRequest {
         parts[3] == 'video-captions';
     final event =
         area == 'events' && parts.length == 3 && parts[1].startsWith('did:');
-    if (!feed && !search && !tag && !profile && !post && !event && !caption) {
+    if (!advanced &&
+        !feed &&
+        !search &&
+        !tag &&
+        !profile &&
+        !post &&
+        !event &&
+        !caption) {
       throw const FormatException('Public read unavailable');
     }
     final query = Map<String, dynamic>.of(parameters);
@@ -82,6 +95,7 @@ final class PublicReadRequest {
         ..remove('focus');
     }
     final paged =
+        advanced ||
         feed ||
         search ||
         tag ||
@@ -96,6 +110,7 @@ final class PublicReadRequest {
       if (paged) ...['limit', 'cursor'],
       if (post && parts.last == 'project-history') 'direction',
       if (search) 'q',
+      if (advanced) ...['criteria', 'fromInstant', 'untilInstant'],
       if (feed) ...[
         'sort',
         'craftType',

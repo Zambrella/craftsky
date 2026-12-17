@@ -32,6 +32,7 @@
 		type Facet,
 		type JsonObject,
 		type Post,
+		type Profile,
 		type ProjectTarget,
 		type ProjectUpdateSeed,
 		type StrongRef
@@ -48,6 +49,8 @@
 		buildDraftFacets,
 		facetHashtags,
 		patternRows,
+		invalidPatternLink,
+		patternLinkErrorAt,
 		projectPatternLabels,
 		projectFacets,
 		label as projectLabel,
@@ -67,6 +70,9 @@
 		scheduledUTCDate,
 		validScheduleDate
 	} from './model.ts';
+	import MultiSelect from '#lib/MultiSelect.svelte';
+	import { craftFeeds } from '../social/craft-feeds';
+	import { primaryCrafts, sortedProjectOptions } from './project-options';
 	import { buildSchedulePayload } from './schedule-payload';
 	import {
 		attachmentSelection,
@@ -214,6 +220,18 @@
 	let busy = $state(false);
 	let publishing = $state(false);
 	let scheduling = $state(false);
+	const currentProfile = getContext<(() => Profile | undefined) | undefined>(
+		'craftsky-profile'
+	);
+	const postCrafts = $derived.by(() => {
+		const preferred = craftFeeds(currentProfile?.()?.crafts, true);
+		return [
+			...preferred,
+			...sortedProjectOptions(
+				primaryCrafts.filter((craft) => !preferred.includes(craft))
+			)
+		];
+	});
 	const publications = getContext<Publications | undefined>(
 		publicationsContext
 	);
@@ -612,6 +630,9 @@
 						? (payload.langs as string[])
 						: ['en'],
 					sponsored: payload.sponsored === true,
+					crafts: Array.isArray(payload.crafts)
+						? payload.crafts.map(record)
+						: undefined,
 					project:
 						project && patterns
 							? {
@@ -694,6 +715,9 @@
 					...next,
 					text: str(value.text),
 					sponsored: value.sponsored === true,
+					crafts: Array.isArray(value.crafts)
+						? value.crafts.map(record)
+						: undefined,
 					reply: seed.post.reply ?? undefined,
 					quote: seed.post.quote ?? undefined,
 					langs: Array.isArray(value.langs)
@@ -1350,10 +1374,17 @@
 	}
 	function message(e: unknown, operation: DiagnosticOperation) {
 		void reportFailure(e, operation);
-		if (e instanceof APIError && e.fields)
+		if (e instanceof APIError && e.fields) {
+			for (const field of Object.keys(e.fields)) {
+				const match = /^project\.common\.pattern(?:s\[(\d+)\])?\.url$/.exec(
+					field
+				);
+				if (match) return patternLinkErrorAt(Number(match[1] ?? 0));
+			}
 			return `${apiErrorMessage(e)} ${Object.entries(e.fields)
 				.map(([field, value]) => `${projectValidationLabel(field)}: ${value}`)
 				.join(' · ')}`;
+		}
 		if (e instanceof APIError) return apiErrorMessage(e);
 		return userErrorMessage(e);
 	}
@@ -1535,6 +1566,19 @@
 		if (draft.pending) {
 			await retry();
 			return;
+		}
+		if (draft.kind === 'project') {
+			const common = record(draft.project?.common);
+			const index = patternRows(common).findIndex((pattern) =>
+				invalidPatternLink(str(pattern.url))
+			);
+			if (index >= 0) {
+				error = patternLinkErrorAt(index);
+				focusField(
+					findField(projectPatternLabels(str(common.craftType)).title)
+				);
+				return;
+			}
 		}
 		if (action === 'schedule' && !draft.scheduleId && !premium.allowed()) {
 			await premium.require('Scheduled posts');
@@ -1999,8 +2043,10 @@
 			onclick={(event) => {
 				event.preventDefault();
 				requestClose();
-			}}><Icon name="close" /></a
+			}}
 		>
+			<Icon name="close" />
+		</a>
 		<h1>{title}</h1>
 		{#if canSaveDraft && !needsProjectChoice}<button
 				class="save-draft"
@@ -2013,8 +2059,9 @@
 					mediaTasks.length > 0 ||
 					mediaEdits.length > 0 ||
 					!!draft.pending}
-				>{existingDraft ? 'Save changes' : 'Save draft'}</button
-			>{/if}
+			>
+				{existingDraft ? 'Save changes' : 'Save draft'}
+			</button>{/if}
 	</header>
 	{#if error && (!initialized || !draft.instagramImport)}<Snackbar
 			message={error}
@@ -2030,8 +2077,10 @@
 					session.did,
 					path.join('/'),
 					new URLSearchParams(page.url.search)
-				)}>Try loading the editor again</button
-		>{:else if needsProjectChoice}
+				)}
+		>
+			Try loading the editor again
+		</button>{:else if needsProjectChoice}
 		<ProjectPicker {api} {choosingMake} onchoose={chooseProjectUpdate} />
 	{:else}
 		<form
@@ -2055,9 +2104,9 @@
 							Your original action is saved and editing is paused while its
 							outcome is checked.
 						</p>
-						<button class="primary" disabled={busy} onclick={retry}
-							>Check the same action</button
-						>
+						<button class="primary" disabled={busy} onclick={retry}>
+							Check the same action
+						</button>
 					</section>{/if}
 				{#if context}<div class="target-context">
 						<ComposerTarget post={context} fullText={!!draft.reply} />
@@ -2065,12 +2114,12 @@
 				{#if staleProject}
 					<section class="notice" aria-label="Newer project details">
 						<p role="status">This project has a newer update.</p>
-						<button type="button" onclick={() => chooseStaleProject(false)}
-							>Keep draft details</button
-						>
-						<button type="button" onclick={() => chooseStaleProject(true)}
-							>Load latest details</button
-						>
+						<button type="button" onclick={() => chooseStaleProject(false)}>
+							Keep draft details
+						</button>
+						<button type="button" onclick={() => chooseStaleProject(true)}>
+							Load latest details
+						</button>
 					</section>
 				{/if}
 				<fieldset
@@ -2123,8 +2172,8 @@
 										did={draft.edit.post.author.did}
 										rkey={draft.edit.post.rkey}
 									/>
-									<label
-										>Video description<textarea
+									<label>
+										Video description<textarea
 											spellcheck="true"
 											rows="2"
 											maxlength="1000"
@@ -2134,14 +2183,15 @@
 											)}
 											oninput={(e) =>
 												(draft.embedChanges = { alt: e.currentTarget.value })}
-										></textarea></label
-									>
+										></textarea>
+									</label>
 									<button
 										type="button"
 										class="danger"
 										onclick={() => (draft.embedChanges = null)}
-										>Remove published video</button
 									>
+										Remove published video
+									</button>
 								</div>
 							{/if}
 						</section>
@@ -2196,77 +2246,21 @@
 					</div>
 					{#if linkingProjects && pastedProject}
 						<div class="project-link-actions" aria-label="Pasted project link">
-							<button type="button" onclick={convertPastedProject}
-								>Link to project</button
-							>
+							<button type="button" onclick={convertPastedProject}>
+								Link to project
+							</button>
 							<button
 								type="button"
 								aria-label="Keep the original project URL"
-								onclick={() => (pastedProject = undefined)}>Keep URL</button
+								onclick={() => (pastedProject = undefined)}
 							>
+								Keep URL
+							</button>
 						</div>
 					{/if}
 					<p class:over-limit={draftSize > 2000} class="character-count">
 						{draftSize}/2000
 					</p>
-					{#if draft.projectLinks?.length}
-						<ul class="project-links" aria-label="Linked projects">
-							{#each draft.projectLinks as link, index (`${link.start}:${link.url}`)}
-								{@const address = canonicalProjectPost(link.url)}
-								<li>
-									{#if address}<a href={projectPostPath(address)}
-											>{link.label}</a
-										>{:else}<span>{link.label}</span>{/if}<button
-										type="button"
-										aria-label={`Remove link to ${link.label}`}
-										onclick={() => {
-											draft.projectLinks = draft.projectLinks?.filter(
-												(_, entry) => entry !== index
-											);
-										}}><Icon name="close" size={18} /></button
-									>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-
-					{#if draft.kind !== 'project'}{@render attachments()}{/if}
-					{#if draft.external && !draft.images.length && !draft.quote && !draft.video && !retainedVideo}<div
-							class="link-preview-section"
-							data-field="Link preview"
-						>
-							<ComposerLinkPreview
-								external={draft.external}
-								image={draft.externalImage}
-								thumbnailUrl={draft.edit?.post.external?.thumb?.url}
-								loading={previewState.loading}
-								index={retainedExternal ? 1 : previewState.index || 1}
-								total={retainedExternal ? 1 : previewState.total || 1}
-								disabled={locked}
-								onremove={dismissPreview}
-								onprevious={() => previews?.move(-1)}
-								onnext={() => previews?.move(1)}
-							/>
-						</div>
-					{:else if previewState.loading && !previewSuppressed && !draft.externalDismissed}<p
-							role="status"
-							class="link-preview-section"
-							data-field="Link preview"
-						>
-							Loading link preview
-						</p>{/if}
-					{#if draft.externalDismissed && !previewSuppressed}<p
-							class="link-preview-section preview-dismissed"
-							role="status"
-						>
-							Link previews hidden <button
-								type="button"
-								disabled={locked}
-								onclick={() => {
-									draft.externalDismissed = false;
-								}}>Undo</button
-							>
-						</p>{/if}
 					<div
 						class="metadata-controls"
 						aria-label="Post options"
@@ -2332,6 +2326,85 @@
 							You can't schedule another post because you already have 3
 							scheduled posts. <a href="/scheduled">Manage scheduled posts</a>
 						</p>{/if}
+					{#if draft.projectLinks?.length}
+						<ul class="project-links" aria-label="Linked projects">
+							{#each draft.projectLinks as link, index (`${link.start}:${link.url}`)}
+								{@const address = canonicalProjectPost(link.url)}
+								<li>
+									{#if address}<a href={projectPostPath(address)}>
+											{link.label}
+										</a>{:else}<span>{link.label}</span>{/if}<button
+										type="button"
+										aria-label={`Remove link to ${link.label}`}
+										onclick={() => {
+											draft.projectLinks = draft.projectLinks?.filter(
+												(_, entry) => entry !== index
+											);
+										}}
+									>
+										<Icon name="close" size={18} />
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+
+					{#if draft.kind === 'standard' && !draft.reply}
+						<MultiSelect
+							label="Crafts"
+							placeholder="Choose up to 3 crafts"
+							options={postCrafts}
+							maximum={3}
+							disabled={locked}
+							values={(draft.crafts ?? []).map((c) => str(c.craftType))}
+							onchange={(ids) =>
+								void (draft.crafts = ids.map(
+									(craftType) =>
+										draft.crafts?.find((c) => c.craftType === craftType) ?? {
+											craftType
+										}
+								))}
+						/>
+					{/if}
+					{#if draft.external && !draft.images.length && !draft.quote && !draft.video && !retainedVideo}<div
+							class="link-preview-section"
+							data-field="Link preview"
+						>
+							<ComposerLinkPreview
+								external={draft.external}
+								image={draft.externalImage}
+								thumbnailUrl={draft.edit?.post.external?.thumb?.url}
+								loading={previewState.loading}
+								index={retainedExternal ? 1 : previewState.index || 1}
+								total={retainedExternal ? 1 : previewState.total || 1}
+								disabled={locked}
+								onremove={dismissPreview}
+								onprevious={() => previews?.move(-1)}
+								onnext={() => previews?.move(1)}
+							/>
+						</div>
+					{:else if previewState.loading && !previewSuppressed && !draft.externalDismissed}<p
+							role="status"
+							class="link-preview-section"
+							data-field="Link preview"
+						>
+							Loading link preview
+						</p>{/if}
+					{#if draft.externalDismissed && !previewSuppressed}<p
+							class="link-preview-section preview-dismissed"
+							role="status"
+						>
+							Link previews hidden <button
+								type="button"
+								disabled={locked}
+								onclick={() => {
+									draft.externalDismissed = false;
+								}}
+							>
+								Undo
+							</button>
+						</p>{/if}
+					{#if draft.kind !== 'project'}{@render attachments()}{/if}
 				</fieldset>
 			</div>
 			<footer class="composer-actions">
@@ -2340,8 +2413,10 @@
 					{#if draft.scheduleId && !draft.pending}<button
 							type="button"
 							onclick={() => submit('publish-now')}
-							disabled={busy}>Publish now</button
-						>{/if}<button
+							disabled={busy}
+						>
+							Publish now
+						</button>{/if}<button
 						class="primary"
 						type="button"
 						onclick={() => submit(showSchedule ? 'schedule' : 'publish')}
@@ -2351,7 +2426,8 @@
 							mediaEdits.length > 0 ||
 							(showSchedule && scheduleFull) ||
 							loading}
-						>{busy
+					>
+						{busy
 							? 'Working…'
 							: draft.pending
 								? 'Check action'
@@ -2361,8 +2437,8 @@
 										? 'Save changes'
 										: draft.reply
 											? responseLabel(draft)
-											: 'Post'}</button
-					>
+											: 'Post'}
+					</button>
 				</div>
 			</footer>
 		</form>
@@ -2390,21 +2466,23 @@
 			Finish or cancel your media edit before closing.
 		</p>{/if}
 	<div class="composer-close-actions">
-		<button type="button" disabled={closing} onclick={keepEditing}
-			>Keep editing</button
-		><button
+		<button type="button" disabled={closing} onclick={keepEditing}>
+			Keep editing
+		</button><button
 			type="button"
 			class="danger"
 			disabled={locked || mediaEdits.length > 0}
 			onclick={discardDraft}
-			>{existingDraft ? 'Discard changes' : 'Discard'}</button
-		>{#if canSaveDraft}<button
+		>
+			{existingDraft ? 'Discard changes' : 'Discard'}
+		</button>{#if canSaveDraft}<button
 				type="button"
 				class="primary"
 				disabled={locked || mediaEdits.length > 0 || !changed}
 				onclick={() => saveDraft(closeTarget)}
-				>{existingDraft ? 'Save changes' : 'Save draft'}</button
-			>{/if}
+			>
+				{existingDraft ? 'Save changes' : 'Save draft'}
+			</button>{/if}
 	</div>
 </dialog>
 
@@ -2459,8 +2537,9 @@
 				/>
 				{#if blueskySelected}
 					<div class="composer-close-actions bluesky-remove">
-						<button type="button" onclick={removeBluesky}>Remove Bluesky</button
-						>
+						<button type="button" onclick={removeBluesky}>
+							Remove Bluesky
+						</button>
 					</div>
 				{/if}
 				{#if blueskyMessage}<p role="status">{blueskyMessage}</p>{/if}
@@ -2469,16 +2548,17 @@
 		{#snippet actions()}
 			{#if blueskyNeedsGrant}
 				<div class="composer-close-actions bluesky-consent-actions">
-					<button type="button" onclick={keepOnCraftSky}
-						>Keep CraftSky only</button
-					>
+					<button type="button" onclick={keepOnCraftSky}>
+						Keep CraftSky only
+					</button>
 					<button
 						type="button"
 						class="primary"
 						disabled={blueskyBusy}
 						onclick={startBlueskyConsent}
-						>{blueskyBusy ? 'Working…' : 'Continue to authorization'}</button
 					>
+						{blueskyBusy ? 'Working…' : 'Continue to authorization'}
+					</button>
 				</div>
 			{:else}
 				<ComposerDetailAction

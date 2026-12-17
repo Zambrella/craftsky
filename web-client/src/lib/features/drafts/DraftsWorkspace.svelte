@@ -169,36 +169,34 @@
 				{@const locked = item.status === 'publishing'}
 				{@const url = `/compose?schedule=${encodeURIComponent(item.id)}`}
 				{#snippet summary()}
-					<span class="schedule-icon" aria-hidden="true"
-						><Icon name="clock" size={32} /></span
-					>
-					<span class="copy"
-						><strong
-							>{item.projectTitle ||
-								item.textPreview ||
-								'Untitled post'}</strong
-						>
-						<span
-							>{item.kind === 'project' ? 'Project' : 'Post'} · {date(
+					<span class="schedule-icon" aria-hidden="true">
+						<Icon name="clock" size={32} />
+					</span>
+					<span class="copy">
+						<strong>
+							{item.projectTitle || item.textPreview || 'Untitled post'}
+						</strong>
+						<span>
+							{item.kind === 'project' ? 'Project' : 'Post'} · {date(
 								item.scheduledAt
-							)}</span
-						>
-						<span class="schedule-status" aria-live="polite"
-							>{item.status.replaceAll('_', ' ')}</span
-						>
+							)}
+						</span>
+						<span class="schedule-status" aria-live="polite">
+							{item.status.replaceAll('_', ' ')}
+						</span>
 						{#if item.subscriptionRequired}
-							<span class="attention"
-								>Plus is required before this scheduled post can publish.</span
-							>
+							<span class="attention">
+								Plus is required before this scheduled post can publish.
+							</span>
 						{:else if item.lastErrorCode === 'subscription_required'}
-							<span class="attention"
-								>Plus access ended before publication. Edit this post to
-								schedule it again after subscribing.</span
-							>
+							<span class="attention">
+								Plus access ended before publication. Edit this post to schedule
+								it again after subscribing.
+							</span>
 						{/if}
-						{#if item.needsAttentionExpiresAt}<span
-								>Review before {date(item.needsAttentionExpiresAt)}</span
-							>{/if}
+						{#if item.needsAttentionExpiresAt}<span>
+								Review before {date(item.needsAttentionExpiresAt)}
+							</span>{/if}
 					</span>
 				{/snippet}
 				<li class="draft-row scheduled-row">
@@ -206,15 +204,20 @@
 					{:else}
 						<a class="draft-main" href={url}>{@render summary()}</a>
 						<div class="row-actions">
-							<a class="icon-action" href={url} aria-label="Edit scheduled post"
-								><Icon name="edit" /></a
-							><button
+							<a
+								class="icon-action"
+								href={url}
+								aria-label="Edit scheduled post"
+							>
+								<Icon name="edit" />
+							</a><button
 								class="icon-action"
 								aria-label="Delete scheduled post"
 								disabled={busy}
 								onclick={() => askRemove(item.id, true)}
-								><Icon name="trash" /></button
 							>
+								<Icon name="trash" />
+							</button>
 						</div>
 					{/if}
 				</li>
@@ -233,26 +236,30 @@
 		<ul class="draft-list">
 			{#each local as item (item.id)}{@const preview = draftPreview(item)}
 				<li class="draft-row">
-					<a class="draft-main" href={draftURL(item)}
-						><DraftThumbnail draft={item} /><span class="copy"
-							><strong>{preview.title}</strong>{#if preview.body}<span
-									class="story">{preview.body}</span
-								>{/if}<span>{preview.kind} · {date(item.updatedAt)}</span></span
-						></a
-					>
+					<a class="draft-main" href={draftURL(item)}>
+						<DraftThumbnail draft={item} /><span class="copy">
+							<strong>{preview.title}</strong>{#if preview.body}<span
+									class="story"
+								>
+									{preview.body}
+								</span>{/if}<span>{preview.kind} · {date(item.updatedAt)}</span>
+						</span>
+					</a>
 					<div class="row-actions">
 						<a
 							class="icon-action"
 							href={draftURL(item)}
 							aria-label={item.pending ? 'Check action' : 'Continue editing'}
-							><Icon name="edit" /></a
-						>{#if !item.pending}<button
+						>
+							<Icon name="edit" />
+						</a>{#if !item.pending}<button
 								class="icon-action"
 								aria-label="Delete draft"
 								disabled={busy}
 								onclick={() => askRemove(item.id, false)}
-								><Icon name="trash" /></button
-							>{/if}
+							>
+								<Icon name="trash" />
+							</button>{/if}
 					</div>
 				</li>{/each}
 		</ul>
@@ -282,10 +289,12 @@
 			onclick={() => {
 				deletion = undefined;
 				deleteDialog.close();
-			}}>Cancel</button
-		><button class="danger button" disabled={busy} onclick={remove}
-			>{busy ? 'Deleting…' : 'Delete'}</button
+			}}
 		>
+			Cancel
+		</button><button class="danger button" disabled={busy} onclick={remove}>
+			{busy ? 'Deleting…' : 'Delete'}
+		</button>
 	</div>
 </dialog>
 

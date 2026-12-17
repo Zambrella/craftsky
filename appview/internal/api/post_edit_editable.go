@@ -16,6 +16,9 @@ func postEditEditable(raw json.RawMessage) (map[string]json.RawMessage, error) {
 	}
 	unsupportedDetails := post.Project != nil && post.Project.Details != nil && post.Project.Details.Unknown != nil
 	unsupportedEmbed := post.Embed != nil && post.Embed.Unknown != nil
+	if post.Project != nil || post.Reply != nil {
+		post.Crafts = nil
+	}
 	if unsupportedDetails {
 		post.Project.Details = nil
 	}
@@ -30,7 +33,7 @@ func postEditEditable(raw json.RawMessage) (map[string]json.RawMessage, error) {
 	if err := json.Unmarshal(encoded, &fields); err != nil {
 		return nil, err
 	}
-	for _, fixed := range []string{"$type", "createdAt", "editedAt", "reply", "externalImport", "crafts"} {
+	for _, fixed := range []string{"$type", "createdAt", "editedAt", "reply", "externalImport"} {
 		delete(fields, fixed)
 	}
 	if unsupportedDetails {

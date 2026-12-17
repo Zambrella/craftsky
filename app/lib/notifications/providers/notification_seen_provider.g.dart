@@ -137,4 +137,4 @@ final class NotificationSeenProvider
   }
 }
 
-String _$notificationSeenHash() => r'fc6f779957bbef6e459ba93fc78e8e22eb503067';
+String _$notificationSeenHash() => r'3fd3ba35ed765d693b395aa4966f601447c3e6a1';

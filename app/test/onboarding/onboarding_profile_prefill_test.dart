@@ -70,7 +70,7 @@ void main() {
       onFetchMe: () {
         reads++;
         if (reads > 1) return Completer<Profile>().future;
-        return Future.value(
+        return Future.syncValue(
           Profile(
             did: 'did:plc:alice',
             handle: 'alice.test',

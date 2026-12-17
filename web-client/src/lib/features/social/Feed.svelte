@@ -19,12 +19,12 @@
 	} from '#lib/api/client.ts';
 	import MemberPost from './MemberPost.svelte';
 	import { rememberPage } from '../shell/page-history';
-	import ProjectFiltersPage from './ProjectFiltersPage.svelte';
-	import { goto, onNavigate } from '$app/navigation';
+
+	import { onNavigate } from '$app/navigation';
 	import { Work } from './work.svelte';
 	import Status from './Status.svelte';
 	import { label } from '#lib/public.ts';
-	import { browseFilters } from './filter-model';
+
 	import Icon from '../shell/Icon.svelte';
 	import ChoiceMenu from './ChoiceMenu.svelte';
 	import EmptyState from './EmptyState.svelte';
@@ -46,7 +46,7 @@
 	} = $props();
 	const guest = $derived(api.audience === 'guest');
 	const editing = $derived(page.url.pathname.endsWith('/manage'));
-	const filtering = $derived(page.url.pathname.endsWith('/filters'));
+
 	const tabStripId = 'home-feed-tabs';
 	let tabStrip = $state<HTMLElement>();
 	onNavigate(({ from, to }) => {
@@ -126,7 +126,7 @@
 			url.searchParams.set('craft', craft);
 		return url;
 	});
-	const filters = browseFilters(page.url.searchParams);
+	const filters = {};
 	const publications = getContext<Publications | undefined>(
 		publicationsContext
 	);
@@ -272,7 +272,7 @@
 	});
 </script>
 
-<div bind:this={feedElement} class="feed-content" hidden={filtering || editing}>
+<div bind:this={feedElement} class="feed-content" hidden={editing}>
 	<div class="workspace-heading">
 		<h1>Home</h1>
 		<div class="heading-actions">
@@ -288,24 +288,23 @@
 					]}
 				/>
 				{#if craft}
-					<button
-						class="filter-trigger icon-button"
-						aria-label="Filter projects"
-						onclick={() => goto('/feed/filters' + page.url.search)}
-						><Icon name="filter" /><span class="filter-label">Filters</span
-						>{#if Object.keys(filters).length}<span
-								class="filter-dot"
-								aria-label="Filters applied"
-							></span>{/if}</button
-					>{/if}
+					<a
+						class="icon-button"
+						aria-label="Search projects"
+						href={'/search/advanced?craft=' + encodeURIComponent(craft)}
+					>
+						<Icon name="search" />
+					</a>{/if}
 			{/if}
 			{#if !guest}
 				<a
 					class="icon-button"
 					href={'/feed/manage' + page.url.search}
 					aria-label="Manage feeds"
-					title="Manage feeds"><Icon name="adjustments" /></a
+					title="Manage feeds"
 				>
+					<Icon name="adjustments" />
+				</a>
 			{/if}
 		</div>
 	</div>
@@ -333,19 +332,20 @@
 						/>{/if}{item.label}
 				</a>
 			{/each}
-		{:else}<a href="/feed" aria-current={!craft ? 'page' : undefined}
-				><Icon name="home" size={18} />All crafts</a
-			>
+		{:else}<a href="/feed" aria-current={!craft ? 'page' : undefined}>
+				<Icon name="home" size={18} />All crafts
+			</a>
 			{#each craftFeeds(currentProfile?.()?.crafts ?? profile?.crafts) as item}{@const key =
 					craftKey(item.id)}{@const icon = craftIconMask(key)}<a
 					href={'/feed?craft=' + encodeURIComponent(item.id)}
 					aria-current={craftKey(craft) === key ? 'page' : undefined}
-					>{#if icon}<span
+				>
+					{#if icon}<span
 							class="feed-craft-icon"
 							style:--craft-icon={icon}
 							aria-hidden="true"
-						></span>{/if}{label(key)}</a
-				>{/each}
+						></span>{/if}{label(key)}
+				</a>{/each}
 		{/if}
 	</nav>
 
@@ -370,33 +370,38 @@
 						? 'Extended network'
 						: 'Feed'}
 				detail={craft
-					? 'No projects match these filters yet.'
+					? 'No projects here yet.'
 					: extendedNetwork
 						? 'Posts from people followed by accounts you follow will appear here.'
 						: 'Your feed is quiet.'}
 				icon="home"
 			>
 				{#snippet actions()}{#if extendedNetwork}<a
-							href="/feed?source=following">Following</a
-						><a href="/search">Search CraftSky</a>{:else if !craft && !guest}<a
-							href="/settings/instagram">Connect Instagram</a
-						><a href="/search">Search CraftSky</a><a
+							href="/feed?source=following"
+						>
+							Following
+						</a><a href="/search">
+							Search CraftSky
+						</a>{:else if !craft && !guest}<a href="/settings/instagram">
+							Connect Instagram
+						</a><a href="/search">Search CraftSky</a><a
 							href={'/feed?craft=' +
 								encodeURIComponent(
 									profile?.crafts[0] || 'social.craftsky.feed.defs#knitting'
-								)}>Explore projects</a
-						>{:else}<a href={'/feed?craft=' + encodeURIComponent(craft)}
-							>Clear filters</a
-						>{/if}{/snippet}
+								)}
+						>
+							Explore projects
+						</a>{:else}<a href="/search/advanced">
+							Advanced search
+						</a>{/if}{/snippet}
 			</EmptyState>{/if}{/each}{#if cursor}<LoadMore
 			loading={work.busy}
 			loadingLabel="Loading more posts"
-			autoLoad={!work.error && !filtering && !editing}
+			autoLoad={!work.error && !editing}
 			pageKey={cursor}
 			onclick={() => load(true)}
 		/>{/if}
 </div>
-{#if filtering}<ProjectFiltersPage {craft} />{/if}
 
 <style>
 	.tabs a {
@@ -413,65 +418,5 @@
 		display: flex;
 		gap: 8px;
 		align-items: center;
-	}
-	.filter-trigger {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 44px;
-		border: 0;
-		box-shadow: none;
-		background: transparent;
-		font-size: 14px;
-	}
-	.filter-label {
-		display: none;
-	}
-	.filter-dot {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: var(--primary);
-	}
-	@media (max-width: 900px) {
-		.filter-label {
-			display: inline;
-		}
-		.filter-trigger {
-			position: fixed;
-			right: 16px;
-			bottom: calc(80px + env(safe-area-inset-bottom));
-			z-index: 7;
-			border-radius: 28px;
-			min-height: 48px;
-			padding: 10px 18px;
-			box-shadow: 3px 3px var(--shadow);
-			background: var(--primary);
-			color: var(--on-primary);
-			transition:
-				transform 120ms ease,
-				box-shadow 120ms ease,
-				background 120ms ease;
-		}
-		:global(.app-main) .filter-trigger.icon-button:hover {
-			background: var(--primary-hover);
-			color: var(--on-primary);
-			transform: translate(-1px, -1px);
-			box-shadow: 4px 4px 0 var(--shadow);
-		}
-		:global(.app-main) .filter-trigger.icon-button:active {
-			background: var(--primary-pressed);
-			transform: translate(3px, 3px);
-			box-shadow: none;
-		}
-		.filter-dot {
-			background: var(--on-primary);
-		}
-	}
-	@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
-		:global(.app-main) .filter-trigger.icon-button:hover,
-		:global(.app-main) .filter-trigger.icon-button:active {
-			transform: none;
-		}
 	}
 </style>

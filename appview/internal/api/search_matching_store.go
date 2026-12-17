@@ -2,14 +2,41 @@ package api
 
 import (
 	"context"
-	"encoding/json"
+
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"social.craftsky/appview/internal/projectcatalog"
 )
+
+// Award one bonus per post, independent of tag repetition.
+func exactTagFactorSQL(param string) string {
+	return "CASE WHEN EXISTS (SELECT 1 FROM unnest(tags) tag WHERE lower(trim(tag)) = ANY(" + param + "::text[])) THEN 1.25 ELSE 1 END"
+}
+
+// Compiling the field and visibility expressions can dominate even short
+// searches. Keep this setting local to the read on the pooled connection.
+func (s *SearchStore) beginSearchNoJIT(ctx context.Context) (pgx.Tx, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, fmt.Errorf("begin search: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL jit = off"); err != nil {
+		rollbackSearch(tx)
+		return nil, fmt.Errorf("disable JIT for search: %w", err)
+	}
+	return tx, nil
+}
+
+func rollbackSearch(tx pgx.Tx) {
+	// A cancelled request still needs to return the connection to the pool.
+	cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = tx.Rollback(cleanup)
+}
 
 func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer string, languages []string, req ProjectSearchRequest, project bool) ([]SearchPostRow, string, error) {
 	if s == nil || s.pool == nil {
@@ -37,84 +64,43 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 	if err != nil {
 		return nil, "", err
 	}
-	concepts, correctionWords := buildSearchMatchingPlan(req.Query)
-	plan, err := json.Marshal(concepts)
-	if err != nil {
-		return nil, "", err
+	terms := searchWords(req.Query, true)
+	fields, weights := submittedSearchFieldSQL(project, "$15")
+	tagParam := "$15"
+	if project {
+		tagParam = "$16"
 	}
-
-	fields, weights := submittedSearchFieldSQL(project)
-	corrections, _ := json.Marshal(correctionWords)
-	dictionary, _ := json.Marshal(searchEquivalenceGroups)
-	// Materialize the correction plans once for the per-row scoring join.
-	q := `WITH eligible AS MATERIALIZED (
-  SELECT p.*, ` + fields + ` AS search_fields, ` + weights + ` AS search_weights,
-   EXISTS(SELECT 1 FROM unnest(p.langs) lang WHERE lower(split_part(lang,'-',1))='en') AS search_english
+	// OFFSET 0 keeps PostgreSQL from scoring matches again for ordering.
+	q := `WITH ranked AS (
+  SELECT p.*,craftsky_search_words(` + fields + `,` + weights + `,
+   EXISTS(SELECT 1 FROM unnest(p.langs) lang WHERE lower(split_part(lang,'-',1))='en'),$1::text[],false) * ` + exactTagFactorSQL(tagParam) + ` AS relevance_score
   FROM ` + from + `
   LEFT JOIN craftsky_project_posts pp ON pp.uri=p.uri
   WHERE ` + scope + relationshipTopLevelPredicate("$6") + postReadPredicate(ctx) + languageVisibilityPredicate("p", "$6", "$7") + `
- ), reliable AS MATERIALIZED (
-  SELECT p.*,craftsky_search_score(search_fields,search_weights,search_english,$1::jsonb) AS reliable_score FROM eligible p
- ), words AS (
-  SELECT value AS correction FROM jsonb_array_elements($16::jsonb)
- ), vocabulary AS (
-  SELECT DISTINCT correction, word COLLATE "C" AS word
-  FROM words CROSS JOIN eligible p
-  CROSS JOIN LATERAL unnest(tsvector_to_array(to_tsvector('simple',array_to_string(p.search_fields,' ')))) word
-  WHERE (jsonb_array_length($1::jsonb)=1 OR craftsky_search_score(search_fields,search_weights,search_english,$1::jsonb - (correction->>'concept')::int) IS NOT NULL)
-    AND craftsky_search_one_edit(correction->>'word',word)
-    AND craftsky_search_score(search_fields,search_weights,search_english,
-      jsonb_set($1::jsonb,ARRAY[correction->>'concept'],
-        jsonb_build_array(concat_ws(' ',nullif(correction->>'before',''),word,nullif(correction->>'after',''))))) IS NOT NULL
- ), bounded AS (
-  SELECT *,row_number() OVER (PARTITION BY correction ORDER BY word COLLATE "C") AS candidate_number FROM vocabulary
- ), replacements AS (
-  SELECT correction,concat_ws(' ',nullif(correction->>'before',''),word,nullif(correction->>'after','')) AS replacement
-  FROM bounded WHERE candidate_number<=8
- ), correction_plans AS MATERIALIZED (
-  SELECT jsonb_set($1::jsonb,ARRAY[correction->>'concept'],
-   coalesce((SELECT value FROM jsonb_array_elements($17::jsonb) groups WHERE value ? replacement LIMIT 1),jsonb_build_array(replacement))) AS plan
-  FROM replacements
- ), ranked AS (
-  SELECT p.*,
-   CASE WHEN reliable_score IS NOT NULL THEN 1 ELSE 0 END AS match_tier,
-   coalesce(reliable_score, corrected.score) AS relevance_score
-  FROM reliable p
-  LEFT JOIN LATERAL (
-   SELECT max(craftsky_search_score(search_fields,search_weights,search_english,plan)) AS score
-   FROM correction_plans WHERE reliable_score IS NULL
-  ) corrected ON true
+  OFFSET 0
  )
- SELECT ` + postSelectColumns + `,relevance_score,match_tier
+ SELECT ` + postSelectColumns + `,relevance_score
  FROM ranked p LEFT JOIN craftsky_project_posts pp ON pp.uri=p.uri LEFT JOIN bluesky_profiles bp ON bp.did=p.did
- WHERE relevance_score IS NOT NULL AND ($15::integer IS NULL OR (match_tier,relevance_score,LEAST(p.created_at,p.indexed_at,p.profile_sort_at),p.uri)<($15::integer,$3::double precision,$4::timestamptz,$5::text))
- ORDER BY match_tier DESC,relevance_score DESC,LEAST(p.created_at,p.indexed_at,p.profile_sort_at) DESC,p.uri DESC LIMIT $2`
+ WHERE relevance_score IS NOT NULL AND ($3::double precision IS NULL OR (relevance_score,LEAST(p.created_at,p.indexed_at,p.profile_sort_at),p.uri)<($3::double precision,$4::timestamptz,$5::text))
+ ORDER BY relevance_score DESC,LEAST(p.created_at,p.indexed_at,p.profile_sort_at) DESC,p.uri DESC LIMIT $2`
 
-	args := []any{plan, req.Limit + 1, cur.ScorePtr(), cur.CreatedAtPtr(), cur.URIPtr(), viewer, languages}
+	args := []any{terms, req.Limit + 1, cur.ScorePtr(), cur.CreatedAtPtr(), cur.URIPtr(), viewer, languages}
 	for _, key := range []string{"craftType", "patternDifficulty", "projectType", "color", "material", "designTag", "projectTag"} {
 		args = append(args, projectFilterValues(req, key))
 	}
-	args = append(args, cur.TierPtr(), corrections, dictionary)
+
 	if project {
 		args = append(args, projectcatalog.SearchTermsJSON)
 	}
 
+	args = append(args, strings.Fields(normalized))
 	query := s.pool.Query
 	if !project {
-		// JIT compilation dominates some Posts searches. Keep the setting
-		// local to this read so the pooled connection restores it on rollback.
-		tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+		tx, err := s.beginSearchNoJIT(ctx)
 		if err != nil {
-			return nil, "", fmt.Errorf("begin post search: %w", err)
+			return nil, "", err
 		}
-		defer func() {
-			cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_ = tx.Rollback(cleanup)
-		}()
-		if _, err := tx.Exec(ctx, "SET LOCAL jit = off"); err != nil {
-			return nil, "", fmt.Errorf("disable JIT for post search: %w", err)
-		}
+		defer rollbackSearch(tx)
 		query = tx.Query
 	}
 	rows, err := query(ctx, q, args...)
@@ -123,15 +109,12 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 	}
 	defer rows.Close()
 	out := make([]SearchPostRow, 0, req.Limit)
-	tiers := make([]int, 0, req.Limit)
 	for rows.Next() {
-		var tier int
-		row, err := scanPostRowWithScoreAndTier(rows, &tier)
+		row, err := scanPostRowWithExtraScore(rows)
 		if err != nil {
 			return nil, "", err
 		}
 		out = append(out, row)
-		tiers = append(tiers, tier)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, "", err
@@ -141,6 +124,6 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
 	}
 	out = out[:req.Limit]
 	last := out[len(out)-1]
-	next, err := encodeTieredRelevanceSearchCursor(kind, normalized, tiers[req.Limit-1], last.Score, last.Post.SortAt(), last.Post.URI)
+	next, err := EncodeRelevanceSearchCursor(kind, normalized, last.Score, last.Post.SortAt(), last.Post.URI)
 	return out, next, err
 }

@@ -75,7 +75,7 @@ export function routeTitle(pathname: string): string {
 		title = pathname.split('/')[3] === 'edit' ? 'Edit product' : 'Add product';
 	}
 	if (section === 'profile' && child === 'edit') title = 'Edit profile';
-	if (section === 'feed' && child === 'filters') title = 'Feed filters';
+	if (section === 'search' && child === 'advanced') title = 'Advanced search';
 	if (section === 'feed' && child === 'manage') title = 'Manage feeds';
 	if (section === 'notifications' && child === 'settings')
 		title = 'Notification settings';

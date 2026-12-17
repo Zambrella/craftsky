@@ -9,11 +9,13 @@ class SortMenuOption<T> {
   const new({
     required this.value,
     required this.label,
+    this.enabled = true,
     this.description,
     this.icon,
   });
 
   final T value;
+  final bool enabled;
   final String label;
   final String? description;
   final IconData? icon;
@@ -24,10 +26,12 @@ class SortMenuButton<T> extends StatelessWidget {
     required this.selectedValue,
     required this.options,
     required this.onChanged,
+    this.enabled = true,
     super.key,
   });
 
   final T selectedValue;
+  final bool enabled;
   final List<SortMenuOption<T>> options;
   final ValueChanged<T> onChanged;
 
@@ -41,7 +45,7 @@ class SortMenuButton<T> extends StatelessWidget {
     );
 
     return OutlinedButton.icon(
-      onPressed: () => _showMenu(context),
+      onPressed: enabled ? () => _showMenu(context) : null,
       icon: const Icon(CraftskyIconsBold.filter, size: 18),
       label: Text(selected.label),
       style: OutlinedButton.styleFrom(
@@ -78,7 +82,9 @@ class SortMenuButton<T> extends StatelessWidget {
                   icon: option.icon ?? CraftskyIcons.unselectedOption,
                   showSelectionCheckmark: option.icon != null,
                   isSelected: selectedValue == option.value,
-                  onPressed: selectedValue == option.value
+                  onPressed: !option.enabled
+                      ? null
+                      : selectedValue == option.value
                       ? () {}
                       : () => onChanged(option.value),
                 ),

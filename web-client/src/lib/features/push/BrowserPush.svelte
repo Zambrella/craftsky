@@ -219,11 +219,15 @@
 
 {#if notification}<aside class="push-banner" role="status">
 		<span>You have a new CraftSky notification.</span><button
-			onclick={() => notification && open(notification)}>Open</button
-		><button
-			aria-label="Dismiss notification"
-			onclick={() => (notification = null)}>×</button
+			onclick={() => notification && open(notification)}
 		>
+			Open
+		</button><button
+			aria-label="Dismiss notification"
+			onclick={() => (notification = null)}
+		>
+			×
+		</button>
 	</aside>{/if}
 {#if error}<Snackbar
 		message={error}

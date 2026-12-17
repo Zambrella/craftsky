@@ -353,15 +353,17 @@ func TestImageBlobUploadDurableAmbiguityAndConflictFailSafely(t *testing.T) {
 	for _, test := range []struct {
 		name string
 		err  error
+		code string
 	}{
+		{name: "timeout", err: &pdseffects.OutcomeAmbiguousError{Cause: context.DeadlineExceeded}, code: "image_upload_timeout"},
 		{
-			name: "ambiguous",
+			name: "ambiguous", code: "pds_write_failed",
 			err: &pdseffects.OutcomeAmbiguousError{
 				OperationID: "secret-blob-operation", ExactKey: "pds-blob://secret",
 			},
 		},
 		{
-			name: "conflict",
+			name: "conflict", code: "pds_write_failed",
 			err: &pdseffects.ConflictError{
 				OperationID: "secret-blob-operation", ExactKey: "pds-blob://secret",
 			},
@@ -388,7 +390,7 @@ func TestImageBlobUploadDurableAmbiguityAndConflictFailSafely(t *testing.T) {
 			if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
 				t.Fatal(err)
 			}
-			if response.Error != "pds_write_failed" {
+			if response.Error != test.code {
 				t.Fatalf("error response = %+v", response)
 			}
 		})

@@ -27,9 +27,10 @@
 		</span>
 		<span class="search-result-label">
 			<strong>{label}</strong>
-			{#if postCount !== undefined}<small
-					>{postCount} {postCount === 1 ? 'post' : 'posts'}</small
-				>{/if}
+			{#if postCount !== undefined}<small>
+					{postCount}
+					{postCount === 1 ? 'post' : 'posts'}
+				</small>{/if}
 		</span>
 	</a>
 	{#if trailing}{@render trailing()}{/if}

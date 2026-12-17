@@ -43,6 +43,21 @@ export function patternRows(common: JsonObject): JsonObject[] {
 		common.pattern ? record(common.pattern) : undefined
 	);
 }
+export const patternLinkError =
+	'Enter a full link such as https://example.com/pattern, or leave this field blank.';
+
+// Match the Lexicon URI syntax, including its ASCII and length limits.
+export function invalidPatternLink(value: string): boolean {
+	return (
+		value !== '' &&
+		(value.length > 8192 || !/^[a-z][a-z.-]{0,80}:[!-~]+(?![\s\S])/.test(value))
+	);
+}
+
+export function patternLinkErrorAt(index: number): string {
+	return `Check the link in pattern ${index + 1}. Enter a full link such as https://example.com/pattern, or leave it blank.`;
+}
+
 export function projectPatternLabels(craft: string) {
 	const kind = craftChoice(craft)?.profileId;
 	const label =
@@ -752,6 +767,8 @@ export function postPayload(draft: Draft, facets: Facet[]): PostPayload {
 		langs: [...draft.langs],
 		sponsored: draft.sponsored
 	};
+	if (draft.kind === 'standard' && !draft.reply && draft.crafts?.length)
+		payload.crafts = draft.crafts.map((c) => ({ ...c }));
 	if (facets.length) payload.facets = facets;
 	if (draft.instagramImport)
 		payload.instagramImport = { ...draft.instagramImport };
@@ -798,6 +815,12 @@ export function editChanges(draft: Draft, facets: Facet[]): PostEditChanges {
 	if (draft.sponsored !== before.sponsored) changes.sponsored = draft.sponsored;
 	if (JSON.stringify(draft.langs) !== JSON.stringify(before.langs || []))
 		changes.langs = draft.langs;
+	if (
+		draft.kind === 'standard' &&
+		!draft.reply &&
+		JSON.stringify(draft.crafts ?? []) !== JSON.stringify(before.crafts ?? [])
+	)
+		changes.crafts = draft.crafts?.length ? draft.crafts : null;
 	const images = draft.images.map((image) =>
 		image.existingIndex !== undefined
 			? { existingIndex: image.existingIndex, alt: image.alt }

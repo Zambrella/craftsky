@@ -160,11 +160,12 @@
 	min-width: 0;
 }
 .composer fieldset.editor-fields {
+	--editor-gap: 20px;
 	border: 0;
 	border-radius: 0;
 	padding: 0;
 	display: grid;
-	gap: 20px;
+	gap: var(--editor-gap);
 }
 .composer .fields {
 	display: grid;
@@ -402,7 +403,7 @@
 	font-weight: 400;
 }
 .composer .character-count {
-	margin-top: -14px;
+	margin-block: -14px calc(-1 * var(--editor-gap));
 	text-align: right;
 	color: var(--ink-3);
 	font-size: 14px;
@@ -547,21 +548,6 @@
 	margin: 0 0 20px;
 }
 
-.composer form:not(.project-composer) .post-text-label {
-	order: 0;
-}
-.composer form:not(.project-composer) :is(.character-count, .project-links) {
-	order: 1;
-}
-.composer form:not(.project-composer) .metadata-controls {
-	order: 2;
-}
-.composer form:not(.project-composer) .attachment-section {
-	order: 4;
-}
-.composer form:not(.project-composer) .link-preview-section {
-	order: 3;
-}
 .composer .craft-picker {
 	border: 0;
 	padding: 0;

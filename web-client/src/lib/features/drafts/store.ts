@@ -49,6 +49,7 @@ export interface Draft {
 	text: string;
 	langs: string[];
 	sponsored: boolean;
+	crafts?: JsonObject[];
 	/** Prepared caption only. Consent and destination selection are editor state. */
 	blueskyCaption?: string;
 	/** Local import handoff and durable recovery; never a public source identifier. */

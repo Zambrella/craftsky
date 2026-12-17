@@ -1,20 +1,6 @@
 {
   "version": 8,
   "releasePhase": 2,
-  "equivalenceGroups": [
-    [
-      "work in progress",
-      "wip"
-    ],
-    [
-      "stocking stitch",
-      "stockinette"
-    ],
-    [
-      "jumper",
-      "sweater"
-    ]
-  ],
   "entries": [
     {
       "id": "social.craftsky.feed.defs#knitting",

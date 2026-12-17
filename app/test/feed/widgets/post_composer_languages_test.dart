@@ -1,14 +1,17 @@
 import 'package:craftsky_app/feed/models/post.dart';
+import 'package:craftsky_app/feed/widgets/composer_image_attachment_section.dart';
 import 'package:craftsky_app/feed/widgets/post_composer_sheet.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
+import 'package:craftsky_app/projects/providers/preferred_project_crafts_provider.dart';
 import 'package:craftsky_app/scheduled_posts/models/schedule_time.dart';
 import 'package:craftsky_app/scheduled_posts/models/scheduled_post.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/shared/rich_text/widgets/facet_autocomplete_editor.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
+import 'package:craftsky_app/theme/craftsky_select_inputs.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,6 +31,66 @@ final class _Primary extends Notifier<String> {
 }
 
 void main() {
+  testWidgets(
+    'regular posts use a searchable craft picker with a three craft limit',
+    (tester) async {
+      final container = ProviderContainer.test(
+        overrides: [
+          profileCraftsProvider.overrideWithValue(const [
+            'sewing',
+            'social.craftsky.feed.defs#knitting',
+            'sewing',
+            'unknown',
+          ]),
+          activeLanguagePreferencesProvider.overrideWith(
+            (ref) => const LanguagePreferences(
+              primaryLanguage: 'en',
+              contentLanguages: ['en'],
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        _testApp(container, key: const ValueKey('crafts')),
+      );
+      expect(find.text('Crafts'), findsOneWidget);
+      await tester.pumpAndSettle();
+      final picker = find.byType(CraftskySearchableMultiSelectInput<String>);
+      final field = find.descendant(
+        of: picker,
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<CraftskySearchableMultiSelectInput<String>>(picker)
+            .maxSelected,
+        3,
+      );
+      final labels = tester
+          .widget<CraftskySearchableMultiSelectInput<String>>(picker)
+          .options
+          .map((option) => option.label)
+          .toList();
+      expect(labels.take(2), ['Sewing', 'Knitting']);
+      expect(labels.skip(2), labels.skip(2).toList()..sort());
+      expect(labels.toSet(), hasLength(labels.length));
+      await tester.enterText(field, 'knit');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Knitting'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<CraftskySearchableMultiSelectInput<String>>(picker)
+            .values
+            .single,
+        endsWith('#knitting'),
+      );
+    },
+  );
+
   testWidgets('IT-019 reads initialized preferences synchronously', (
     tester,
   ) async {
@@ -71,7 +134,10 @@ void main() {
 
     await tester.pumpWidget(_testApp(container, key: const ValueKey('post')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(EditableText), 'Unsubmitted reply');
+    await tester.enterText(
+      find.byType(FacetAutocompleteEditor),
+      'Unsubmitted reply',
+    );
 
     container.read(_primaryProvider.notifier).value = '';
     await tester.pumpAndSettle();
@@ -109,12 +175,19 @@ void main() {
     expect(find.text('Now'), findsNothing);
     expect(find.text('Sponsored'), findsNothing);
     expect(find.text('Schedule'), findsNothing);
-    expect(
-      tester.getTopLeft(find.byKey(const Key('composer-metadata-controls'))).dy,
-      greaterThanOrEqualTo(
-        tester.getBottomLeft(find.byType(FacetAutocompleteEditor)).dy,
-      ),
+    final controls = tester.getRect(
+      find.byKey(const Key('composer-metadata-controls')),
     );
+    expect(
+      controls.top,
+      tester.getBottomLeft(find.byType(FacetAutocompleteEditor)).dy,
+    );
+    for (final field in [
+      find.byType(CraftskySearchableMultiSelectInput<String>),
+      find.byType(ComposerImageAttachmentSection),
+    ]) {
+      expect(controls.bottom, lessThanOrEqualTo(tester.getTopLeft(field).dy));
+    }
   });
 
   testWidgets('AT-001 scheduling is absent for replies and quotes', (
@@ -271,7 +344,10 @@ void main() {
 }
 
 Future<void> _openLanguages(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('composer-language-control')));
+  final language = find.byKey(const Key('composer-language-control'));
+  await tester.ensureVisible(language);
+  await tester.pumpAndSettle();
+  await tester.tap(language);
   await tester.pumpAndSettle();
 }
 

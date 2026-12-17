@@ -505,8 +505,10 @@
 			onclick={(event) => {
 				if (work.busy) event.preventDefault();
 			}}
-			aria-disabled={work.busy || undefined}><Icon name="close" /></a
-		>{/if}
+			aria-disabled={work.busy || undefined}
+		>
+			<Icon name="close" />
+		</a>{/if}
 	<h1>
 		{scope === 'identity'
 			? 'Make it yours'
@@ -523,8 +525,10 @@
 				work.busy ||
 				!!work.retry ||
 				imageBusy ||
-				(!dirty && !onSaved)}>{work.busy ? 'Saving…' : 'Save'}</button
-		>{/if}
+				(!dirty && !onSaved)}
+		>
+			{work.busy ? 'Saving…' : 'Save'}
+		</button>{/if}
 </div>
 {#if scope !== 'all'}<p class="onboarding-description">
 		{scope === 'identity'
@@ -569,22 +573,25 @@
 										class="camera-picker"
 										class:onboarding-avatar={scope === 'identity'}
 										title="Change profile picture"
-										><Icon name="camera" size={18} /><span
-											class="visually-hidden">Profile picture</span
-										><input
-											type="file"
-											accept="image/jpeg,image/png,image/webp"
-											onchange={(event) => choose(event, 'avatar')}
-										/></label
 									>
-								</div>
-								{#if scope === 'identity'}<label class="change-avatar"
-										>Change avatar<input
+										<Icon name="camera" size={18} /><span
+											class="visually-hidden"
+										>
+											Profile picture
+										</span><input
 											type="file"
 											accept="image/jpeg,image/png,image/webp"
 											onchange={(event) => choose(event, 'avatar')}
-										/></label
-									>{/if}
+										/>
+									</label>
+								</div>
+								{#if scope === 'identity'}<label class="change-avatar">
+										Change avatar<input
+											type="file"
+											accept="image/jpeg,image/png,image/webp"
+											onchange={(event) => choose(event, 'avatar')}
+										/>
+									</label>{/if}
 								{#if scope === 'all' && avatarURL && !imageDrafts.avatar}<button
 										class="remove-avatar"
 										type="button"
@@ -593,8 +600,10 @@
 											avatar = null;
 											avatarURL = '';
 											dirty = true;
-										}}>Remove picture</button
-									>{/if}{/if}
+										}}
+									>
+										Remove picture
+									</button>{/if}{/if}
 							{#if imageDrafts[kind]}<MediaEditor
 									describe={false}
 									allowReorder={false}
@@ -621,32 +630,32 @@
 				{#if scope === 'identity'}<p class="signed-in">
 						Signed in as @{session.handle}
 					</p>{/if}
-				<label
-					>Display name<input
+				<label>
+					Display name<input
 						name="displayName"
 						bind:value={displayName}
 						maxlength="640"
-					/><span class="field-count" aria-hidden="true"
-						>{textLength(displayName)}/64</span
-					></label
-				><label
-					>Pronouns<input
+					/><span class="field-count" aria-hidden="true">
+						{textLength(displayName)}/64
+					</span>
+				</label><label>
+					Pronouns<input
 						name="pronouns"
 						bind:value={pronouns}
 						maxlength="200"
-					/><span class="field-count" aria-hidden="true"
-						>{textLength(pronouns)}/20</span
-					></label
-				><label
-					>Bio<textarea
+					/><span class="field-count" aria-hidden="true">
+						{textLength(pronouns)}/20
+					</span>
+				</label><label>
+					Bio<textarea
 						spellcheck="true"
 						name="description"
 						bind:value={description}
 						maxlength="2560"
-						rows="5"></textarea><span class="field-count" aria-hidden="true"
-						>{textLength(description)}/256</span
-					></label
-				>
+						rows="5"></textarea><span class="field-count" aria-hidden="true">
+						{textLength(description)}/256
+					</span>
+				</label>
 			{/if}{#if scope !== 'crafts'}<fieldset class="stack profile-links-editor">
 					<legend>Links</legend>
 					<p class="links-helper">Add up to 10 links</p>
@@ -665,19 +674,21 @@
 								type="button"
 								onclick={() => editLink(link.rkey)}
 								aria-label={'Edit link ' + linkLabel(link)}
-								>{#if linkIcon(link)}<img
+							>
+								{#if linkIcon(link)}<img
 										src={linkIcon(link)}
 										alt=""
-									/>{:else}<Icon name="globe" size={18} />{/if}<span
-									>{linkLabel(link)}</span
-								></button
-							>
+									/>{:else}<Icon name="globe" size={18} />{/if}<span>
+									{linkLabel(link)}
+								</span>
+							</button>
 							<details class="editor-actions link-actions" use:contextMenu>
 								<summary
 									class="icon-button"
 									aria-label={'Actions for ' + linkLabel(link)}
-									><Icon name="more" /></summary
-								><button
+								>
+									<Icon name="more" />
+								</summary><button
 									class="link-menu-backdrop"
 									type="button"
 									tabindex="-1"
@@ -687,28 +698,32 @@
 									}}
 								></button>
 								<div class="menu-items">
-									<button type="button" onclick={() => editLink(link.rkey)}
-										><Icon name="edit" />Edit link</button
-									>
+									<button type="button" onclick={() => editLink(link.rkey)}>
+										<Icon name="edit" />Edit link
+									</button>
 									{#if i > 0}<button
 											type="button"
 											onclick={() => moveLink(i, i - 1)}
-											><span class="move-up"><Icon name="back" /></span>Move up</button
-										>{/if}
+										>
+											<span class="move-up"><Icon name="back" /></span>Move up
+										</button>{/if}
 									{#if i < links.length - 1}<button
 											type="button"
 											onclick={() => moveLink(i, i + 1)}
-											><span class="move-down"><Icon name="back" /></span>Move
-											down</button
-										>{/if}
+										>
+											<span class="move-down"><Icon name="back" /></span>Move
+											down
+										</button>{/if}
 									<button
 										class="remove-link"
 										type="button"
 										onclick={() => {
 											links = links.filter((value) => value.rkey !== link.rkey);
 											dirty = true;
-										}}><Icon name="trash" />Remove link</button
+										}}
 									>
+										<Icon name="trash" />Remove link
+									</button>
 								</div>
 							</details>
 							{#if links.length > 1}<button
@@ -725,15 +740,17 @@
 									type="button"
 									aria-label={'Reorder link ' + linkLabel(link)}
 									title="Drag to reorder, or use Alt and the up or down arrow keys."
-									><span aria-hidden="true"></span></button
-								>{/if}
+								>
+									<span aria-hidden="true"></span>
+								</button>{/if}
 						</div>{/each}
 					{#if links.length < 10}<button
 							class="add-link"
 							type="button"
 							onclick={() => editLink(null)}
-							><Icon name="plus" size={18} />Add link</button
-						>{/if}
+						>
+							<Icon name="plus" size={18} />Add link
+						</button>{/if}
 				</fieldset>
 			{/if}{#if scope !== 'identity'}<fieldset
 					class="crafts-editor"
@@ -755,26 +772,26 @@
 								role="group"
 								aria-label={craft.label}
 							>
-								<label class="craft-choice"
-									><input
+								<label class="craft-choice">
+									<input
 										type="checkbox"
 										aria-label={craft.label}
 										checked={craft.index >= 0}
 										disabled={craft.index < 0 && crafts.length >= 10}
 										onchange={() => toggleCraft(craft.value)}
 										onkeydown={(event) => reorderCraftKey(event, craft.index)}
-									/><span class="craft-copy"
-										><span class="craft-name"
-											>{#if icon}<span
+									/><span class="craft-copy">
+										<span class="craft-name">
+											{#if icon}<span
 													class="craft-glyph"
 													style:--craft-icon={icon}
 													aria-hidden="true"
-												></span>{/if}{craft.label}</span
-										>{#if craft.index === 0}<small class="default-craft"
-												><Icon name="star" filled size={16} />Default</small
-											>{/if}</span
-									></label
-								>
+												></span>{/if}{craft.label}
+										</span>{#if craft.index === 0}<small class="default-craft">
+												<Icon name="star" filled size={16} />Default
+											</small>{/if}
+									</span>
+								</label>
 								{#if craft.index >= 0 && crafts.length > 1}<details
 										class="editor-actions craft-actions"
 										use:contextMenu
@@ -782,8 +799,9 @@
 										<summary
 											class="icon-button"
 											aria-label={'Reorder ' + craft.label}
-											><Icon name="more" /></summary
-										><button
+										>
+											<Icon name="more" />
+										</summary><button
 											class="link-menu-backdrop"
 											type="button"
 											tabindex="-1"
@@ -797,15 +815,18 @@
 													type="button"
 													onclick={() =>
 														reorderCraft(craft.index, craft.index - 1)}
-													><span class="move-up"><Icon name="back" /></span>Move
-													up</button
-												>{/if}{#if craft.index < crafts.length - 1}<button
+												>
+													<span class="move-up"><Icon name="back" /></span>Move
+													up
+												</button>{/if}{#if craft.index < crafts.length - 1}<button
 													type="button"
 													onclick={() =>
 														reorderCraft(craft.index, craft.index + 1)}
-													><span class="move-down"><Icon name="back" /></span
-													>Move down</button
-												>{/if}
+												>
+													<span class="move-down">
+														<Icon name="back" />
+													</span>Move down
+												</button>{/if}
 										</div>
 									</details>
 									<button
@@ -814,16 +835,19 @@
 										aria-label={'Drag to reorder ' + craft.label}
 										title="Drag to reorder, or use Alt and the up or down arrow keys."
 										onkeydown={(event) => reorderCraftKey(event, craft.index)}
-										><span aria-hidden="true"></span></button
-									>{/if}
+									>
+										<span aria-hidden="true"></span>
+									</button>{/if}
 							</div>{/each}
 					</div>
 					<a
 						class="request-crafts"
 						href="https://userinput.app/s/did:plc:lmmx63zcns6gewgxqfdt4kof/3mpr5izppvt2k?lang=en"
 						target="_blank"
-						rel="noopener noreferrer">Request more</a
+						rel="noopener noreferrer"
 					>
+						Request more
+					</a>
 				</fieldset>{/if}
 			{#if imageBusy}<p role="status">
 					Apply or cancel your image edits before continuing.
@@ -834,8 +858,9 @@
 							!!work.retry ||
 							imageBusy ||
 							(!dirty && !onSaved)}
-						>{work.busy ? 'Saving…' : dirty ? 'Save & next' : 'Next'}</button
 					>
+						{work.busy ? 'Saving…' : dirty ? 'Save & next' : 'Next'}
+					</button>
 				</div>{/if}
 		</div>
 	</form>{/if}
@@ -854,8 +879,8 @@
 		<h2 id={editorId + '-link-title'}>
 			{editingLink ? 'Edit link' : 'Add link'}
 		</h2>
-		<label
-			>URL<input
+		<label>
+			URL<input
 				name="linkURL"
 				type="text"
 				inputmode="url"
@@ -866,22 +891,23 @@
 				placeholder="https://"
 				maxlength="2048"
 				required
-			/></label
-		>
-		<label
-			>Title (optional)<input
+			/>
+		</label>
+		<label>
+			Title (optional)<input
 				spellcheck="true"
 				name="linkTitle"
 				bind:value={linkTitle}
 				oninput={() => (linkError = '')}
 				maxlength="320"
-			/></label
-		>
+			/>
+		</label>
 		<p class="link-title-count">{textLength(linkTitle)}/30</p>
 		{#if linkError}<p class="link-error" role="alert">{linkError}</p>{/if}
 		<div class="link-dialog-actions">
-			<button type="button" onclick={() => linkDialog.close()}>Cancel</button
-			><button>Save</button>
+			<button type="button" onclick={() => linkDialog.close()}>
+				Cancel
+			</button><button>Save</button>
 		</div>
 	</form>
 </dialog>

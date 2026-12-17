@@ -31,7 +31,7 @@ final class ProfileMutationPublication {
       lease.account.did,
       audience: _ref.read(browsingContextProvider),
     );
-    if (_ref.exists(profile)) {
+    if (_ref.read(profile.exists)) {
       _ref.read(profile.notifier).refresh();
     } else {
       _ref.invalidate(profile);

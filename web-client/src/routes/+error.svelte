@@ -40,18 +40,19 @@
 	});
 </script>
 
-<svelte:head
-	><title>{copy.title} · CraftSky</title><meta
+<svelte:head>
+	<title>{copy.title} · CraftSky</title><meta
 		name="robots"
 		content="noindex,nofollow"
-	/></svelte:head
->
+	/>
+</svelte:head>
 <section class="intro">
 	<p class="eyebrow">CraftSky</p>
 	<h1>{copy.heading}</h1>
 	<p>{copy.message}</p>
 	{#if page.status === 403}<a
 			href={'/sign-in?' + new URLSearchParams({ returnTo: page.url.pathname })}
-			>Sign in / Register</a
-		>{:else}<a href="/">Back to CraftSky</a>{/if}
+		>
+			Sign in / Register
+		</a>{:else}<a href="/">Back to CraftSky</a>{/if}
 </section>

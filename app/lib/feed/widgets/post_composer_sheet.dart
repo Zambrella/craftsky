@@ -61,6 +61,8 @@ import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
 import 'package:craftsky_app/projects/data/project_relationships_api.dart';
 import 'package:craftsky_app/projects/models/project_named_links.dart';
 import 'package:craftsky_app/projects/models/project_relationships.dart';
+import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
+import 'package:craftsky_app/projects/providers/preferred_project_crafts_provider.dart';
 import 'package:craftsky_app/router/responsive_modal_navigation.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/scheduled_posts/composer/schedule_capacity_state.dart';
@@ -89,9 +91,11 @@ import 'package:craftsky_app/shared/rich_text/widgets/facet_autocomplete_editor.
 import 'package:craftsky_app/shared/text/record_text_limits.dart';
 import 'package:craftsky_app/shared/widgets/action_progress.dart';
 import 'package:craftsky_app/shared/widgets/composer_bottom_action.dart';
+import 'package:craftsky_app/shared/widgets/craft_icon.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
 import 'package:craftsky_app/theme/craftsky_dialog.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
+import 'package:craftsky_app/theme/craftsky_select_inputs.dart';
 import 'package:craftsky_app/theme/publishing_progress_indicator.dart';
 import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
 import 'package:craftsky_app/theme/theme_extensions.dart';
@@ -250,6 +254,8 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
   var _isDeletingSchedule = false;
   var _attemptedSubmit = false;
   var _sponsored = false;
+  List<Map<String, dynamic>> _crafts = const [];
+  late final List<Map<String, dynamic>> _initialCrafts;
   var _initialSponsored = false;
   var _submissionSucceeded = false;
   Post? _pendingPublishedDraftPost;
@@ -311,6 +317,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
           _initialLanguages = List.of(content.languages);
         }
         _sponsored = content.sponsored;
+        _crafts = content.crafts;
       }
       final restored = restoreDraftSchedule(
         seed.draft.schedule,
@@ -338,6 +345,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       _controller.hydrateProjectLinks(
         _facetMaps(edit.seed.editable['facets']) ?? edit.seed.post.facets,
       );
+      _crafts = _facetMaps(edit.seed.editable['crafts']) ?? const [];
       _sponsored = edit.seed.editable['sponsored']! as bool;
       final languages = (edit.seed.editable['langs'] as List? ?? const [])
           .cast<String>();
@@ -363,6 +371,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         _languages = PostLanguageSelection.fromValues(langs);
       }
       _sponsored = scheduled.payload['sponsored'] == true;
+      _crafts = _facetMaps(scheduled.payload['crafts']) ?? const [];
       if (scheduled.status == ScheduledPostStatus.needsAttention) {
         _scheduleChoice = ScheduleChoice.now;
         _missedScheduledAtLocal = scheduled.scheduledAt.utc.toLocal();
@@ -386,6 +395,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     }
     _initialText = _text;
     _initialSponsored = _sponsored;
+    _initialCrafts = _crafts;
     _initialProjectLinkFacets = jsonEncode(
       _controller.projectFacetsFor(_controller.text),
     );
@@ -500,6 +510,13 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
     if (primaryLanguage == null) return const SizedBox.shrink();
     _languages ??= PostLanguageSelection.fromPrimary(primaryLanguage);
     _initialLanguages ??= List.of(_languages!.values);
+    final showCrafts = !isResponse;
+    final craftOptions = showCrafts
+        ? ProjectOptionCatalogs.craftTypesForPreferences(
+            ref.watch(profileCraftsProvider),
+            alphabetizeRemaining: true,
+          )
+        : null;
     final account = activeLease?.session.account;
     final scheduleAccess = activeLease == null
         ? null
@@ -908,8 +925,6 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
                         previewController?.updateText(_previewText(value));
                       },
                     ),
-                    if (_instagramImport != null)
-                      Text(l10n.instagramPostImportHistoricalNote),
                     ComposerMetadataControls(
                       languages: _languages!,
                       onLanguagesChanged:
@@ -1001,6 +1016,48 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
                         ),
                       ],
                     ],
+                    if (_instagramImport != null)
+                      Text(l10n.instagramPostImportHistoricalNote),
+                    if (craftOptions != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: CraftskySearchableMultiSelectInput<String>(
+                          label: 'Crafts',
+                          searchHintText: 'Choose up to 3 crafts',
+                          options: [
+                            for (final craft in craftOptions)
+                              CraftskySelectOption<String>(
+                                value: craft.value,
+                                label: craft.label,
+                                aliases: craft.aliases,
+                                leadingBuilder: (_) =>
+                                    CraftIcon(craft: craft.value),
+                              ),
+                          ],
+                          values: [
+                            for (final item in _crafts)
+                              if (item['craftType'] case final String id) id,
+                          ],
+                          maxSelected: 3,
+                          maxSelectedErrorText: l10n
+                              .projectComposerMultiSelectMaxSelectedError(3),
+                          disabledText: l10n.projectComposerFieldDisabledLabel,
+                          enabled:
+                              !controlsBusy &&
+                              !_isSavingDraft &&
+                              !_isScheduling &&
+                              !createState.isLoading,
+                          onChanged: (values) => setState(() {
+                            _crafts = [
+                              for (final id in values)
+                                _crafts.firstWhere(
+                                  (item) => item['craftType'] == id,
+                                  orElse: () => {'craftType': id},
+                                ),
+                            ];
+                          }),
+                        ),
+                      ),
                     if (_publishedEmbed?.hasExternal == true)
                       ComposerLinkPreviewCarousel(
                         preview: (
@@ -1248,6 +1305,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       return (_publishedEmbed?.changes.isNotEmpty ?? false) ||
           _text != _initialText ||
           _projectLinkFacetsChanged ||
+          !listEquals(_crafts, _initialCrafts) ||
           !listEquals(_languages?.values, _initialLanguages) ||
           _sponsored != _initialSponsored ||
           _publishedImagesChanged(imagesState) ||
@@ -1274,6 +1332,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         _scheduleChoice != _initialScheduleChoice ||
         _scheduledAtLocal != _initialScheduledAtLocal ||
         _sponsored != _initialSponsored ||
+        !listEquals(_crafts, _initialCrafts) ||
         mediaChanged ||
         _origin.videoChanged(
           selection: _videoController.selection,
@@ -1346,6 +1405,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       text: _text,
       languages: _languages!.values,
       sponsored: _sponsored,
+      crafts: _crafts,
       schedule: schedule,
       images: imagesState.images,
       video: _draftVideoWrite(),
@@ -1539,6 +1599,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
             text: trimmedText,
             langs: _languages!.values,
             sponsored: _sponsored,
+            crafts: _crafts,
             video: video,
             facets: facets.isEmpty ? null : facets,
             ownership: owner,
@@ -1564,6 +1625,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
               text: trimmedText,
               langs: _languages!.values,
               sponsored: _sponsored,
+              crafts: _crafts,
               video: video,
               facets: facets.isEmpty ? null : facets,
               ownership: owner,
@@ -1640,6 +1702,9 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       }
       if (!listEquals(_languages?.values, _initialLanguages)) {
         changes['langs'] = _languages!.values;
+      }
+      if (!listEquals(_crafts, _initialCrafts)) {
+        changes['crafts'] = _crafts.isEmpty ? null : _crafts;
       }
       if (_publishedImagesChanged(images)) {
         final needsUpload = images.images.any(
@@ -1870,6 +1935,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
             text: trimmedText,
             langs: _languages!.values,
             sponsored: widget.replyTarget == null && _sponsored,
+            crafts: _crafts,
             reply: _replyFor(widget.replyTarget),
             quote: _quoteFor(widget.quoteTarget),
             quoteImageCid: _quoteImageCid,
@@ -1918,7 +1984,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       onRunningChanged: ({required running}) {
         if (mounted) setState(() => _isSubmitting = running);
       },
-      onFailure: (_) {
+      onFailure: (failure) {
         if (_origin.draft?.instagramPublication != null) return;
         if (mounted &&
             (widget.publishedEdit == null ||
@@ -1965,7 +2031,9 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
                   ),
                 );
           context.showError(
-            unresolved
+            failure.imageUploadTimedOut
+                ? l10n.postImageUploadTimeout
+                : unresolved
                 ? l10n.postEditUnresolved
                 : unavailable
                 ? l10n.postEditUnavailable
@@ -2235,6 +2303,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       'text': trimmedText,
       'langs': _languages!.values,
       'sponsored': _sponsored,
+      if (_crafts.isNotEmpty) 'crafts': _crafts,
       'facets': ?facets.isEmpty ? null : facets,
       'media': media,
       'external': ?external,

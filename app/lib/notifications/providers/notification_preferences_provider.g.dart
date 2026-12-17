@@ -59,7 +59,7 @@ final class AccountNotificationPreferencesNotifierProvider
 }
 
 String _$accountNotificationPreferencesNotifierHash() =>
-    r'bbdb6713dbdd41c1e94e975cedba24db54850bc2';
+    r'84b05897d0d1e0378d323251891a07fbe0802d5e';
 
 final class AccountNotificationPreferencesNotifierFamily extends $Family
     with
@@ -149,7 +149,7 @@ final class NotificationPreferencesNotifierProvider
 }
 
 String _$notificationPreferencesNotifierHash() =>
-    r'0a2c8734967ebb279d616995e827f82a168bdbe9';
+    r'043b47710b90ae201f155724da8096da0907276e';
 
 abstract class _$NotificationPreferencesNotifier
     extends $AsyncNotifier<NotificationPreferences> {

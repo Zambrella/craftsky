@@ -23,6 +23,7 @@ class PostMapper extends ClassMapperBase<Post> {
         RecordKeyMapper(),
       ]);
       PostAuthorMapper.ensureInitialized();
+      ProjectCraftMapper.ensureInitialized();
       PostImageMapper.ensureInitialized();
       PostVideoMapper.ensureInitialized();
       PostReplyMapper.ensureInitialized();
@@ -116,6 +117,12 @@ class PostMapper extends ClassMapperBase<Post> {
     _$langs,
     opt: true,
     def: const [],
+  );
+  static List<ProjectCraft>? _$crafts(Post v) => v.crafts;
+  static const Field<Post, List<ProjectCraft>> _f$crafts = Field(
+    'crafts',
+    _$crafts,
+    opt: true,
   );
   static int _$quoteCount(Post v) => v.quoteCount;
   static const Field<Post, int> _f$quoteCount = Field(
@@ -243,6 +250,7 @@ class PostMapper extends ClassMapperBase<Post> {
     #editedAt: _f$editedAt,
     #recordRevision: _f$recordRevision,
     #langs: _f$langs,
+    #crafts: _f$crafts,
     #quoteCount: _f$quoteCount,
     #viewerHasReplied: _f$viewerHasReplied,
     #viewerSavedFolderId: _f$viewerSavedFolderId,
@@ -286,6 +294,7 @@ class PostMapper extends ClassMapperBase<Post> {
       editedAt: data.dec(_f$editedAt),
       recordRevision: data.dec(_f$recordRevision),
       langs: data.dec(_f$langs),
+      crafts: data.dec(_f$crafts),
       quoteCount: data.dec(_f$quoteCount),
       viewerHasReplied: data.dec(_f$viewerHasReplied),
       viewerSavedFolderId: data.dec(_f$viewerSavedFolderId),
@@ -355,6 +364,12 @@ abstract class PostCopyWith<$R, $In extends Post, $Out>
   ListCopyWith<$R, String, ObjectCopyWith<$R, String, String>> get tags;
   PostAuthorCopyWith<$R, PostAuthor, PostAuthor> get author;
   ListCopyWith<$R, String, ObjectCopyWith<$R, String, String>> get langs;
+  ListCopyWith<
+    $R,
+    ProjectCraft,
+    ProjectCraftCopyWith<$R, ProjectCraft, ProjectCraft>
+  >?
+  get crafts;
   ListCopyWith<$R, PostImage, PostImageCopyWith<$R, PostImage, PostImage>>?
   get images;
   PostVideoCopyWith<$R, PostVideo, PostVideo>? get video;
@@ -396,6 +411,7 @@ abstract class PostCopyWith<$R, $In extends Post, $Out>
     DateTime? editedAt,
     String? recordRevision,
     List<String>? langs,
+    List<ProjectCraft>? crafts,
     int? quoteCount,
     bool? viewerHasReplied,
     String? viewerSavedFolderId,
@@ -440,6 +456,19 @@ class _PostCopyWithImpl<$R, $Out> extends ClassCopyWithBase<$R, Post, $Out>
         (v, t) => ObjectCopyWith(v, $identity, t),
         (v) => call(langs: v),
       );
+  @override
+  ListCopyWith<
+    $R,
+    ProjectCraft,
+    ProjectCraftCopyWith<$R, ProjectCraft, ProjectCraft>
+  >?
+  get crafts => $value.crafts != null
+      ? ListCopyWith(
+          $value.crafts!,
+          (v, t) => v.copyWith.$chain(t),
+          (v) => call(crafts: v),
+        )
+      : null;
   @override
   ListCopyWith<$R, PostImage, PostImageCopyWith<$R, PostImage, PostImage>>?
   get images => $value.images != null
@@ -521,6 +550,7 @@ class _PostCopyWithImpl<$R, $Out> extends ClassCopyWithBase<$R, Post, $Out>
     Object? editedAt = $none,
     Object? recordRevision = $none,
     List<String>? langs,
+    Object? crafts = $none,
     int? quoteCount,
     bool? viewerHasReplied,
     Object? viewerSavedFolderId = $none,
@@ -558,6 +588,7 @@ class _PostCopyWithImpl<$R, $Out> extends ClassCopyWithBase<$R, Post, $Out>
       if (editedAt != $none) #editedAt: editedAt,
       if (recordRevision != $none) #recordRevision: recordRevision,
       if (langs != null) #langs: langs,
+      if (crafts != $none) #crafts: crafts,
       if (quoteCount != null) #quoteCount: quoteCount,
       if (viewerHasReplied != null) #viewerHasReplied: viewerHasReplied,
       if (viewerSavedFolderId != $none)
@@ -602,6 +633,7 @@ class _PostCopyWithImpl<$R, $Out> extends ClassCopyWithBase<$R, Post, $Out>
     editedAt: data.get(#editedAt, or: $value.editedAt),
     recordRevision: data.get(#recordRevision, or: $value.recordRevision),
     langs: data.get(#langs, or: $value.langs),
+    crafts: data.get(#crafts, or: $value.crafts),
     quoteCount: data.get(#quoteCount, or: $value.quoteCount),
     viewerHasReplied: data.get(#viewerHasReplied, or: $value.viewerHasReplied),
     viewerSavedFolderId: data.get(

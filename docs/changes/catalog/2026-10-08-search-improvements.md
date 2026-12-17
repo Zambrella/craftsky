@@ -36,7 +36,7 @@
     "docs/changes/2026-10-08-search-improvements/05-implementation-plan.md#completion-notes",
     "docs/changes/2026-10-08-search-improvements/06-implementation-review.md"
   ],
-  "supersededBy": [],
+  "supersededBy": ["2026-12-15-advanced-search"],
   "followUps": []
 }
 ---
@@ -54,5 +54,7 @@ The final review is Approved after strengthening the privacy fixture to seed and
 Historical evidence: [05-implementation-plan.md — Completion Notes](../../../docs/changes/2026-10-08-search-improvements/05-implementation-plan.md#completion-notes); [06-implementation-review.md](../../../docs/changes/2026-10-08-search-improvements/06-implementation-review.md).
 
 ## Current entry points
+
+The [current search contract](../../development/search-fields.md) supersedes automatic typo matching, free-text equivalences and correction tiers. Structured catalogue aliases and English stemming remain active.
 
 [appview/README.md](../../../appview/README.md); [docs/architecture.md](../../../docs/architecture.md). This card preserves the recorded change outcome; it does not replace current code or maintained guidance.

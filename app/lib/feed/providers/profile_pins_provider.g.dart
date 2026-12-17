@@ -50,7 +50,7 @@ final class ProfilePinsProvider
   }
 }
 
-String _$profilePinsHash() => r'7d50ae0475227a0c0a89de34ebb13b2f7c30e257';
+String _$profilePinsHash() => r'8445acfbd13e7e9c65990d66e0fce9a0cf1b16c3';
 
 final class ProfilePinsFamily extends $Family
     with

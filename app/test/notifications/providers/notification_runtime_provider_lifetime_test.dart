@@ -38,7 +38,7 @@ void main() {
     final aliceStarted = Completer<void>();
     final repository = _DeviceRepository(
       aliceStarted,
-      Future.value(AccountSubscriptionId.parse('alice-binding')),
+      Future.syncValue(AccountSubscriptionId.parse('alice-binding')),
     );
     final container = ProviderContainer.test(
       overrides: [
@@ -50,7 +50,9 @@ void main() {
           (ref, lease) async => _CompletedOnboarding(
             lease.account.did.value == 'did:plc:alice'
                 ? aliceStatus.future
-                : Future.value(const OnboardingCompletion(completed: false)),
+                : Future.syncValue(
+                    const OnboardingCompletion(completed: false),
+                  ),
           ),
         ),
         accountNotificationDeviceRepositoryProvider.overrideWith(

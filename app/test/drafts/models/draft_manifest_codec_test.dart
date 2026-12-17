@@ -9,6 +9,21 @@ import 'package:craftsky_app/projects/models/project_relationships.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('regular draft preserves public craft selections', () {
+    final data = jsonDecode(
+      DraftManifestCodec.encode(_emptyDraft()),
+    ) as Map<String, dynamic>;
+    final content = data['content'] as Map<String, dynamic>;
+    content['crafts'] = [
+      {'craftType': 'social.craftsky.feed.defs#knitting'},
+      {'craftType': 'social.craftsky.feed.defs#crochet'},
+    ];
+    final decoded = DraftManifestCodec.decode(jsonEncode(data));
+    final restored =
+        jsonDecode(DraftManifestCodec.encode(decoded)) as Map<String, dynamic>;
+    expect((restored['content'] as Map)['crafts'], content['crafts']);
+  });
+
   test('restores both source references and the project snapshot', () {
     final draft = LocalPostDraft(
       id: '00000000-0000-4000-8000-000000000001',

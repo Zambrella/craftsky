@@ -22,7 +22,9 @@
 			class="back settings-back"
 			href={backHref}
 			aria-label={backLabel}
-			onclick={onBack}><SettingsIcon name="back" /><span>{backLabel}</span></a
-		>{/if}
+			onclick={onBack}
+		>
+			<SettingsIcon name="back" /><span>{backLabel}</span>
+		</a>{/if}
 	{@render children()}
 </div>

@@ -39,7 +39,7 @@ final class ProfileCustomisationEditorProvider
 }
 
 String _$profileCustomisationEditorHash() =>
-    r'0661ff1808aee7615eb74b9b6af2d78c89f62a9d';
+    r'3e09ae8c5a860a8b5c925b72b0f6ce4fb4631244';
 
 abstract class _$ProfileCustomisationEditor
     extends $AsyncNotifier<ProfileCustomisationEditorState> {

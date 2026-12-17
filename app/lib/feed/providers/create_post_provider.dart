@@ -62,6 +62,7 @@ class CreatePost extends _$CreatePost {
     required String text,
     required List<String> langs,
     required bool sponsored,
+    List<Map<String, dynamic>> crafts = const [],
     PostReply? reply,
     PostRef? quote,
     String? quoteImageCid,
@@ -78,6 +79,9 @@ class CreatePost extends _$CreatePost {
     bool allowVideoBlobRecovery = false,
     InstagramPublicationCheckpoint? checkpointInstagramPublication,
   }) async {
+    final frozenCrafts = List<Map<String, dynamic>>.unmodifiable(
+      crafts.map(Map<String, dynamic>.unmodifiable),
+    );
     final frozenLangs = List<String>.unmodifiable(langs);
     final frozenImages = images == null
         ? null
@@ -102,6 +106,7 @@ class CreatePost extends _$CreatePost {
       text: text,
       langs: frozenLangs,
       sponsored: sponsored,
+      crafts: frozenCrafts,
       reply: reply,
       quote: quote,
       quoteImageCid: quoteImageCid,
@@ -140,6 +145,7 @@ class CreatePost extends _$CreatePost {
           text: text,
           langs: frozenLangs,
           sponsored: sponsored,
+          crafts: frozenCrafts,
           reply: reply,
           quote: quote,
           quoteImageCid: quoteImageCid,

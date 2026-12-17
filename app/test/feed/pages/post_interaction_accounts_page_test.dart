@@ -242,7 +242,7 @@ void main() {
         onListLikes: (did, rkey, {cursor, limit}) {
           cursors.add(cursor);
           if (cursor == null) {
-            return Future.value(
+            return Future.syncValue(
               ProfileAccountPage(
                 items: [_account('dana', 'Dana')],
                 totalCount: 2,
@@ -252,7 +252,7 @@ void main() {
           }
           continuationCalls++;
           if (continuationCalls == 1) return continuation.future;
-          return Future.value(
+          return Future.syncValue(
             ProfileAccountPage(
               items: [_account('carol', 'Carol')],
               totalCount: 2,

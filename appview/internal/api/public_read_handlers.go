@@ -15,6 +15,7 @@ import (
 
 type PublicBrowsingReader interface {
 	PublicPageReader
+	PublicAdvanced(context.Context, ProjectSearchRequest) (*PublicPostPage, error)
 	PublicTagPosts(context.Context, string, int, string) (*PublicPostPage, error)
 	PublicEvent(context.Context, syntax.DID, syntax.RecordKey) (*PublicEvent, error)
 	PublicEvents(context.Context, syntax.DID, int, string) (*PublicEventPage, error)
@@ -38,7 +39,18 @@ func PublicBrowsingHandler(store PublicBrowsingReader, resolver HandleResolver, 
 		limit := 20
 		var result any
 		var err error
-		if resource == "projectFeed" {
+		if resource == "advanced" {
+			req, e := parseAdvancedRequest(r)
+			if e != nil {
+				writePublicReadError(w, r, e)
+				return
+			}
+			if req.Advanced.Author != "" {
+				writePublicReadError(w, r, ErrPublicAuthenticationRequired)
+				return
+			}
+			result, err = store.PublicAdvanced(ctx, req)
+		} else if resource == "projectFeed" {
 			if len(query["limit"]) > 1 || len(query["cursor"]) > 1 || len(query["sort"]) > 1 || len(query.Get("cursor")) > 2048 {
 				fail(400, "invalid_request", "invalid public request")
 				return

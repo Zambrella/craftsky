@@ -52,6 +52,7 @@ type PublicProfile struct {
 	Links       []PublicLink `json:"links"`
 }
 type PublicPost struct {
+	Crafts            json.RawMessage         `json:"crafts,omitempty"`
 	ProjectNavigation *ProjectNavigation      `json:"projectNavigation,omitempty"`
 	ExternalImport    *ExternalImportResponse `json:"externalImport,omitempty"`
 	URI               syntax.ATURI            `json:"uri"`

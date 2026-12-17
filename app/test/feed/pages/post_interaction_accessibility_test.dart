@@ -274,7 +274,7 @@ void main() {
           tester,
           FakePostRepository(
             onListLikes: (did, rkey, {cursor, limit}) => cursor == null
-                ? Future.value(
+                ? Future.syncValue(
                     ProfileAccountPage(
                       items: [_account()],
                       totalCount: 2,
@@ -318,7 +318,7 @@ void main() {
           tester,
           FakePostRepository(
             onListQuotes: (did, rkey, {cursor, limit}) => cursor == null
-                ? Future.value(
+                ? Future.syncValue(
                     PostPage(
                       items: [_post(longContent: true)],
                       cursor: 'next',

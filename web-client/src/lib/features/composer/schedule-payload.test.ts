@@ -137,3 +137,26 @@ describe('scheduled editor payload', () => {
 		expect(api.schedules.stageMedia).toHaveBeenCalledOnce();
 	});
 });
+
+it('keeps explicit regular crafts through draft restore and both publication paths', async () => {
+	const { postPayload } = await import('./model');
+	const crafts = [
+		{ craftType: 'social.craftsky.feed.defs#knitting' },
+		{ craftType: 'social.craftsky.feed.defs#crochet' }
+	];
+	const draft = structuredClone({
+		...newDraft('did:plc:maker', 'standard'),
+		text: 'Hello',
+		crafts
+	});
+	expect(postPayload(draft, [])).toMatchObject({ crafts });
+	expect(
+		await buildSchedulePayload(
+			draft,
+			dependencies(),
+			new AbortController().signal,
+			() => {},
+			[]
+		)
+	).toMatchObject({ crafts });
+});

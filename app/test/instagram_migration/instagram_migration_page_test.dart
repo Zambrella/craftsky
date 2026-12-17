@@ -27,6 +27,7 @@ import 'package:craftsky_app/instagram_migration/widgets/instagram_post_import_r
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
+import 'package:craftsky_app/projects/providers/preferred_project_crafts_provider.dart';
 import 'package:craftsky_app/router/route_locations.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
@@ -576,6 +577,7 @@ void main() {
               accountLocalPostDraftRepositoryProvider(
                 account,
               ).overrideWith((ref) async => drafts),
+              profileCraftsProvider.overrideWithValue(const []),
               activeLanguagePreferencesProvider.overrideWith(
                 (ref) => const LanguagePreferences(
                   primaryLanguage: 'en',
@@ -1895,7 +1897,7 @@ final class _Repository implements InstagramMigrationRepository {
   @override
   Future<List<InstagramPublishedImport>> lookupPostImports(
     List<String> keys,
-  ) => onLookupPostImports?.call(keys) ?? Future.value(const []);
+  ) => onLookupPostImports?.call(keys) ?? Future.syncValue(const []);
 
   @override
   Future<InstagramVerificationAttempt> createVerification() =>

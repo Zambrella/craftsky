@@ -1,5 +1,13 @@
 # AppView Changelog
 
+## 1.10.6 - 2026-12-16
+
+- Limit console test contention during AppView Docker builds (#482)
+
+## 1.10.5 - 2026-12-16
+
+- Accept standalone safety concerns, child safety reports, bug reports and feedback in the moderation queue (#475).
+
 ## 1.10.4 - 2026-12-16
 
 - fix(appview): measure median lag across five consecutive Tap relay events (#476)

@@ -87,7 +87,7 @@ class _Profile extends UserProfile {
   }) =>
       readProfile?.call() ??
       profile ??
-      Future.value(
+      Future.syncValue(
         Profile(
           did: did.value,
           handle: 'test.test',
@@ -188,7 +188,7 @@ Future<GoRouter> _pumpSidebar(
                 readMembersFor?.call(lease) ??
                 readMembers?.call() ??
                 members ??
-                Future.value([]),
+                Future.syncValue([]),
           ),
         ),
         authSessionProvider.overrideWith(SignedInAuthSession.new),
@@ -356,7 +356,7 @@ void main() {
             location: '/feed',
             size: size,
             textScale: scale,
-            profile: Future.value(
+            profile: Future.syncValue(
               Profile(
                 did: 'did:plc:test',
                 handle: 'test.test',
@@ -369,7 +369,7 @@ void main() {
                 ],
               ),
             ),
-            members: Future.value(members),
+            members: Future.syncValue(members),
           );
           final firstCraft = find.byKey(const Key('discovery-craft-knitting'));
           expect(
@@ -812,7 +812,7 @@ void main() {
           ? newProfile.future
           : profilePending
           ? oldProfile.future
-          : Future.value(a);
+          : Future.syncValue(a);
       final repo = FakeProfileRepository(
         onFetchMe: () => read(activeDid),
         onFetch: read,
@@ -825,7 +825,7 @@ void main() {
             ? newMembers.future
             : memberPending
             ? oldMembers.future
-            : Future.value([memberA]),
+            : Future.syncValue([memberA]),
       );
       expect(find.byKey(const Key('discovery-craft-knitting')), findsOneWidget);
       expect(
@@ -940,12 +940,12 @@ void main() {
         location: '/feed',
         settle: false,
         readProfile: () => !profilePending
-            ? Future.value(profile)
+            ? Future.syncValue(profile)
             : recoverProfile
             ? profileRetry.future
             : profileGate.future,
         readMembers: () => !membersPending
-            ? Future.value([member])
+            ? Future.syncValue([member])
             : recoverMembers
             ? memberRetry.future
             : memberGate.future,
@@ -1090,7 +1090,7 @@ void main() {
       await _pumpSidebar(
         tester,
         location: '/feed',
-        members: Future.value([member]),
+        members: Future.syncValue([member]),
         realProfile: true,
         repository: FakeProfileRepository(
           onFetchMe: () async => Profile(
@@ -1130,7 +1130,7 @@ void main() {
       final router = await _pumpSidebar(
         tester,
         location: '/feed',
-        members: Future.value(rows),
+        members: Future.syncValue(rows),
       );
       expect(find.byType(ProfileAccountListTile), findsNWidgets(count));
       expect(
@@ -1193,7 +1193,7 @@ void main() {
         await _pumpSidebar(
           tester,
           location: '/feed',
-          profile: Future.value(profile),
+          profile: Future.syncValue(profile),
           repository: repo,
         );
         await tester.tap(find.text('Choose your crafts'));
@@ -1273,7 +1273,7 @@ void main() {
       await _pumpSidebar(
         tester,
         location: '/feed',
-        profile: Future.value(
+        profile: Future.syncValue(
           Profile(
             did: 'did:plc:test',
             handle: 'test.test',

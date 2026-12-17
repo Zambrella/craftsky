@@ -218,7 +218,7 @@ void main() {
           onListLikes: (did, rkey, {cursor, limit}) {
             calls++;
             if (calls == 1) {
-              return Future.value(
+              return Future.syncValue(
                 ProfileAccountPage(
                   items: [_account('did:plc:old')],
                   totalCount: 1,
@@ -282,7 +282,7 @@ void main() {
         onListLikes: (did, rkey, {cursor, limit}) {
           if (initialRequest) {
             initialRequest = false;
-            return Future.value(
+            return Future.syncValue(
               ProfileAccountPage(
                 items: [_account('did:plc:old')],
                 totalCount: 1,
@@ -370,7 +370,7 @@ void main() {
             cursors.add(cursor);
             if (cursor != null) return continuation.future;
             firstPage++;
-            return Future.value(
+            return Future.syncValue(
               ProfileAccountPage(
                 items: [_account('did:plc:account-$firstPage')],
                 totalCount: 1,
@@ -425,7 +425,7 @@ void main() {
           onListQuotes: (did, rkey, {cursor, limit}) {
             final result = results.removeAt(0);
             if (result is Completer<PostPage>) return result.future;
-            if (result is PostPage) return Future.value(result);
+            if (result is PostPage) return Future.syncValue(result);
             return Future.error(result);
           },
         );
@@ -595,7 +595,7 @@ void main() {
         onListQuotes: (did, rkey, {cursor, limit}) {
           if (first) {
             first = false;
-            return Future.value(
+            return Future.syncValue(
               PostPage(items: [_post('old')], cursor: 'old-next'),
             );
           }
@@ -670,7 +670,7 @@ void main() {
             cursors.add(cursor);
             if (cursor != null) return continuation.future;
             firstPage++;
-            return Future.value(
+            return Future.syncValue(
               PostPage(
                 items: [_post('account-$firstPage')],
                 cursor: firstPage == 1 ? 'next' : null,

@@ -204,7 +204,7 @@
 	$effect(() => {
 		const term = q;
 		untrack(() => {
-			query = term;
+			query = term || page.state.simpleSearchDraft || '';
 			suggesting = false;
 			resetSuggestions();
 		});
@@ -292,7 +292,17 @@
 	}
 </script>
 
-<div class="workspace-heading"><h1>Search</h1></div>
+<div class="workspace-heading">
+	<h1>Search</h1>
+	<a
+		class="advanced-entry"
+		href={'/search/advanced' +
+			(query.trim() ? '?q=' + encodeURIComponent(query.trim()) : '')}
+		aria-label="Advanced search"
+	>
+		Advanced
+	</a>
+</div>
 <form
 	class="search-form"
 	method="get"
@@ -326,17 +336,19 @@
 						resetSuggestions();
 						document.getElementById('search')?.focus();
 					}}
-					><span class="clear-circle"><Icon name="close" size={14} bold /></span
-					></button
-				>{/if}
+				>
+					<span class="clear-circle"><Icon name="close" size={14} bold /></span>
+				</button>{/if}
 		</div>
 		<button
 			type="submit"
 			class:visually-hidden={!guest}
 			class:search-submit={guest}
 			disabled={!ready}
-			tabindex={guest ? 0 : -1}>Search</button
-		>{#if query || q}<a
+			tabindex={guest ? 0 : -1}
+		>
+			Search
+		</button>{#if query || q}<a
 				class="cancel-search"
 				href="/search"
 				onclick={(event) => {
@@ -344,8 +356,10 @@
 					query = '';
 					suggesting = false;
 					resetSuggestions();
-				}}>Cancel</a
-			>{/if}
+				}}
+			>
+				Cancel
+			</a>{/if}
 	</div>
 	<input type="hidden" name="tab" value={tab} />
 	{#if showSuggestions}
@@ -361,18 +375,20 @@
 									class="view-all"
 									href={'/search?' +
 										new URLSearchParams({ q: query.trim(), tab: 'profiles' })}
-									>View all</a
-								>{/if}
+								>
+									View all
+								</a>{/if}
 						</div>
 						{#each suggestions.profiles.items as author}<a
 								class="suggestion-profile account-row"
 								style={profileStyle(author.customisation)}
 								href={'/profiles/' + encodeURIComponent(author.did)}
 								onclick={() => remember(author)}
-								><Avatar author={authorValue(author)} /><CompactIdentity
+							>
+								<Avatar author={authorValue(author)} /><CompactIdentity
 									{author}
-								/></a
-							>{/each}
+								/>
+							</a>{/each}
 					</section>
 				{/if}
 				{#if suggestions.hashtags.items?.length}
@@ -383,8 +399,9 @@
 									class="view-all"
 									href={'/search?' +
 										new URLSearchParams({ q: query.trim(), tab: 'hashtags' })}
-									>View all</a
-								>{/if}
+								>
+									View all
+								</a>{/if}
 						</div>
 						{#each suggestions.hashtags.items as tag}
 							<SearchResultRow
@@ -411,18 +428,17 @@
 			{#each ['posts', 'projects', 'profiles', 'hashtags'] as item}<a
 					href={'/search?' + new URLSearchParams({ q, tab: item })}
 					aria-current={tab === item ? 'page' : undefined}
-					>{item === 'hashtags'
-						? 'Tags'
-						: item[0].toUpperCase() + item.slice(1)}</a
-				>{/each}
+				>
+					{item === 'hashtags' ? 'Tags' : item[0].toUpperCase() + item.slice(1)}
+				</a>{/each}
 		</nav>{/if}
 	<Status
 		{work}
 		skeleton={tab === 'profiles' || !q ? 'people' : 'posts'}
 		reload={() => load()}
 	/>
-	{#if !q && guest}<p class="empty">
-			Search public profiles, posts, projects and hashtags.
+	{#if !q && guest}<p class="guest-prompt">
+			Submit a search to explore CraftSky
 		</p>{/if}
 	{#if !q && !guest}{#if recent.length}<section class="search-discovery">
 				<h2>Recent searches</h2>
@@ -437,18 +453,21 @@
 								void work.run(
 									() => api.search.deleteRecent(item.id),
 									() => (recent = recent.filter((old) => old.id !== item.id))
-								)}><Icon name="close" size={18} /></button
+								)}
 						>
+							<Icon name="close" size={18} />
+						</button>
 					{/snippet}
 					{#if author}
 						<div class="recent-row">
 							<a
 								href={recentDestination(item)}
 								style={profileStyle(author.customisation)}
-								><Avatar author={authorValue(author)} /><CompactIdentity
-									{author}
-								/></a
 							>
+								<Avatar author={authorValue(author)} /><CompactIdentity
+									{author}
+								/>
+							</a>
 							{@render removeRecent()}
 						</div>
 					{:else}
@@ -482,8 +501,9 @@
 						<div class="tag-chips">
 							{#each group.items as tag}<a
 									href={'/search/tags?tag=' + encodeURIComponent(tag.tag)}
-									>#{tag.tag}</a
-								>{/each}
+								>
+									#{tag.tag}
+								</a>{/each}
 						</div>
 					</div>{/each}
 			</section>{/if}
@@ -494,9 +514,10 @@
 			style={profileStyle(author.customisation)}
 			href={'/profiles/' + encodeURIComponent(author.did)}
 			onclick={() => remember(author)}
-			><Avatar author={authorValue(author)} /><CompactIdentity {author} />
-			></a
-		>{/each}
+		>
+			<Avatar author={authorValue(author)} /><CompactIdentity {author} />
+			>
+		</a>{/each}
 	{#each posts as post}<MemberPost value={post} {api} {did} />{/each}
 	{#each tags as tag}
 		<SearchResultRow
@@ -523,6 +544,23 @@
 {/if}
 
 <style>
+	.guest-prompt {
+		margin: 20px 24px;
+		font-size: 14px;
+		color: var(--ink-2);
+	}
+	.advanced-entry {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		text-decoration: none;
+		font-size: 15px;
+		color: var(--primary);
+		font-weight: 600;
+	}
+	.advanced-entry:hover {
+		text-decoration: underline;
+	}
 	.search-submit {
 		padding: 10px 12px;
 		min-height: 44px;

@@ -60,7 +60,7 @@ final class SavePostDialogControllerProvider
 }
 
 String _$savePostDialogControllerHash() =>
-    r'a3da1da3b1d748c4b2d1d483276a6a4693cfe0c3';
+    r'ad1adaf4ae64f9525c1b31aeda696ab4f784243c';
 
 final class SavePostDialogControllerFamily extends $Family
     with

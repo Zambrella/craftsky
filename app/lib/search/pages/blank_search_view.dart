@@ -143,7 +143,7 @@ class _RecentSearchSection extends ConsumerWidget {
           else if (recent.payload case HashtagRecentSearchPayload(:final tag))
             _HashtagResultTile.recent(
               tag: tag,
-              onTap: () => _openRecent(recent),
+              onTap: () => _openRecent(context, recent),
               trailing: IconButton(
                 tooltip: l10n.searchDeleteRecentAction,
                 icon: const Icon(CraftskyIconsBold.close),
@@ -168,14 +168,22 @@ class _RecentSearchSection extends ConsumerWidget {
                     .read(deleteRecentSearchProvider.notifier)
                     .delete(recent.id),
               ),
-              onTap: () => _openRecent(recent),
+              onTap: () => _openRecent(context, recent),
             ),
       ],
     );
   }
 
-  void _openRecent(RecentSearchItem recent) {
+  void _openRecent(BuildContext context, RecentSearchItem recent) {
     switch (recent.payload) {
+      case AdvancedRecentSearchPayload(:final criteria):
+        unawaited(
+          AdvancedSearchRoute(
+            criteria: base64Url
+                .encode(utf8.encode(jsonEncode(criteria)))
+                .replaceAll('=', ''),
+          ).push<void>(context),
+        );
       case QueryRecentSearchPayload(:final q):
         onOpenQuery(q);
       case HashtagRecentSearchPayload(:final tag):

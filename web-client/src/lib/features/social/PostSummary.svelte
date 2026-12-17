@@ -109,11 +109,11 @@
 {/snippet}
 
 {#snippet timestamp()}
-	<time datetime={post.createdAt} title={fullTimestamp(post.createdAt)}
-		>{#if post.editedAt}<Icon name="edit" size={13} />{/if}{compactDate(
+	<time datetime={post.createdAt} title={fullTimestamp(post.createdAt)}>
+		{#if post.editedAt}<Icon name="edit" size={13} />{/if}{compactDate(
 			post.createdAt
-		)}</time
-	>
+		)}
+	</time>
 {/snippet}
 
 <style>

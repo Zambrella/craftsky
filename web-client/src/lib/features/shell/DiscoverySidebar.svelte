@@ -59,22 +59,24 @@
 	<h2 id="discovery-crafts-title">Your crafts</h2>
 	{#if !profile}<div class="section-message">
 			<p>Couldn't load your crafts.</p>
-			<button disabled={retryingCrafts} onclick={loadCrafts}
-				>{retryingCrafts ? 'Loading…' : 'Retry'}</button
-			>
+			<button disabled={retryingCrafts} onclick={loadCrafts}>
+				{retryingCrafts ? 'Loading…' : 'Retry'}
+			</button>
 		</div>
 	{:else}{#each craftFeeds(profile.crafts, true) as craft}{@const key =
 				craftKey(craft.id)}{@const icon = craftIconMask(key)}<a
 				class="craft-link"
 				href={'/feed?craft=' + encodeURIComponent(key)}
-				>{#if icon}<span
+			>
+				{#if icon}<span
 						class="craft-icon"
 						style:--craft-icon={icon}
 						aria-hidden="true"
-					></span>{/if}{craft.label}</a
-			>
-		{:else}<a class="craft-link" href="/profile/edit">Choose your crafts</a
-			>{/each}{/if}
+					></span>{/if}{craft.label}
+			</a>
+		{:else}<a class="craft-link" href="/profile/edit">
+				Choose your crafts
+			</a>{/each}{/if}
 </section>
 <section class="members" aria-labelledby="discovery-members-title">
 	<h2 id="discovery-members-title">New to CraftSky</h2>
@@ -87,15 +89,16 @@
 				class="member"
 				href={'/profiles/' + encodeURIComponent(author.did)}
 				style={profileStyle(author.customisation)}
-				><Avatar
+			>
+				<Avatar
 					author={{
 						did: author.did,
 						handle: author.handle,
 						displayName: author.displayName || undefined,
 						avatar: author.avatar || undefined
 					}}
-				/><CompactIdentity {author} /></a
-			>
+				/><CompactIdentity {author} />
+			</a>
 		{:else}<p class="section-message">
 				No new members to show yet.
 			</p>{/each}{/if}
@@ -110,8 +113,10 @@
 				href={store.url}
 				target="_blank"
 				rel="noopener noreferrer"
-				data-external-confirmed>{store.label}</a
+				data-external-confirmed
 			>
+				{store.label}
+			</a>
 		{/each}
 	</div>
 </section>

@@ -36,7 +36,7 @@ final class SessionRegistryProvider
   SessionRegistry create() => SessionRegistry();
 }
 
-String _$sessionRegistryHash() => r'8d8642265c38a56c39652c0207d130ce6d873612';
+String _$sessionRegistryHash() => r'750ce009240bec0c69037ddce074e1d023bcf036';
 
 /// The sole mutable source for retained CraftSky account sessions.
 

@@ -183,26 +183,30 @@
 	class:post-detail={detail}
 >
 	<div class="author">
-		<a href={profileHref(post.author.did)}
-			><Avatar author={post.author} /><span
-				>{#if member || post.author.business}<span
+		<a href={profileHref(post.author.did)}>
+			<Avatar author={post.author} /><span>
+				{#if member || post.author.business}<span
 						class="member-author-line"
 						use:fitCrafts={authorCrafts}
-						>{#if post.author.business}<span
+					>
+						{#if post.author.business}<span
 								class="business-icon"
 								role="img"
 								aria-label="Business"
 								title="Business"
-								><BusinessIdentityIcon
+							>
+								<BusinessIdentityIcon
 									customisation={post.author.customisation}
-								/></span
-							>{/if}<strong>{authorName(post.author)}</strong
-						>{#if authorCrafts.length}<span
+								/>
+							</span>{/if}<strong>
+							{authorName(post.author)}
+						</strong>{#if authorCrafts.length}<span
 								class="author-crafts"
 								role="img"
 								aria-label={identityCraftLabel(authorCrafts)}
 								title={authorCrafts.map((entry) => entry.name).join(', ')}
-								>{#each authorCrafts
+							>
+								{#each authorCrafts
 									.filter((entry) => entry.icon)
 									.slice(0, visibleCraftCount) as entry}<span
 										class="author-craft-icon"
@@ -213,34 +217,42 @@
 									></span>{/each}{#if authorCrafts.length > visibleCraftCount}<span
 										class="craft-count"
 										aria-hidden="true"
-										>+{authorCrafts.length - visibleCraftCount}</span
-									>{/if}</span
-							>{/if}<span class="craft-count-measure" aria-hidden="true"
-							>+{authorCrafts.length}</span
-						></span
-					>{:else}<strong>{authorName(post.author)}</strong>{/if}<small
-					>@{post.author.handle}</small
-				></span
-			></a
-		><a
+									>
+										+{authorCrafts.length - visibleCraftCount}
+									</span>{/if}
+							</span>{/if}<span class="craft-count-measure" aria-hidden="true">
+							+{authorCrafts.length}
+						</span>
+					</span>{:else}<strong>{authorName(post.author)}</strong>{/if}<small>
+					@{post.author.handle}
+				</small>
+			</span>
+		</a><a
 			class="date"
 			href={postHref()}
 			aria-label={member ? 'Open post' : undefined}
 			aria-describedby={post.editedAt ? editDescriptionId : undefined}
 			title={fullTimestamp(post.createdAt) +
 				(post.editedAt ? '\nEdited ' + fullTimestamp(post.editedAt) : '')}
-			>{#if post.editedAt}<span class="edited-indicator" aria-hidden="true"
-					><Icon name="edit" size={13} /></span
-				><span id={editDescriptionId} class="visually-hidden"
-					>Edited {fullTimestamp(post.editedAt)}</span
-				>{/if}<time
+		>
+			{#if post.editedAt}<span class="edited-indicator" aria-hidden="true">
+					<Icon name="edit" size={13} />
+				</span><span id={editDescriptionId} class="visually-hidden">
+					Edited {fullTimestamp(post.editedAt)}
+				</span>{/if}<time
 				datetime={post.createdAt}
 				title={fullTimestamp(post.createdAt)}
 				aria-label={fullTimestamp(post.createdAt)}
-				>{compactDate(post.createdAt)}</time
-			></a
-		>
+			>
+				{compactDate(post.createdAt)}
+			</time>
+		</a>
 	</div>
+	{#if !post.project && post.crafts?.length}
+		<div class="project-chips">
+			{#each post.crafts as craft}<CraftBadge craft={craft.craftType} />{/each}
+		</div>
+	{/if}
 	<ImportedPostLabel source={post.externalImport?.source} />
 	{#if post.sponsored}<SponsoredLabel />{/if}
 	{#if !post.project}
@@ -250,9 +262,9 @@
 			</h2>{/if}
 		{#if detail || content}<p class="prose">
 				{#if content}{@render content(post.text)}{:else}{post.text}{/if}
-			</p>{:else}<a class="post-body-link" href={postHref()}
-				><p class="prose">{post.text}</p></a
-			>{/if}
+			</p>{:else}<a class="post-body-link" href={postHref()}>
+				<p class="prose">{post.text}</p>
+			</a>{/if}
 	{/if}
 
 	{#if post.images.length}<ImageCarousel
@@ -268,11 +280,12 @@
 			preload="none"
 			poster={safeURL(post.video.thumbnail)}
 			aria-label={post.video.alt || 'Post video'}
-			><source
+		>
+			<source
 				src={safeURL(post.video.playlist)}
 				type="application/vnd.apple.mpegurl"
-			/></video
-		>
+			/>
+		</video>
 		<p class="video-fallback">
 			<a href={safeURL(post.video.playlist)}>Open video</a> · Playback requires a
 			browser that supports HLS video.
@@ -289,8 +302,9 @@
 						class:finished={post.project.common.status.split('#').at(-1) ===
 							'finished'}
 						class:wip={post.project.common.status.split('#').at(-1) === 'wip'}
-						>{label(post.project.common.status)}</span
-					>{/if}
+					>
+						{label(post.project.common.status)}
+					</span>{/if}
 				<CraftBadge craft={post.project.common.craftType} />
 				{#each post.project.common.additionalCrafts || [] as craft}<CraftBadge
 						craft={craft.craftType}
@@ -300,8 +314,7 @@
 	{/if}
 	{#if post.project && (patterns.length || (detail && detailRows.length))}
 		<dl class="project-preview-metadata" class:project-detail-metadata={detail}>
-			{#each patterns as pattern, index}{#if !singlePattern || hasPatternCredit(pattern)}<dt
-					>
+			{#each patterns as pattern, index}{#if !singlePattern || hasPatternCredit(pattern)}<dt>
 						{patterns.length > 1 ? 'Pattern ' + (index + 1) : 'Pattern'}
 					</dt>
 					<dd>
@@ -326,15 +339,18 @@
 							{/if}Self-drafted{/if}
 						{#if detail && !singlePattern && pattern.difficulty}<span
 								class="pattern-extra"
-								>Difficulty · {optionLabel(pattern.difficulty)}</span
-							>{/if}
+							>
+								Difficulty · {optionLabel(pattern.difficulty)}
+							</span>{/if}
 						{#if detail && !singlePattern && safeURL(pattern.url)}
 							<a
 								class="pattern-extra"
 								href={safeURL(pattern.url)}
 								rel="ugc nofollow noreferrer"
-								onclick={confirmExternalLink}>Pattern link</a
+								onclick={confirmExternalLink}
 							>
+								Pattern link
+							</a>
 						{/if}
 					</dd>{/if}{/each}
 			{#if detail}{#each detailRows as row}<dt>{row.label}</dt>
@@ -342,8 +358,10 @@
 						{#if row.href}<a
 								href={row.href}
 								rel="ugc nofollow noreferrer"
-								onclick={confirmExternalLink}>{row.value}</a
+								onclick={confirmExternalLink}
 							>
+								{row.value}
+							</a>
 						{:else}{row.value}{/if}
 					</dd>{/each}{/if}
 		</dl>
@@ -363,6 +381,12 @@
 </article>
 
 <style>
+	.author:has(+ .project-chips) {
+		margin-bottom: 4px;
+	}
+	.author + .project-chips {
+		margin-block: 0 8px;
+	}
 	.pattern-extra {
 		display: block;
 	}

@@ -7,10 +7,21 @@
 	import NavigationFooter from '../shell/NavigationFooter.svelte';
 	import { contentBounds } from '../shell/content-bounds';
 	let { children, banner }: { children: Snippet; banner?: Snippet } = $props();
-	const nav = [
+	let resumeAdvanced = $state(false);
+	afterNavigate(() => {
+		if (page.url.pathname.startsWith('/search'))
+			resumeAdvanced = page.url.pathname === '/search/advanced';
+	});
+	const nav = $derived([
 		['home', 'Home', '/feed'],
-		['search', 'Search', '/search']
-	];
+		[
+			'search',
+			'Search',
+			resumeAdvanced && !page.url.pathname.startsWith('/search')
+				? '/search/advanced?resume=1'
+				: '/search'
+		]
+	]);
 	let drawer = $state(false);
 	let menuButton = $state<HTMLButtonElement>();
 	let rail = $state<HTMLElement>();
@@ -80,8 +91,10 @@
 		class="icon-button mobile-only"
 		aria-label="Open navigation"
 		aria-expanded={drawer}
-		onclick={() => (drawer = true)}><Icon name="menu" /></button
+		onclick={() => (drawer = true)}
 	>
+		<Icon name="menu" />
+	</button>
 </header>
 {#if drawer}<button
 		class="drawer-scrim"
@@ -114,10 +127,11 @@
 			aria-label={label}
 			aria-current={active(key) ? 'page' : undefined}
 			onclick={(event) => select(event, key)}
-			><Icon name={key} filled={active(key)} /><span class="visually-hidden"
-				>{label}</span
-			></a
-		>{/each}
+		>
+			<Icon name={key} filled={active(key)} /><span class="visually-hidden">
+				{label}
+			</span>
+		</a>{/each}
 </nav>
 <div inert={drawer}>
 	{#if banner}{@render banner()}{/if}

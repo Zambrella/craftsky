@@ -47,6 +47,7 @@ import 'package:craftsky_app/saved_posts/pages/saved_post_folder_page.dart';
 import 'package:craftsky_app/saved_posts/pages/saved_posts_page.dart';
 import 'package:craftsky_app/scheduled_posts/pages/scheduled_posts_page.dart';
 import 'package:craftsky_app/search/models/search_results_tab.dart';
+import 'package:craftsky_app/search/pages/advanced_search_page.dart';
 import 'package:craftsky_app/search/pages/search_page.dart';
 import 'package:craftsky_app/search/pages/tag_search_page.dart';
 import 'package:craftsky_app/settings/pages/about_page.dart';
@@ -295,6 +296,10 @@ class AccountEligibilityRoute extends GoRouteData
               path: RouteLocations.search,
               name: 'search',
               routes: [
+                TypedGoRoute<AdvancedSearchRoute>(
+                  path: 'advanced',
+                  name: 'advanced-search',
+                ),
                 TypedGoRoute<TagSearchRoute>(
                   path: RouteLocations.searchTagsChild,
                   name: 'search-tag',
@@ -721,6 +726,24 @@ class SearchRoute extends GoRouteData with $SearchRoute {
   @override
   Widget build(BuildContext context, GoRouterState state) =>
       SearchPage(q: q, tab: tab);
+}
+
+class AdvancedSearchRoute extends GoRouteData with $AdvancedSearchRoute {
+  const new({this.criteria, this.craft, this.words});
+  final String? criteria;
+  final String? craft;
+  final String? words;
+  @override
+  Widget build(BuildContext context, GoRouterState state) => AdvancedSearchPage(
+    criteria:
+        state.uri.queryParametersAll.containsKey('criteria') &&
+            (state.uri.queryParametersAll.length != 1 ||
+                state.uri.queryParametersAll['criteria']!.length != 1)
+        ? ''
+        : criteria,
+    craft: craft,
+    words: words,
+  );
 }
 
 class TagSearchRoute extends GoRouteData with $TagSearchRoute {

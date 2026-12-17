@@ -187,6 +187,7 @@ export interface ProjectHistoryItem {
 	post: PostPresentation;
 }
 export interface Post {
+	crafts?: { craftType: string }[];
 	uri: ATURI;
 	cid: CID;
 	rkey: RecordKey;
@@ -281,6 +282,7 @@ export type PostCreateResult = Post & {
 	blueskyCrossPost?: BlueskyCrossPostOutcome;
 };
 export interface PostPayload {
+	crafts?: JsonObject[];
 	text: string;
 	langs: string[];
 	sponsored: boolean;
@@ -460,7 +462,7 @@ export interface TopHashtags {
 export interface RecentSearch {
 	displayLabel: string;
 	id: string;
-	type: 'query' | 'hashtag' | 'profile' | 'post' | 'project';
+	type: 'advanced' | 'query' | 'hashtag' | 'profile' | 'post' | 'project';
 	payload: JsonObject;
 	createdAt?: string;
 	updatedAt?: string;

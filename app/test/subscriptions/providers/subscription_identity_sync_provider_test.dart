@@ -502,7 +502,7 @@ final class _Adapter implements HttpClientAdapter {
   ) async {
     api.calls.add(did);
     return await (api.responses[did] ??
-        Future.value(_response(did.split(':').last)));
+        Future.syncValue(_response(did.split(':').last)));
   }
 
   @override
@@ -517,7 +517,7 @@ final class _AccountApi implements SubscriptionApi {
   @override
   Future<BillingState> ensureBillingAccount() async {
     api.calls.add(did);
-    return await (api.delayed[did] ?? Future.value(_state(name)));
+    return await (api.delayed[did] ?? Future.syncValue(_state(name)));
   }
 
   @override

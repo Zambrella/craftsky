@@ -196,9 +196,9 @@
 				{#if side.loading}<StitchSpinner
 						label={'Loading ' + direction + ' posts'}
 					/>
-				{:else}<span aria-hidden="true"
-						>{direction === 'newer' ? '↑' : '↓'}</span
-					>{/if}
+				{:else}<span aria-hidden="true">
+						{direction === 'newer' ? '↑' : '↓'}
+					</span>{/if}
 			</span>
 			Load {direction} posts
 		</button>
@@ -232,8 +232,10 @@
 						id={controls + '-' + direction + '-retry'}
 						type="button"
 						class="timeline-button"
-						onclick={() => load(direction)}>Try again</button
+						onclick={() => load(direction)}
 					>
+						Try again
+					</button>
 				</div>
 			{/if}
 			{#if side.items.length > 0}
@@ -252,14 +254,14 @@
 								<div class="entry-heading">
 									<h3>
 										{row.kind}
-										{#if row.status}<span class="status-badge {row.status}"
-												>{row.status === 'finished' ? 'Finished' : 'WIP'}</span
-											>{/if}
+										{#if row.status}<span class="status-badge {row.status}">
+												{row.status === 'finished' ? 'Finished' : 'WIP'}
+											</span>{/if}
 									</h3>
 									{#if row.date}
-										<time datetime={row.date} title={fullTimestamp(row.date)}
-											>{compactDate(row.date)}</time
-										>
+										<time datetime={row.date} title={fullTimestamp(row.date)}>
+											{compactDate(row.date)}
+										</time>
 									{/if}
 								</div>
 								{#if row.caption}<p class="entry-caption">{row.caption}</p>{/if}

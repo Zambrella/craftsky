@@ -1054,6 +1054,7 @@ createServer(async (req, res) => {
 				]
 			});
 		if (
+			pathname === '/v1/search/advanced' ||
 			pathname === '/v1/search/posts' ||
 			pathname === '/v1/search/projects' ||
 			pathname === '/v1/projects' ||
@@ -1850,6 +1851,7 @@ createServer(async (req, res) => {
 			hashtags: { items: [], hasMore: false }
 		});
 	if (
+		pathname === '/v1/search/advanced' ||
 		pathname === '/v1/search/recent' ||
 		pathname === '/v1/search/hashtags' ||
 		pathname === '/v1/notifications' ||

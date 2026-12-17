@@ -33,6 +33,7 @@ func registerPublicPageRoutes(mux Registrar, middleware v1Middleware, store *api
 		{"/v1/public/posts/{did}/{rkey}/quotes", "interactions/quotes"},
 		{"/v1/public/search/profiles", "search/profiles"},
 		{"/v1/public/search/posts", "search/posts"},
+		{"/v1/public/search/advanced", "advanced"},
 		{"/v1/public/search/projects", "search/projects"},
 		{"/v1/public/search/hashtags", "search/hashtags"},
 		{"/v1/public/profiles/{handleOrDid}/comments", "comments"},

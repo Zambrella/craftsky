@@ -447,13 +447,13 @@ test('filters for a saved default craft return to the same bare Home entry', asy
 		.getByRole('link', { name: 'Knitting', exact: true });
 	await expect(knitting).toHaveAttribute('aria-current', 'page');
 	await page
-		.getByRole('button', { name: 'Filter projects', exact: true })
+		.getByRole('link', { name: 'Search projects', exact: true })
 		.click();
-	await expect(page).toHaveURL('/feed/filters');
+	await expect(page).toHaveURL(/search\/advanced\?craft=/);
 	await expect(
-		page.getByRole('heading', { name: 'Filter Knitting projects' })
+		page.getByRole('heading', { name: 'Advanced search' })
 	).toBeVisible();
-	await page.getByRole('button', { name: 'Back to projects' }).click();
+	await page.goBack();
 	await expect(page).toHaveURL('/feed');
 	await expect(knitting).toHaveAttribute('aria-current', 'page');
 	await page.goBack();
@@ -1374,6 +1374,35 @@ test('search categories retain loaded results and independent positions without 
 	expect(await input!.evaluate((node) => node.isConnected)).toBe(true);
 });
 
+test('regular post cards show assigned crafts below the author', async ({
+	page
+}) => {
+	const [first, second] = posts('crafts', 2);
+	const crafts = ['sewing', 'crochet'].map((id) => ({
+		craftType: 'social.craftsky.feed.defs#' + id
+	}));
+	await page.route('**/api/appview/v1/search/posts?*', (route) =>
+		route.fulfill({ json: { items: [{ ...first, crafts }, second] } })
+	);
+	await page.goto('/search?q=knitting');
+	const cards = page.locator('.member-post .post-card');
+	await expect(cards).toHaveCount(2);
+	await expect(
+		cards.first().locator('.author + .project-chips .craft-badge')
+	).toHaveText(['Sewing', 'Crochet']);
+	const gaps = await cards.first().evaluate((card) => {
+		const bounds = (selector: string) =>
+			card.querySelector(selector)!.getBoundingClientRect();
+		const labels = bounds('.project-chips');
+		return [
+			labels.top - bounds('.author').bottom,
+			bounds('.prose').top - labels.bottom
+		];
+	});
+	expect(gaps).toEqual([4, 8]);
+	await expect(cards.last().locator('.project-chips')).toHaveCount(0);
+});
+
 test('another maker’s search result can be reported from its card', async ({
 	page
 }) => {
@@ -1504,3 +1533,201 @@ for (const kind of ['comment', 'reply']) {
 		await expect(page.locator('.thread-person')).toContainText('Carol Maker');
 	});
 }
+
+for (const interrupted of [false, true])
+	test(
+		'advanced refresh after cancelling edits and muting a result' +
+			(interrupted ? ' when interrupted' : ''),
+		async ({ page }) => {
+			let release!: () => void;
+			const delayed = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			let runs = 0;
+			await page.route('**/api/appview/v1/search/advanced*', async (route) => {
+				const refresh = ++runs > 1;
+				if (refresh) await delayed;
+				return route.fulfill({
+					json: {
+						items: [
+							networkPosts(
+								refresh ? 'fresh' : 'old',
+								refresh ? 'did:plc:cedar' : undefined
+							)[0].post
+						]
+					}
+				});
+			});
+			await page.route('**/api/appview/v1/profiles/*/mutes', (route) =>
+				route.fulfill({
+					json: {
+						did: 'did:plc:visual-martha',
+						muted: true,
+						blocking: false,
+						blockedBy: false
+					}
+				})
+			);
+			await page.goto('/search/advanced?q=linen');
+			await page.getByRole('button', { name: 'Show results' }).click();
+			await page.getByRole('button', { name: 'Edit filters' }).click();
+			const words = page.getByRole('textbox', {
+				name: 'Keywords and hashtags',
+				exact: true
+			});
+			await words.fill('wool');
+			await expect(page.locator('.member-post')).toHaveCount(0);
+			await page.getByRole('button', { name: 'Back to results' }).click();
+			await page.getByLabel('More post actions', { exact: true }).click();
+			await page
+				.getByRole('button', { name: 'Mute account', exact: true })
+				.click();
+			await expect.poll(() => runs).toBe(2);
+			await expect(page.locator('.member-post')).toHaveCount(0);
+			await expect(words).toBeHidden();
+
+			if (!interrupted) {
+				release();
+				await expect(page.getByText(/^fresh 0\./)).toBeVisible();
+				await expect(words).toBeHidden();
+			}
+			await expect(page.locator('.summary')).toContainText('linen');
+			const nav = page.getByRole('navigation', { name: 'App navigation' });
+			await nav.getByRole('link', { name: 'Home', exact: true }).click();
+			await expect(
+				page.getByRole('heading', { name: 'Home', exact: true })
+			).toBeVisible();
+			if (interrupted) release();
+			await nav.getByRole('link', { name: 'Search', exact: true }).click();
+			await expect(words).toBeHidden();
+			await expect(page.getByText(/^fresh 0\./)).toBeVisible();
+			expect(runs).toBe(interrupted ? 3 : 2);
+		}
+	);
+
+test('advanced search refreshes after a mute on Home', async ({ page }) => {
+	const searches: string[] = [];
+	await page.route('**/api/appview/v1/search/advanced*', (route) => {
+		const params = new URL(route.request().url()).searchParams;
+		searches.push(params.get('criteria')!);
+		const fresh = searches.length > 1;
+		return route.fulfill({
+			json: {
+				items: [
+					networkPosts(
+						fresh ? 'fresh' : 'old',
+						fresh ? 'did:plc:cedar' : undefined
+					)[0].post
+				],
+				cursor: fresh ? undefined : 'stale'
+			}
+		});
+	});
+	let muted = false;
+	await page.route('**/api/appview/v1/feed/timeline*', (route) =>
+		route.fulfill({
+			json: {
+				items: networkPosts(
+					muted ? 'updated' : 'home',
+					muted ? 'did:plc:cedar' : undefined
+				)
+			}
+		})
+	);
+	await page.route('**/api/appview/v1/profiles/*/mutes', (route) => {
+		muted = true;
+		return route.fulfill({
+			json: {
+				did: 'did:plc:visual-martha',
+				muted: true,
+				blocking: false,
+				blockedBy: false
+			}
+		});
+	});
+	await page.goto('/search/advanced?q=linen');
+	await page.getByRole('button', { name: 'Show results' }).click();
+	await page.getByRole('button', { name: 'Edit filters' }).click();
+	const words = page.getByRole('textbox', {
+		name: 'Keywords and hashtags',
+		exact: true
+	});
+	await words.fill('wool');
+	const nav = page.getByRole('navigation', { name: 'App navigation' });
+	await nav.getByRole('link', { name: 'Home', exact: true }).click();
+	await expect(page.getByText(/^home 0\./)).toBeVisible();
+	await page.getByLabel('More post actions', { exact: true }).first().click();
+	await page.getByRole('button', { name: 'Mute account', exact: true }).click();
+	await expect(page.getByText(/^updated 0\./)).toBeVisible();
+	await nav.getByRole('link', { name: 'Search', exact: true }).click();
+	await expect(words).toHaveValue('wool');
+	await expect(page.locator('.member-post')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Back to results' }).click();
+	await expect(page.getByText(/^fresh 0\./)).toBeVisible();
+	await expect(page.getByText(/^old 0\./)).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
+	await expect(page.locator('.summary')).toContainText('linen');
+	expect(searches).toEqual([searches[0], searches[0]]);
+});
+
+test('advanced search keeps posts visible while loading more', async ({
+	page
+}) => {
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.route('**/api/appview/v1/search/advanced*', async (route) => {
+		const cursor = new URL(route.request().url()).searchParams.get('cursor');
+		if (cursor) await gate;
+		return route.fulfill({
+			json: {
+				items: [networkPosts('linen')[cursor ? 1 : 0].post],
+				cursor: cursor ? undefined : 'page-two'
+			}
+		});
+	});
+	await page.goto('/search/advanced?q=linen');
+	await page.getByRole('button', { name: 'Show results' }).click();
+	const more = page.getByRole('button', { name: 'Load more' });
+	await more.click();
+	try {
+		await expect(more).toBeDisabled();
+		await expect(page.getByText(/^linen 0\./)).toBeVisible();
+		await expect(
+			page.getByRole('status', { name: 'Loading content' })
+		).toBeHidden();
+	} finally {
+		release();
+	}
+	await expect(page.locator('.member-post')).toHaveCount(2);
+});
+
+test('clearing a shared advanced search removes cards and pagination on reload', async ({
+	page
+}) => {
+	let runs = 0;
+	await page.route('**/api/appview/v1/search/advanced*', (route) => {
+		runs++;
+		return route.fulfill({
+			json: { items: [networkPosts('linen')[0].post], cursor: 'page-two' }
+		});
+	});
+	const token = Buffer.from(
+		JSON.stringify({ v: 1, keywords: ['linen'] })
+	).toString('base64url');
+	await page.goto('/search/advanced?criteria=' + token);
+	const more = page.getByRole('button', { name: 'Load more' });
+	await expect(page.locator('.member-post')).toHaveCount(1);
+	await expect(more).toBeVisible();
+	await page.getByRole('button', { name: 'Edit filters' }).click();
+	await page.getByRole('button', { name: 'Clear all filters' }).click();
+	await expect(page).toHaveURL(/\/search\/advanced$/);
+	await expect(page.locator('.member-post')).toHaveCount(0);
+	await expect(more).toHaveCount(0);
+	await page.reload();
+	await expect(
+		page.getByRole('button', { name: 'Show results' })
+	).toBeDisabled();
+	expect(runs).toBe(1);
+});

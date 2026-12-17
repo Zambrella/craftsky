@@ -17,7 +17,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = ROOT / "web-client"
-CONFIG = CLIENT / "wrangler.jsonc"
+CONFIG = CLIENT / "wrangler.preview.json"
+OUTPUT = Path(".cloudflare/output/v1/workers/default")
 WORKER = "craftsky-public-app"
 ACCOUNT = "5019e87cb75545b8a7279c42dd92bd90"
 
@@ -109,6 +110,28 @@ def verify(origin: str) -> None:
         print(f"Verified {path}", flush=True)
 
 
+def checked_artifact(config: dict) -> Path:
+    """Wrangler must upload exactly the Worker and assets checked by Playwright."""
+    artifact = CLIENT / OUTPUT
+    entry = OUTPUT / "bundle/index.js"
+    assets = OUTPUT / "assets"
+    if config["main"] != str(entry) or config["assets"]["directory"] != str(assets):
+        raise ValueError("unexpected Worker build paths")
+    if not (CLIENT / entry).is_file() or not (CLIENT / assets / "_app/version.json").is_file():
+        raise ValueError("incomplete Cloudflare Worker build")
+    worker = json.loads((artifact / "worker.config.json").read_text())
+    bindings = {key: {"type": "text", "value": value} for key, value in config["vars"].items()}
+    bindings[config["assets"]["binding"]] = {"type": "assets"}
+    if (worker["name"] != WORKER or worker["manifest"]["mainModule"] != entry.name
+            or worker["compatibilityDate"] != config["compatibility_date"]
+            or worker["compatibilityFlags"] != config["compatibility_flags"]
+            or worker["env"] != bindings):
+        raise ValueError("Worker build does not match preview configuration")
+    if any(artifact.rglob("*.map")):
+        raise ValueError("source maps must remain outside the public artifact")
+    return artifact
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -135,14 +158,12 @@ def main() -> int:
     subprocess.run(["just", "web-client-check"], cwd=ROOT, env=env, check=True)
     if release_commit(args.tag) != commit:
         raise ValueError("release changed during checks; upload again")
-    artifact = CLIENT / ".svelte-kit/cloudflare"
-    if list(artifact.rglob("*.map")):
-        raise ValueError("source maps must remain outside the public artifact")
-    files = {p.relative_to(artifact).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-             for p in sorted(artifact.rglob("*")) if p.is_file()}
     release = json.loads((CLIENT / ".sentry-artifacts/release.json").read_text())["release"]
     if release != expected_release:
         raise ValueError("build release metadata does not match the tagged version/commit")
+    artifact = checked_artifact(config)
+    files = {p.relative_to(artifact).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+             for p in sorted(artifact.rglob("*")) if p.is_file()}
     # The alias is stable so AppView can allow exactly one preview callback origin.
     # The immutable version URL remains the review/promotion identity.
     with tempfile.TemporaryDirectory(prefix="craftsky-web-client-") as temporary:

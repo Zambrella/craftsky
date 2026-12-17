@@ -154,7 +154,8 @@
 				warning = 'Video could not be loaded. Please try again.';
 			}
 		}}
-		>{#if native}<source
+	>
+		{#if native}<source
 				src={safeLink(video.playlist)}
 				type="application/vnd.apple.mpegurl"
 			/>{/if}{#each captions as caption}<track
@@ -162,28 +163,32 @@
 				src={caption.url}
 				srclang={caption.lang}
 				label={caption.lang}
-			/>{/each}</video
-	>
+			/>{/each}
+	</video>
 	<button
 		class="video-toggle"
 		aria-label={playing ? 'Pause video' : 'Play video'}
 		disabled={loading && !native && !ready}
 		onclick={togglePlayback}
-		>{#if !playing && !loading}<span class="play-label">Play video</span
-			>{/if}</button
 	>
+		{#if !playing && !loading}<span class="play-label">Play video</span>{/if}
+	</button>
 	{#if loading}<span
 			class="video-loader"
 			role="status"
-			aria-label="Loading video"><span class="spinner"></span></span
-		>{/if}
+			aria-label="Loading video"
+		>
+			<span class="spinner"></span>
+		</span>{/if}
 </div>
 {#if warning}<p role="status">
 		{warning}
 		{#if safeLink(video.playlist)}<a
 				href={safeLink(video.playlist)}
-				rel="noreferrer">Open video</a
-			>{/if}
+				rel="noreferrer"
+			>
+				Open video
+			</a>{/if}
 	</p>{/if}
 
 <style>

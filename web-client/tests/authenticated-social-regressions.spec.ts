@@ -235,91 +235,30 @@ test('a late mutation response cannot restore a post hidden by a newer refresh',
 		page.getByRole('navigation', { name: 'Post actions' })
 	).toHaveCount(0);
 });
-test('craft filters support multiple selections, repeated wire values and URL restoration', async ({
+test('shared advanced search restores multiple filters without changing Home', async ({
 	page
 }) => {
-	const requests: URL[] = [];
-	await page.route('**/api/appview/v1/projects*', (route) => {
-		requests.push(new URL(route.request().url()));
-		return route.fulfill({ json: { items: [] } });
-	});
-	await page.goto('/feed?craft=knitting');
-	await page.getByRole('button', { name: /^Filter projects/ }).click();
+	const criteria = {
+		v: 1,
+		postType: 'projects',
+		crafts: ['social.craftsky.feed.defs#knitting'],
+		keywords: ['linen', 'dress']
+	};
+	const token = Buffer.from(JSON.stringify(criteria)).toString('base64url');
+	await page.route('**/api/appview/v1/search/advanced*', (route) =>
+		route.fulfill({ json: { items: [] } })
+	);
+	await page.goto('/search/advanced?criteria=' + token);
+	await page.getByRole('button', { name: 'Edit filters' }).click();
 	await expect(
-		page.getByRole('region', { name: 'Filter Knitting projects', exact: true })
+		page.getByRole('textbox', { name: 'Keywords and hashtags', exact: true })
+	).toHaveValue('linen dress');
+	await expect(
+		page.getByRole('combobox', { name: 'Post type', exact: true })
+	).toHaveValue('Projects');
+	await expect(
+		page.getByRole('searchbox', { name: 'Project type', exact: true })
 	).toBeVisible();
-	await page
-		.getByRole('searchbox', { name: 'Pattern difficulty', exact: true })
-		.click();
-	await expect(
-		page
-			.getByRole('group', { name: 'Pattern difficulty options', exact: true })
-			.getByRole('checkbox', { name: 'Intermediate', exact: true })
-	).toHaveCount(1);
-	await page.keyboard.press('Escape');
-	await page
-		.getByRole('searchbox', { name: 'Project type', exact: true })
-		.click();
-	await page
-		.getByRole('group', { name: 'Project type options', exact: true })
-		.getByRole('checkbox', { name: 'Garment', exact: true })
-		.click();
-	await page
-		.getByRole('searchbox', { name: 'Project type', exact: true })
-		.click();
-	await page
-		.getByRole('group', { name: 'Project type options', exact: true })
-		.getByRole('checkbox', { name: 'Accessory', exact: true })
-		.click();
-	await page
-		.getByRole('searchbox', { name: 'Knitting method', exact: true })
-		.click();
-	await page
-		.getByRole('group', { name: 'Knitting method options', exact: true })
-		.getByRole('checkbox', { name: 'Hand', exact: true })
-		.click();
-	await page
-		.getByRole('searchbox', { name: 'Knitting method', exact: true })
-		.click();
-	await page
-		.getByRole('group', { name: 'Knitting method options', exact: true })
-		.getByRole('checkbox', { name: 'Machine', exact: true })
-		.click();
-	await page
-		.getByRole('button', { name: 'Apply filters', exact: true })
-		.click();
-	await expect.poll(() => requests.length).toBe(2);
-	const query = requests[1].searchParams;
-	expect(query.getAll('knittingMethod').sort()).toEqual([
-		'social.craftsky.project.knitting.defs#hand',
-		'social.craftsky.project.knitting.defs#machine'
-	]);
-	expect(query.getAll('projectItem').sort()).toEqual([
-		'social.craftsky.project.defs#accessory',
-		'social.craftsky.project.defs#garment'
-	]);
-	expect(query.has('status')).toBe(false);
-	expect(query.has('selfDrafted')).toBe(false);
-	expect(query.getAll('craftType')).toEqual([
-		'social.craftsky.feed.defs#knitting'
-	]);
-	await page.getByRole('button', { name: /^Filter projects/ }).click();
-	await expect(
-		page.getByRole('region', { name: 'Filter Knitting projects', exact: true })
-	).toBeVisible();
-	await page
-		.getByRole('searchbox', { name: 'Knitting method', exact: true })
-		.click();
-	await expect(
-		page
-			.getByRole('group', { name: 'Knitting method options', exact: true })
-			.getByRole('checkbox', { name: 'Hand', exact: true })
-	).toBeChecked();
-	await expect(
-		page
-			.getByRole('group', { name: 'Knitting method options', exact: true })
-			.getByRole('checkbox', { name: 'Machine', exact: true })
-	).toBeChecked();
 });
 test('pin controls use the actual slot state and exclude replies', async ({
 	page

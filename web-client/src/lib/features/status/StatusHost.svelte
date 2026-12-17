@@ -178,19 +178,20 @@
 						Estimated return: {new Date(
 							status.maintenance.estimatedRecoveryAt
 						).toLocaleString()}
-					</p>{/if}<button onclick={refresh}>Check again</button
-				>{:else if update}<h1 id="service-title">
+					</p>{/if}<button onclick={refresh}>
+					Check again
+				</button>{:else if update}<h1 id="service-title">
 					A new version of CraftSky is ready
 				</h1>
 				<p>Reload to continue with the latest version.</p>
-				<button class="button" onclick={() => location.reload()}
-					>Reload CraftSky</button
-				>{:else if message}<h1 id="service-title">{message.title}</h1>
+				<button class="button" onclick={() => location.reload()}>
+					Reload CraftSky
+				</button>{:else if message}<h1 id="service-title">{message.title}</h1>
 				{#if message.imageUrl}<img src={message.imageUrl} alt="" />{/if}
 				<p class="prose">{message.description}</p>
-				{#if message.cta}<button class="button" onclick={activate}
-						>{message.cta.text}</button
-					>{/if}<button onclick={dismiss}>Dismiss</button>{/if}
+				{#if message.cta}<button class="button" onclick={activate}>
+						{message.cta.text}
+					</button>{/if}<button onclick={dismiss}>Dismiss</button>{/if}
 		</div>
 	</div>{/if}
 

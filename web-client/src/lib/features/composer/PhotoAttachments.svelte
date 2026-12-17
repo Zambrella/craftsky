@@ -135,8 +135,10 @@
 	<div class="photos-heading">
 		<h2>
 			{images.length ? 'Photos' : 'Media'}{#if required}<small
-					class="required-note">required</small
-				>{/if}
+					class="required-note"
+				>
+					required
+				</small>{/if}
 		</h2>
 		{#if images.length}
 			<p class="described">
@@ -163,27 +165,28 @@
 							event.stopPropagation();
 						}
 					}}
-					><span class="add-icon"><Icon name="plus" size={34} /></span><span
-						><strong>Add photos or a video</strong><small
-							>Choose up to {maxImages} photos or a video, or drag and drop.</small
-						></span
-					></summary
 				>
+					<span class="add-icon"><Icon name="plus" size={34} /></span><span>
+						<strong>Add photos or a video</strong><small>
+							Choose up to {maxImages} photos or a video, or drag and drop.
+						</small>
+					</span>
+				</summary>
 				<div class="menu-items">
-					<button type="button" {disabled} onclick={() => photoInput?.click()}
-						><Icon name="image" /><span
-							>Choose photos<small
-								>Up to {maxImages - images.length} photos · 40 MB each</small
-							></span
-						></button
-					>
-					<button type="button" {disabled} onclick={() => videoInput?.click()}
-						><Icon name="video" /><span
-							>Choose a video<small
-								>MP4 or MOV · up to 10 minutes · 300 MB</small
-							></span
-						></button
-					>
+					<button type="button" {disabled} onclick={() => photoInput?.click()}>
+						<Icon name="image" /><span>
+							Choose photos<small>
+								Up to {maxImages - images.length} photos · 40 MB each
+							</small>
+						</span>
+					</button>
+					<button type="button" {disabled} onclick={() => videoInput?.click()}>
+						<Icon name="video" /><span>
+							Choose a video<small>
+								MP4 or MOV · up to 10 minutes · 300 MB
+							</small>
+						</span>
+					</button>
 				</div>
 			</details>
 			<input
@@ -213,18 +216,19 @@
 			/>
 		{:else}<label class="photo-picker" use:fileDrop>
 				<span class="add-icon"><Icon name="plus" size={34} /></span>
-				<span
-					><strong>{images.length ? 'Add another photo' : 'Add a photo'}</strong
-					>{#if images.length}<small
-							>Up to {maxImages - images.length} more</small
-						>{:else if maxImages > 1}<small
-							>Choose up to {maxImages} photos</small
-						>{/if}<span class="drop-hint"
-						>{maxImages === 1
+				<span>
+					<strong>
+						{images.length ? 'Add another photo' : 'Add a photo'}
+					</strong>{#if images.length}<small>
+							Up to {maxImages - images.length} more
+						</small>{:else if maxImages > 1}<small>
+							Choose up to {maxImages} photos
+						</small>{/if}<span class="drop-hint">
+						{maxImages === 1
 							? 'Or drag and drop a photo here'
-							: 'Or drag and drop photos here'}</span
-					></span
-				>
+							: 'Or drag and drop photos here'}
+					</span>
+				</span>
 				<input
 					type="file"
 					aria-label="Add images"
@@ -240,24 +244,22 @@
 {/snippet}
 {#if images.length}
 	<button type="button" class="photo-summary" {disabled} onclick={show}>
-		<span class="summary-title"
-			>{maxImages === 1 ? 'Photo' : 'Photos'}<Icon name="edit" /></span
-		>
-		<span class="thumbnails"
-			>{#each images as media (media.id)}<PhotoThumbnail {media} />{/each}</span
-		>
-		<span
-			>{maxImages === 1
+		<span class="summary-title">
+			{maxImages === 1 ? 'Photo' : 'Photos'}<Icon name="edit" />
+		</span>
+		<span class="thumbnails">
+			{#each images as media (media.id)}<PhotoThumbnail {media} />{/each}
+		</span>
+		<span>
+			{maxImages === 1
 				? 'Edit photo, remove it or add alt text'
-				: 'Reorder photos, remove them or add alt text'}</span
-		><small>{described} / {images.length} described</small>
+				: 'Reorder photos, remove them or add alt text'}
+		</span><small>{described} / {images.length} described</small>
 	</button>
 	<div class="clear-photos">
-		<button type="button" {disabled} onclick={() => onchange([])}
-			><Icon name="trash" />{maxImages === 1
-				? 'Clear photo'
-				: 'Clear photos'}</button
-		>
+		<button type="button" {disabled} onclick={() => onchange([])}>
+			<Icon name="trash" />{maxImages === 1 ? 'Clear photo' : 'Clear photos'}
+		</button>
 	</div>
 {:else}
 	{@render header()}{@render picker(canAddVideo)}
@@ -285,8 +287,10 @@
 				type="button"
 				aria-label={backLabel}
 				disabled={disabled || editing.length > 0}
-				onclick={close}><Icon name="back" /></button
+				onclick={close}
 			>
+				<Icon name="back" />
+			</button>
 			<h2>Photo details</h2>
 		</header>
 		<div class="photo-page-scroll">

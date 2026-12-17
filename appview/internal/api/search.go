@@ -373,8 +373,28 @@ func SearchProjectsHandler(
 	logger *slog.Logger,
 	preferenceReaders ...LanguagePreferenceReader,
 ) http.Handler {
+	return projectSearchHandler(ParseProjectSearchRequest, store, resolver, logger, preferenceReaders...)
+}
+
+func AdvancedSearchHandler(
+	store projectSearchHandlerStore,
+	resolver HandleResolver,
+	logger *slog.Logger,
+	preferenceReaders ...LanguagePreferenceReader,
+) http.Handler {
+	return projectSearchHandler(parseAdvancedRequest, store, resolver, logger, preferenceReaders...)
+}
+
+func projectSearchHandler(
+	parse func(*http.Request) (ProjectSearchRequest, error),
+	store projectSearchHandlerStore,
+	resolver HandleResolver,
+	logger *slog.Logger,
+	preferenceReaders ...LanguagePreferenceReader,
+) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		req, err := ParseProjectSearchRequest(r)
+		w.Header().Set("Cache-Control", "private, no-store")
+		req, err := parse(r)
 		if err != nil {
 			code := "validation_error"
 			message := "invalid project search query"

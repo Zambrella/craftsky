@@ -10,7 +10,7 @@ Configuration has one owner per setting:
 | Development integration credentials | Ignored `appview/config/.env.secrets.local`; `appview/config/.env.local` can override it |
 | Production credentials | Render service secret variables and secret files |
 | Flutter public build settings | `app/config/.env.*.local`; only local profiles are inherited |
-| Svelte public build settings | `web-client/config/.env.<mode>.local`; Worker runtime settings in `web-client/wrangler.jsonc` |
+| Svelte public build settings | `web-client/config/.env.<mode>.local`; Worker runtime settings in `web-client/wrangler.preview.json` |
 | Deployment credentials | Operator credential store / environment, never client build inputs |
 
 ## Local setup and worktrees

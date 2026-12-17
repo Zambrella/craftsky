@@ -39,8 +39,10 @@
 			{href}
 			target="_blank"
 			rel="ugc nofollow noopener noreferrer"
-			onclick={confirmExternalLink}>{@render copy()}</a
+			onclick={confirmExternalLink}
 		>
+			{@render copy()}
+		</a>
 	{:else}<div class="product-link">{@render copy()}</div>{/if}
 </article>
 

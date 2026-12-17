@@ -12,6 +12,10 @@ import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 
+final class ComposerImageUploadTimeout extends TimeoutException {
+  new(super.message, super.duration);
+}
+
 typedef PreparedImageUpload = Future<UploadedImageBlob> Function({
   required List<int> bytes,
   required String mimeType,
@@ -113,7 +117,7 @@ final class ComposerMediaUploader {
               transferBudget,
               onTimeout: () {
                 cancelToken.cancel('image transfer timed out');
-                throw TimeoutException(
+                throw ComposerImageUploadTimeout(
                   'image transfer timed out',
                   transferBudget,
                 );
@@ -170,7 +174,7 @@ final class ComposerMediaUploader {
               transferBudget,
               onTimeout: () {
                 cancelToken.cancel('preview thumbnail transfer timed out');
-                throw TimeoutException(
+                throw ComposerImageUploadTimeout(
                   'preview thumbnail transfer timed out',
                   transferBudget,
                 );

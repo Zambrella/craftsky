@@ -27,10 +27,9 @@ type Entry struct {
 	Concept      string            `json:"concept"`
 }
 type Catalog struct {
-	Version           int        `json:"version"`
-	ReleasePhase      int        `json:"releasePhase"`
-	EquivalenceGroups [][]string `json:"equivalenceGroups"`
-	Entries           []Entry    `json:"entries"`
+	Version      int     `json:"version"`
+	ReleasePhase int     `json:"releasePhase"`
+	Entries      []Entry `json:"entries"`
 }
 
 var Current = func() Catalog {

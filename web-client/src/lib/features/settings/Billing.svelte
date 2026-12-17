@@ -414,9 +414,12 @@
 				A purchase is still pending for this account. Finish or cancel it before
 				choosing a plan.
 			</p>
-			<button disabled={work.busy || cancelingCheckout} onclick={cancelCheckout}
-				>{cancelingCheckout ? 'Canceling…' : 'Cancel pending purchase'}</button
+			<button
+				disabled={work.busy || cancelingCheckout}
+				onclick={cancelCheckout}
 			>
+				{cancelingCheckout ? 'Canceling…' : 'Cancel pending purchase'}
+			</button>
 		</div>
 	{/if}
 	{#if subscriptionNeedsRefresh(billing)}
@@ -452,11 +455,13 @@
 			aria-label={`CraftSky ${title(tier)}`}
 		>
 			<div class="tier-heading">
-				<span class="tier-icon"
-					>{#if tier === 'plus'}<PlusTierIcon />{:else}<span
-							class="business-plan-icon"><Icon name="business" /></span
-						>{/if}</span
-				>
+				<span class="tier-icon">
+					{#if tier === 'plus'}<PlusTierIcon />{:else}<span
+							class="business-plan-icon"
+						>
+							<Icon name="business" />
+						</span>{/if}
+				</span>
 				<div>
 					<h2>{title(tier)}</h2>
 					<p class="tier-price">
@@ -471,9 +476,9 @@
 						</p>{/if}
 				</div>
 				{#if isActive || status === 'active'}
-					<span class="tier-active-label" data-subscription-status={tier}
-						>Active</span
-					>
+					<span class="tier-active-label" data-subscription-status={tier}>
+						Active
+					</span>
 				{/if}
 			</div>
 			<p class="tier-benefits">
@@ -518,12 +523,13 @@
 						: `View ${title(tier)} details`}
 					disabled={work.busy}
 					onclick={() => purchase(tier)}
-					>{purchasingTier === tier
+				>
+					{purchasingTier === tier
 						? 'Opening checkout…'
 						: promotionalGrants.length
 							? `Subscribe to ${title(tier)}`
-							: 'View details'}</button
-				>
+							: 'View details'}
+				</button>
 			{/if}
 		</section>
 	{/each}

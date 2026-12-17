@@ -206,6 +206,36 @@ Future<void> _doubleTap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('regular post shows only its own crafts below the author', (
+    tester,
+  ) async {
+    final post = PostMapper.fromMap({
+      ..._post().toMap(),
+      'crafts': [
+        {'craftType': 'social.craftsky.feed.defs#sewing'},
+        {'craftType': 'social.craftsky.feed.defs#crochet'},
+      ],
+    });
+    await _pump(tester, PostCard(post: post));
+    await tester.pumpAndSettle();
+    final badges = find.byType(CraftBadges);
+    expect(
+      find.descendant(of: badges, matching: find.text('Sewing')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: badges, matching: find.text('Crochet')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(badges).dy,
+      greaterThan(tester.getBottomLeft(find.byType(RelativeTimeText).first).dy),
+    );
+    await _pump(tester, PostCard(post: _post()));
+    await tester.pumpAndSettle();
+    expect(badges, findsNothing);
+  });
+
   testWidgets('compact card date keeps the year on the same line', (
     tester,
   ) async {
@@ -641,7 +671,7 @@ void main() {
         tester,
         PostCard(post: _post(), allowProfilePinAction: true),
         loadPinTier: () => loads++ == 0
-            ? Future.value(SubscriptionTier.plus)
+            ? Future.syncValue(SubscriptionTier.plus)
             : refreshedTier.future,
         overrides: [
           authSessionProvider.overrideWith(

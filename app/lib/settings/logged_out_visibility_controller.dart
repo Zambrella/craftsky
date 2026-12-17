@@ -92,7 +92,6 @@ final class LoggedOutVisibilityController extends ChangeNotifier {
   }
 
   // Matches the SwitchListTile onChanged callback.
-  // ignore: avoid_positional_boolean_parameters
   Future<void> setHidden(bool hidden) async {
     if (busy || pending != null || value == null || !_current) return;
     pending = VisibilityIntent(

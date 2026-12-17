@@ -2063,6 +2063,8 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           hintText: l10n.projectComposerPatternUrlHint,
           keyboardType: TextInputType.url,
           textFieldKey: const Key('pattern-url-input'),
+          autovalidateMode: AutovalidateMode.always,
+          validator: (value) => patternLinkError(l10n, value),
         ),
         SizedBox(height: spacing.sp4),
         CraftskyFormBuilderDropdownField<String>(
@@ -2259,6 +2261,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
               empty: patternCopy.description,
               l10n: l10n,
             ),
+            errorText: _invalidPatternLinkMessage(l10n),
             enabled: controlsEnabled,
             onTap: _openPatternDetails,
           ),
@@ -2523,6 +2526,17 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
     }
   }
 
+  String? _invalidPatternLinkMessage(AppLocalizations l10n) {
+    final urls = [
+      _detailFormValues[ProjectComposerFields.patternUrl] as String?,
+      for (final pattern in _patternEntries.skip(1)) pattern.url,
+    ];
+    final index = urls.indexWhere((url) => patternLinkError(l10n, url) != null);
+    return index < 0
+        ? null
+        : l10n.projectComposerPatternLinkInvalidAt(index + 1);
+  }
+
   Future<void> _submitProject({required String trimmedBody}) async {
     final submissionOwner = ref
         .read(sessionRegistryProvider)
@@ -2533,6 +2547,12 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
     if (_checkingSource ||
         _isCheckingBluesky ||
         (authoringOwner != null && authoringOwner != submissionOwner)) {
+      return;
+    }
+    final linkError = _invalidPatternLinkMessage(AppLocalizations.of(context));
+    if (linkError != null) {
+      context.showError(linkError);
+      await _openPatternDetails();
       return;
     }
     if (widget.scheduledPost == null && _projectUpdateSource != null) {
@@ -2944,7 +2964,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       onRunningChanged: ({required running}) {
         if (mounted) setState(() => _isSubmitting = running);
       },
-      onFailure: (_) {
+      onFailure: (failure) {
         if (_origin.draft?.instagramPublication != null) return;
         if (mounted &&
             (widget.publishedEdit == null ||
@@ -2991,7 +3011,9 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                   ),
                 );
           context.showError(
-            unresolved
+            failure.imageUploadTimedOut
+                ? l10n.postImageUploadTimeout
+                : unresolved
                 ? l10n.postEditUnresolved
                 : unavailable
                 ? l10n.postEditUnavailable

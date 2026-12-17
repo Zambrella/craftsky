@@ -72,23 +72,26 @@
 				type="button"
 				aria-label="Cancel report"
 				disabled={busy}
-				onclick={close}><Icon name="close" /></button
+				onclick={close}
 			>
+				<Icon name="close" />
+			</button>
 			<h2 id="report-title">Report {subject}</h2>
-			{#if group === 'intellectualProperty'}<a class="submit" href={copyright}
-					>Email moderation</a
-				>{:else}<button
+			{#if group === 'intellectualProperty'}<a class="submit" href={copyright}>
+					Email moderation
+				</a>{:else}<button
 					class="submit"
 					aria-label="Submit report"
 					disabled={busy || !reason || !!onRetry}
-					>{busy ? 'Submitting…' : 'Submit'}</button
-				>{/if}
+				>
+					{busy ? 'Submitting…' : 'Submit'}
+				</button>{/if}
 		</header>
 		<div class="report-content">
 			{#if !group}<fieldset>
 					<legend>What is the concern about?</legend>
-					{#each catalogue.groups as option}<label class="radio-row"
-							><input
+					{#each catalogue.groups as option}<label class="radio-row">
+							<input
 								type="radio"
 								name="category"
 								value={option.value}
@@ -97,8 +100,8 @@
 									group = option.value;
 									reason = '';
 								}}
-							/><span>{option.label}</span></label
-						>{/each}
+							/><span>{option.label}</span>
+						</label>{/each}
 				</fieldset>{:else}<fieldset>
 					<legend>Reason</legend><button
 						class="change-category"
@@ -107,19 +110,22 @@
 						onclick={() => {
 							group = '';
 							reason = '';
-						}}>Change category</button
+						}}
 					>
+						Change category
+					</button>
 					{#if group !== 'intellectualProperty'}{#each choices as option}<label
 								class="radio-row"
-								><input
+							>
+								<input
 									type="radio"
 									name="reason"
 									value={option.value}
 									bind:group={reason}
 									disabled={busy}
 									required
-								/><span>{option.label}</span></label
-							>{/each}{/if}
+								/><span>{option.label}</span>
+							</label>{/each}{/if}
 				</fieldset>
 				{#if group === 'childSafety'}<p class="guidance">
 						Identify where the concern is. Do not download, attach, forward or
@@ -133,18 +139,18 @@
 						first. CraftSky is not an emergency service, but you can still send
 						this report.
 					</p>{/if}
-				{#if group !== 'intellectualProperty'}<label class="details-label"
-						>Details<textarea
+				{#if group !== 'intellectualProperty'}<label class="details-label">
+						Details<textarea
 							spellcheck="true"
 							name="details"
 							bind:value={details}
 							maxlength="1000"
 							rows="4"
-							disabled={busy}></textarea></label
-					>
+							disabled={busy}></textarea>
+					</label>
 					<p class="details-count">{details.length}/1000</p>
-					{#if showContactEmail}<label class="details-label"
-							>Contact email (optional)
+					{#if showContactEmail}<label class="details-label">
+							Contact email (optional)
 							<input
 								name="contactEmail"
 								type="email"
@@ -163,8 +169,10 @@
 			{#if onRetry}<button
 					type="button"
 					disabled={busy}
-					onclick={() => onRetry?.()}>Retry the same action</button
-				>{/if}
+					onclick={() => onRetry?.()}
+				>
+					Retry the same action
+				</button>{/if}
 		</div>
 	</form>
 </dialog>

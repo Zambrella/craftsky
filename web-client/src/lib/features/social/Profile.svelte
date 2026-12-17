@@ -425,8 +425,10 @@
 					event.preventDefault();
 					history.back();
 				}
-			}}><Icon name="back" /></a
+			}}
 		>
+			<Icon name="back" />
+		</a>
 	</div>{/if}
 <svelte:window onscroll={updateHeader} />
 {#if profile && headerCollapsed}<div class="profile-compact-header">
@@ -438,8 +440,9 @@
 					class="avatar-trigger"
 					aria-label="View profile picture"
 					onclick={() => (avatarOpen = true)}
-					><Avatar author={profile} /></button
-				>{:else}<Avatar author={profile} />{/if}<CompactIdentity
+				>
+					<Avatar author={profile} />
+				</button>{:else}<Avatar author={profile} />{/if}<CompactIdentity
 				author={profile}
 			/>
 		</div>
@@ -464,8 +467,9 @@
 					class="avatar-trigger"
 					aria-label="View profile picture"
 					onclick={() => (avatarOpen = true)}
-					><Avatar author={profile} large /></button
-				>{:else}
+				>
+					<Avatar author={profile} large />
+				</button>{:else}
 				<Avatar
 					author={{
 						did: profile.did,
@@ -481,11 +485,12 @@
 						role="img"
 						aria-label="Business"
 						title="Business"
-						><BusinessIdentityIcon
+					>
+						<BusinessIdentityIcon
 							size={24}
 							customisation={profile.customisation}
-						/></span
-					>{/if}
+						/>
+					</span>{/if}
 				{profile.displayName ||
 					(profile.handle ? '@' + profile.handle : 'Account unavailable')}
 			</h1>
@@ -517,19 +522,19 @@
 						aria-label="Profile summary"
 					>
 						{#if profile.isCraftskyProfile && profile.createdAt}<div>
-								<Icon name="calendar" size={20} /><strong
-									>{joinedAge(profile.createdAt)}</strong
-								><span>Joined</span>
+								<Icon name="calendar" size={20} /><strong>
+									{joinedAge(profile.createdAt)}
+								</strong><span>Joined</span>
 							</div>{/if}
 						{#if displayedStats?.postsLast7Days !== undefined}<div>
-								<Icon name="edit" size={20} /><strong
-									>{displayedStats?.postsLast7Days} posts</strong
-								><span>Last 7 days</span>
+								<Icon name="edit" size={20} /><strong>
+									{displayedStats?.postsLast7Days} posts
+								</strong><span>Last 7 days</span>
 							</div>{/if}
 						{#if displayedStats?.projectCount !== undefined}<div>
-								<Icon name="drafts" size={20} /><strong
-									>{displayedStats?.projectCount}</strong
-								><span>Projects</span>
+								<Icon name="drafts" size={20} /><strong>
+									{displayedStats?.projectCount}
+								</strong><span>Projects</span>
 							</div>{/if}
 					</div>{/if}{/if}
 			<div
@@ -539,12 +544,16 @@
 			>
 				{#if profile.did === session?.did}<a
 						class="secondary-button"
-						href="/profile/edit"><Icon name="edit" />Edit profile</a
-					><a
+						href="/profile/edit"
+					>
+						<Icon name="edit" />Edit profile
+					</a><a
 						class="icon-button settings-action"
 						href="/settings"
-						aria-label="Settings"><Icon name="settings" /></a
+						aria-label="Settings"
 					>
+						<Icon name="settings" />
+					</a>
 				{:else}{#if !profile.blocking && !profile.blockedBy}<button
 							class="button"
 							class:following={profile.viewerIsFollowing}
@@ -554,25 +563,28 @@
 								!!followWork.retry}
 							aria-busy={followWork.busy}
 							onclick={follow}
-							>{#if followWork.busy}<span
+						>
+							{#if followWork.busy}<span
 									class="follow-spinner"
 									aria-hidden="true"
-								></span>{/if}{profile.viewerIsFollowing
-								? 'Unfollow'
-								: 'Follow'}</button
-						><a
+								></span>{/if}{profile.viewerIsFollowing ? 'Unfollow' : 'Follow'}
+						</button><a
 							class="icon-button message-action"
 							href={'/messages/new?did=' + encodeURIComponent(profile.did)}
-							aria-label="Message"><Icon name="messages" /></a
-						>{:else if profile.blocking}<button
+							aria-label="Message"
+						>
+							<Icon name="messages" />
+						</a>{:else if profile.blocking}<button
 							class="secondary-button"
 							disabled={work.busy}
-							onclick={() => relationship('block')}>Unblock</button
-						>{/if}{/if}
+							onclick={() => relationship('block')}
+						>
+							Unblock
+						</button>{/if}{/if}
 				<details class="profile-menu" use:contextMenu>
-					<summary class="icon-button" aria-label="More profile actions"
-						><Icon name="more" /></summary
-					>
+					<summary class="icon-button" aria-label="More profile actions">
+						<Icon name="more" />
+					</summary>
 					<button
 						class="menu-backdrop"
 						tabindex="-1"
@@ -591,8 +603,10 @@
 											.closest('details')
 											?.querySelector('summary') ?? undefined;
 									shareCard = profile;
-								}}><Icon name="shareCard" />Share card</button
+								}}
 							>
+								<Icon name="shareCard" />Share card
+							</button>
 						{/if}
 
 						<button
@@ -607,15 +621,19 @@
 										),
 									undefined,
 									'Link copied.'
-								)}><Icon name="link" />Copy link</button
+								)}
 						>
+							<Icon name="link" />Copy link
+						</button>
 						<a
 							href={'/messages/new?link=' +
 								encodeURIComponent(
 									'https://app.craftsky.social/profiles/' +
 										encodeURIComponent(profile.did)
-								)}><Icon name="send" />Send via chat</a
+								)}
 						>
+							<Icon name="send" />Send via chat
+						</a>
 						{#if profile.did !== session?.did}<button
 								data-public-action
 								onclick={() => {
@@ -627,20 +645,26 @@
 											? navigator.share({ url })
 											: navigator.clipboard.writeText(url)
 									);
-								}}><Icon name="share" />Share</button
+								}}
 							>
+								<Icon name="share" />Share
+							</button>
 							{#if !guest && !profile.blocking && !profile.blockedBy}
 								<div class="profile-menu-divider"></div>
 								<a
 									href={'/profiles/' +
 										encodeURIComponent(profile.did) +
-										'/followers'}><Icon name="profile" />Followers</a
+										'/followers'}
 								>
+									<Icon name="profile" />Followers
+								</a>
 								<a
 									href={'/profiles/' +
 										encodeURIComponent(profile.did) +
-										'/following'}><Icon name="profile" />Following</a
+										'/following'}
 								>
+									<Icon name="profile" />Following
+								</a>
 							{/if}
 							<div class="profile-menu-divider"></div>
 							{#if !profile.blocking && !profile.blockedBy}<button
@@ -649,20 +673,22 @@
 										!!work.retry ||
 										!!followWork.retry}
 									onclick={() => relationship('mute')}
-									><Icon name="mute" />{profile.muted
+								>
+									<Icon name="mute" />{profile.muted
 										? 'Unmute account'
-										: 'Mute account'}</button
-								>{/if}<button
+										: 'Mute account'}
+								</button>{/if}<button
 								class="destructive"
 								disabled={work.busy ||
 									followWork.busy ||
 									!!work.retry ||
 									!!followWork.retry}
 								onclick={() => relationship('block')}
-								><Icon name="block" />{profile.blocking
+							>
+								<Icon name="block" />{profile.blocking
 									? 'Unblock account'
-									: 'Block account'}</button
-							><button
+									: 'Block account'}
+							</button><button
 								data-public-action
 								disabled={work.busy ||
 									followWork.busy ||
@@ -671,8 +697,10 @@
 								onclick={() => {
 									reportLink = undefined;
 									reportOpen = true;
-								}}><Icon name="flag" />Report profile</button
-							>{#each profile.links || [] as link}{#if safeLink(link.url)}<button
+								}}
+							>
+								<Icon name="flag" />Report profile
+							</button>{#each profile.links || [] as link}{#if safeLink(link.url)}<button
 										disabled={work.busy ||
 											followWork.busy ||
 											!!work.retry ||
@@ -681,17 +709,18 @@
 											reportLink = link.uri.split('/').pop();
 											reportOpen = true;
 										}}
-										><Icon name="flag" />Report link {link.title ||
-											link.url}</button
-									>{/if}{/each}{/if}
+									>
+										<Icon name="flag" />Report link {link.title || link.url}
+									</button>{/if}{/each}{/if}
 					</div>
 				</details>
 			</div>
 			{#if !guest && profile.did !== session?.did && profile.mutualFollowerCount}<a
 					class="mutual-link"
 					href={'/profiles/' + encodeURIComponent(id) + '/mutual-followers'}
-					><Icon name="profile" size={18} />{profile.mutualFollowerCount} mutual followers</a
-				>{/if}
+				>
+					<Icon name="profile" size={18} />{profile.mutualFollowerCount} mutual followers
+				</a>{/if}
 			{#if !profile.moderation || reveal}{#if profile.description}<p
 						class="profile-bio prose"
 					>
@@ -704,12 +733,13 @@
 									target="_blank"
 									rel="ugc nofollow noopener noreferrer"
 									onclick={confirmExternalLink}
-									><ProfileLinkIcon url={link.icon} />{link.title ||
+								>
+									<ProfileLinkIcon url={link.icon} />{link.title ||
 										new URL(link.url).hostname}<Icon
 										name="external"
 										size={16}
-									/></a
-								>
+									/>
+								</a>
 							</li>{/if}{/each}
 				</ul>
 			{/if}
@@ -738,8 +768,10 @@
 			{#each tabs as item}<a
 					href={'?tab=' + item}
 					data-sveltekit-reset="false"
-					aria-current={tab === item ? 'page' : undefined}>{tabLabel(item)}</a
-				>{/each}
+					aria-current={tab === item ? 'page' : undefined}
+				>
+					{tabLabel(item)}
+				</a>{/each}
 		</nav>
 		<div class="profile-content">
 			<Status
@@ -769,10 +801,13 @@
 								? 'Add featured products to help visitors find your work.'
 								: 'No featured products yet.'}
 							icon="business"
-							>{#snippet actions()}{#if profile?.did === session?.did}<a
-										href="/settings/products">Manage products</a
-									>{/if}{/snippet}</EmptyState
-						>{/each}
+						>
+							{#snippet actions()}{#if profile?.did === session?.did}<a
+										href="/settings/products"
+									>
+										Manage products
+									</a>{/if}{/snippet}
+						</EmptyState>{/each}
 				</section>
 			{:else if tab === 'events'}<section class="events-list">
 					{#each events as event}<BusinessEventCard
@@ -783,10 +818,13 @@
 									? 'Add an event appearance to share what’s coming up.'
 									: 'No upcoming events yet.'}
 								icon="calendar"
-								>{#snippet actions()}{#if profile?.did === session?.did}<a
-											href="/settings/events">Manage events</a
-										>{/if}{/snippet}</EmptyState
-							>{/if}{/each}
+							>
+								{#snippet actions()}{#if profile?.did === session?.did}<a
+											href="/settings/events"
+										>
+											Manage events
+										</a>{/if}{/snippet}
+							</EmptyState>{/if}{/each}
 				</section>{:else}{#each displayedPosts as post, i (`${'uri' in post ? post.uri : i}`)}<MemberPost
 						value={post}
 						pinned={!!pinnedPostUri && post.uri === pinnedPostUri}
@@ -806,8 +844,10 @@
 						href={'/profiles/' +
 							encodeURIComponent(id) +
 							'?' +
-							new URLSearchParams({ tab, cursor })}>Older {tab}</a
-					>{:else}<LoadMore
+							new URLSearchParams({ tab, cursor })}
+					>
+						Older {tab}
+					</a>{:else}<LoadMore
 						loading={contentWork.busy}
 						autoLoad={tab !== 'events' && !contentWork.error}
 						pageKey={JSON.stringify([id, tab, cursor])}

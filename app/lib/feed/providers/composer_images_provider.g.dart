@@ -58,7 +58,7 @@ final class ComposerImagesProvider
   }
 }
 
-String _$composerImagesHash() => r'fe8f058122e76de88ad14668658c752220d194ad';
+String _$composerImagesHash() => r'f39cf7ee544ba9d8ee91816745fa60300ea3f868';
 
 final class ComposerImagesFamily extends $Family
     with

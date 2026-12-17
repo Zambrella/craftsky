@@ -45,9 +45,9 @@
 	</label>
 	{#if image}<div class="actions">
 			<button type="button" {disabled} onclick={onedit}>Edit image</button>
-			{#if onremove}<button type="button" {disabled} onclick={onremove}
-					>Remove image</button
-				>{/if}
+			{#if onremove}<button type="button" {disabled} onclick={onremove}>
+					Remove image
+				</button>{/if}
 		</div>{/if}
 </div>
 

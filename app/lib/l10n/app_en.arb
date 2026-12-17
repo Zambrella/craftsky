@@ -1238,6 +1238,13 @@
   "projectComposerPatternUrlLabel": "Link",
   "@projectComposerPatternUrlLabel": { "description": "Label for the optional pattern URL field in the project composer." },
 
+  "projectComposerPatternLinkInvalid": "Enter a full link such as https://example.com/pattern, or leave this field blank.",
+  "@projectComposerPatternLinkInvalid": { "description": "Shown below an invalid optional pattern link." },
+  "projectComposerPatternLinkInvalidAt": "Check the link in pattern {number}. Enter a full link such as https://example.com/pattern, or leave it blank.",
+  "@projectComposerPatternLinkInvalidAt": {
+    "description": "Shown when a project cannot be posted because a pattern link is invalid.",
+    "placeholders": { "number": { "type": "int" } }
+  },
   "projectComposerPatternUrlHint": "https://example.com/pattern",
   "@projectComposerPatternUrlHint": { "description": "Placeholder text for the optional pattern URL field in the project composer." },
 
@@ -1327,6 +1334,8 @@
   "postCreateSuccess": "Posted.",
   "@postCreateSuccess": { "description": "Snackbar shown after successfully creating a post." },
 
+  "postImageUploadTimeout": "An image took too long to upload. Please try again.",
+  "@postImageUploadTimeout": { "description": "Shown when a composer image upload times out." },
   "postCreateError": "Couldn't post.",
   "@postCreateError": { "description": "Snackbar shown when creating a post fails." },
 

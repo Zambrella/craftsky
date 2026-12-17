@@ -66,7 +66,7 @@ final class SearchSuggestionsProvider
   }
 }
 
-String _$searchSuggestionsHash() => r'f47e6fad6b0b6f0ed72adbf669d2f660997c7320';
+String _$searchSuggestionsHash() => r'538700dfa30be60a3120bafc65fcef86dd32d504';
 
 final class SearchSuggestionsFamily extends $Family
     with

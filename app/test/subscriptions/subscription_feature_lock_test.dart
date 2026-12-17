@@ -51,7 +51,7 @@ void main() {
     final provider = FutureProvider<SubscriptionAccess>(
       (ref) => refreshing
           ? pending.future
-          : Future.value(
+          : Future.syncValue(
               SubscriptionAccess(
                 did: Did.parse('did:plc:test'),
                 effectiveTier: SubscriptionTier.plus,

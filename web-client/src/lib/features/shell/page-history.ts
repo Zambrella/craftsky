@@ -26,6 +26,32 @@ export class PageHistory {
 	private restoringTab: Entry | undefined;
 	private tabNavigation = false;
 	private current = entry();
+	private lastAdvanced?: Entry;
+	// Only an explicit return from the navigation menu can reuse a search.
+	// Shared links and new searches must start independently at page one.
+	advancedView<Editor, Results>(resume: boolean) {
+		const owner = this.activeEntry();
+		const previous = this.lastAdvanced;
+		if (
+			resume &&
+			previous?.state.has('advanced-editor') &&
+			!owner.state.has('advanced-editor')
+		) {
+			// Relationship changes invalidate only the cards and cursor.
+			for (const key of ['advanced-editor', 'advanced-search']) {
+				if (previous.state.has(key))
+					owner.state.set(key, previous.state.get(key));
+			}
+			owner.y = previous.y;
+			if (this.pending) this.restoringTab = owner;
+			else this.restore(owner);
+		}
+		this.lastAdvanced = owner;
+		return {
+			editor: this.view<Editor>('advanced-editor'),
+			results: this.view<Results>('advanced-search')
+		};
+	}
 	private pending: Entry | undefined;
 	private popping = false;
 	private cancelRestore = () => {};
@@ -139,6 +165,7 @@ export class PageHistory {
 			...this.entries.values(),
 			...this.tabs.values()
 		]);
+		if (this.lastAdvanced) owners.add(this.lastAdvanced);
 		if (this.pending) owners.add(this.pending);
 		if (this.restoringTab) owners.add(this.restoringTab);
 		for (const owner of owners) {

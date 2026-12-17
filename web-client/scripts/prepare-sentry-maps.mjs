@@ -55,7 +55,7 @@ async function removeMaps(directory) {
 	}
 }
 await removeMaps(new URL('.svelte-kit/output/client/', root));
-await removeMaps(new URL('.svelte-kit/cloudflare/', root));
+await removeMaps(new URL('.cloudflare/output/', root));
 console.log(
 	'Private Sentry source maps prepared for ' +
 		webRelease +

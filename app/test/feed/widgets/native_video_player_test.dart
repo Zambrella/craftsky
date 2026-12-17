@@ -21,7 +21,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:video_player/video_player.dart';
 // The public video_player library does not export the test platform seam.
-// ignore: depend_on_referenced_packages
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
@@ -785,7 +784,7 @@ final class _FakeVideoPlayerPlatform extends VideoPlayerPlatform {
 
   @override
   Future<Duration> getPosition(int playerId) =>
-      onPosition?.call() ?? Future.value(position);
+      onPosition?.call() ?? Future.syncValue(position);
 
   @override
   Future<void> seekTo(int playerId, Duration position) async {

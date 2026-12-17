@@ -484,7 +484,7 @@ final class _ProfileRepository extends Fake implements ProfileRepository {
   Future<Profile> fetch(String handleOrDid) {
     fetches++;
     return switch (fetches) {
-      1 => Future.value(initial),
+      1 => Future.syncValue(initial),
       _ => laggingRead.future,
     };
   }

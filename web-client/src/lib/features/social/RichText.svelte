@@ -24,10 +24,11 @@
 			onclick={(event) => {
 				if (part.external) confirmExternalLink(event);
 			}}
-			>{#if part.namedProject}<span class="project-link-icon"
-					><Icon name="projectPost" /></span
-				>{/if}{part.text}</a
-		>{:else}{part.text}{/if}{/each}
+		>
+			{#if part.namedProject}<span class="project-link-icon">
+					<Icon name="projectPost" />
+				</span>{/if}{part.text}
+		</a>{:else}{part.text}{/if}{/each}
 
 <style>
 	a {

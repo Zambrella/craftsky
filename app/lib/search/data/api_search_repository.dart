@@ -12,6 +12,9 @@ class ApiSearchRepository implements SearchRepository {
   const new(this._api);
 
   final SearchApiClient _api;
+  @override
+  Future<SearchPostPage> searchAdvanced(Map<String, String> parameters) =>
+      _api.searchAdvanced(parameters);
 
   @override
   Future<SearchSuggestions> searchSuggestions({

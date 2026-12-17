@@ -378,7 +378,7 @@ class _GuestNavigationFrameState extends ConsumerState<GuestNavigationFrame> {
   @override
   Widget build(BuildContext context) {
     final badge = NotificationBadge.fromCount(0);
-    final info = ref.exists(appDependenciesProvider)
+    final info = ref.read(appDependenciesProvider.exists)
         ? ref.watch(packageInfoProvider)
         : null;
     final version = info == null
@@ -505,7 +505,8 @@ class _LargeShellNavigationFrameState
         ? null
         : AccountSwitcherState.fromRegistry(registry);
     final packageInfo =
-        widget.buildVersionLabel == null && ref.exists(appDependenciesProvider)
+        widget.buildVersionLabel == null &&
+            ref.read(appDependenciesProvider.exists)
         ? ref.watch(packageInfoProvider)
         : null;
     final buildVersionLabel =
@@ -799,7 +800,8 @@ class _AppShellState extends ConsumerState<AppShell>
         ? null
         : AccountSwitcherState.fromRegistry(registry);
     final packageInfo =
-        widget.buildVersionLabel == null && ref.exists(appDependenciesProvider)
+        widget.buildVersionLabel == null &&
+            ref.read(appDependenciesProvider.exists)
         ? ref.watch(packageInfoProvider)
         : null;
     final buildVersionLabel =

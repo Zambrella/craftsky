@@ -14,12 +14,12 @@
 	let { data }: { data: PageData } = $props();
 </script>
 
-<svelte:head
-	>{#if !data.authenticated && data.cursor}<meta
+<svelte:head>
+	{#if !data.authenticated && data.cursor}<meta
 			name="robots"
 			content="noindex,follow"
-		/>{/if}</svelte:head
->
+		/>{/if}
+</svelte:head>
 
 {#if data.authenticated}<AuthenticatedPage data={data.authenticated} />{:else}
 	<Metadata

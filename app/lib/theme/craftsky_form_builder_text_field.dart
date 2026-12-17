@@ -12,6 +12,7 @@ class CraftskyFormBuilderTextField extends CraftskyFormTextField {
     super.helperText,
     super.enabled,
     super.validator,
+    super.autovalidateMode,
     super.keyboardType,
     super.textInputAction,
     super.textCapitalization,

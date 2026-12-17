@@ -713,7 +713,9 @@ void main() {
     await tester.enterText(secondName, '#Sleeves');
     await tester.enterText(secondName, '');
     await tester.ensureVisible(secondLink);
-    await tester.enterText(secondLink, 'https://patterns.example/sleeves');
+    await tester.enterText(secondLink, 'patterns.example/sleeves');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Enter a full link'), findsOneWidget);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
@@ -750,6 +752,19 @@ void main() {
     await tester.enterText(_bodyTextField(), 'Finished a dress');
     await _pumpUntilPostEnabled(tester);
 
+    await tester.tap(find.widgetWithText(ChunkyButton, 'Post'));
+    await tester.pumpAndSettle();
+
+    expect(capturedProject, isNull);
+    expect(find.textContaining('Enter a full link'), findsOneWidget);
+    await tester.ensureVisible(secondLink);
+    await tester.enterText(secondLink, 'https://patterns.example/sleeves');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Enter a full link'), findsNothing);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await _pumpUntilPostEnabled(tester);
     await tester.tap(find.widgetWithText(ChunkyButton, 'Post'));
     await tester.pumpAndSettle();
 

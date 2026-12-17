@@ -964,8 +964,10 @@
 			class="close-business-composer"
 			aria-label="Close product editor"
 			disabled={work.busy || !!work.retry || imageTransformBusy || imageEditing}
-			onclick={cancelProduct}><Icon name="close" /></button
+			onclick={cancelProduct}
 		>
+			<Icon name="close" />
+		</button>
 		<h1>{productIndex === undefined ? 'Add product' : 'Edit product'}</h1>
 	</header>
 {:else if section === 'event'}
@@ -979,8 +981,10 @@
 				imageTransformBusy ||
 				eventPhotoBusy ||
 				eventPhotoEditing}
-			onclick={closeEvent}><Icon name="close" /></button
+			onclick={closeEvent}
 		>
+			<Icon name="close" />
+		</button>
 		<h1>{eventRkey !== undefined ? 'Edit event' : 'Create event'}</h1>
 	</header>
 {:else if section === 'business'}
@@ -994,8 +998,9 @@
 					work.busy ||
 					!!work.retry ||
 					detailsDraft() === detailsBaseline}
-				>{work.busy ? 'Saving…' : 'Save'}</button
-			>{/if}
+			>
+				{work.busy ? 'Saving…' : 'Save'}
+			</button>{/if}
 	</header>
 {:else}<h1 class="workspace-heading">{title(section)}</h1>{/if}
 <Feedback {work} reload={load} />
@@ -1006,9 +1011,9 @@
 				Business details, featured products and events are included with
 				CraftSky Business.
 			</p>
-			<a class="action" href="/settings/subscriptions"
-				>View subscription access</a
-			>
+			<a class="action" href="/settings/subscriptions">
+				View subscription access
+			</a>
 		</section>
 	{:else if section === 'business'}
 		<form
@@ -1086,16 +1091,16 @@
 					bind:value={area}
 				/>
 				<div class="business-location">
-					<label
-						>Country code<input
+					<label>
+						Country code<input
 							spellcheck="false"
 							name="country"
 							maxlength="2"
 							bind:value={country}
 							oninput={() => (country = country.toUpperCase())}
 							placeholder="GB or US"
-						/></label
-					>
+						/>
+					</label>
 					<RecordTextField
 						label="Town or locality"
 						spellcheck={false}
@@ -1125,22 +1130,24 @@
 						if (!value) destination = '';
 					}}
 				/>
-				{#if action}<label
-						>{actionField.label}<input
+				{#if action}<label>
+						{actionField.label}<input
 							spellcheck="false"
 							name="destination"
 							type={action === 'email' ? 'email' : 'url'}
 							bind:value={destination}
 							placeholder={actionField.placeholder}
-						/></label
-					>{/if}
+						/>
+					</label>{/if}
 				<div class="actions">
 					{#if cid}<button
 							type="button"
 							class="danger"
 							disabled={work.busy || !!work.retry || imageTransformBusy}
-							onclick={deleteProfile}>Remove business declaration</button
-						>{/if}
+							onclick={deleteProfile}
+						>
+							Remove business declaration
+						</button>{/if}
 				</div>
 			</fieldset>
 		</form>
@@ -1161,50 +1168,61 @@
 							disabled={work.busy || !!work.retry}
 							aria-label={`Edit ${product.title || 'new product'}`}
 							onclick={() => goto(`/compose/product/edit?product=${index}`)}
-							>{#if safeURL(product.images[0]?.thumb)}<img
+						>
+							{#if safeURL(product.images[0]?.thumb)}<img
 									src={safeURL(product.images[0]?.thumb)}
 									alt=""
-								/>{:else}<span class="product-placeholder"
-									><SettingsIcon name="products" size={32} /></span
-								>{/if}<span class="tile-copy"
-								><strong>{product.title || 'New product'}</strong><small
-									class="product-destination">{product.uri}</small
-								>{#if product.amount}<small
-										>{product.currency} {product.amount}</small
-									>{/if}</span
-							></button
-						>
+								/>{:else}<span class="product-placeholder">
+									<SettingsIcon name="products" size={32} />
+								</span>{/if}<span class="tile-copy">
+								<strong>{product.title || 'New product'}</strong><small
+									class="product-destination"
+								>
+									{product.uri}
+								</small>{#if product.amount}<small>
+										{product.currency}
+										{product.amount}
+									</small>{/if}
+							</span>
+						</button>
 
 						<details class="product-menu" use:contextMenu>
 							<summary
 								class="icon-button"
 								aria-label={`Product actions for ${product.title}`}
-								><Icon name="more" /></summary
 							>
+								<Icon name="more" />
+							</summary>
 							<div class="menu-items">
 								<button
 									type="button"
 									disabled={work.busy || !!work.retry}
 									onclick={() => goto(`/compose/product/edit?product=${index}`)}
-									><Icon name="edit" />Edit product</button
 								>
+									<Icon name="edit" />Edit product
+								</button>
 								{#if index > 0}<button
 										type="button"
 										disabled={work.busy || !!work.retry}
-										onclick={() => move(index, -1)}>Move up</button
-									>{/if}
+										onclick={() => move(index, -1)}
+									>
+										Move up
+									</button>{/if}
 								{#if index < products.length - 1}<button
 										type="button"
 										disabled={work.busy || !!work.retry}
-										onclick={() => move(index, 1)}>Move down</button
-									>{/if}
+										onclick={() => move(index, 1)}
+									>
+										Move down
+									</button>{/if}
 								<button
 									type="button"
 									class="danger"
 									disabled={work.busy || !!work.retry}
 									onclick={() => removeProduct(index)}
-									><Icon name="delete" />Remove product</button
 								>
+									<Icon name="delete" />Remove product
+								</button>
 							</div>
 						</details>
 					</section>{/each}
@@ -1214,8 +1232,9 @@
 							class="primary"
 							disabled={work.busy || !!work.retry || imageTransformBusy}
 							onclick={() => goto('/compose/product')}
-							><SettingsIcon name="plus" />Add product</button
-						>{/if}
+						>
+							<SettingsIcon name="plus" />Add product
+						</button>{/if}
 				</div>
 			</div>
 		</div>
@@ -1238,8 +1257,8 @@
 						limit={{ graphemes: 150, bytes: 1500 }}
 						bind:value={product.title}
 					/>
-					<label
-						><span>Destination <small>required</small></span><input
+					<label>
+						<span>Destination <small>required</small></span><input
 							spellcheck="false"
 							name="product.uri"
 							aria-label="Destination"
@@ -1247,8 +1266,8 @@
 							required
 							bind:value={product.uri}
 							placeholder="https://example.com/product"
-						/></label
-					>
+						/>
+					</label>
 					<section data-field="Photos">
 						<PhotoAttachments
 							images={productPhotos}
@@ -1272,15 +1291,15 @@
 						/>
 					</section>
 					<div class="two-col">
-						<label
-							>Amount<input
+						<label>
+							Amount<input
 								spellcheck="false"
 								name="product.amount"
 								inputmode="decimal"
 								bind:value={product.amount}
 								placeholder="24.5"
-							/></label
-						><SingleSelect
+							/>
+						</label><SingleSelect
 							label="Currency"
 							value={product.currency}
 							options={[
@@ -1300,8 +1319,10 @@
 						disabled={work.busy ||
 							!!work.retry ||
 							imageTransformBusy ||
-							imageEditing}>Save product</button
+							imageEditing}
 					>
+						Save product
+					</button>
 				</footer>
 			</fieldset>
 		</form>
@@ -1314,8 +1335,10 @@
 						onclick={() => {
 							filter = value as typeof filter;
 							load();
-						}}><span>{label}</span></button
-					>{/each}
+						}}
+					>
+						<span>{label}</span>
+					</button>{/each}
 			</div>
 			{#each events as event}<div class="managed-event">
 					<BusinessEventCard {event}>
@@ -1324,8 +1347,9 @@
 								<summary
 									class="icon-button"
 									aria-label={`Actions for ${event.name}`}
-									><Icon name="more" /></summary
 								>
+									<Icon name="more" />
+								</summary>
 								<div class="menu-items">
 									<button
 										disabled={work.busy || !!work.retry}
@@ -1337,15 +1361,19 @@
 													),
 												undefined,
 												'Link copied.'
-											)}><Icon name="link" />Copy link</button
+											)}
 									>
+										<Icon name="link" />Copy link
+									</button>
 									<a
 										inert={work.busy || !!work.retry}
 										href={'/messages/new?link=' +
 											encodeURIComponent(
 												businessEventLink(event.did, event.rkey)
-											)}><Icon name="send" />Send via chat</a
+											)}
 									>
+										<Icon name="send" />Send via chat
+									</a>
 									<div class="menu-divider"></div>
 									<button
 										disabled={work.busy || !!work.retry}
@@ -1353,24 +1381,29 @@
 											goto(
 												'/compose/event/edit?event=' +
 													encodeURIComponent(event.rkey)
-											)}><Icon name="edit" />Edit</button
+											)}
 									>
+										<Icon name="edit" />Edit
+									</button>
 									{#if event.status.value !== 'postponed'}<button
 											disabled={work.busy || !!work.retry}
 											onclick={() => changeEventStatus(event, 'postponed')}
-											><Icon name="clock" />Postpone event</button
-										>{/if}
+										>
+											<Icon name="clock" />Postpone event
+										</button>{/if}
 									{#if event.status.value !== 'cancelled'}<button
 											disabled={work.busy || !!work.retry}
 											onclick={() => changeEventStatus(event, 'cancelled')}
-											><Icon name="close" />Cancel event</button
-										>{/if}
+										>
+											<Icon name="close" />Cancel event
+										</button>{/if}
 									<button
 										class="danger"
 										disabled={work.busy || !!work.retry}
 										onclick={() => deleteEvent(event)}
-										><Icon name="delete" />Delete</button
 									>
+										<Icon name="delete" />Delete
+									</button>
 								</div>
 							</details>
 						{/snippet}
@@ -1381,9 +1414,9 @@
 								.join(', ')}
 						</p>{/if}
 				</div>{:else}<p class="empty">
-					<SettingsIcon name="events" /><strong
-						>{filter === 'upcoming' ? 'Upcoming' : 'History'}</strong
-					>{filter === 'upcoming'
+					<SettingsIcon name="events" /><strong>
+						{filter === 'upcoming' ? 'Upcoming' : 'History'}
+					</strong>{filter === 'upcoming'
 						? 'No upcoming events yet.'
 						: 'No event history yet.'}
 				</p>{/each}{#if cursor}<LoadMore
@@ -1398,8 +1431,9 @@
 					class="primary"
 					disabled={work.busy || !!work.retry || imageTransformBusy}
 					onclick={() => goto('/compose/event')}
-					><SettingsIcon name="plus" />Create event</button
 				>
+					<SettingsIcon name="plus" />Create event
+				</button>
 			</div>
 		</section>
 	{:else if section === 'event' && eventOpen}
@@ -1421,45 +1455,48 @@
 						limit={{ graphemes: 200, bytes: 2000 }}
 						placeholder="Autumn yarn fair"
 					/>
-					<label class="switch-row"
-						><span class="tile-copy">All-day event</span><input
+					<label class="switch-row">
+						<span class="tile-copy">All-day event</span><input
 							type="checkbox"
 							role="switch"
 							checked={allDay}
 							onchange={(event) => setAllDay(event.currentTarget.checked)}
-						/></label
-					>
+						/>
+					</label>
 					<div class="two-col">
-						<label
-							><span>Start <small aria-hidden="true">required</small></span
-							><span class="event-boundary" class:boundary-empty={!start}
-								><input
+						<label>
+							<span>Start <small aria-hidden="true">required</small></span><span
+								class="event-boundary"
+								class:boundary-empty={!start}
+							>
+								<input
 									name="startsAt"
 									aria-label="Start"
 									type={allDay ? 'date' : 'datetime-local'}
 									required
 									placeholder={allDay ? 'Select date' : 'Select date and time'}
 									bind:value={start}
-								/>{#if !start}<span class="boundary-hint" aria-hidden="true"
-										>{allDay ? 'Select date' : 'Select date and time'}</span
-									>{/if}</span
-							></label
-						><label
-							><span>End <small aria-hidden="true">required</small></span><span
+								/>{#if !start}<span class="boundary-hint" aria-hidden="true">
+										{allDay ? 'Select date' : 'Select date and time'}
+									</span>{/if}
+							</span>
+						</label><label>
+							<span>End <small aria-hidden="true">required</small></span><span
 								class="event-boundary"
 								class:boundary-empty={!end}
-								><input
+							>
+								<input
 									name="endsAt"
 									aria-label="End"
 									type={allDay ? 'date' : 'datetime-local'}
 									required
 									placeholder={allDay ? 'Select date' : 'Select date and time'}
 									bind:value={end}
-								/>{#if !end}<span class="boundary-hint" aria-hidden="true"
-										>{allDay ? 'Select date' : 'Select date and time'}</span
-									>{/if}</span
-							></label
-						>
+								/>{#if !end}<span class="boundary-hint" aria-hidden="true">
+										{allDay ? 'Select date' : 'Select date and time'}
+									</span>{/if}
+							</span>
+						</label>
 					</div>
 					{#if allDay}<p class="helper">
 							End is the first date after the event, in the selected timezone.
@@ -1530,23 +1567,23 @@
 						limit={{ graphemes: 200, bytes: 2000 }}
 						placeholder="Bristol Craft Hall"
 					/>
-					<label
-						>Event link<input
+					<label>
+						Event link<input
 							spellcheck="false"
 							name="eventUri"
 							type="url"
 							bind:value={eventUri}
 							placeholder="https://your-business.com/events/autumn-fair"
-						/></label
-					><label
-						>Registration link<input
+						/>
+					</label><label>
+						Registration link<input
 							spellcheck="false"
 							name="registrationUri"
 							type="url"
 							bind:value={registrationUri}
 							placeholder="https://your-business.com/events/autumn-fair/book"
-						/></label
-					>
+						/>
+					</label>
 					<section class="event-photos" data-field="Photos">
 						<PhotoAttachments
 							images={eventPhotos}
@@ -1568,8 +1605,9 @@
 							imageTransformBusy ||
 							eventPhotoBusy ||
 							eventPhotoEditing}
-						>{editing ? 'Save event' : 'Create event'}</button
 					>
+						{editing ? 'Save event' : 'Create event'}
+					</button>
 				</footer>
 			</fieldset>
 		</form>

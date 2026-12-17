@@ -255,9 +255,9 @@ Future<List<int>?> chooseInstagramPostMedia(
     }
   }
   if (videos.isEmpty && photos.length <= defaultMaxPostImages) {
-    return Future.value(photos);
+    return Future.syncValue(photos);
   }
-  if (photos.isEmpty && videos.length <= 1) return Future.value(videos);
+  if (photos.isEmpty && videos.length <= 1) return Future.syncValue(videos);
   return showCraftskyModal<List<int>>(
     context,
     builder: (_) => _InstagramMediaDialog(photos: photos, videos: videos),

@@ -48,17 +48,17 @@
 {#snippet copy()}
 	<span class="preview-copy">
 		<strong>{external.title}</strong>
-		{#if !compact && external.description.trim()}<span class="description"
-				>{external.description}</span
-			>{/if}
+		{#if !compact && external.description.trim()}<span class="description">
+				{external.description}
+			</span>{/if}
 		<span class="host">{host}</span>
 	</span>
 {/snippet}
 
 {#snippet compactPreview()}
-	{#if safeLink(external.thumb?.url || '')}<span class="preview-media"
-			><img src={safeLink(external.thumb!.url)} alt="" loading="lazy" /></span
-		>{/if}
+	{#if safeLink(external.thumb?.url || '')}<span class="preview-media">
+			<img src={safeLink(external.thumb!.url)} alt="" loading="lazy" />
+		</span>{/if}
 	{@render copy()}
 {/snippet}
 
@@ -80,9 +80,9 @@
 						onerror={() => (failed = true)}
 					/>{/if}
 				{@render copy()}
-				<a class="external-open" {href} rel="ugc nofollow noreferrer"
-					>Open in YouTube</a
-				>
+				<a class="external-open" {href} rel="ugc nofollow noreferrer">
+					Open in YouTube
+				</a>
 			{:else}
 				<button
 					bind:this={trigger}
@@ -134,13 +134,13 @@
 					address and device information.
 				</p>
 				<div class="actions">
-					<button class="text-action" onclick={() => dialog?.close()}
-						>Cancel</button
-					><button class="text-action" onclick={() => allow(false)}
-						>Allow once</button
-					><button class="primary-button" onclick={() => allow(true)}
-						>Always allow YouTube</button
-					>
+					<button class="text-action" onclick={() => dialog?.close()}>
+						Cancel
+					</button><button class="text-action" onclick={() => allow(false)}>
+						Allow once
+					</button><button class="primary-button" onclick={() => allow(true)}>
+						Always allow YouTube
+					</button>
 				</div>
 			</dialog>
 		</div>
@@ -156,8 +156,8 @@
 					/>{/if}
 				<strong>{external.title}</strong>
 				<p>{external.description}</p>
-			{/if}</a
-		>
+			{/if}
+		</a>
 	{/if}
 {/if}
 

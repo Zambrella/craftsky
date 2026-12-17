@@ -51,7 +51,7 @@ final class AccountNotificationsProvider
 }
 
 String _$accountNotificationsHash() =>
-    r'3ee9df167f655fbc8239f6a5d15d4209471089f2';
+    r'a4fc05a5f2fcdc4ede906e5a5c8cb8868afe1267';
 
 final class AccountNotificationsFamily extends $Family
     with
@@ -125,7 +125,7 @@ final class NotificationsProvider
   Notifications create() => Notifications();
 }
 
-String _$notificationsHash() => r'aa376a852079f0bc36d835bae547deb280941d3e';
+String _$notificationsHash() => r'f0a3de1ea9e8963f7b418bf21fb2bd82af7fcee0';
 
 abstract class _$Notifications extends $AsyncNotifier<NotificationsState> {
   FutureOr<NotificationsState> build();

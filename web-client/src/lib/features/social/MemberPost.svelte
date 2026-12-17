@@ -587,12 +587,14 @@
 	{#if savedAt}<time
 			class="saved-date"
 			datetime={savedAt}
-			title={fullTimestamp(savedAt)}>{compactDate(savedAt)}</time
-		><span class="action-spacer"></span>
+			title={fullTimestamp(savedAt)}
+		>
+			{compactDate(savedAt)}
+		</time><span class="action-spacer"></span>
 		{#if savedAddress}<details class="post-overflow" use:contextMenu>
-				<summary aria-label="Saved post actions"
-					><Icon name="more" size={22} /></summary
-				>
+				<summary aria-label="Saved post actions">
+					<Icon name="more" size={22} />
+				</summary>
 				<button
 					class="menu-backdrop"
 					type="button"
@@ -603,14 +605,15 @@
 					}}
 				></button>
 				<div class="menu-items">
-					{#if post}<button data-public-action onclick={share}
-							><Icon name="link" />Copy link</button
-						><button data-public-action onclick={shareLink}
-							><Icon name="share" />Share link</button
-						><a
+					{#if post}<button data-public-action onclick={share}>
+							<Icon name="link" />Copy link
+						</button><button data-public-action onclick={shareLink}>
+							<Icon name="share" />Share link
+						</button><a
 							href={'/messages/new?link=' + encodeURIComponent(canonicalLink())}
-							><Icon name="send" />Send via chat</a
 						>
+							<Icon name="send" />Send via chat
+						</a>
 						<div class="menu-divider"></div>{/if}
 					<button
 						disabled={busy || !!retry}
@@ -618,12 +621,16 @@
 							const captured = revision;
 							if (await premium.require('Folders'))
 								if (!dead && captured === revision) await chooseFolder();
-						}}><PlusActionIcon name="moveToFolder" locked={!plus} />Move</button
-					><button
+						}}
+					>
+						<PlusActionIcon name="moveToFolder" locked={!plus} />Move
+					</button><button
 						class="delete-action"
 						disabled={busy || !!retry}
-						onclick={unsave}><Icon name="saved" />Unsave</button
+						onclick={unsave}
 					>
+						<Icon name="saved" />Unsave
+					</button>
 				</div>
 			</details>{/if}
 	{/if}
@@ -639,16 +646,22 @@
 				messageError = false;
 			}}
 		>
-			{#if retry}<button type="button" disabled={busy} onclick={() => retry?.()}
-					>Retry the same action</button
-				>{/if}
+			{#if retry}<button
+					type="button"
+					disabled={busy}
+					onclick={() => retry?.()}
+				>
+					Retry the same action
+				</button>{/if}
 		</Snackbar>{/if}
 	{#if !folderOpen && !message && retry}<p class="action-recovery">
 			This action still needs confirmation. <button
 				type="button"
 				disabled={busy}
-				onclick={() => retry?.()}>Retry the same action</button
+				onclick={() => retry?.()}
 			>
+				Retry the same action
+			</button>
 		</p>{/if}
 {/snippet}
 
@@ -665,8 +678,10 @@
 		{#if relationshipNotice === 'muted' || (value.availability === 'muted' && value.relationship?.revealable)}<button
 				class="secondary-button"
 				onclick={revealPost}
-				disabled={busy || !!retry}>Show post</button
-			>{/if}
+				disabled={busy || !!retry}
+			>
+				Show post
+			</button>{/if}
 		{#if savedAt}<nav
 				class="post-actions"
 				aria-label="Post actions"
@@ -693,15 +708,17 @@
 		{#if reason && !savedAt}<a
 				class="repost-attribution"
 				href={'/profiles/' + encodeURIComponent(reason.did)}
-				><Icon name="repost" size={16} />Reposted by {reason.displayName ||
-					reason.handle}</a
-			>{:else if followedBy && !savedAt}<a
+			>
+				<Icon name="repost" size={16} />Reposted by {reason.displayName ||
+					reason.handle}
+			</a>{:else if followedBy && !savedAt}<a
 				class="network-attribution"
 				href={'/profiles/' + encodeURIComponent(followedBy.did)}
-				><Icon name="users" size={16} />Followed by {followedBy.displayName?.trim() ||
+			>
+				<Icon name="users" size={16} />Followed by {followedBy.displayName?.trim() ||
 					followedBy.handle ||
-					followedBy.did}</a
-			>{/if}
+					followedBy.did}
+			</a>{/if}
 		{#if post.moderation && !revealed}<div class="notice">
 				<p>Content warning. This post has been marked by moderation.</p>
 				<button onclick={() => (revealed = true)}>Show content</button>
@@ -755,11 +772,15 @@
 									: post.quoteView.state}.
 							</p>
 							{#if post.quoteView.post?.moderation}<a
-									href={postRoute(post.quoteView.post)}>View quoted post</a
-								>{:else if post.quoteView.state === 'muted' && post.quoteView.revealable && post.quote}<button
+									href={postRoute(post.quoteView.post)}
+								>
+									View quoted post
+								</a>{:else if post.quoteView.state === 'muted' && post.quoteView.revealable && post.quote}<button
 									disabled={busy || !!retry}
-									onclick={revealQuote}>Show quoted post</button
-								>{/if}
+									onclick={revealQuote}
+								>
+									Show quoted post
+								</button>{/if}
 						</div>{/if}
 				</aside>{/if}
 			<nav
@@ -776,10 +797,11 @@
 						aria-pressed={post.viewerHasLiked}
 						disabled={busy || !!retry}
 						onclick={() => toggle('like')}
-						><Icon name="heart" size={22} filled={post.viewerHasLiked} /><span
-							>{post.likeCount || ''}</span
-						></button
 					>
+						<Icon name="heart" size={22} filled={post.viewerHasLiked} /><span>
+							{post.likeCount || ''}
+						</span>
+					</button>
 					<a
 						class="reaction"
 						aria-label={post.reply ? 'Reply' : 'Comments'}
@@ -787,19 +809,21 @@
 							? '/compose/reply?' +
 								new URLSearchParams({ did: post.author.did, rkey: post.rkey })
 							: postRoute(post) + '?show-comments=true'}
-						><Icon name="comment" size={22} /><span
-							>{post.reply ? 'Reply' : post.replyCount || ''}</span
-						></a
 					>
+						<Icon name="comment" size={22} /><span>
+							{post.reply ? 'Reply' : post.replyCount || ''}
+						</span>
+					</a>
 					{#if !post.reply}<details class="post-share" use:contextMenu>
 							<summary
 								class:reposted={post.viewerHasReposted}
 								aria-label="Share post"
 								onclick={() => (useCurrentImage = false)}
-								><Icon name="repost" size={22} /><span
-									>{post.repostCount + post.quoteCount || ''}</span
-								></summary
 							>
+								<Icon name="repost" size={22} /><span>
+									{post.repostCount + post.quoteCount || ''}
+								</span>
+							</summary>
 							<button
 								class="menu-backdrop"
 								type="button"
@@ -814,19 +838,20 @@
 									aria-pressed={post.viewerHasReposted}
 									disabled={busy || !!retry}
 									onclick={() => toggle('repost')}
-									><Icon name="repost" />{post.viewerHasReposted
-										? 'Undo repost'
-										: 'Repost'}</button
 								>
+									<Icon name="repost" />{post.viewerHasReposted
+										? 'Undo repost'
+										: 'Repost'}
+								</button>
 								<div class="quote-menu-row">
-									<a href={quoteHref()} aria-label="Quote post"
-										><Icon name="quote" /><span
-											>Quote post{#if post.images?.length}<small
-													>Use current image ({inlineImageIndex + 1} of {post
-														.images.length})</small
-												>{/if}</span
-										></a
-									>
+									<a href={quoteHref()} aria-label="Quote post">
+										<Icon name="quote" /><span>
+											Quote post{#if post.images?.length}<small>
+													Use current image ({inlineImageIndex + 1} of {post
+														.images.length})
+												</small>{/if}
+										</span>
+									</a>
 									{#if post.images?.length}<input
 											type="checkbox"
 											role="switch"
@@ -846,16 +871,13 @@
 						aria-pressed={post.viewerHasSaved}
 						disabled={busy || !!retry}
 						onclick={() => (post!.viewerHasSaved ? unsave() : chooseFolder())}
-						><Icon
-							name="saved"
-							size={22}
-							filled={post.viewerHasSaved}
-						/></button
 					>
+						<Icon name="saved" size={22} filled={post.viewerHasSaved} />
+					</button>
 					<details class="post-overflow" use:contextMenu>
-						<summary aria-label="More post actions"
-							><Icon name="more" size={22} /></summary
-						>
+						<summary aria-label="More post actions">
+							<Icon name="more" size={22} />
+						</summary>
 						<button
 							class="menu-backdrop"
 							type="button"
@@ -868,60 +890,71 @@
 						<div class="menu-items">
 							{#if post.reply && post.likeCount > 0}<a
 									href={postRoute(post) + '/likes'}
-									><Icon name="users" />View likes</a
 								>
+									<Icon name="users" />View likes
+								</a>
 								<div class="menu-divider"></div>{/if}
-							<button data-public-action onclick={share}
-								><Icon name="link" />Copy link</button
-							>
+							<button data-public-action onclick={share}>
+								<Icon name="link" />Copy link
+							</button>
 							<a
 								href={'/messages/new?link=' +
 									encodeURIComponent(canonicalLink())}
-								><Icon name="send" />Send via chat</a
 							>
+								<Icon name="send" />Send via chat
+							</a>
 							{#if post.author.did !== did}<div class="menu-divider"></div>
 								<button
 									disabled={busy || !!retry}
 									onclick={() => relationship('mute')}
-									><Icon name="mute" />{post.author.muted
+								>
+									<Icon name="mute" />{post.author.muted
 										? 'Unmute account'
-										: 'Mute account'}</button
-								><button
+										: 'Mute account'}
+								</button><button
 									class="delete-action"
 									disabled={busy || !!retry}
 									onclick={() => relationship('block')}
-									><Icon name="block" />{post.author.blocking
+								>
+									<Icon name="block" />{post.author.blocking
 										? 'Unblock account'
-										: 'Block account'}</button
-								><button data-public-action onclick={() => (reportOpen = true)}
-									><Icon name="flag" />Report {post.reply
+										: 'Block account'}
+								</button><button
+									data-public-action
+									onclick={() => (reportOpen = true)}
+								>
+									<Icon name="flag" />Report {post.reply
 										? post.reply.parent.uri === post.reply.root.uri
 											? 'comment'
 											: 'reply'
-										: 'post'}</button
-								>{/if}
+										: 'post'}
+								</button>{/if}
 							{#if post.author.did === did}<a
 									href={`/compose/edit?did=${encodeURIComponent(post.author.did)}&rkey=${encodeURIComponent(post.rkey)}`}
-									><Icon name="edit" />Edit</a
 								>
+									<Icon name="edit" />Edit
+								</a>
 								{#if post.project}<a
 										href={`/compose/project?updateDid=${encodeURIComponent(post.author.did)}&updateRkey=${encodeURIComponent(post.rkey)}`}
-										><Icon name="projectUpdate" />Project update</a
-									>{/if}
+									>
+										<Icon name="projectUpdate" />Project update
+									</a>{/if}
 								{#if pinSlot(post)}<button
 										disabled={busy || !!retry || pins.isPending(post)}
 										onclick={togglePin}
-										><PlusActionIcon name="pin" locked={!plus} />{plus &&
+									>
+										<PlusActionIcon name="pin" locked={!plus} />{plus &&
 										pins.isPinned(post)
 											? 'Unpin'
-											: 'Pin'}</button
-									>{/if}
+											: 'Pin'}
+									</button>{/if}
 								<button
 									class="delete-action"
 									disabled={busy || !!retry}
 									onclick={() => (confirmation = 'delete')}
-									><Icon name="trash" />Delete</button
-								>{/if}
+								>
+									<Icon name="trash" />Delete
+								</button>{/if}
 						</div>
 					</details>
 				{/if}
@@ -999,27 +1032,33 @@
 						<button
 							type="button"
 							class="new-folder"
-							onclick={() => void loadFolders()}>Retry</button
+							onclick={() => void loadFolders()}
 						>
+							Retry
+						</button>
 					</div>{/if}
-				{#if plus}{#if creatingFolder}<label
-							>Folder name<input
+				{#if plus}{#if creatingFolder}<label>
+							Folder name<input
 								spellcheck="true"
 								name="folderName"
 								bind:value={folderName}
 								disabled={busy}
-							/></label
-						><button
+							/>
+						</label><button
 							type="button"
 							disabled={busy || !folderName.trim()}
 							class="button"
-							onclick={createFolder}>Create folder</button
-						>{:else}<button
+							onclick={createFolder}
+						>
+							Create folder
+						</button>{:else}<button
 							type="button"
 							disabled={busy}
 							class="new-folder"
-							onclick={() => (creatingFolder = true)}>New folder</button
-						>{/if}{:else}<button
+							onclick={() => (creatingFolder = true)}
+						>
+							New folder
+						</button>{/if}{:else}<button
 						type="button"
 						class="new-folder"
 						disabled={busy}
@@ -1029,24 +1068,30 @@
 						onclick={() => {
 							createAfterUnlock = true;
 							void premium.require('Folders');
-						}}><PlusActionIcon name="newFolder" locked />New folder</button
-					>{/if}
+						}}
+					>
+						<PlusActionIcon name="newFolder" locked />New folder
+					</button>{/if}
 			</div>
 			{#if message}<p role="status">
 					{message}{#if retry}<button
 							type="button"
 							disabled={busy}
-							onclick={() => retry?.()}>Retry the same action</button
-						>{/if}
+							onclick={() => retry?.()}
+						>
+							Retry the same action
+						</button>{/if}
 				</p>{/if}
 			<div class="dialog-actions">
 				<button
 					type="button"
 					disabled={busy}
-					onclick={() => folderDialog.close()}>Cancel</button
-				><button class="button" disabled={busy || !!retry}
-					>{folderMode === 'move' ? 'Move' : 'Save post'}</button
+					onclick={() => folderDialog.close()}
 				>
+					Cancel
+				</button><button class="button" disabled={busy || !!retry}>
+					{folderMode === 'move' ? 'Move' : 'Save post'}
+				</button>
 			</div>
 		</form>
 	</dialog>

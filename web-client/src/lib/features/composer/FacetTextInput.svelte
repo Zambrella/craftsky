@@ -407,14 +407,16 @@
 </script>
 
 <div class="facet-input">
-	<label for={uid}
-		>{label}{#if hint}<span
+	<label for={uid}>
+		{label}{#if hint}<span
 				class="facet-hint"
 				class:required={hint.toLowerCase() === 'required'}
 				id={uid + '-hint'}
-				aria-hidden="true">{hint}</span
-			>{/if}</label
-	>
+				aria-hidden="true"
+			>
+				{hint}
+			</span>{/if}
+	</label>
 	{@render betweenLabelAndField?.()}
 	<textarea
 		spellcheck="true"
@@ -508,25 +510,27 @@
 							void choose(index);
 						}}
 					>
-						<span class="suggestion-avatar"
-							>{#if choice.author}<Avatar
+						<span class="suggestion-avatar">
+							{#if choice.author}<Avatar
 									author={choice.author}
 								/>{:else if choice.project}<span
 									class="hashtag-symbol"
 									aria-hidden="true"
-									>{#if choice.project.thumbnail?.thumb || choice.project.thumbnail?.url}<img
+								>
+									{#if choice.project.thumbnail?.thumb || choice.project.thumbnail?.url}<img
 											src={choice.project.thumbnail.thumb ||
 												choice.project.thumbnail.url}
 											alt=""
 											loading="lazy"
-										/>{:else}<Icon name="projectPost" />{/if}</span
-								>{:else}<span class="hashtag-symbol" aria-hidden="true">#</span
-								>{/if}</span
-						><span class="suggestion-copy"
-							><strong>{choice.name}</strong>{#if choice.description}<small
-									>{choice.description}</small
-								>{/if}</span
-						>
+										/>{:else}<Icon name="projectPost" />{/if}
+								</span>{:else}<span class="hashtag-symbol" aria-hidden="true">
+									#
+								</span>{/if}
+						</span><span class="suggestion-copy">
+							<strong>{choice.name}</strong>{#if choice.description}<small>
+									{choice.description}
+								</small>{/if}
+						</span>
 					</div>{/each}
 				{#if projectCursor}<div
 						role="option"

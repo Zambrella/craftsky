@@ -49,7 +49,6 @@ class _ProjectSummary extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final spacing = theme.extension<SpacingTheme>()!;
     final title = _nonBlank(project.common.title);
-    final status = _nonBlank(project.common.status);
     final patterns = project.common.effectivePatterns.where(
       (pattern) =>
           _patternValue(pattern, l10n.projectPatternSelfDraftedLabel) != null,
@@ -70,29 +69,7 @@ class _ProjectSummary extends StatelessWidget {
           Text(title, style: titleStyle),
           SizedBox(height: spacing.sp2),
         ],
-        Wrap(
-          spacing: spacing.sp2,
-          runSpacing: spacing.sp1,
-          children: [
-            if (status != null)
-              _ProjectChip(
-                label: _statusLabel(status),
-                tone: _statusTone(status),
-              ),
-            _ProjectChip(
-              label: _craftTypeLabel(project.common.craftType),
-              craft: project.common.craftType,
-              tone: _ProjectChipTone.outlined,
-            ),
-            for (final craft
-                in project.common.additionalCrafts ?? const <ProjectCraft>[])
-              _ProjectChip(
-                label: _craftTypeLabel(craft.craftType),
-                craft: craft.craftType,
-                tone: _ProjectChipTone.outlined,
-              ),
-          ],
-        ),
+        CraftBadges.project(project.common),
         if (patterns.isNotEmpty) ...[
           SizedBox(height: spacing.sp3),
           const CraftskyDivider(),
@@ -136,29 +113,7 @@ class _ProjectDetail extends StatelessWidget {
           Text(title, style: theme.textTheme.headlineSmall),
           SizedBox(height: spacing.sp2),
         ],
-        Wrap(
-          spacing: spacing.sp2,
-          runSpacing: spacing.sp1,
-          children: [
-            if (_nonBlank(project.common.status) case final status?)
-              _ProjectChip(
-                label: _statusLabel(status),
-                tone: _statusTone(status),
-              ),
-            _ProjectChip(
-              label: _craftTypeLabel(project.common.craftType),
-              craft: project.common.craftType,
-              tone: _ProjectChipTone.outlined,
-            ),
-            for (final craft
-                in project.common.additionalCrafts ?? const <ProjectCraft>[])
-              _ProjectChip(
-                label: _craftTypeLabel(craft.craftType),
-                craft: craft.craftType,
-                tone: _ProjectChipTone.outlined,
-              ),
-          ],
-        ),
+        CraftBadges.project(project.common),
         if (patterns.isNotEmpty || rows.isNotEmpty) ...[
           SizedBox(height: spacing.sp3),
           const CraftskyDivider(),
@@ -223,6 +178,41 @@ class _ProjectTags extends StatelessWidget {
               _ProjectChip(label: tag, tone: _ProjectChipTone.outlined),
           ],
         ),
+      ],
+    );
+  }
+}
+
+class CraftBadges extends StatelessWidget {
+  const new({required this.crafts, this.status, super.key});
+
+  factory project(ProjectCommon common) => CraftBadges(
+    status: _nonBlank(common.status),
+    crafts: [
+      common.craftType,
+      for (final craft in common.additionalCrafts ?? const <ProjectCraft>[])
+        craft.craftType,
+    ],
+  );
+
+  final List<String> crafts;
+  final String? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = Theme.of(context).extension<SpacingTheme>()!;
+    return Wrap(
+      spacing: spacing.sp2,
+      runSpacing: spacing.sp1,
+      children: [
+        if (status case final value?)
+          _ProjectChip(label: _statusLabel(value), tone: _statusTone(value)),
+        for (final craft in crafts)
+          _ProjectChip(
+            label: _craftTypeLabel(craft),
+            craft: craft,
+            tone: _ProjectChipTone.outlined,
+          ),
       ],
     );
   }

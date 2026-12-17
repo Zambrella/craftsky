@@ -13,9 +13,9 @@ void main() {
     () async {
       final account = AccountKey('did:plc:alice');
       final repository = _QueuedNewnessRepository([
-        Future.value(3),
-        Future.value(9),
-        Future.value(11),
+        Future.syncValue(3),
+        Future.syncValue(9),
+        Future.syncValue(11),
       ]);
       final provider = accountNotificationNewCountProvider(account);
       final container = ProviderContainer.test(
@@ -43,7 +43,7 @@ void main() {
       final initial = Completer<int>();
       final repository = _QueuedNewnessRepository([
         initial.future,
-        Future.value(0),
+        Future.syncValue(0),
       ]);
       final container = ProviderContainer.test(
         overrides: [
@@ -77,9 +77,9 @@ void main() {
       final account = AccountKey('did:plc:alice');
       final older = Completer<int>();
       final repository = _QueuedNewnessRepository([
-        Future.value(3),
+        Future.syncValue(3),
         older.future,
-        Future.value(0),
+        Future.syncValue(0),
       ]);
       final container = ProviderContainer.test(
         overrides: [
@@ -116,9 +116,9 @@ void main() {
           final account = AccountKey('did:plc:alice');
           final pending = Completer<int>();
           final repository = _QueuedNewnessRepository([
-            Future.value(3),
+            Future.syncValue(3),
             pending.future,
-            Future.value(9),
+            Future.syncValue(9),
           ]);
           final container = ProviderContainer.test(
             overrides: [

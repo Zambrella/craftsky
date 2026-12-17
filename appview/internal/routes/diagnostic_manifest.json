@@ -775,6 +775,12 @@
   },
   {
     "method": "GET",
+    "path": "/v1/search/advanced",
+    "category": "appview.search.advanced",
+    "public": false
+  },
+  {
+    "method": "GET",
     "path": "/v1/search/projects",
     "category": "appview.search.projects",
     "public": false
@@ -1652,6 +1658,12 @@
   {
     "method": "GET",
     "path": "/v1/public/search/posts",
+    "category": "appview.public.search.read",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/v1/public/search/advanced",
     "category": "appview.public.search.read",
     "public": false
   },

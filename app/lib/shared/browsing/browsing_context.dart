@@ -63,5 +63,5 @@ final class BrowsingCapabilities {
   bool get canUseAutocomplete => canMutate;
   bool get canViewRecentUsers => canMutate;
   bool get canViewTopHashtags => canMutate;
-  bool get canUseAdvancedSearch => canMutate;
+  bool get canUseAdvancedSearch => canReadPublic;
 }

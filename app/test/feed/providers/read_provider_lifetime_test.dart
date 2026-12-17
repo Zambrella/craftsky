@@ -113,7 +113,7 @@ void main() {
           await started.future;
           if (leave) subscription.close();
           await container.pump();
-          expect(container.exists(provider), !leave);
+          expect(container.read(provider.exists), !leave);
           release.complete();
           await assertion;
           if (!leave) subscription.close();

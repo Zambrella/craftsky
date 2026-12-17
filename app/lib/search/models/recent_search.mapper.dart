@@ -27,6 +27,8 @@ class RecentSearchTypeMapper extends EnumMapper<RecentSearchType> {
   @override
   RecentSearchType decode(dynamic value) {
     switch (value) {
+      case r'advanced':
+        return RecentSearchType.advanced;
       case r'query':
         return RecentSearchType.query;
       case r'hashtag':
@@ -45,6 +47,8 @@ class RecentSearchTypeMapper extends EnumMapper<RecentSearchType> {
   @override
   dynamic encode(RecentSearchType self) {
     switch (self) {
+      case RecentSearchType.advanced:
+        return r'advanced';
       case RecentSearchType.query:
         return r'query';
       case RecentSearchType.hashtag:

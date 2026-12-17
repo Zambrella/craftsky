@@ -92,8 +92,10 @@
 		<button
 			class="button register"
 			onclick={() => start('register')}
-			disabled={busy || !ready}>{busy ? 'Redirecting…' : 'Register'}</button
+			disabled={busy || !ready}
 		>
+			{busy ? 'Redirecting…' : 'Register'}
+		</button>
 		{@render authError('register')}
 		<p class="registration-handoff">
 			You'll create your account with Bluesky, then return to CraftSky.
@@ -108,8 +110,10 @@
 		>
 			<HandleInput bind:value={handle} disabled={!ready || busy} /><button
 				class="button secondary-sign-in"
-				disabled={busy || !ready}>{busy ? 'Redirecting…' : 'Sign in'}</button
+				disabled={busy || !ready}
 			>
+				{busy ? 'Redirecting…' : 'Sign in'}
+			</button>
 			{@render authError('login')}
 		</form>
 		<details class="atmosphere-explainer">
@@ -123,18 +127,26 @@
 		{#if onExplore}<button
 				class="explore-button"
 				type="button"
-				onclick={onExplore}>Explore CraftSky</button
-			>{/if}
+				onclick={onExplore}
+			>
+				Explore CraftSky
+			</button>{/if}
 		<p class="welcome-legal">
 			By continuing, you agree to our <a
 				href="https://craftsky.social/terms"
 				target="_blank"
-				rel="noreferrer">Terms</a
+				rel="noreferrer"
 			>
+				Terms
+			</a>
 			and
-			<a href="https://craftsky.social/privacy" target="_blank" rel="noreferrer"
-				>Privacy Policy</a
-			>.
+			<a
+				href="https://craftsky.social/privacy"
+				target="_blank"
+				rel="noreferrer"
+			>
+				Privacy Policy
+			</a>.
 		</p>
 	</section>
 </div>

@@ -83,11 +83,11 @@
 	{disabled}
 	onclick={openPage}
 >
-	<Icon name={icon} /><span
-		><strong>{title}</strong><small id={uid + '-description'}
-			>{description}</small
-		></span
-	><Icon name="chevron" />
+	<Icon name={icon} /><span>
+		<strong>{title}</strong><small id={uid + '-description'}>
+			{description}
+		</small>
+	</span><Icon name="chevron" />
 </button>
 
 {#if open}

@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:craftsky_app/feed/composer/composer_media_uploader.dart';
 import 'package:craftsky_app/feed/composer/composer_ownership.dart';
 import 'package:craftsky_app/feed/composer/submission_screen_awake.dart';
 import 'package:craftsky_app/feed/composer/video_publication_coordinator.dart';
+import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_outcome.dart';
@@ -29,6 +31,12 @@ final class ComposerSubmissionFailure
   @override
   final StackTrace? diagnosticStack;
 
+  bool get imageUploadTimedOut => switch (diagnosticCause) {
+    ComposerImageUploadTimeout() ||
+    ApiNetworkError(message: 'image_upload_timeout') => true,
+    _ => false,
+  };
+
   @override
   String toString() => 'ComposerSubmissionFailure';
 }
@@ -54,7 +62,7 @@ final class ComposerSubmissionCoordinator {
     required bool Function() didSucceed,
     required SubmissionStep deleteOriginAfterSuccess,
     required SubmissionRunningChanged onRunningChanged,
-    required void Function(Object error) onFailure,
+    required void Function(ComposerSubmissionFailure error) onFailure,
     String? accountDid,
     ComposerSubmissionKind kind = ComposerSubmissionKind.post,
   }) async {

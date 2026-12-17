@@ -273,8 +273,10 @@
 			? `/posts/${encodeURIComponent(did)}/${encodeURIComponent(rkey)}`
 			: '/feed'}
 		aria-label="Back"
-		onclick={back}><Icon name="back" /></a
+		onclick={back}
 	>
+		<Icon name="back" />
+	</a>
 	<h1>
 		{section
 			? section[0].toUpperCase() +
@@ -317,21 +319,23 @@
 			{#if value.likeCount}<a
 					href={`/posts/${encodeURIComponent(did)}/${encodeURIComponent(rkey)}/likes`}
 				>
-					{value.likeCount} {value.likeCount === 1 ? 'Like' : 'Likes'}</a
-				>
+					{value.likeCount}
+					{value.likeCount === 1 ? 'Like' : 'Likes'}
+				</a>
 			{/if}
 			{#if value.repostCount}<a
 					href={`/posts/${encodeURIComponent(did)}/${encodeURIComponent(rkey)}/reposts`}
 				>
 					{value.repostCount}
-					{value.repostCount === 1 ? 'Repost' : 'Reposts'}</a
-				>
+					{value.repostCount === 1 ? 'Repost' : 'Reposts'}
+				</a>
 			{/if}
 			{#if value.quoteCount}<a
 					href={`/posts/${encodeURIComponent(did)}/${encodeURIComponent(rkey)}/quotes`}
 				>
-					{value.quoteCount} {value.quoteCount === 1 ? 'Quote' : 'Quotes'}</a
-				>
+					{value.quoteCount}
+					{value.quoteCount === 1 ? 'Quote' : 'Quotes'}
+				</a>
 			{/if}
 		</nav>
 	{/if}
@@ -359,15 +363,16 @@
 		{#each people as author}<a
 				class="thread-person people-row"
 				href={'/profiles/' + encodeURIComponent(author.did)}
-				><Avatar
+			>
+				<Avatar
 					author={{
 						did: author.did,
 						handle: author.handle,
 						displayName: author.displayName || undefined,
 						avatar: author.avatar || undefined
 					}}
-				/><CompactIdentity {author} /></a
-			>{:else}{#if !work.busy && !work.error}<EmptyState
+				/><CompactIdentity {author} />
+			</a>{:else}{#if !work.busy && !work.error}<EmptyState
 					title={section === 'likes' ? 'Likes' : 'Reposts'}
 					detail={`No ${section} yet.`}
 					icon={section === 'likes' ? 'heart' : 'repost'}
@@ -411,8 +416,10 @@
 					encodeURIComponent(did) +
 					'&rkey=' +
 					encodeURIComponent(rkey)}
-				aria-label="Add a comment"><Icon name="comment" size={20} />Comment</a
-			>{/if}
+				aria-label="Add a comment"
+			>
+				<Icon name="comment" size={20} />Comment
+			</a>{/if}
 		{#each comments as comment, i (`${'uri' in comment.post ? comment.post.uri : i}`)}<section
 				class="comment"
 				class:focused={comment.placement === 'focused'}
@@ -437,14 +444,17 @@
 										);
 									else replies(comment);
 								}}
-								>Show {comment.post.replyCount}
-								{comment.post.replyCount === 1 ? 'reply' : 'replies'}</button
-							>{:else}<button
+							>
+								Show {comment.post.replyCount}
+								{comment.post.replyCount === 1 ? 'reply' : 'replies'}
+							</button>{:else}<button
 								onclick={() => {
 									if (visible(comment.post))
 										collapsed = [...collapsed, comment.post.uri];
-								}}>Hide replies</button
-							>{/if}
+								}}
+							>
+								Hide replies
+							</button>{/if}
 					</div>{/if}
 				{#if (comment.replies.loaded || comment.replies.items.length > 0) && (!visible(comment.post) || !collapsed.includes(comment.post.uri))}
 					<div class="replies">

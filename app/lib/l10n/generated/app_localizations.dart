@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -77,8 +77,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -86,9 +85,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -2884,6 +2881,18 @@ abstract class AppLocalizations {
   /// **'Link'**
   String get projectComposerPatternUrlLabel;
 
+  /// Shown below an invalid optional pattern link.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a full link such as https://example.com/pattern, or leave this field blank.'**
+  String get projectComposerPatternLinkInvalid;
+
+  /// Shown when a project cannot be posted because a pattern link is invalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the link in pattern {number}. Enter a full link such as https://example.com/pattern, or leave it blank.'**
+  String projectComposerPatternLinkInvalidAt(int number);
+
   /// Placeholder text for the optional pattern URL field in the project composer.
   ///
   /// In en, this message translates to:
@@ -3069,6 +3078,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Posted.'**
   String get postCreateSuccess;
+
+  /// Shown when a composer image upload times out.
+  ///
+  /// In en, this message translates to:
+  /// **'An image took too long to upload. Please try again.'**
+  String get postImageUploadTimeout;
 
   /// Snackbar shown when creating a post fails.
   ///

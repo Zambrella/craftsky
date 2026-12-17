@@ -107,7 +107,7 @@ void publishProfilePostStats(
       audience: ref.read(browsingContextProvider),
     ),
   }) {
-    if (!ref.exists(provider)) continue;
+    if (!ref.read(provider.exists)) continue;
     final baseline = ref.read(provider).value;
     if (baseline == null) continue;
     ref

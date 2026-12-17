@@ -175,9 +175,9 @@
 						height="320"
 						style:opacity={failed ? 0 : 1}
 					></canvas>{/if}
-				{#if !playback.source || failed}<span class="fallback"
-						><Icon name="heart" size={72} filled /></span
-					>{/if}
+				{#if !playback.source || failed}<span class="fallback">
+						<Icon name="heart" size={72} filled />
+					</span>{/if}
 			{/key}
 		</div>
 	{/if}

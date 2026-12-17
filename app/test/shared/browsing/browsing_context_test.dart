@@ -18,7 +18,7 @@ void main() {
       expect(context.capabilities.canUseAutocomplete, isFalse);
       expect(context.capabilities.canViewRecentUsers, isFalse);
       expect(context.capabilities.canViewTopHashtags, isFalse);
-      expect(context.capabilities.canUseAdvancedSearch, isFalse);
+      expect(context.capabilities.canUseAdvancedSearch, isTrue);
     },
   );
   test('member capabilities retain the real immutable account lease', () {

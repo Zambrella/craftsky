@@ -8,7 +8,7 @@ import 'package:craftsky_app/shared/browsing/browsing_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Profile order is preference order; unknown crafts are skipped by consumers.
-final _profileCraftsProvider = Provider<List<String>>((ref) {
+final profileCraftsProvider = Provider<List<String>>((ref) {
   final auth = ref.watch(authSessionProvider).value;
   return switch (auth) {
     SignedIn(:final did) =>
@@ -29,14 +29,14 @@ final _profileCraftsProvider = Provider<List<String>>((ref) {
 /// Selected crafts in profile order, followed by the remaining catalog entries.
 final preferredProjectCraftsProvider = Provider<List<ProjectOption>>((ref) {
   return ProjectOptionCatalogs.craftTypesForPreferences(
-    ref.watch(_profileCraftsProvider),
+    ref.watch(profileCraftsProvider),
   );
 });
 
 /// Empty/unsupported preferences leave new composers unselected.
 final defaultProjectCraftProvider = Provider<String?>((ref) {
   final crafts = ref
-      .watch(_profileCraftsProvider)
+      .watch(profileCraftsProvider)
       .map(ProjectOptionCatalogs.profileIdForCraftToken)
       .toSet();
   for (final option in ProjectOptionCatalogs.craftTypesForPreferences(crafts)) {

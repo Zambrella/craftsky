@@ -27,9 +27,9 @@
 </script>
 
 <div class="record-field">
-	<label for={id}
-		>{label}{#if required}<small aria-hidden="true">required</small>{/if}</label
-	>
+	<label for={id}>
+		{label}{#if required}<small aria-hidden="true">required</small>{/if}
+	</label>
 	{#if rows > 1}<textarea
 			{id}
 			{name}
@@ -51,9 +51,9 @@
 			use:recordTextLimit={limit}
 			bind:value
 		/>{/if}
-	<span id={`${id}-count`} class="field-count"
-		>{graphemeCount(value)}/{limit.graphemes}</span
-	>
+	<span id={`${id}-count`} class="field-count">
+		{graphemeCount(value)}/{limit.graphemes}
+	</span>
 </div>
 
 <style>

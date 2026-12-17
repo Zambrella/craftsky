@@ -16,7 +16,7 @@ page is keyed by account to reset local state when the signed-in account changes
 
 The shell owns the title, tabs and contextual actions. Following and Extended
 network expose the existing new-post chooser on compact layouts; project tabs
-expose their existing Filters FAB and sort menu. Wide layouts retain the shell's
+retain sorting. Individual craft tabs offer a search shortcut in the header. Wide layouts retain the shell's
 shared New post action.
 In Flutter, reselecting Home returns to the first visible tab, scrolls it to the
 top, and refreshes it. Returning from another section or a post retains the
@@ -98,13 +98,12 @@ sparse networks whose eligible posts are old: scanning recent posts until enough
 qualify can be quick for dense feeds but expensive for sparse or empty results.
 The result-page limit does not cap network membership or truncate post history.
 
-Craft feeds continue to use `projectFeedProvider(ProjectBrowseQuery)` and
-`GET /v1/projects`, with separate filters and sort choices per craft. Each source
-retains its existing pagination, language filtering, visibility policy and
-optimistic interaction handling. A craft tab offers the current shared and
-craft-specific filters, including its reviewed project types and subtypes.
-The browse API applies them to the primary craft and existing project data.
-[Project browse filters](search-fields.md#filtering-and-visibility)
+Craft feeds use `projectFeedProvider(ProjectBrowseQuery)` and
+`GET /v1/projects` with independent sort choices. A craft tab shows projects
+whose primary craft matches. Its search shortcut opens [Advanced Search](search-fields.md#advanced-search)
+with that craft and Projects selected. The shortcut leaves the current list and
+sort intact. Searching can also find projects where the craft is secondary.
+The shared and craft-specific controls live in the search builder.
 
 ## Future custom feeds
 

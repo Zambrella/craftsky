@@ -263,16 +263,16 @@ void main() {
           if (cursor != null) return lateTimeline.future;
           if (firstTimeline) {
             firstTimeline = false;
-            return Future.value(_timelinePage(postA, cursor: 'a-next'));
+            return Future.syncValue(_timelinePage(postA, cursor: 'a-next'));
           }
-          return Future.value(_timelinePage(postB));
+          return Future.syncValue(_timelinePage(postB));
         },
         onListByAuthor: (id, {cursor, limit}) {
           if (firstUserPosts) {
             firstUserPosts = false;
             return lateUserPosts.future;
           }
-          return Future.value(PostPage(items: [postB]));
+          return Future.syncValue(PostPage(items: [postB]));
         },
         onLike: (did, rkey) => lateLike.future,
       );

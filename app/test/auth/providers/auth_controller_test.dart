@@ -97,7 +97,7 @@ class _FakeAuthApi implements AuthApiClient {
       // AuthSession.build's _validateInBackground calls this on cold
       // start. Default to a handle/did that matches the stored session
       // used in the sign-out test, so validation is a no-op.
-      Future.value(WhoAmI(did: 'did:plc:test', handle: 'h.test'));
+      Future.syncValue(WhoAmI(did: 'did:plc:test', handle: 'h.test'));
   @override
   Future<void> logout() => onLogout?.call() ?? Future.value();
 }
@@ -653,7 +653,7 @@ void main() {
           api: _FakeAuthApi(
             onRegister: (_, _) => requestFails
                 ? Future.error(apiFailure, stack)
-                : Future.value(
+                : Future.syncValue(
                     const LoginResponse(
                       authUrl:
                           'https://provider.example/PRIVATE_REGISTRATION_URL',

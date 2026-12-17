@@ -3,13 +3,23 @@ package federatedhttp
 import (
 	"io"
 	"net/http"
+	"strings"
 )
 
 type boundaryTransport struct {
-	base          http.RoundTripper
-	policy        *Policy
-	purpose       Purpose
-	responseLimit int64
+	base           http.RoundTripper
+	imageTransport http.RoundTripper
+	policy         *Policy
+	purpose        Purpose
+	responseLimit  int64
+}
+
+func (t *boundaryTransport) transportFor(request *http.Request) http.RoundTripper {
+	if t.purpose == PurposePDSUpload && request.Method == http.MethodPost &&
+		strings.HasPrefix(request.Header.Get("Content-Type"), "image/") {
+		return t.imageTransport
+	}
+	return t.base
 }
 
 func (t *boundaryTransport) RoundTrip(request *http.Request) (*http.Response, error) {
@@ -19,7 +29,7 @@ func (t *boundaryTransport) RoundTrip(request *http.Request) (*http.Response, er
 	if _, err := t.policy.ValidateURL(request.Context(), request.URL.String()); err != nil {
 		return nil, &Error{Kind: Classify(err), Purpose: t.purpose, Cause: err}
 	}
-	response, err := t.base.RoundTrip(request)
+	response, err := t.transportFor(request).RoundTrip(request)
 	if err != nil {
 		if response != nil && response.Body != nil {
 			_ = response.Body.Close()

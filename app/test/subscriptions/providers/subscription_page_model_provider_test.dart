@@ -18,6 +18,7 @@ import 'package:craftsky_app/subscriptions/providers/subscription_page_model_pro
 import 'package:craftsky_app/subscriptions/providers/subscription_repository_provider.dart';
 import 'package:craftsky_app/subscriptions/services/revenuecat_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderDisposedException;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../test_support/recording_error_reporter.dart';
@@ -185,11 +186,7 @@ void main() {
           throwsA(
             anyOf(
               isA<AccountOperationCancellation>(),
-              isA<StateError>().having(
-                (error) => error.message,
-                'Riverpod disposed pending future',
-                contains('disposed during loading state'),
-              ),
+              isA<ProviderDisposedException>(),
             ),
           ),
         );

@@ -54,7 +54,7 @@ final class CreatePostProvider
   CreatePost create() => CreatePost();
 }
 
-String _$createPostHash() => r'55741495ea4a30392cb11b008ed895f4a9b970a7';
+String _$createPostHash() => r'de20fe94225a01f75f2e64ef5847ceacd5975741';
 
 /// Standalone create-a-post mutation notifier. Idle until [create] runs,
 /// then transitions `AsyncLoading` -> `AsyncData(post)` on success, or

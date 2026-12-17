@@ -12,7 +12,7 @@ Future<SearchSuggestions> searchSuggestions(
 ) {
   final q = query.q.trim();
   if (q.isEmpty) {
-    return Future.value(SearchSuggestions.empty());
+    return Future.syncValue(SearchSuggestions.empty());
   }
   return ref
       .watch(searchRepositoryProvider)

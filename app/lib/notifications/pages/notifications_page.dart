@@ -103,7 +103,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     }
     // Capture the account coordinator before leaving or switching accounts.
     final coordinator = owner == null
-        ? Future.value(ref.read(notificationSeenProvider))
+        ? Future.syncValue(ref.read(notificationSeenProvider))
         : ref.read(accountNotificationSeenProvider(owner.account).future);
     _acknowledge = () async =>
         await (await coordinator).afterSuccessfulRender(token);

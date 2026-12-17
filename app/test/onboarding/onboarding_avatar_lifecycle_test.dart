@@ -227,7 +227,7 @@ void main() {
           expect(container.read(flow).requireValue.uploadingAvatar, isFalse);
         }
         expect(
-          container.exists(accountProfileImagePickerProvider(lease)),
+          container.read(accountProfileImagePickerProvider(lease).exists),
           isFalse,
         );
       },

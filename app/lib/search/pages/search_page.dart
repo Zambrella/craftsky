@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:craftsky_app/auth/models/auth_state.dart';
 import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
@@ -250,6 +251,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   ? null
                   : const AppShellDrawerButton(),
               title: Text(l10n.searchTitle),
+              actions: [
+                TextButton(
+                  onPressed: () =>
+                      AdvancedSearchRoute(words: _controller.text.trim())
+                          .push<void>(context),
+                  child: const Text('Advanced'),
+                ),
+              ],
               pinned: true,
             ),
             SliverPersistentHeader(
@@ -324,6 +333,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             ? null
             : const AppShellDrawerButton(),
         title: Text(l10n.searchTitle),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                AdvancedSearchRoute(words: _controller.text.trim())
+                    .push<void>(context),
+            child: const Text('Advanced'),
+          ),
+        ],
         pinned: true,
       ),
       SliverToBoxAdapter(

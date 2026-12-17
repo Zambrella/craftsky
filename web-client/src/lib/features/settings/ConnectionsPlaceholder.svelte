@@ -23,8 +23,8 @@
 >
 	<h1 class="workspace-heading">{title(section)} (0)</h1>
 	{#if failed}<section class="notice" role="alert">
-			This page could not load. <button onclick={() => location.reload()}
-				>Reload</button
-			>
+			This page could not load. <button onclick={() => location.reload()}>
+				Reload
+			</button>
 		</section>{:else}<ConnectionsSkeleton />{/if}
 </SettingsPageLayout>

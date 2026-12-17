@@ -824,3 +824,10 @@ editable draft. [Web composer screenshot](project-publish-validation.png).
 The full AppView race and integration suite passed.
 Physical-device verification and hosted log collection after release remain
 unverified.
+
+### Pattern link validation
+
+The web and Flutter project composers identify which pattern link needs
+attention and show guidance beside the Link input. The browser fixture uses a
+synthetic draft and confirms that correcting or clearing the link clears the
+inline error. [Web composer screenshot](pattern-link-validation.png).

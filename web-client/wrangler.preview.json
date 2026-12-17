@@ -4,8 +4,11 @@
 	"account_id": "5019e87cb75545b8a7279c42dd92bd90",
 	"compatibility_date": "2026-11-02",
 	"compatibility_flags": ["nodejs_compat"],
-	"main": ".svelte-kit/cloudflare/_worker.js",
-	"assets": { "directory": ".svelte-kit/cloudflare", "binding": "ASSETS" },
+	"main": ".cloudflare/output/v1/workers/default/bundle/index.js",
+	"assets": {
+		"directory": ".cloudflare/output/v1/workers/default/assets",
+		"binding": "ASSETS"
+	},
 	"workers_dev": false,
 	"preview_urls": true,
 	"keep_vars": true,

@@ -11,9 +11,11 @@
 		crossStitchDetailsFromEmbroidery,
 		hasPatternContent,
 		isCrossStitchCraft,
+		invalidPatternLink,
 		label,
 		options,
 		patternFields,
+		patternLinkError,
 		patternRows,
 		projectPatternLabels,
 		record,
@@ -54,6 +56,7 @@
 	const currentProfile = getContext<(() => Profile | undefined) | undefined>(
 		'craftsky-profile'
 	);
+	const uid = $props.id();
 	let activeDetail = $state<'pattern' | 'craft'>();
 	$effect(() => {
 		void owner;
@@ -352,6 +355,8 @@
 			}}
 		>
 			{#each patterns.length ? patterns : [{}] as pattern, index}
+				{@const invalidLink = invalidPatternLink(str(pattern.url))}
+				{@const linkErrorId = `${uid}-pattern-link-error-${index}`}
 				<fieldset class="stack pattern-entry">
 					<legend class="visually-hidden">
 						{patterns.length > 1 ? `Pattern ${index + 1}` : 'Pattern'}
@@ -367,8 +372,10 @@
 								onclick={() =>
 									updatePatterns(
 										patterns.filter((_, current) => index !== current)
-									)}><Icon name="trash" size={18} bold />Remove pattern</button
+									)}
 							>
+								<Icon name="trash" size={18} bold />Remove pattern
+							</button>
 						</div>
 					{/if}
 					<FacetTextInput
@@ -411,16 +418,25 @@
 								updatePattern(index, 'publisher', value || undefined)}
 						/>
 					</div>
-					<label
-						>Link<input
+					<label>
+						Link<input
 							spellcheck="false"
-							type="url"
+							inputmode="url"
+							{disabled}
+							aria-invalid={invalidLink || undefined}
+							aria-describedby={invalidLink ? linkErrorId : undefined}
 							value={str(pattern.url)}
 							oninput={(e) =>
 								updatePattern(index, 'url', e.currentTarget.value || undefined)}
 							placeholder="https://example.com/pattern"
-						/></label
-					><SingleSelect
+						/>
+					</label>
+					{#if invalidLink}
+						<p class="field-error" id={linkErrorId} role="alert">
+							{patternLinkError}
+						</p>
+					{/if}
+					<SingleSelect
 						label="Difficulty"
 						{disabled}
 						value={str(pattern.difficulty)}
@@ -432,11 +448,11 @@
 							updatePattern(index, 'difficulty', value || undefined)}
 					/>
 					<label class="switch-row">
-						<span
-							><strong>Self-drafted pattern</strong><small
-								>I drafted this pattern</small
-							></span
-						>
+						<span>
+							<strong>Self-drafted pattern</strong><small>
+								I drafted this pattern
+							</small>
+						</span>
 						<input
 							type="checkbox"
 							role="switch"
@@ -460,8 +476,9 @@
 					{disabled}
 					onclick={() =>
 						updatePatterns(patterns.length ? [...patterns, {}] : [{}, {}])}
-					><Icon name="plus" size={18} bold />Add another pattern</button
 				>
+					<Icon name="plus" size={18} bold />Add another pattern
+				</button>
 			{/if}
 		</ProjectDetail>
 	</div>
@@ -475,16 +492,16 @@
 		onchange={(value) => updateCommon('status', value)}
 	/>
 	<div>
-		<label
-			>Project name<input
+		<label>
+			Project name<input
 				spellcheck="true"
 				use:recordTextLimit={{ graphemes: 200, bytes: 500 }}
 				value={str(common.title)}
 				oninput={(e) =>
 					updateCommon('title', e.currentTarget.value || undefined)}
 				placeholder="Add a project name"
-			/></label
-		><FieldCounter value={str(common.title)} maximum={200} />
+			/>
+		</label><FieldCounter value={str(common.title)} maximum={200} />
 	</div>
 </section>
 

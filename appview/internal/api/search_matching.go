@@ -1,25 +1,13 @@
 package api
 
 import (
-	"social.craftsky/appview/internal/projectcatalog"
+	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 )
 
-var searchEquivalenceGroups = projectcatalog.Current.EquivalenceGroups
-
-type searchCorrectionWord struct {
-	Concept  int    `json:"concept"`
-	Position int    `json:"position"`
-	Word     string `json:"word"`
-	Before   string `json:"before"`
-	After    string `json:"after"`
-}
-
-// buildSearchMatchingPlan recognizes approved phrases before removing filler.
-// PostgreSQL remains responsible for field/query lexemes and English stemming.
-func buildSearchMatchingPlan(query string) ([][]string, []searchCorrectionWord) {
+// searchWords tokenises unquoted input without expanding the submitted words.
+func searchWords(query string, skipFiller bool) []string {
 	// Keep decimal measurements intact so query and field lexemes agree (for
 	// example 4.5mm). Other punctuation continues to separate words.
 	runes := []rune(strings.ToLower(query))
@@ -29,42 +17,14 @@ func buildSearchMatchingPlan(query string) ([][]string, []searchCorrectionWord) 
 			runes[i] = ' '
 		}
 	}
-	words := strings.Fields(string(runes))
-	concepts := make([][]string, 0, len(words))
-	seen := map[string]bool{}
-	corrections := make([]searchCorrectionWord, 0)
-	for i := 0; i < len(words); {
-		alternatives := []string{words[i]}
-		consumed := 1
-		found := false
-		for _, group := range searchEquivalenceGroups {
-			for _, phrase := range group {
-				parts := strings.Fields(phrase)
-				if len(parts) <= len(words)-i && strings.Join(words[i:i+len(parts)], " ") == phrase {
-					alternatives = group
-					consumed = len(parts)
-					found = true
-					break
-				}
-			}
-			if found {
-				break
-			}
+	words := []string{}
+	for _, word := range strings.Fields(string(runes)) {
+		if skipFiller && (word == "how" || word == "to") {
+			continue
 		}
-		if found || (words[i] != "how" && words[i] != "to") {
-			key := strings.Join(alternatives, "|")
-			if !seen[key] {
-				original := words[i : i+consumed]
-				for j, word := range original {
-					if utf8.RuneCountInString(word) >= 4 {
-						corrections = append(corrections, searchCorrectionWord{Concept: len(concepts), Position: j, Word: word, Before: strings.Join(original[:j], " "), After: strings.Join(original[j+1:], " ")})
-					}
-				}
-				concepts = append(concepts, alternatives)
-				seen[key] = true
-			}
+		if !slices.Contains(words, word) {
+			words = append(words, word)
 		}
-		i += consumed
 	}
-	return concepts, corrections
+	return words
 }

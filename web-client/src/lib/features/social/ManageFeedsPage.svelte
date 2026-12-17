@@ -199,13 +199,15 @@
 		<div class="notice" role="alert">
 			Couldn’t load your feed settings. <button
 				type="button"
-				onclick={() => settings.load()}>Retry</button
+				onclick={() => settings.load()}
 			>
+				Retry
+			</button>
 		</div>
 	{:else if ready}
-		<span class="visually-hidden" id="feed-reorder-help"
-			>Use the up or down arrow key to move this feed.</span
-		>
+		<span class="visually-hidden" id="feed-reorder-help">
+			Use the up or down arrow key to move this feed.
+		</span>
 		{#if settings.write.error}
 			<div class="notice" role="alert">
 				Couldn’t save your changes. Try again.
@@ -263,8 +265,9 @@
 							title="Drag to reorder, or use the up and down arrow keys"
 							aria-disabled={!editable || lastVisible}
 							onkeydown={(event) => reorderKey(event, index)}
-							><Icon name="reorder" /></button
 						>
+							<Icon name="reorder" />
+						</button>
 					{/if}
 				</li>
 			{/each}

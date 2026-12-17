@@ -5,10 +5,10 @@
 	const icon = $derived(craftIconMask(craft));
 </script>
 
-<span class="craft-badge"
-	>{#if icon}<span
+<span class="craft-badge">
+	{#if icon}<span
 			class="craft-icon"
 			style:--craft-icon={icon}
 			aria-hidden="true"
-		></span>{/if}{label(craft)}</span
->
+		></span>{/if}{label(craft)}
+</span>
