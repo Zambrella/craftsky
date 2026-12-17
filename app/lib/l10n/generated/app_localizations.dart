@@ -2884,6 +2884,18 @@ abstract class AppLocalizations {
   /// **'Link'**
   String get projectComposerPatternUrlLabel;
 
+  /// Shown below an invalid optional pattern link.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a full link such as https://example.com/pattern, or leave this field blank.'**
+  String get projectComposerPatternLinkInvalid;
+
+  /// Shown when a project cannot be posted because a pattern link is invalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the link in pattern {number}. Enter a full link such as https://example.com/pattern, or leave it blank.'**
+  String projectComposerPatternLinkInvalidAt(int number);
+
   /// Placeholder text for the optional pattern URL field in the project composer.
   ///
   /// In en, this message translates to:

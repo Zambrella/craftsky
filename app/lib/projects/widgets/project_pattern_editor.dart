@@ -1,4 +1,5 @@
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/projects/composer/project_validation_message.dart';
 import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/widgets/project_facet_field.dart';
@@ -145,7 +146,10 @@ class _ProjectPatternEditorState extends State<ProjectPatternEditor> {
             hintText: l10n.projectComposerPatternUrlHint,
             keyboardType: TextInputType.url,
             initialValue: _pattern.url,
-            onChanged: (value) => _change(_pattern.copyWith(url: _text(value))),
+            autovalidateMode: AutovalidateMode.always,
+            validator: (value) => patternLinkError(l10n, value),
+            onChanged: (value) =>
+                _change(_pattern.copyWith(url: value == '' ? null : value)),
           ),
           CraftskyFormBuilderDropdownField<String>(
             name: 'difficulty',

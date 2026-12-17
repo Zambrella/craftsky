@@ -320,6 +320,40 @@ async function newProject(page: import('@playwright/test').Page) {
 	};
 }
 
+test('an invalid pattern link is marked in the editor and blocks publishing', async ({
+	page
+}) => {
+	await newProject(page);
+	const craft = page.getByRole('combobox', { name: 'Primary craft required' });
+	await craft.click();
+	await page.getByRole('option', { name: 'Crochet', exact: true }).click();
+	const pattern = page.getByRole('button', {
+		name: 'Pattern details',
+		exact: true
+	});
+	await pattern.click();
+	const detail = page.getByRole('region', {
+		name: 'Pattern details',
+		exact: true
+	});
+	const link = detail.getByRole('textbox', { name: 'Link', exact: true });
+	await link.fill('patterns.example/scarf');
+	await expect(link).toHaveAttribute('aria-invalid', 'true');
+	await expect(link).toHaveAccessibleDescription(/Enter a full link/);
+	await page.goBack();
+	await page.getByRole('button', { name: 'Post', exact: true }).click();
+	await expect(
+		page.getByRole('alert').filter({ hasText: 'Check the link in pattern 1.' })
+	).toBeVisible();
+	await expect(pattern).toBeFocused();
+	await pattern.click();
+	await expect(link).toHaveAttribute('aria-invalid', 'true');
+	await link.fill('');
+	await expect(link).not.toHaveAttribute('aria-invalid');
+	await link.fill('https://patterns.example/scarf');
+	await expect(link).not.toHaveAttribute('aria-invalid');
+});
+
 test('Bluesky project caption is independent, reviewed with sponsorship, and sent with byte-based facets', async ({
 	page
 }) => {

@@ -389,6 +389,7 @@ class CraftskyFormTextField extends StatelessWidget {
     this.helperText,
     this.enabled = true,
     this.validator,
+    this.autovalidateMode = AutovalidateMode.onUserInteraction,
     this.keyboardType,
     this.textInputAction,
     this.inputFormatters,
@@ -415,6 +416,7 @@ class CraftskyFormTextField extends StatelessWidget {
   final String? helperText;
   final bool enabled;
   final FormFieldValidator<String>? validator;
+  final AutovalidateMode autovalidateMode;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final List<TextInputFormatter>? inputFormatters;
@@ -435,7 +437,7 @@ class CraftskyFormTextField extends StatelessWidget {
       initialValue: initialValue ?? controller?.text,
       enabled: enabled,
       focusNode: focusNode,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
+      autovalidateMode: autovalidateMode,
       validator: (value) =>
           _validateText(context, value, validator, maxLength, maxBytes),
       builder: (field) {

@@ -43,6 +43,21 @@ export function patternRows(common: JsonObject): JsonObject[] {
 		common.pattern ? record(common.pattern) : undefined
 	);
 }
+export const patternLinkError =
+	'Enter a full link such as https://example.com/pattern, or leave this field blank.';
+
+// Match the Lexicon URI syntax, including its ASCII and length limits.
+export function invalidPatternLink(value: string): boolean {
+	return (
+		value !== '' &&
+		(value.length > 8192 || !/^[a-z][a-z.-]{0,80}:[!-~]+(?![\s\S])/.test(value))
+	);
+}
+
+export function patternLinkErrorAt(index: number): string {
+	return `Check the link in pattern ${index + 1}. Enter a full link such as https://example.com/pattern, or leave it blank.`;
+}
+
 export function projectPatternLabels(craft: string) {
 	const kind = craftChoice(craft)?.profileId;
 	const label =
