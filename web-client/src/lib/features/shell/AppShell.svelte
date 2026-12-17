@@ -799,14 +799,14 @@
 	/>
 {/if}
 
-<svelte:head
-	><link rel="manifest" href="/manifest.webmanifest" /><link
+<svelte:head>
+	<link rel="manifest" href="/manifest.webmanifest" /><link
 		rel="apple-touch-icon"
 		href="/app-icon.png"
 	/><meta name="theme-color" content="#f5efe4" /><title
 		>{routeTitle(page.url.pathname)}</title
-	><meta name="robots" content="noindex, nofollow" /></svelte:head
-><svelte:document
+	><meta name="robots" content="noindex, nofollow" />
+</svelte:head><svelte:document
 	onvisibilitychange={() => {
 		if (!document.hidden) {
 			void counts();
@@ -831,8 +831,10 @@
 		class="icon-button mobile-only"
 		aria-label="Open navigation"
 		aria-expanded={drawer}
-		onclick={() => (drawer = !drawer)}><Icon name="menu" /></button
+		onclick={() => (drawer = !drawer)}
 	>
+		<Icon name="menu" />
+	</button>
 </header>
 {#if drawer}<button
 		class="drawer-scrim"
@@ -853,29 +855,32 @@
 			{#if key === 'profile'}<span
 					class="nav-profile-avatar"
 					style={profileStyle(identity?.customisation)}
-					><Avatar author={identity || session} /></span
-				>{:else}<Icon name={key} filled={active(key)} />{/if}
+				>
+					<Avatar author={identity || session} />
+				</span>{:else}<Icon name={key} filled={active(key)} />{/if}
 		{/snippet}
 		{#snippet badge(key)}
-			{#if key === 'activity' && activityBadge.count}<span class="count-badge"
-					>{activityBadge.count > 99 ? '99+' : activityBadge.count}</span
-				>
-			{:else if key === 'messages' && newMessages}<span class="count-badge"
-					>{newMessages > 99 ? '99+' : newMessages}</span
-				>{/if}
+			{#if key === 'activity' && activityBadge.count}<span class="count-badge">
+					{activityBadge.count > 99 ? '99+' : activityBadge.count}
+				</span>
+			{:else if key === 'messages' && newMessages}<span class="count-badge">
+					{newMessages > 99 ? '99+' : newMessages}
+				</span>{/if}
 		{/snippet}
 		{#snippet trailing(key)}
 			{#if key === 'profile'}<button
 					class="icon-button rail-switch"
 					aria-label={'Switch accounts, @' + session.handle}
 					aria-expanded={accountMenu}
-					onclick={openAccounts}><Icon name="switch" size={20} /></button
-				>{/if}
+					onclick={openAccounts}
+				>
+					<Icon name="switch" size={20} />
+				</button>{/if}
 		{/snippet}
 	</RailNavigation>
-	<button class="button" onclick={choosePostType} aria-label="Create post"
-		><Icon name="plus" />New post</button
-	>
+	<button class="button" onclick={choosePostType} aria-label="Create post">
+		<Icon name="plus" />New post
+	</button>
 	<NavigationFooter />
 </aside>
 {#if accountMenu}<button
@@ -925,9 +930,9 @@
 				{#if account.id === accountId}<Icon name="check" />{/if}
 			</button>
 		{/each}
-		<a class="add-account" href="/sign-in?add=1"
-			><Icon name="following" bold />Add account</a
-		>
+		<a class="add-account" href="/sign-in?add=1">
+			<Icon name="following" bold />Add account
+		</a>
 	</div>{/if}
 {#if notice}<Snackbar message={notice} onDismiss={() => (notice = '')} />{/if}
 <main
@@ -943,14 +948,17 @@
 	{#if error && !expired}<div class="notice" role="alert">
 			{#if !ready}<h1>Account unavailable</h1>{/if}
 			{error}<button onclick={boot}>Retry</button>
-			{#if !ready}<button onclick={() => openAccounts()}>Switch account</button
-				><button onclick={logout}>Sign out</button>{/if}
+			{#if !ready}<button onclick={() => openAccounts()}>
+					Switch account
+				</button><button onclick={logout}>Sign out</button>{/if}
 		</div>{/if}{#if expired}<section class="panel stack">
 			<h1>Your session has expired</h1>
 			<p>Sign in to continue using this account.</p>
 			<a class="button" href="/sign-in">Sign in</a><button
-				onclick={() => openAccounts()}>Switch account</button
-			><button onclick={logout}>Sign out</button>
+				onclick={() => openAccounts()}
+			>
+				Switch account
+			</button><button onclick={logout}>Sign out</button>
 		</section>{:else if !ready}{#if !error}<Startup
 			/>{/if}{:else if eligibility?.state === 'restricted' && !allowedRestricted()}<section
 			class="panel stack"
@@ -961,8 +969,10 @@
 					'Review your account standing to learn more.'}
 			</p>
 			<a href="/settings/moderation">Account standing</a><a
-				href="/settings/account">Account settings</a
+				href="/settings/account"
 			>
+				Account settings
+			</a>
 		</section>{:else if onboarding && !onboarding.completed && eligibility?.state === 'eligible'}<Onboarding
 			{api}
 			{session}
@@ -986,8 +996,10 @@
 {#if ready && !expired && !accountMenu && !drawer && eligibility?.state === 'eligible' && onboarding?.completed && ((page.url.pathname === '/feed' && homeFeedSettings.activeFeedId && !homeFeedSettings.activeFeedId.startsWith('projects:')) || ownProfile)}<button
 		class="button compose-fab"
 		onclick={choosePostType}
-		aria-label="Create post"><Icon name="plus" />New post</button
-	>{/if}
+		aria-label="Create post"
+	>
+		<Icon name="plus" />New post
+	</button>{/if}
 <nav
 	class="bottom-nav"
 	class:fullscreen={fullscreen || gated}
@@ -1010,24 +1022,30 @@
 				}
 			}}
 			onclick={(event) => reselect(event, key)}
-			>{#if key === 'profile'}<span
+		>
+			{#if key === 'profile'}<span
 					class="nav-profile-avatar"
 					style={profileStyle(identity?.customisation)}
-					><Avatar author={identity || session} /></span
-				>{:else}<Icon name={key} filled={active(key)} />{/if}<span
-				class="visually-hidden">{label}</span
-			>{#if key === 'activity' && activityBadge.count}<span
+				>
+					<Avatar author={identity || session} />
+				</span>{:else}<Icon name={key} filled={active(key)} />{/if}<span
+				class="visually-hidden"
+			>
+				{label}
+			</span>{#if key === 'activity' && activityBadge.count}<span
 					class="bottom-count"
 					id="bottom-activity-count"
 					aria-label={`${activityBadge.count} new activities`}
-					>{activityBadge.count > 99 ? '99+' : activityBadge.count}</span
-				>{:else if key === 'messages' && newMessages}<span
+				>
+					{activityBadge.count > 99 ? '99+' : activityBadge.count}
+				</span>{:else if key === 'messages' && newMessages}<span
 					class="bottom-count"
 					id="bottom-message-count"
 					aria-label={`${newMessages} unread conversations`}
-					>{newMessages > 99 ? '99+' : newMessages}</span
-				>{/if}</a
-		>{/each}
+				>
+					{newMessages > 99 ? '99+' : newMessages}
+				</span>{/if}
+		</a>{/each}
 </nav>
 {#if !gated && !drawer && !accountMenu && scrollY >= 200 && !page.url.pathname.includes('/compose') && !page.url.pathname.endsWith('/edit')}
 	<button
@@ -1040,8 +1058,10 @@
 				behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
 					? 'instant'
 					: 'smooth'
-			})}><Icon name="moveUp" bold /></button
+			})}
 	>
+		<Icon name="moveUp" bold />
+	</button>
 {/if}
 <details
 	bind:this={postTypeContext}
@@ -1050,27 +1070,27 @@
 >
 	<summary class="visually-hidden" tabindex="-1">Create post</summary>
 	<div class="menu-items">
-		<a href="/compose" onclick={chosePostType}
-			><Icon name="textPost" bold /><span
-				><strong>Regular post</strong><small
-					>Share a quick update, thought or question.</small
-				></span
-			></a
-		>
-		<a href="/compose/project" onclick={chosePostType}
-			><Icon name="projectPost" bold /><span
-				><strong>Project post</strong><small
-					>Add photos and structured project details.</small
-				></span
-			></a
-		>
-		<a href="/compose/project?update=1" onclick={chosePostType}
-			><Icon name="projectUpdate" bold /><span
-				><strong>Project update</strong><small
-					>Continue a project you’ve shared.</small
-				></span
-			></a
-		>
+		<a href="/compose" onclick={chosePostType}>
+			<Icon name="textPost" bold /><span>
+				<strong>Regular post</strong><small>
+					Share a quick update, thought or question.
+				</small>
+			</span>
+		</a>
+		<a href="/compose/project" onclick={chosePostType}>
+			<Icon name="projectPost" bold /><span>
+				<strong>Project post</strong><small>
+					Add photos and structured project details.
+				</small>
+			</span>
+		</a>
+		<a href="/compose/project?update=1" onclick={chosePostType}>
+			<Icon name="projectUpdate" bold /><span>
+				<strong>Project update</strong><small>
+					Continue a project you’ve shared.
+				</small>
+			</span>
+		</a>
 	</div>
 </details>
 <dialog
@@ -1079,28 +1099,28 @@
 	aria-labelledby="post-type-title"
 >
 	<h2 id="post-type-title">What would you like to share?</h2>
-	<a href="/compose" onclick={chosePostType}
-		><Icon name="textPost" bold /><span
-			><strong>Regular post</strong><small
-				>Share a quick update, ask a question, or show what’s inspiring you.</small
-			></span
-		></a
-	>
-	<a href="/compose/project" onclick={chosePostType}
-		><Icon name="projectPost" bold /><span
-			><strong>Project post</strong><small
-				>Document something you’re making, with details like the craft, pattern,
-				materials, and progress.</small
-			></span
-		></a
-	>
-	<a href="/compose/project?update=1" onclick={chosePostType}
-		><Icon name="projectUpdate" bold /><span
-			><strong>Project update</strong><small
-				>Continue a project you’ve shared.</small
-			></span
-		></a
-	>
+	<a href="/compose" onclick={chosePostType}>
+		<Icon name="textPost" bold /><span>
+			<strong>Regular post</strong><small>
+				Share a quick update, ask a question, or show what’s inspiring you.
+			</small>
+		</span>
+	</a>
+	<a href="/compose/project" onclick={chosePostType}>
+		<Icon name="projectPost" bold /><span>
+			<strong>Project post</strong><small>
+				Document something you’re making, with details like the craft, pattern,
+				materials, and progress.
+			</small>
+		</span>
+	</a>
+	<a href="/compose/project?update=1" onclick={chosePostType}>
+		<Icon name="projectUpdate" bold /><span>
+			<strong>Project update</strong><small>
+				Continue a project you’ve shared.
+			</small>
+		</span>
+	</a>
 	<div class="post-type-cancel">
 		<button onclick={() => postTypeMenu.close()}>Cancel</button>
 	</div>

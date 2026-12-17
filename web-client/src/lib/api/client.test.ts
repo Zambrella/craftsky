@@ -539,6 +539,16 @@ describe('transport failure and mutation semantics', () => {
 		const { api } = setup({ items: [], cursor: 123 });
 		await expect(api.posts.timeline()).rejects.toBeInstanceOf(APIError);
 	});
+	it('calls browser fetch without binding the transport as its receiver', async () => {
+		const fetcher = vi.fn<typeof fetch>(
+			async () => new Response(null, { status: 204 })
+		);
+		await new APITransport(fetcher, '/api/auth').request('POST', '/switch', {
+			body: { accountId: key },
+			response: 'empty'
+		});
+		expect(fetcher.mock.contexts).toEqual([undefined]);
+	});
 	it('rejects cross-origin transport paths and never follows redirects', () => {
 		expect(() => new APITransport(fetch, 'https://other.example')).toThrow(
 			TypeError

@@ -54,8 +54,10 @@
 	aria-pressed={value}
 	title="Sponsored"
 	{disabled}
-	onclick={show}><Icon name="currency" /></button
+	onclick={show}
 >
+	<Icon name="currency" />
+</button>
 <dialog
 	bind:this={dialog}
 	class="sponsored-dialog"
@@ -69,12 +71,12 @@
 	}}
 >
 	<div class="sheet-handle" aria-hidden="true"></div>
-	<label
-		><Icon name="currency" /><span
-			><strong>Sponsored</strong><small
-				>This post includes sponsorship or other commercial consideration</small
-			></span
-		><input
+	<label>
+		<Icon name="currency" /><span>
+			<strong>Sponsored</strong><small>
+				This post includes sponsorship or other commercial consideration
+			</small>
+		</span><input
 			type="checkbox"
 			role="switch"
 			aria-label="Sponsored content"
@@ -84,11 +86,11 @@
 				onchange(event.currentTarget.checked);
 				close();
 			}}
-		/></label
-	>
-	<button type="button" class="visually-hidden" onclick={close}
-		>Close sponsored options</button
-	>
+		/>
+	</label>
+	<button type="button" class="visually-hidden" onclick={close}>
+		Close sponsored options
+	</button>
 </dialog>
 
 <style>

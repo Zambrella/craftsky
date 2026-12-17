@@ -55,8 +55,9 @@
 				role="img"
 				aria-label="Business"
 				title="Business"
-				><BusinessIdentityIcon customisation={author.customisation} /></span
-			>{/if}
+			>
+				<BusinessIdentityIcon customisation={author.customisation} />
+			</span>{/if}
 		<span class="identity-name" use:fit={crafts}>
 			<strong>{name(author)}</strong>{#if crafts.length}<span
 					class="inline-crafts"
@@ -73,11 +74,13 @@
 						></span>{/each}
 					{#if crafts.length > visible}<span
 							class="craft-count"
-							aria-hidden="true">+{crafts.length - visible}</span
-						>{/if}
-				</span>{/if}<span class="measure-count" aria-hidden="true"
-				>+{crafts.length}</span
-			>
+							aria-hidden="true"
+						>
+							+{crafts.length - visible}
+						</span>{/if}
+				</span>{/if}<span class="measure-count" aria-hidden="true">
+				+{crafts.length}
+			</span>
 		</span>
 	</span>
 	<small>@{author.handle || 'Account unavailable'}</small>

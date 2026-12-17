@@ -186,27 +186,31 @@
 
 <article class="media-card" class:native-photo={nativePhoto}>
 	{#if nativePhoto}<div class="photo-controls">
-			<span class="photo-number" class:first={index === 0}>{index + 1}</span
-			><span class="control-spacer"></span>{#if allowReorder}<button
+			<span class="photo-number" class:first={index === 0}>
+				{index + 1}
+			</span><span class="control-spacer"></span>{#if allowReorder}<button
 					type="button"
 					disabled={disabled || busy || index === 0}
 					onclick={() => onmove(-1)}
 					aria-label={`Move image ${index + 1} earlier`}
-					><Icon name="moveUp" bold /></button
-				><button
+				>
+					<Icon name="moveUp" bold />
+				</button><button
 					type="button"
 					disabled={disabled || busy || index === count - 1}
 					onclick={() => onmove(1)}
 					aria-label={`Move image ${index + 1} later`}
-					><span class="down-arrow"><Icon name="moveUp" bold /></span></button
-				>{/if}<button
+				>
+					<span class="down-arrow"><Icon name="moveUp" bold /></span>
+				</button>{/if}<button
 				type="button"
 				class="remove-photo"
 				disabled={disabled || busy}
 				onclick={onremove}
 				aria-label={`Remove image ${index + 1}`}
-				><Icon name="trash" bold /></button
-			>{#if allowReorder}<button
+			>
+				<Icon name="trash" bold />
+			</button>{#if allowReorder}<button
 					type="button"
 					class="photo-drag drag-handle"
 					aria-label={`Drag to reorder image ${index + 1}`}
@@ -217,8 +221,10 @@
 							event.preventDefault();
 							onmove(event.key === 'ArrowUp' ? -1 : 1);
 						}
-					}}><span aria-hidden="true">⠿</span></button
-				>{/if}
+					}}
+				>
+					<span aria-hidden="true">⠿</span>
+				</button>{/if}
 		</div>{/if}
 	<div class="photo-preview">
 		<img
@@ -235,17 +241,19 @@
 				class="edit-photo"
 				aria-label="Edit photo"
 				disabled={disabled || busy}
-				onclick={openEditor}><Icon name="edit" /></button
-			>{/if}
+				onclick={openEditor}
+			>
+				<Icon name="edit" />
+			</button>{/if}
 	</div>
-	{#if describe}<label
-			><span class="alt-heading"
-				>{#if nativePhoto}<span
-						><span class="alt-text-icon" aria-hidden="true">T</span>ALT TEXT</span
-					><small class:described={!!media.alt.trim()}
-						>{media.alt.trim() ? 'Described' : 'Help screen readers'}</small
-					>{:else}Image description{/if}</span
-			><textarea
+	{#if describe}<label>
+			<span class="alt-heading">
+				{#if nativePhoto}<span>
+						<span class="alt-text-icon" aria-hidden="true">T</span>ALT TEXT
+					</span><small class:described={!!media.alt.trim()}>
+						{media.alt.trim() ? 'Described' : 'Help screen readers'}
+					</small>{:else}Image description{/if}
+			</span><textarea
 				spellcheck="true"
 				aria-label="Image description"
 				rows="2"
@@ -256,32 +264,40 @@
 				placeholder={nativePhoto
 					? 'Describe the image for someone who cannot see it, including the craft, materials, colors, and important details.'
 					: 'Describe this image for people who cannot see it'}
-			></textarea>{#if nativePhoto}<span class="alt-count"
-					>{Array.from(media.alt).length}/1000</span
-				>{/if}</label
-		>{/if}
+			></textarea>{#if nativePhoto}<span class="alt-count">
+					{Array.from(media.alt).length}/1000
+				</span>{/if}
+		</label>{/if}
 	{#if !nativePhoto}<div class="toolbar">
 			{#if allowReorder}<button
 					type="button"
 					disabled={disabled || busy || index === 0}
 					onclick={() => onmove(-1)}
-					aria-label={`Move image ${index + 1} earlier`}>←</button
-				><button
+					aria-label={`Move image ${index + 1} earlier`}
+				>
+					←
+				</button><button
 					type="button"
 					disabled={disabled || busy || index === count - 1}
 					onclick={() => onmove(1)}
-					aria-label={`Move image ${index + 1} later`}>→</button
-				>{/if}{#if media.blob || media.remoteUrl}<button
+					aria-label={`Move image ${index + 1} later`}
+				>
+					→
+				</button>{/if}{#if media.blob || media.remoteUrl}<button
 					bind:this={trigger}
 					type="button"
 					disabled={disabled || busy}
-					onclick={openEditor}>Crop / rotate</button
-				>{/if}<button
+					onclick={openEditor}
+				>
+					Crop / rotate
+				</button>{/if}<button
 				type="button"
 				class="danger"
 				disabled={disabled || busy}
-				onclick={onremove}>Remove</button
+				onclick={onremove}
 			>
+				Remove
+			</button>
 		</div>{/if}
 	<dialog
 		bind:this={dialog}
@@ -300,16 +316,20 @@
 					type="button"
 					aria-label="Cancel edit"
 					disabled={busy}
-					onclick={cancelEdit}><Icon name="close" /></button
+					onclick={cancelEdit}
 				>
+					<Icon name="close" />
+				</button>
 				<h2>Edit photo</h2>
 				<button
 					type="button"
 					aria-label="Apply edit"
 					title="Done"
 					disabled={disabled || busy}
-					onclick={apply}><Icon name="check" /></button
+					onclick={apply}
 				>
+					<Icon name="check" />
+				</button>
 			</header>
 			<CropSurface
 				{url}
@@ -332,8 +352,9 @@
 					disabled={disabled || busy}
 					onclick={() => (rotation = (rotation + 1) % 4)}
 					aria-label="Rotate photo"
-					><Icon name="refresh" /><span>Rotate</span></button
 				>
+					<Icon name="refresh" /><span>Rotate</span>
+				</button>
 			</div>
 			{#if error}<Snackbar
 					message={error}

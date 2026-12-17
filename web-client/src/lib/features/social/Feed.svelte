@@ -292,16 +292,19 @@
 						class="icon-button"
 						aria-label="Search projects"
 						href={'/search/advanced?craft=' + encodeURIComponent(craft)}
-						><Icon name="search" /></a
-					>{/if}
+					>
+						<Icon name="search" />
+					</a>{/if}
 			{/if}
 			{#if !guest}
 				<a
 					class="icon-button"
 					href={'/feed/manage' + page.url.search}
 					aria-label="Manage feeds"
-					title="Manage feeds"><Icon name="adjustments" /></a
+					title="Manage feeds"
 				>
+					<Icon name="adjustments" />
+				</a>
 			{/if}
 		</div>
 	</div>
@@ -329,19 +332,20 @@
 						/>{/if}{item.label}
 				</a>
 			{/each}
-		{:else}<a href="/feed" aria-current={!craft ? 'page' : undefined}
-				><Icon name="home" size={18} />All crafts</a
-			>
+		{:else}<a href="/feed" aria-current={!craft ? 'page' : undefined}>
+				<Icon name="home" size={18} />All crafts
+			</a>
 			{#each craftFeeds(currentProfile?.()?.crafts ?? profile?.crafts) as item}{@const key =
 					craftKey(item.id)}{@const icon = craftIconMask(key)}<a
 					href={'/feed?craft=' + encodeURIComponent(item.id)}
 					aria-current={craftKey(craft) === key ? 'page' : undefined}
-					>{#if icon}<span
+				>
+					{#if icon}<span
 							class="feed-craft-icon"
 							style:--craft-icon={icon}
 							aria-hidden="true"
-						></span>{/if}{label(key)}</a
-				>{/each}
+						></span>{/if}{label(key)}
+				</a>{/each}
 		{/if}
 	</nav>
 
@@ -373,16 +377,23 @@
 				icon="home"
 			>
 				{#snippet actions()}{#if extendedNetwork}<a
-							href="/feed?source=following">Following</a
-						><a href="/search">Search CraftSky</a>{:else if !craft && !guest}<a
-							href="/settings/instagram">Connect Instagram</a
-						><a href="/search">Search CraftSky</a><a
+							href="/feed?source=following"
+						>
+							Following
+						</a><a href="/search">
+							Search CraftSky
+						</a>{:else if !craft && !guest}<a href="/settings/instagram">
+							Connect Instagram
+						</a><a href="/search">Search CraftSky</a><a
 							href={'/feed?craft=' +
 								encodeURIComponent(
 									profile?.crafts[0] || 'social.craftsky.feed.defs#knitting'
-								)}>Explore projects</a
-						>{:else}<a href="/search/advanced">Advanced search</a
-						>{/if}{/snippet}
+								)}
+						>
+							Explore projects
+						</a>{:else}<a href="/search/advanced">
+							Advanced search
+						</a>{/if}{/snippet}
 			</EmptyState>{/if}{/each}{#if cursor}<LoadMore
 			loading={work.busy}
 			loadingLabel="Loading more posts"

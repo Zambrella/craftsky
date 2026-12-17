@@ -356,8 +356,10 @@
 				type="button"
 				class="import-text-action"
 				disabled={busy || checking}
-				onclick={clear}>Clear export</button
+				onclick={clear}
 			>
+				Clear export
+			</button>
 			{#if !archive.posts.length}<p>
 					No supported posts were found in this export.
 				</p>{/if}
@@ -380,9 +382,9 @@
 	{/if}
 	{#if error}<p class="notice" role="alert">
 			{error}
-			{#if archive}<button disabled={busy || checking} onclick={refresh}
-					>Check imports again</button
-				>{/if}
+			{#if archive}<button disabled={busy || checking} onclick={refresh}>
+					Check imports again
+				</button>{/if}
 		</p>{/if}
 	{#if checking}<p role="status">
 			Checking previous imports…
@@ -416,9 +418,9 @@
 						</div>{/if}
 					<div class="post-copy">
 						<h3>
-							<time datetime={post.createdAt} title={dateTime(post.createdAt)}
-								>{importDate.format(new Date(post.createdAt))}</time
-							>
+							<time datetime={post.createdAt} title={dateTime(post.createdAt)}>
+								{importDate.format(new Date(post.createdAt))}
+							</time>
 						</h3>
 						<p class="caption">{post.caption || 'No caption'}</p>
 						<p class="helper">
@@ -434,14 +436,12 @@
 						{warning}
 					</p>{/each}
 				{#if imported}<div class="actions row-actions published-actions">
-						<strong
-							>{imported.kind === 'project'
-								? 'Project created'
-								: 'Posted'}</strong
-						>{#if destination}
-							<a class="action import-text-action" href={destination}
-								>View {imported.kind === 'project' ? 'project' : 'post'}</a
-							>{/if}
+						<strong>
+							{imported.kind === 'project' ? 'Project created' : 'Posted'}
+						</strong>{#if destination}
+							<a class="action import-text-action" href={destination}>
+								View {imported.kind === 'project' ? 'project' : 'post'}
+							</a>{/if}
 					</div>
 				{:else}<div class="actions row-actions">
 						<button
@@ -449,14 +449,16 @@
 							class="import-text-action"
 							disabled={busy}
 							onclick={() => choose(post, 'standard')}
-							><SettingsIcon name="textPost" size={18} bold />Create post</button
-						><button
+						>
+							<SettingsIcon name="textPost" size={18} bold />Create post
+						</button><button
 							type="button"
 							class="import-text-action"
 							disabled={busy}
 							onclick={() => choose(post, 'project')}
-							><SettingsIcon name="projectPost" size={18} bold />Create project</button
 						>
+							<SettingsIcon name="projectPost" size={18} bold />Create project
+						</button>
 					</div>{/if}
 				{#if !imported && opening?.sourceKey === post.sourceKey}
 					<p class="helper" role="status">
@@ -484,50 +486,58 @@
 									onclick={() => {
 										mediaKind = 'images';
 										composerFailure = undefined;
-									}}>Photos</button
-								><button
+									}}
+								>
+									Photos
+								</button><button
 									aria-pressed={mediaKind === 'video'}
 									disabled={busy}
 									onclick={() => {
 										mediaKind = 'video';
 										composerFailure = undefined;
-									}}>One video</button
+									}}
 								>
+									One video
+								</button>
 							</div>{/if}
 						{#if mediaKind === 'images'}<fieldset disabled={busy}>
-								<legend
-									>Select up to eight photos ({imageIndices.length} selected)</legend
-								>
+								<legend>
+									Select up to eight photos ({imageIndices.length} selected)
+								</legend>
 								<div class="media-options">
-									{#each Array(post.imageCount) as _, index}<label
-											><input
+									{#each Array(post.imageCount) as _, index}<label>
+											<input
 												type="checkbox"
 												checked={imageIndices.includes(index)}
 												disabled={!imageIndices.includes(index) &&
 													imageIndices.length >= postLimits.imageCount}
 												onchange={(event) =>
 													toggleImage(index, event.currentTarget.checked)}
-											/>Photo {index + 1}</label
-										>{/each}
+											/>Photo {index + 1}
+										</label>{/each}
 								</div>
 							</fieldset>
-						{:else}<label
-								>Video<select
+						{:else}<label>
+								Video<select
 									bind:value={videoIndex}
 									disabled={busy}
 									onchange={() => (composerFailure = undefined)}
-									>{#each Array(post.videoCount) as _, index}<option
-											value={index}>Video {index + 1}</option
-										>{/each}</select
-								></label
-							>{/if}
+								>
+									{#each Array(post.videoCount) as _, index}<option
+											value={index}
+										>
+											Video {index + 1}
+										</option>{/each}
+								</select>
+							</label>{/if}
 						<button
 							class="primary"
 							disabled={busy ||
 								(mediaKind === 'images' && !imageIndices.length)}
 							onclick={() => openComposer(post, selectedKind)}
-							>Continue to {selectedKind === 'project' ? 'project' : 'post'} composer</button
 						>
+							Continue to {selectedKind === 'project' ? 'project' : 'post'} composer
+						</button>
 					</div>
 				{/if}
 				{#if !imported && failure}
@@ -536,16 +546,19 @@
 						<button
 							disabled={busy}
 							onclick={() => openComposer(post, recovery.kind, recovery)}
-							>{recoveryAction(recovery)}</button
 						>
+							{recoveryAction(recovery)}
+						</button>
 					{/if}
 				{/if}
 			</article>
 		{/each}
 		{#if visible < archive.posts.length}<button
 				disabled={busy || checking}
-				onclick={more}>Show more posts</button
-			>{/if}
+				onclick={more}
+			>
+				Show more posts
+			</button>{/if}
 	</section>
 {/if}
 

@@ -384,22 +384,23 @@
 	<div class="native-list" role="radiogroup" aria-label="Colour theme">
 		{#each [['system', 'Use device setting'], ['light', 'Light'], ['dark', 'Dark']] as [value, label]}<label
 				class="check native-option"
-				><input
+			>
+				<input
 					type="radio"
 					name="theme"
 					checked={theme === value}
 					onchange={() => setTheme(value)}
-				/><span>{label}</span><SettingsIcon name={value} /></label
-			>{/each}
+				/><span>{label}</span><SettingsIcon name={value} />
+			</label>{/each}
 	</div>
 {:else if section === 'privacy'}
 	<div class="native-list">
-		<label class="switch-row native-option"
-			><SettingsIcon name="errorReporting" /><span class="tile-copy"
-				><span>Error reporting</span><small
-					>Send crash reports and diagnostic logs to help improve CraftSky.</small
-				></span
-			><input
+		<label class="switch-row native-option">
+			<SettingsIcon name="errorReporting" /><span class="tile-copy">
+				<span>Error reporting</span><small>
+					Send crash reports and diagnostic logs to help improve CraftSky.
+				</small>
+			</span><input
 				type="checkbox"
 				role="switch"
 				aria-label="Error reporting"
@@ -412,8 +413,8 @@
 						work.error = 'This browser could not save your preference.';
 					}
 				}}
-			/></label
-		>
+			/>
+		</label>
 	</div>
 	<LoggedOutVisibility {api} />
 {:else if !work.loading && loaded && section === 'languages'}
@@ -502,8 +503,8 @@
 						disabled={work.busy || !!work.retry}
 						onchange={(value) => notification(category, 'scope', value)}
 					/>{/if}
-				<label class="switch-row notification-push"
-					><span class="tile-copy">Push notifications</span><input
+				<label class="switch-row notification-push">
+					<span class="tile-copy">Push notifications</span><input
 						type="checkbox"
 						role="switch"
 						aria-label={`${notificationLabels[category]} push notifications`}
@@ -515,8 +516,8 @@
 								'pushEnabled',
 								event.currentTarget.checked
 							)}
-					/></label
-				>
+					/>
+				</label>
 			</section>{/if}{/each}
 {:else if !work.loading && loaded && section === 'customisation'}
 	<form class="stack customisation-form" onsubmit={saveCustomisation}>
@@ -552,7 +553,8 @@
 					{#each Object.entries(colours) as [value, hex]}<label
 							class="check"
 							style={colour === value ? `background:${hex};color:white` : ''}
-							><input
+						>
+							<input
 								type="radio"
 								name="colour"
 								bind:group={colour}
@@ -561,21 +563,21 @@
 								? 'Green'
 								: value === 'dusty-pink'
 									? 'Dusty pink'
-									: title(value)}</label
-						>{/each}
+									: title(value)}
+						</label>{/each}
 				</div>
 			</fieldset>
 			<fieldset>
 				<legend>Profile background</legend>
 				<div class="pills">
-					{#each backgrounds as value}<label class="check"
-							><input
+					{#each backgrounds as value}<label class="check">
+							<input
 								type="radio"
 								name="background"
 								bind:group={background}
 								{value}
-							/>{backgroundLabels[value] || title(value)}</label
-						>{/each}
+							/>{backgroundLabels[value] || title(value)}
+						</label>{/each}
 				</div>
 			</fieldset>
 			{#if !allowsPlus}
@@ -593,8 +595,9 @@
 					: 'customisation-save-description'}
 				disabled={work.busy || !customDirty}
 			>
-				{#if !allowsPlus}<span data-plus-badge><PlusTierIcon size={18} /></span
-					>{/if}
+				{#if !allowsPlus}<span data-plus-badge>
+						<PlusTierIcon size={18} />
+					</span>{/if}
 				Save
 			</button>
 		</fieldset>
@@ -616,43 +619,44 @@
 					these reports.
 				</p>
 			</div>{/if}
-		<label class="switch-row"
-			><span class="tile-copy"
-				><span>Enable messaging</span><small
-					>Use messaging in CraftSky. Turning it off stops CraftSky message
-					access and push notifications.</small
-				></span
-			><input
+		<label class="switch-row">
+			<span class="tile-copy">
+				<span>Enable messaging</span><small>
+					Use messaging in CraftSky. Turning it off stops CraftSky message
+					access and push notifications.
+				</small>
+			</span><input
 				type="checkbox"
 				role="switch"
 				checked={connected}
 				disabled={work.busy || !!work.retry}
 				onchange={(event) => setMessaging(event.currentTarget.checked)}
-			/></label
-		>
+			/>
+		</label>
 		{#if chatState === 'authorizationNeeded'}<p class="notice">
 				Verify your identity to finish connecting messaging.
 			</p>
-			<a class="action" href="/messages">Review permissions</a
-			>{:else if chatState === 'unavailable'}<p class="notice">
+			<a class="action" href="/messages">
+				Review permissions
+			</a>{:else if chatState === 'unavailable'}<p class="notice">
 				Messaging is temporarily unavailable.
 			</p>{:else if chatState === 'restricted'}<p class="notice">
 				Messaging is restricted for this account.
 			</p>{/if}
-		{#if connected}<label class="switch-row"
-				><span class="tile-copy"
-					><span>Push notifications</span><small
-						>Receive push notifications about new messages on your CraftSky
-						devices.</small
-					></span
-				><input
+		{#if connected}<label class="switch-row">
+				<span class="tile-copy">
+					<span>Push notifications</span><small>
+						Receive push notifications about new messages on your CraftSky
+						devices.
+					</small>
+				</span><input
 					type="checkbox"
 					role="switch"
 					checked={push}
 					disabled={work.busy || !!work.retry}
 					onchange={(event) => changePush(event.currentTarget.checked)}
-				/></label
-			>
+				/>
+			</label>
 			<p class="muted">
 				This setting is shared with Bluesky and other apps. Changes may take
 				time to appear there and do not remove existing conversations.
@@ -728,8 +732,10 @@
 							type="button"
 							class="action"
 							disabled={work.busy}
-							onclick={load}>Retry</button
+							onclick={load}
 						>
+							Retry
+						</button>
 					{/if}
 				</div>
 			{/if}

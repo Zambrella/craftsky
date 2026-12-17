@@ -26,14 +26,17 @@
 			type="button"
 			disabled={work.busy}
 			onclick={() => (work.retry ? void work.retry() : reload?.())}
-			>Retry</button
-		>{/if}
+		>
+			Retry
+		</button>{/if}
 </Snackbar>{#if !work.error && work.retry}<p>
 		This action still needs confirmation. <button
 			type="button"
 			disabled={work.busy}
-			onclick={() => work.retry?.()}>Retry</button
+			onclick={() => work.retry?.()}
 		>
+			Retry
+		</button>
 	</p>{/if}
 
 <style>

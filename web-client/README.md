@@ -102,7 +102,7 @@ site, DNS, or OAuth grants; retiring deployed infrastructure is a separate opera
 
 ## Local development and checks
 
-Use Node 24 (minimum 22.17) and Docker. From the repository root:
+Use Node 26 LTS and Docker. From the repository root:
 
 ```sh
 just dev-d
@@ -117,7 +117,7 @@ Store dialog. Configure the sandbox Stripe bundle in AppView's ignored files;
 the server accepts HTTP return URLs only on loopback in sandbox mode. No Stripe
 secret belongs in this frontend's environment files.
 
-Optional web settings live in `web-client/config/.env.development.local`; copy `web-client/config/.env.development.local.example` as a starting point. Vite and SvelteKit both read this directory. Production builds instead read `config/.env.production.local`; copy its matching `.example` and supply public Firebase/Sentry settings, with `PUBLIC_SENTRY_ENVIRONMENT=production`. Generic `.env` and `.env.local` files are rejected; run `just config-init` to migrate an older local profile. Worker runtime settings (`APPVIEW_ORIGIN` and `SUBSCRIPTIONS_ENABLED`) remain in `wrangler.jsonc`.
+Optional web settings live in `web-client/config/.env.development.local`; copy `web-client/config/.env.development.local.example` as a starting point. Vite and SvelteKit both read this directory. Production builds instead read `config/.env.production.local`; copy its matching `.example` and supply public Firebase/Sentry settings, with `PUBLIC_SENTRY_ENVIRONMENT=production`. Generic `.env` and `.env.local` files are rejected; run `just config-init` to migrate an older local profile. Worker runtime settings (`APPVIEW_ORIGIN` and `SUBSCRIPTIONS_ENABLED`) remain in `wrangler.preview.json`.
 
 Start the backend separately with `just dev-d`, as for `just app-run`.
 `just web-run` (also available as `just public-app-dev`) resolves the running worktree's published AppView port
@@ -145,7 +145,7 @@ npm run format:check
 npm run lint
 npm run check
 npm test
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run test:release  # Complete local fixture gate, also used by CI
 ```
 
@@ -411,18 +411,24 @@ Bunny playback follows AppView's explicit provider destination.
 
 ## Dependency audit
 
-The 2026-11-06 remediation upgrades `@sentry/vite-plugin` to 11.11.0,
-which uses the patched `glob` 14 chain. A `minimatch ^11.0.5` override also
-covers ESLint/typescript-eslint's development-only dependency; remove the
-override when their declared ranges include the fix. Lint, unit tests, builds,
-and private-map checks must pass after dependency updates.
-
-The remaining four low-severity audit entries are the transitive `deepmerge`
-4.3.1 chain in the Svelte build tools; its advisory has no patched version.
-`npm audit --omit=dev` reports no advisories. Do not apply the audit tool's
-suggested pre-release-era SvelteKit/adapter downgrades.
+Run `npm audit` after updating the lockfile. Keep the `minimatch` override until
+the ESLint dependency chain accepts the patched version without it.
 
 ## Production deployment and rollback
+
+[cloudflare.config.ts](cloudflare.config.ts) configures the SvelteKit adapter.
+It reads the account, Worker name, compatibility settings and runtime bindings
+from [wrangler.preview.json](wrangler.preview.json). The adapter writes the
+Worker entry to `.cloudflare/output/v1/workers/default/bundle/index.js` and
+the public files to the sibling `assets/` directory. Only that directory
+is served as static content. The build removes source maps from both trees.
+
+The Node preview and Worker fixtures run separately. Use `npm run preview`
+for Node. The Worker tests pass `--config wrangler.preview.json` to Wrangler
+and override the AppView origin with a local fixture. To check the upload
+bundle locally after `npm run build`, run
+`npx wrangler versions upload --config wrangler.preview.json --dry-run`.
+The dry run makes no release or traffic changes.
 
 The authoritative workflow is [Web client: preview, then release](../docs/operations/releases.md#web-client-preview-then-release).
 The client uses the `craftsky-public-app` **Worker with static assets**, not a

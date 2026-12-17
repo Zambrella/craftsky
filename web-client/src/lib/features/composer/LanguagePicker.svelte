@@ -67,8 +67,9 @@
 	onclick={positionMenu}
 	{disabled}
 >
-	<Icon name="translate" /><span class="language-count">{languages.length}</span
-	>
+	<Icon name="translate" /><span class="language-count">
+		{languages.length}
+	</span>
 </button>
 <div
 	bind:this={menu}
@@ -88,18 +89,21 @@
 				onchange(removeLanguage(languages, tag));
 				menu.hidePopover();
 			}}
-			><Icon name="translate" /><span>{languageName(tag)}</span><Icon
+		>
+			<Icon name="translate" /><span>{languageName(tag)}</span><Icon
 				name="check"
 				size={20}
-			/></button
-		>{/each}
+			/>
+		</button>{/each}
 	<hr />
 	<button
 		type="button"
 		role="menuitem"
 		disabled={disabled || languages.length >= 3}
-		onclick={openSearch}><Icon name="plus" /><span>Add language</span></button
+		onclick={openSearch}
 	>
+		<Icon name="plus" /><span>Add language</span>
+	</button>
 </div>
 <dialog
 	bind:this={dialog}
@@ -111,16 +115,16 @@
 	}}
 >
 	<h2 id={uid + '-title'}>Add post language</h2>
-	<label class="language-search"
-		>Search languages<input
+	<label class="language-search">
+		Search languages<input
 			name="search"
 			bind:this={searchInput}
 			type="search"
 			bind:value={search}
 			autocomplete="off"
 			placeholder="Search languages"
-		/></label
-	>
+		/>
+	</label>
 	<ul aria-label="Available languages">
 		{#each choices as [tag, name]}<li>
 				<button
@@ -129,8 +133,10 @@
 					onclick={() => {
 						onchange(addLanguage(languages, tag));
 						close();
-					}}><span>{name}</span><small>{tag}</small></button
+					}}
 				>
+					<span>{name}</span><small>{tag}</small>
+				</button>
 			</li>{/each}
 	</ul>
 	{#if !choices.length}<p class="language-limit">No matching languages.</p>{/if}

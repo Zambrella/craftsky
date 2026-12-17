@@ -34,17 +34,17 @@
 			>
 				<h3>Business types</h3>
 				<div class="business-chips">
-					{#each business.businessTypes as item}<span
-							>{businessLabels(item.value)}</span
-						>{/each}
+					{#each business.businessTypes as item}<span>
+							{businessLabels(item.value)}
+						</span>{/each}
 				</div>
 			</div>{/if}
 		{#if business.offerings?.length}<div class="business-detail-section">
 				<h3>Offerings</h3>
 				<div class="business-chips">
-					{#each business.offerings as item}<span
-							>{businessLabels(item.value)}</span
-						>{/each}
+					{#each business.offerings as item}<span>
+							{businessLabels(item.value)}
+						</span>{/each}
 				</div>
 			</div>{/if}
 		{#if business.serviceArea && business.location}<div>
@@ -61,11 +61,12 @@
 			target={action.href.startsWith('https:') ? '_blank' : undefined}
 			rel="ugc nofollow noopener noreferrer"
 			onclick={confirmExternalLink}
-			><Icon
+		>
+			<Icon
 				name={action.href.startsWith('mailto:') ? 'mail' : 'external'}
 				size={18}
-			/>{action.label}</a
-		>{/if}
+			/>{action.label}
+		</a>{/if}
 </section>
 
 <style>

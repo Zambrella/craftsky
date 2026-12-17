@@ -764,6 +764,7 @@ test('Bluesky selection clears on scheduling and saved drafts reopen with only t
 		.click();
 	await expect(project.badge).toBeVisible();
 	await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+	await expect(project.description).toBeHidden();
 	await page.goto('/drafts');
 	await page.locator('a.draft-main').first().click();
 	await expect(project.share).toHaveAttribute('aria-pressed', 'false');

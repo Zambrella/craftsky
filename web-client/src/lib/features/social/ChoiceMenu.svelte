@@ -44,34 +44,37 @@
 		onclick={(event) => {
 			if (disabled) event.preventDefault();
 		}}
-		><Icon
+	>
+		<Icon
 			name={triggerIcon || selected.icon}
 			size={appBar ? 24 : triggerIcon === 'filter' ? 18 : 20}
 			bold={triggerIcon === 'filter'}
-		/>{#if !appBar}{selected.label}{/if}</summary
-	>
+		/>{#if !appBar}{selected.label}{/if}
+	</summary>
 	<div class="menu-items">
 		{#each options as option}
 			{#if url}<a
 					href={href(option.value)}
 					aria-current={value === option.value ? 'page' : undefined}
-					><Icon name={option.icon} /><span
-						>{option.label}{#if option.description}<small
-								>{option.description}</small
-							>{/if}</span
-					>{#if value === option.value}<Icon name="check" />{/if}</a
 				>
+					<Icon name={option.icon} /><span>
+						{option.label}{#if option.description}<small>
+								{option.description}
+							</small>{/if}
+					</span>{#if value === option.value}<Icon name="check" />{/if}
+				</a>
 			{:else}<button
 					type="button"
 					disabled={disabled || option.disabled}
 					aria-pressed={value === option.value}
 					onclick={() => onchange?.(option.value)}
-					><Icon name={option.icon} /><span
-						>{option.label}{#if option.description}<small
-								>{option.description}</small
-							>{/if}</span
-					>{#if value === option.value}<Icon name="check" />{/if}</button
-				>{/if}
+				>
+					<Icon name={option.icon} /><span>
+						{option.label}{#if option.description}<small>
+								{option.description}
+							</small>{/if}
+					</span>{#if value === option.value}<Icon name="check" />{/if}
+				</button>{/if}
 		{/each}
 	</div>
 </details>

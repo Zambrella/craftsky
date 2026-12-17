@@ -106,8 +106,14 @@ npx wrangler whoami
 cd ..
 ```
 
-Confirm the account ID matches `web-client/wrangler.jsonc`. Authentication uses
-Wrangler's login or an operator-supplied token; never commit credentials.
+Confirm the account ID matches `web-client/wrangler.preview.json`. Authentication uses
+Wrangler's login or an operator-supplied token. Never commit credentials.
+
+The SvelteKit adapter reads the same target through `web-client/cloudflare.config.ts`.
+The preview script explicitly selects `wrangler.preview.json` and checks the
+generated Worker manifest, bundle and assets under `.cloudflare/output/v1/`
+before uploading. Keep promotion in the dashboard. Running `cf deploy` directly
+would bypass the tagged preview workflow.
 
 The first Worker creation required `wrangler deploy`, because Cloudflare rejects
 `versions upload` for a Worker that does not exist. That bootstrap is complete;

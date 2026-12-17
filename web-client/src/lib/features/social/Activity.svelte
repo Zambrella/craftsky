@@ -230,45 +230,50 @@
 						class:repost={copy.icon === 'repost'}
 						class:accent={copy.icon === 'at' || copy.icon === 'quotes'}
 						class:generic={copy.icon === 'activity' && copy.available}
-						><Icon name={copy.icon} filled /></span
 					>
+						<Icon name={copy.icon} filled />
+					</span>
 				</a>{:else}<span
 					class="system-icon"
 					class:generic={copy.icon === 'activity'}
-					><Icon name={copy.icon} /></span
-				>{/if}
+				>
+					<Icon name={copy.icon} />
+				</span>{/if}
 			<div class="notification-body">
-				{#if item.isNew}<span class="visually-hidden">New notification</span
-					>{/if}
+				{#if item.isNew}<span class="visually-hidden">
+						New notification
+					</span>{/if}
 				<p class="notification-title">
 					{#if item.actor && copy.available}<a
 							class="notification-profile"
 							href={'/profiles/' + encodeURIComponent(item.actor.did)}
-							><strong
-								>{item.actor.displayName ||
-									item.actor.handle ||
-									'Account unavailable'}</strong
-							></a
 						>
+							<strong>
+								{item.actor.displayName ||
+									item.actor.handle ||
+									'Account unavailable'}
+							</strong>
+						</a>
 					{/if}{' '}{copy.action}
 				</p>
 				{#if copy.context}<p class="notification-context">
 						{copy.context}
 					</p>{/if}
 				{#if copy.preview}<div class="notification-preview">
-						{#if copy.previewTitle}<strong>{copy.previewTitle}</strong
-							>{/if}{#if copy.previewText}<p>{copy.previewText}</p>{/if}
+						{#if copy.previewTitle}<strong>
+								{copy.previewTitle}
+							</strong>{/if}{#if copy.previewText}<p>{copy.previewText}</p>{/if}
 					</div>{/if}
 				{#if copy.quotedPreview}<div
 						class="notification-preview quoted-preview"
 					>
-						{#if copy.quotedPreview.projectTitle}<strong
-								>{copy.quotedPreview.projectTitle}</strong
-							>{/if}
+						{#if copy.quotedPreview.projectTitle}<strong>
+								{copy.quotedPreview.projectTitle}
+							</strong>{/if}
 						<p>{copy.quotedPreview.text}</p>
-					</div>{/if}<time datetime={item.createdAt}
-					>{compactDate(item.createdAt)}</time
-				>
+					</div>{/if}<time datetime={item.createdAt}>
+					{compactDate(item.createdAt)}
+				</time>
 			</div>
 		</div>
 		{#if copy.canFollow && item.actor?.did !== did}<button
@@ -276,8 +281,9 @@
 				class:following={item.actor?.viewerIsFollowing}
 				disabled={work.busy || !!work.retry}
 				onclick={() => follow(item)}
-				>{item.actor?.viewerIsFollowing ? 'Unfollow' : 'Follow'}</button
-			>{/if}
+			>
+				{item.actor?.viewerIsFollowing ? 'Unfollow' : 'Follow'}
+			</button>{/if}
 	</article>{:else}{#if !work.busy && !work.error}<EmptyState
 			title={category
 				? notificationCategories.find(([value]) => value === category)?.[1] ||
@@ -287,10 +293,11 @@
 				? 'No notifications in this category yet.'
 				: 'You’re all caught up.'}
 			icon="activity"
-			>{#snippet actions()}{#if category}<a href="/notifications"
-						>Show all notifications</a
-					>{/if}{/snippet}</EmptyState
-		>{/if}{/each}{#if cursor}<LoadMore
+		>
+			{#snippet actions()}{#if category}<a href="/notifications">
+						Show all notifications
+					</a>{/if}{/snippet}
+		</EmptyState>{/if}{/each}{#if cursor}<LoadMore
 		loading={loadingMore}
 		disabled={work.busy}
 		loadingLabel="Loading more notifications"

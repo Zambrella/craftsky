@@ -6,9 +6,9 @@
 
 <span class="plus-action-icon" aria-hidden="true">
 	<Icon {name} />
-	{#if locked}<span class="plus-action-mark" data-plus-badge
-			><PlusTierIcon size={12} /></span
-		>{/if}
+	{#if locked}<span class="plus-action-mark" data-plus-badge>
+			<PlusTierIcon size={12} />
+		</span>{/if}
 </span>
 
 <style>

@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       # Match the Playwright version in web-client/package-lock.json.
-      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
+      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
       options: --ipc=host
     # Sequential Vite and Worker suites can exceed 35m on hosted runners.
     # Leave headroom for setup, both guest suites, and the final release build.
@@ -37,7 +37,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '24'
+          node-version: '26'
           cache: npm
           cache-dependency-path: web-client/package-lock.json
       - run: python3 -m unittest discover -s ../scripts -p test_public_app_dev.py

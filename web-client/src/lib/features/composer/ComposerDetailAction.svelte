@@ -62,8 +62,10 @@
 	onpointerdown={(event) => {
 		if (keyboardVisible) event.preventDefault();
 	}}
-	onclick={done}>{keyboardVisible ? 'Done' : label}</button
+	onclick={done}
 >
+	{keyboardVisible ? 'Done' : label}
+</button>
 
 <style>
 	.detail-action {

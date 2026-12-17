@@ -34,12 +34,17 @@
 	<p>{detail}</p>
 
 	<div class="actions">
-		<button disabled={busy} onclick={onCancel}>Cancel</button
-		>{#if onRetry}<button disabled={busy} onclick={() => onRetry?.()}
-				>Retry the same action</button
-			>{:else}<button class="danger" disabled={busy} onclick={onConfirm}
-				>{confirmLabel}</button
-			>{/if}
+		<button disabled={busy} onclick={onCancel}>
+			Cancel
+		</button>{#if onRetry}<button disabled={busy} onclick={() => onRetry?.()}>
+				Retry the same action
+			</button>{:else}<button
+				class="danger"
+				disabled={busy}
+				onclick={onConfirm}
+			>
+				{confirmLabel}
+			</button>{/if}
 	</div>
 </dialog>
 

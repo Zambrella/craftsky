@@ -176,31 +176,37 @@
 				This image could not be loaded.
 			</p>{/if}
 	</div>
-	<button class="close" aria-label="Close" onclick={onclose}
-		><Icon name="close" size={24} /></button
-	>
-	{#if images.length > 1}<span class="count" aria-live="polite"
-			>{index + 1}/{images.length}</span
-		>
+	<button class="close" aria-label="Close" onclick={onclose}>
+		<Icon name="close" size={24} />
+	</button>
+	{#if images.length > 1}<span class="count" aria-live="polite">
+			{index + 1}/{images.length}
+		</span>
 		<button
 			class="previous"
 			aria-label="Previous"
 			disabled={index === 0}
-			onclick={() => select(index - 1)}><Icon name="back" /></button
+			onclick={() => select(index - 1)}
 		>
+			<Icon name="back" />
+		</button>
 		<button
 			class="next"
 			aria-label="Next"
 			disabled={index === images.length - 1}
-			onclick={() => select(index + 1)}><Icon name="chevron" /></button
-		>{/if}
+			onclick={() => select(index + 1)}
+		>
+			<Icon name="chevron" />
+		</button>{/if}
 	<div class="bottom">
 		{#if images.length > 1}<div class="dots" aria-label="Images">
 				{#each images as _, i}<button
 						aria-label={`Image ${i + 1} of ${images.length}`}
 						aria-pressed={i === index}
-						onclick={() => select(i)}><span></span></button
-					>{/each}
+						onclick={() => select(i)}
+					>
+						<span></span>
+					</button>{/each}
 			</div>{/if}
 		<div class="description">
 			<p bind:this={caption} class:expanded>{current.alt}</p>
@@ -208,8 +214,9 @@
 					class="expand"
 					aria-expanded={expanded}
 					onclick={() => (expanded = !expanded)}
-					>{expanded ? 'Show less' : 'Show more'}</button
-				>{/if}
+				>
+					{expanded ? 'Show less' : 'Show more'}
+				</button>{/if}
 		</div>
 	</div>
 </dialog>

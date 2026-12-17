@@ -62,8 +62,10 @@
 				type="button"
 				class="icon-button project-detail-back"
 				aria-label="Back to project"
-				onclick={onback}><Icon name="back" /></button
+				onclick={onback}
 			>
+				<Icon name="back" />
+			</button>
 			<h1 id={id + '-title'} tabindex="-1" bind:this={heading}>
 				{title}
 			</h1>

@@ -111,11 +111,12 @@
 	popovertarget={allowed && subscriptionsEnabled() ? uid + '-menu' : undefined}
 	onclick={positionMenu}
 	{disabled}
-	><PlusActionIcon
+>
+	<PlusActionIcon
 		name="clock"
 		locked={subscriptionsEnabled() && !allowed}
-	/>{#if later && value}<span>{label}</span>{/if}</button
->
+	/>{#if later && value}<span>{label}</span>{/if}
+</button>
 <div
 	bind:this={menu}
 	popover
@@ -133,22 +134,24 @@
 			onchange(false, '');
 			menu.hidePopover();
 		}}
-		><Icon name="send" /><span>Now</span>{#if !later}<Icon
+	>
+		<Icon name="send" /><span>Now</span>{#if !later}<Icon
 				name="check"
 				size={20}
-			/>{/if}</button
-	>
+			/>{/if}
+	</button>
 	<button
 		type="button"
 		role="menuitemradio"
 		aria-checked={later}
 		disabled={disabled || full}
 		onclick={chooseLater}
-		><Icon name="clock" /><span>Schedule for later</span>{#if later}<Icon
+	>
+		<Icon name="clock" /><span>Schedule for later</span>{#if later}<Icon
 				name="check"
 				size={20}
-			/>{/if}</button
-	>
+			/>{/if}
+	</button>
 </div>
 <dialog
 	bind:this={dialog}
@@ -166,8 +169,8 @@
 			apply();
 		}}
 	>
-		<label
-			>Publish date and time<input
+		<label>
+			Publish date and time<input
 				name="selected"
 				type="datetime-local"
 				bind:value={selected}
@@ -179,16 +182,18 @@
 				)}
 				required
 				{disabled}
-			/></label
-		>
+			/>
+		</label>
 		<p>Your time zone: {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
 		{#if error}<p role="alert" class="error">{error}</p>{/if}
 		<div class="schedule-actions">
 			<button type="button" onclick={close}>Cancel</button><button
 				type="submit"
 				class="primary"
-				{disabled}>Set time</button
+				{disabled}
 			>
+				Set time
+			</button>
 		</div>
 	</form>
 </dialog>

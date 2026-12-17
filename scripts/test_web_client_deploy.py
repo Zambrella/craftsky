@@ -17,6 +17,42 @@ loader.exec_module(deploy)
 
 
 class PreviewTests(unittest.TestCase):
+    def build_worker(self, client):
+        config = json.loads(deploy.CONFIG.read_text())
+        artifact = client / deploy.OUTPUT
+        (artifact / "bundle").mkdir(parents=True)
+        (artifact / "bundle/index.js").write_text("export default {}")
+        (artifact / "assets/_app").mkdir(parents=True)
+        (artifact / "assets/_app/version.json").write_text("{}")
+        (artifact / "worker.config.json").write_text(json.dumps({
+            "name": deploy.WORKER,
+            "manifest": {"mainModule": "index.js"},
+            "compatibilityDate": config["compatibility_date"],
+            "compatibilityFlags": config["compatibility_flags"],
+            "env": {"ASSETS": {"type": "assets"}, **{
+                key: {"type": "text", "value": value} for key, value in config["vars"].items()
+            }},
+        }))
+        return artifact
+
+    def test_rejects_missing_files_mismatched_bindings_and_exposed_maps(self):
+        for path in ["bundle/index.js", "assets/_app/version.json", "bundle/server.js.map",
+                     "assets/client.js.map", "vars", "main"]:
+            with self.subTest(path=path), tempfile.TemporaryDirectory() as temporary, \
+                    patch.object(deploy, "CLIENT", Path(temporary)):
+                artifact = self.build_worker(deploy.CLIENT)
+                config = json.loads(deploy.CONFIG.read_text())
+                if path == "vars":
+                    config["vars"]["APPVIEW_ORIGIN"] = "http://localhost"
+                elif path == "main":
+                    config["main"] = ".svelte-kit/cloudflare/_worker.js"
+                elif path.endswith(".map"):
+                    (artifact / path).touch()
+                else:
+                    (artifact / path).unlink()
+                with self.assertRaises(ValueError):
+                    deploy.checked_artifact(config)
+
     def test_invalid_or_dirty_release_never_uploads(self):
         for tag, status, message in [("not-a-release", "", "web release tag"),
                                      ("web-v1.2.3", " M file", "working tree must be clean")]:
@@ -39,9 +75,7 @@ class PreviewTests(unittest.TestCase):
     def test_upload_records_exact_version_and_never_deploys(self):
         with tempfile.TemporaryDirectory() as temporary:
             client = Path(temporary)
-            artifact = client / ".svelte-kit/cloudflare"
-            artifact.mkdir(parents=True)
-            (artifact / "_worker.js").write_text("export default {}")
+            self.build_worker(client)
             maps = client / ".sentry-artifacts"
             maps.mkdir()
             (maps / "release.json").write_text(json.dumps({"release": "craftsky-web@1.2.3+aaaaaaaaaaaa"}))
@@ -63,11 +97,14 @@ class PreviewTests(unittest.TestCase):
                 self.assertEqual(deploy.main(), 0)
             upload = commands[-1]
             self.assertEqual(upload[2:4], ["versions", "upload"])
+            self.assertEqual(upload[upload.index("--config") + 1], str(deploy.CONFIG))
             self.assertIn("--preview-alias", upload)
             self.assertEqual(upload[upload.index("--tag") + 1], "web-v1.2.3")
             self.assertNotIn("deploy", upload)
             receipt = json.loads((client / ".deployments/version-123.json").read_text())
             self.assertEqual(receipt["versionId"], "version-123")
+            self.assertIn("bundle/index.js", receipt["files"])
+            self.assertIn("assets/_app/version.json", receipt["files"])
             self.assertTrue(receipt["verified"])
             self.assertFalse(receipt["dirty"])
             self.assertEqual(receipt["tag"], "web-v1.2.3")

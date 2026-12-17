@@ -91,8 +91,10 @@
 		class="icon-button mobile-only"
 		aria-label="Open navigation"
 		aria-expanded={drawer}
-		onclick={() => (drawer = true)}><Icon name="menu" /></button
+		onclick={() => (drawer = true)}
 	>
+		<Icon name="menu" />
+	</button>
 </header>
 {#if drawer}<button
 		class="drawer-scrim"
@@ -125,10 +127,11 @@
 			aria-label={label}
 			aria-current={active(key) ? 'page' : undefined}
 			onclick={(event) => select(event, key)}
-			><Icon name={key} filled={active(key)} /><span class="visually-hidden"
-				>{label}</span
-			></a
-		>{/each}
+		>
+			<Icon name={key} filled={active(key)} /><span class="visually-hidden">
+				{label}
+			</span>
+		</a>{/each}
 </nav>
 <div inert={drawer}>
 	{#if banner}{@render banner()}{/if}

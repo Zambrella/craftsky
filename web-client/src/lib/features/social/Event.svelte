@@ -149,13 +149,15 @@
 	<a
 		class="icon-button"
 		href={'/profiles/' + encodeURIComponent(did) + '?tab=events'}
-		aria-label="Back to organiser"><Icon name="back" /></a
+		aria-label="Back to organiser"
 	>
+		<Icon name="back" />
+	</a>
 	<h1>{event?.name || 'Event'}</h1>
 	{#if event}<details use:contextMenu>
-			<summary class="icon-button" aria-label="Event actions"
-				><Icon name="more" /></summary
-			>
+			<summary class="icon-button" aria-label="Event actions">
+				<Icon name="more" />
+			</summary>
 			<div class="menu-items">
 				<button
 					onclick={() =>
@@ -163,38 +165,48 @@
 							() => navigator.clipboard.writeText(eventLink),
 							undefined,
 							'Link copied.'
-						)}><Icon name="link" />Copy event link</button
+						)}
 				>
+					<Icon name="link" />Copy event link
+				</button>
 				{#if viewerDid}<a
 						href={'/messages/new?link=' + encodeURIComponent(eventLink)}
-						><Icon name="send" />Send via chat</a
-					>{/if}
+					>
+						<Icon name="send" />Send via chat
+					</a>{/if}
 				{#if viewerDid === did}
 					<div class="menu-divider"></div>
 					<a
 						href={'/compose/event/edit?event=' + encodeURIComponent(rkey)}
-						inert={work.busy || !!work.retry}><Icon name="edit" />Edit event</a
+						inert={work.busy || !!work.retry}
 					>
+						<Icon name="edit" />Edit event
+					</a>
 					{#if event.status.value !== 'postponed'}<button
 							disabled={work.busy || !!work.retry}
 							onclick={() => changeStatus('postponed')}
-							><Icon name="clock" />Postpone event</button
-						>{/if}
+						>
+							<Icon name="clock" />Postpone event
+						</button>{/if}
 					{#if event.status.value !== 'cancelled'}<button
 							disabled={work.busy || !!work.retry}
 							onclick={() => changeStatus('cancelled')}
-							><Icon name="close" />Cancel event</button
-						>{/if}
+						>
+							<Icon name="close" />Cancel event
+						</button>{/if}
 					<button
 						class="destructive"
 						disabled={work.busy || !!work.retry}
-						onclick={deleteEvent}><Icon name="delete" />Delete event</button
+						onclick={deleteEvent}
 					>
+						<Icon name="delete" />Delete event
+					</button>
 				{/if}
 				{#if viewerDid && viewerDid !== did}<button
 						onclick={() => (reporting = !reporting)}
-						><Icon name="flag" />Report event</button
-					>{/if}
+					>
+						<Icon name="flag" />Report event
+					</button>{/if}
 			</div>
 		</details>{/if}
 </div>
@@ -206,11 +218,11 @@
 />
 {#snippet creatorIdentity()}
 	<a class="creator-identity" href={creatorProfile}>
-		<span class="creator-avatar"
-			><Avatar
+		<span class="creator-avatar">
+			<Avatar
 				author={creator || { did, handle: '', displayName: creatorName }}
-			/></span
-		>
+			/>
+		</span>
 		<span>{creatorName}</span>
 	</a>
 {/snippet}
@@ -222,16 +234,16 @@
 		<div class="event-content stack">
 			{#if event.summary}<p class="prose event-summary">{event.summary}</p>{/if}
 			<div class="event-badges">
-				<span
-					><Icon name="eventAvailable" size={18} />{businessLabels(
+				<span>
+					<Icon name="eventAvailable" size={18} />{businessLabels(
 						event.status.value
-					)}</span
-				><span
-					><Icon
+					)}
+				</span><span>
+					<Icon
 						name={event.past ? 'history' : 'upcoming'}
 						size={18}
-					/>{event.past ? 'Past' : 'Upcoming'}</span
-				>
+					/>{event.past ? 'Past' : 'Upcoming'}
+				</span>
 			</div>
 			<section class="panel event-information" aria-label="Event details">
 				<div>
@@ -241,8 +253,9 @@
 				<div>
 					<Icon name="clock" />
 					<p>
-						{display?.time}{#if event.timeZone}<small>{event.timeZone}</small
-							>{/if}
+						{display?.time}{#if event.timeZone}<small>
+								{event.timeZone}
+							</small>{/if}
 					</p>
 				</div>
 				{#if event.venueName}<div>
@@ -258,8 +271,9 @@
 						<p>
 							{event.roles
 								.map((role) => businessLabels(role.value))
-								.join(', ')}{#if viewerDid === did}<small>Your role</small
-								>{:else}{@render creatorIdentity()}{/if}
+								.join(', ')}{#if viewerDid === did}<small>
+									Your role
+								</small>{:else}{@render creatorIdentity()}{/if}
 						</p>
 					</div>{/if}
 				{#if viewerDid === did}<div>
@@ -267,9 +281,9 @@
 						<p>Published {new Date(event.createdAt).toLocaleDateString()}</p>
 					</div>{/if}
 			</section>
-			{#if viewerDid === did}<a class="creator-profile" href={creatorProfile}
-					><Icon name="profile" />View creator profile</a
-				>{:else if !event.roles.length}{@render creatorIdentity()}{/if}
+			{#if viewerDid === did}<a class="creator-profile" href={creatorProfile}>
+					<Icon name="profile" />View creator profile
+				</a>{:else if !event.roles.length}{@render creatorIdentity()}{/if}
 			<div class="event-destinations">
 				{#if safeLink(event.eventUri || '')}<a
 						class="secondary-button"
@@ -277,15 +291,17 @@
 						target="_blank"
 						rel="ugc nofollow noopener noreferrer"
 						onclick={confirmExternalLink}
-						><Icon name="external" size={20} />Event website</a
-					>{/if}{#if safeLink(event.registrationUri || '')}<a
+					>
+						<Icon name="external" size={20} />Event website
+					</a>{/if}{#if safeLink(event.registrationUri || '')}<a
 						class="button"
 						href={safeLink(event.registrationUri!)}
 						target="_blank"
 						rel="ugc nofollow noopener noreferrer"
 						onclick={confirmExternalLink}
-						><Icon name="external" size={20} />Register</a
-					>{/if}
+					>
+						<Icon name="external" size={20} />Register
+					</a>{/if}
 			</div>
 			{#if reporting}<ReportForm
 					subject="event"

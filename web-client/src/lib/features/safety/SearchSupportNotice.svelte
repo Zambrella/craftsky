@@ -10,8 +10,10 @@
 		<div>
 			<a href="/safety">Find support</a><button
 				type="button"
-				onclick={() => (dismissed = true)}>Dismiss</button
+				onclick={() => (dismissed = true)}
 			>
+				Dismiss
+			</button>
 		</div>
 	</aside>{/if}
 

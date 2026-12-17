@@ -37,9 +37,9 @@
 
 {#snippet loading()}<p class="empty" role="status">Loading…</p>{/snippet}
 {#snippet loadError()}<section class="notice" role="alert">
-		This page could not load. <button onclick={() => location.reload()}
-			>Reload</button
-		>
+		This page could not load. <button onclick={() => location.reload()}>
+			Reload
+		</button>
 	</section>{/snippet}
 
 {#key ['profile', 'profiles'].includes(section) || (section === 'search' && !path[1]) ? page.url.pathname : (section === 'feed' ? '/feed' : page.url.pathname) + page.url.search}

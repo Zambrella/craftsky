@@ -14,7 +14,7 @@ assertModeSpecificEnv(fileURLToPath(new URL('./config/', import.meta.url)));
 const sentryBuildPlugin = () =>
 	sentryVitePlugin({
 		telemetry: false,
-		sourcemaps: { disable: 'disable-upload' },
+		sourcemaps: { upload: false },
 		// Only debug-ID injection is needed here; runtime release metadata is explicit.
 		release: {
 			name: '',
@@ -25,7 +25,7 @@ const sentryBuildPlugin = () =>
 			deploy: false
 		}
 	});
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ command, mode, isPreview }) => {
 	const flag = developmentSubscriptions(
 		command,
 		mode,
@@ -45,7 +45,8 @@ export default defineConfig(({ command, mode }) => {
 		},
 		plugins: [
 			sveltekit({
-				adapter: adapter(),
+				// Keep the Node preview independent of the separate Wrangler fixture.
+				adapter: isPreview ? undefined : adapter({ remoteBindings: false }),
 				env: { dir: 'config' },
 				files: { params: 'src/params.ts' },
 				serviceWorker: { register: false },

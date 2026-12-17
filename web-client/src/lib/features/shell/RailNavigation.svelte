@@ -24,14 +24,16 @@
 				{href}
 				aria-current={active(key) ? 'page' : undefined}
 				onclick={(event) => onSelect(event, key)}
-				><span class="rail-icon"
-					>{#if icon}{@render icon(key)}{:else}<Icon
+			>
+				<span class="rail-icon">
+					{#if icon}{@render icon(key)}{:else}<Icon
 							name={key}
 							filled={active(key)}
-						/>{/if}</span
-				><span>{label === 'Activity' ? 'Notifications' : label}</span
-				>{#if badge}{@render badge(key)}{/if}</a
-			>
+						/>{/if}
+				</span><span>
+					{label === 'Activity' ? 'Notifications' : label}
+				</span>{#if badge}{@render badge(key)}{/if}
+			</a>
 			{#if trailing}{@render trailing(key)}{/if}
 		</div>{/each}
 </nav>

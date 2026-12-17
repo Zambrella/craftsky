@@ -450,19 +450,21 @@
 							update(
 								() => api.instagram.settings({ reactivate: true }),
 								'Instagram account reactivated.'
-							)}>Reactivate Instagram account</button
+							)}
 					>
-				{:else}<label class="switch-row"
-						><span class="tile-copy"
-							>Let others find me by my Instagram username</span
-						><input
+						Reactivate Instagram account
+					</button>
+				{:else}<label class="switch-row">
+						<span class="tile-copy">
+							Let others find me by my Instagram username
+						</span><input
 							type="checkbox"
 							role="switch"
 							checked={account.discoverable}
 							disabled={work.busy || !!work.retry}
 							onchange={(event) => setDiscoverable(event.currentTarget.checked)}
-						/></label
-					>{/if}
+						/>
+					</label>{/if}
 			{:else if !available}<p>
 					Instagram verification is unavailable right now.
 				</p>
@@ -478,8 +480,9 @@
 				<div class="challenge-controls">
 					<p>Send this exact one-time challenge in an Instagram DM:</p>
 					<p class="challenge">
-						<span class="visually-hidden">Instagram verification challenge</span
-						>
+						<span class="visually-hidden">
+							Instagram verification challenge
+						</span>
 						<span>{verification.challenge ?? 'Checking your message…'}</span>
 					</p>
 					{#if !verification.challenge && verification.state === 'pendingDm'}
@@ -500,8 +503,9 @@
 									'Challenge copied.'
 								);
 						}}
-						><SettingsIcon name="copyChallenge" size={18} bold />Copy challenge</button
 					>
+						<SettingsIcon name="copyChallenge" size={18} bold />Copy challenge
+					</button>
 					{#if dmUrl}
 						<a
 							class="action primary challenge-open"
@@ -509,18 +513,21 @@
 							target="_blank"
 							rel="noreferrer"
 							data-external-confirmed
-							><SettingsIcon name="external" size={18} bold />Open Instagram DM</a
 						>
+							<SettingsIcon name="external" size={18} bold />Open Instagram DM
+						</a>
 					{:else}
-						<button class="primary challenge-open" disabled
-							><SettingsIcon name="external" size={18} bold />Open Instagram DM</button
-						>
+						<button class="primary challenge-open" disabled>
+							<SettingsIcon name="external" size={18} bold />Open Instagram DM
+						</button>
 					{/if}
 					<button
 						class="challenge-cancel"
 						disabled={work.busy}
-						onclick={cancelVerification}>Cancel verification</button
+						onclick={cancelVerification}
 					>
+						Cancel verification
+					</button>
 					{#if pollFailed}<p role="status">
 							Couldn’t check verification. Trying again…
 						</p>{/if}
@@ -531,22 +538,26 @@
 					<h3>Confirm your username</h3>
 					<p class="muted">Expires {dateTime(verification.expiresAt)}</p>
 					<p>
-						Instagram username: <strong
-							>@{verification.candidateUsername}</strong
-						>
+						Instagram username: <strong>
+							@{verification.candidateUsername}
+						</strong>
 					</p>
 					<div class="segmented" aria-label="Instagram discovery">
 						<button
 							type="button"
 							aria-pressed={discoverable}
 							disabled={work.busy || !!work.retry}
-							onclick={() => (discoverable = true)}>Allow discovery</button
-						><button
+							onclick={() => (discoverable = true)}
+						>
+							Allow discovery
+						</button><button
 							type="button"
 							aria-pressed={!discoverable}
 							disabled={work.busy || !!work.retry}
-							onclick={() => (discoverable = false)}>Keep private</button
+							onclick={() => (discoverable = false)}
 						>
+							Keep private
+						</button>
 					</div>
 					<p class="helper">
 						{discoverable
@@ -563,11 +574,13 @@
 								() => api.instagram.confirmVerification(id, discoverable),
 								'Instagram account verified.'
 							);
-						}}>Confirm this is my Instagram account</button
+						}}
 					>
-					<button disabled={work.busy} onclick={cancelVerification}
-						>Cancel verification</button
-					>
+						Confirm this is my Instagram account
+					</button>
+					<button disabled={work.busy} onclick={cancelVerification}>
+						Cancel verification
+					</button>
 				</div>
 			{:else if available || account}{#if verification}<p class="muted">
 						Previous verification: {title(
@@ -579,9 +592,10 @@
 						class="primary verification-start"
 						disabled={work.busy}
 						onclick={verify}
-						><SettingsIcon name="verifiedAccount" size={18} bold />
-						Create verification challenge</button
-					>{/if}{/if}
+					>
+						<SettingsIcon name="verifiedAccount" size={18} bold />
+						Create verification challenge
+					</button>{/if}{/if}
 		</section>
 	{/if}
 	{#if !view && !account}
@@ -603,9 +617,9 @@
 					<SettingsIcon name={tool.icon} />
 					<span class="tile-copy">{tool.title}</span>
 					{#if tool.view === 'suggestions' && suggestions.length}
-						<span class="suggestion-count"
-							>{suggestions.length}{suggestionCursor ? '+' : ''}</span
-						>
+						<span class="suggestion-count">
+							{suggestions.length}{suggestionCursor ? '+' : ''}
+						</span>
 					{/if}
 					<SettingsIcon name="chevron" size={20} />
 				</a>
@@ -626,9 +640,9 @@
 			/>
 		{:else}
 			<p>
-				Resolve the issue shown in <a href={`${instagramPath}/account`}
-					>Manage account</a
-				> before importing posts.
+				Resolve the issue shown in <a href={`${instagramPath}/account`}>
+					Manage account
+				</a> before importing posts.
 			</p>
 		{/if}
 	{:else if view === 'following' && account}
@@ -660,9 +674,9 @@
 			</section>
 		{:else}
 			<p>
-				Resolve the issue shown in <a href={`${instagramPath}/account`}
-					>Manage account</a
-				> before starting a new import.
+				Resolve the issue shown in <a href={`${instagramPath}/account`}>
+					Manage account
+				</a> before starting a new import.
 			</p>
 		{/if}
 		<section class="panel following-history">
@@ -691,8 +705,10 @@
 												reactivate: true
 											}),
 										'Import reactivated.'
-									)}>Reactivate import</button
+									)}
 							>
+								Reactivate import
+							</button>
 						{/if}
 					</div>
 					<button
@@ -702,8 +718,9 @@
 						title="Delete import"
 						disabled={work.busy || !!work.retry}
 						onclick={() => deleteFollowingImport(item.importId)}
-						><SettingsIcon name="trash" size={24} bold /></button
 					>
+						<SettingsIcon name="trash" size={24} bold />
+					</button>
 				</div>
 			{:else}{@render instagramEmpty(
 					'history',
@@ -731,10 +748,11 @@
 					<a
 						class="identity instagram-identity"
 						href={`/profiles/${encodeURIComponent(suggestion.target.did)}`}
-						><Avatar author={suggestion.target} /><CompactIdentity
-							author={suggestion.target}
-						/></a
 					>
+						<Avatar author={suggestion.target} /><CompactIdentity
+							author={suggestion.target}
+						/>
+					</a>
 					<div class="suggestion-actions">
 						<button
 							type="button"
@@ -742,21 +760,17 @@
 							disabled={work.busy || !!work.retry}
 							aria-busy={activeAction === 'follow'}
 							onclick={() => changeSuggestion(id, 'follow')}
-							>{@render suggestionLabel(
-								'Follow',
-								activeAction === 'follow'
-							)}</button
-						><button
+						>
+							{@render suggestionLabel('Follow', activeAction === 'follow')}
+						</button><button
 							type="button"
 							class="suggestion-dismiss"
 							disabled={work.busy || !!work.retry}
 							aria-busy={activeAction === 'dismiss'}
 							onclick={() => changeSuggestion(id, 'dismiss')}
-							>{@render suggestionLabel(
-								'Dismiss',
-								activeAction === 'dismiss'
-							)}</button
 						>
+							{@render suggestionLabel('Dismiss', activeAction === 'dismiss')}
+						</button>
 					</div>
 				</div>
 			{:else}
@@ -792,9 +806,9 @@
 						() => notify('Instagram verification revoked.')
 					);
 			}}
-			><SettingsIcon name="unlink" size={18} bold />Revoke Instagram
-			verification</button
-		>{/if}
+		>
+			<SettingsIcon name="unlink" size={18} bold />Revoke Instagram verification
+		</button>{/if}
 {/if}
 
 <style>

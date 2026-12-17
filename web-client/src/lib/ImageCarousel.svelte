@@ -270,7 +270,8 @@
 							true
 						);
 					}}
-					><img
+				>
+					<img
 						src={index === active ||
 						available.includes(displayURLs[index] || '')
 							? displayURLs[index]
@@ -291,8 +292,8 @@
 								? 'high'
 								: 'auto'
 							: 'low'}
-					/></a
-				>{/each}
+					/>
+				</a>{/each}
 		</div>
 		{#if interactive}
 			{#if pictures.length > 1}
@@ -301,25 +302,31 @@
 					type="button"
 					aria-label="Previous image"
 					disabled={active === 0}
-					onclick={() => select(active - 1)}><Icon name="back" /></button
+					onclick={() => select(active - 1)}
 				>
+					<Icon name="back" />
+				</button>
 				<button
 					class="image-arrow next"
 					type="button"
 					aria-label="Next image"
 					disabled={active === pictures.length - 1}
-					onclick={() => select(active + 1)}><Icon name="chevron" /></button
+					onclick={() => select(active + 1)}
 				>
-				<span class="image-counter" aria-live="polite" aria-atomic="true"
-					>{active + 1}/{pictures.length}</span
-				>
+					<Icon name="chevron" />
+				</button>
+				<span class="image-counter" aria-live="polite" aria-atomic="true">
+					{active + 1}/{pictures.length}
+				</span>
 				<div class="image-pages" role="group" aria-label="Choose a post image">
 					{#each pictures as _, index}<button
 							type="button"
 							aria-label={`Show image ${index + 1} of ${pictures.length}`}
 							aria-pressed={index === active}
-							onclick={() => select(index)}><span></span></button
-						>{/each}
+							onclick={() => select(index)}
+						>
+							<span></span>
+						</button>{/each}
 				</div>{/if}
 			{#if pictures[active]?.alt}<button
 					class="image-description"
@@ -327,8 +334,9 @@
 					aria-label="Image description"
 					title="Image description"
 					onclick={() => description?.showModal()}
-					><span aria-hidden="true">T</span></button
-				>{/if}
+				>
+					<span aria-hidden="true">T</span>
+				</button>{/if}
 		{/if}
 	</div>{/if}
 {#if interactive}<dialog

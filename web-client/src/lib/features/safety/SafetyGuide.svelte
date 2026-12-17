@@ -2,12 +2,12 @@
 	import guide from './guide-data.json';
 </script>
 
-<svelte:head
-	><title>Safety and support — CraftSky</title><meta
+<svelte:head>
+	<title>Safety and support — CraftSky</title><meta
 		name="referrer"
 		content="no-referrer"
-	/></svelte:head
->
+	/>
+</svelte:head>
 <article class="safety-guide">
 	<h1>{guide.title}</h1>
 	<p>{guide.intro}</p>
@@ -21,8 +21,10 @@
 					href={resource.url}
 					target="_blank"
 					rel="noopener noreferrer"
-					referrerpolicy="no-referrer">{resource.title} ↗</a
+					referrerpolicy="no-referrer"
 				>
+					{resource.title} ↗
+				</a>
 			</h3>
 			<p><strong>{resource.scope}</strong> — {resource.body}</p>
 		</section>{/each}

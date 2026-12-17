@@ -27,12 +27,13 @@
 		fill="currentColor"
 		aria-hidden="true"
 		focusable="false"
-		><path
+	>
+		<path
 			d={bold
 				? icon.bold || icon.regular
 				: filled
 					? icon.fill || icon.regular
 					: icon.regular}
-		/></svg
-	>
+		/>
+	</svg>
 {/if}
