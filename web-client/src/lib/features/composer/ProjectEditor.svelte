@@ -11,9 +11,11 @@
 		crossStitchDetailsFromEmbroidery,
 		hasPatternContent,
 		isCrossStitchCraft,
+		invalidPatternLink,
 		label,
 		options,
 		patternFields,
+		patternLinkError,
 		patternRows,
 		projectPatternLabels,
 		record,
@@ -54,6 +56,7 @@
 	const currentProfile = getContext<(() => Profile | undefined) | undefined>(
 		'craftsky-profile'
 	);
+	const uid = $props.id();
 	let activeDetail = $state<'pattern' | 'craft'>();
 	$effect(() => {
 		void owner;
@@ -352,6 +355,8 @@
 			}}
 		>
 			{#each patterns.length ? patterns : [{}] as pattern, index}
+				{@const invalidLink = invalidPatternLink(str(pattern.url))}
+				{@const linkErrorId = `${uid}-pattern-link-error-${index}`}
 				<fieldset class="stack pattern-entry">
 					<legend class="visually-hidden">
 						{patterns.length > 1 ? `Pattern ${index + 1}` : 'Pattern'}
@@ -414,13 +419,22 @@
 					<label
 						>Link<input
 							spellcheck="false"
-							type="url"
+							inputmode="url"
+							{disabled}
+							aria-invalid={invalidLink || undefined}
+							aria-describedby={invalidLink ? linkErrorId : undefined}
 							value={str(pattern.url)}
 							oninput={(e) =>
 								updatePattern(index, 'url', e.currentTarget.value || undefined)}
 							placeholder="https://example.com/pattern"
 						/></label
-					><SingleSelect
+					>
+					{#if invalidLink}
+						<p class="field-error" id={linkErrorId} role="alert">
+							{patternLinkError}
+						</p>
+					{/if}
+					<SingleSelect
 						label="Difficulty"
 						{disabled}
 						value={str(pattern.difficulty)}

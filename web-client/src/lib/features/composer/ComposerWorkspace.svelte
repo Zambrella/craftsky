@@ -48,6 +48,8 @@
 		buildDraftFacets,
 		facetHashtags,
 		patternRows,
+		invalidPatternLink,
+		patternLinkErrorAt,
 		projectPatternLabels,
 		projectFacets,
 		label as projectLabel,
@@ -1350,10 +1352,17 @@
 	}
 	function message(e: unknown, operation: DiagnosticOperation) {
 		void reportFailure(e, operation);
-		if (e instanceof APIError && e.fields)
+		if (e instanceof APIError && e.fields) {
+			for (const field of Object.keys(e.fields)) {
+				const match = /^project\.common\.pattern(?:s\[(\d+)\])?\.url$/.exec(
+					field
+				);
+				if (match) return patternLinkErrorAt(Number(match[1] ?? 0));
+			}
 			return `${apiErrorMessage(e)} ${Object.entries(e.fields)
 				.map(([field, value]) => `${projectValidationLabel(field)}: ${value}`)
 				.join(' · ')}`;
+		}
 		if (e instanceof APIError) return apiErrorMessage(e);
 		return userErrorMessage(e);
 	}
@@ -1535,6 +1544,19 @@
 		if (draft.pending) {
 			await retry();
 			return;
+		}
+		if (draft.kind === 'project') {
+			const common = record(draft.project?.common);
+			const index = patternRows(common).findIndex((pattern) =>
+				invalidPatternLink(str(pattern.url))
+			);
+			if (index >= 0) {
+				error = patternLinkErrorAt(index);
+				focusField(
+					findField(projectPatternLabels(str(common.craftType)).title)
+				);
+				return;
+			}
 		}
 		if (action === 'schedule' && !draft.scheduleId && !premium.allowed()) {
 			await premium.require('Scheduled posts');

@@ -2,6 +2,17 @@ import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/projects/options/project_detail_fields.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
 
+// Match the Lexicon URI syntax, including its ASCII and length limits.
+final _patternLinkSyntax = RegExp(r'^[a-z][a-z.-]{0,80}:[!-~]+$');
+
+String? patternLinkError(AppLocalizations l10n, String? value) {
+  if (value == null || value.isEmpty) return null;
+  final match = _patternLinkSyntax.matchAsPrefix(value);
+  return value.length <= 8192 && match?.end == value.length
+      ? null
+      : l10n.projectComposerPatternLinkInvalid;
+}
+
 String? projectValidationMessage(
   AppLocalizations l10n,
   Object? error, {
@@ -12,8 +23,16 @@ String? projectValidationMessage(
           error.code != 'scheduled_post_invalid')) {
     return null;
   }
+  final patternLinkPath = RegExp(
+    r'^project\.common\.pattern(?:s\[(\d+)\])?\.url$',
+  );
   final labels = <String>{};
   for (final path in error.details.fields.keys) {
+    if (patternLinkPath.firstMatch(path) case final match?) {
+      return l10n.projectComposerPatternLinkInvalidAt(
+        (int.tryParse(match.group(1) ?? '') ?? 0) + 1,
+      );
+    }
     if (path != 'project' && !path.startsWith('project.')) continue;
     final parts = path.replaceAll(RegExp(r'\[\d+\]'), '').split('.');
     final field = parts.length > 2 ? parts[2] : '';

@@ -1621,6 +1621,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectComposerPatternUrlLabel => 'Link';
 
   @override
+  String get projectComposerPatternLinkInvalid =>
+      'Enter a full link such as https://example.com/pattern, or leave this field blank.';
+
+  @override
+  String projectComposerPatternLinkInvalidAt(int number) {
+    return 'Check the link in pattern $number. Enter a full link such as https://example.com/pattern, or leave it blank.';
+  }
+
+  @override
   String get projectComposerPatternUrlHint => 'https://example.com/pattern';
 
   @override
