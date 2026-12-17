@@ -40,6 +40,10 @@ jobs:
           node-version: '26'
           cache: npm
           cache-dependency-path: web-client/package-lock.json
+      - name: Install Python for script tests
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3
       - run: python3 -m unittest discover -s ../scripts -p test_public_app_dev.py
       - run: python3 -m unittest discover -s ../scripts -p test_web_client_deploy.py
       - run: python3 -m unittest discover -s ../scripts -p test_release.py
