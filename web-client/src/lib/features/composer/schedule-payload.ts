@@ -25,7 +25,10 @@ export async function buildSchedulePayload(
 		text: value.text,
 		langs: value.langs,
 		sponsored: value.sponsored,
-		crafts: baseline?.crafts
+		crafts:
+			value.kind === 'standard'
+				? (value.crafts ?? baseline?.crafts)
+				: baseline?.crafts
 	};
 	const resolve = async (handle: string) =>
 		(await api.search.resolveMention(handle, signal)).did;

@@ -400,10 +400,92 @@ test('quotes stay compact and accept only the selected CID present on the freshl
 	expect(submissions[1].embed?.imageCid).toBeUndefined();
 });
 
+test('regular post edits preselect crafts and allow clearing the last one', async ({
+	page
+}) => {
+	await page.route(
+		/\/api\/appview\/v1\/posts\/[^/]+\/first\/edit$/,
+		async (route) => {
+			const response = await route.fetch();
+			const seed = await response.json();
+			await route.fulfill({
+				response,
+				json: {
+					...seed,
+					editable: {
+						...seed.editable,
+						crafts: [{ craftType: 'social.craftsky.feed.defs#knitting' }]
+					}
+				}
+			});
+		}
+	);
+	await page.goto('/compose/edit?did=did%3Aplc%3Aalice&rkey=first');
+	await page
+		.getByRole('button', { name: /Remove Knitting from Crafts/ })
+		.click();
+	const edit = page.waitForRequest(
+		(request) =>
+			request.method() === 'PATCH' && request.url().endsWith('/first')
+	);
+	await page.getByRole('button', { name: 'Save changes' }).click();
+	expect((await edit).postDataJSON().changes).toEqual({ crafts: null });
+});
+
+test('regular post crafts use the searchable project picker with a three craft limit', async ({
+	page
+}) => {
+	await page.goto('/compose');
+	const picker = page.getByRole('searchbox', {
+		name: 'Crafts',
+		exact: true
+	});
+	await picker.click();
+	const labels = await page
+		.getByRole('group', { name: 'Crafts options' })
+		.getByRole('checkbox')
+		.evaluateAll((items) =>
+			items.map((item) => item.getAttribute('aria-label')!)
+		);
+	expect(labels.slice(0, 2)).toEqual(['Knitting', 'Sewing']);
+	expect(labels.slice(2)).toEqual(
+		labels.slice(2).sort((a, b) => a.localeCompare(b))
+	);
+	expect(new Set(labels).size).toBe(labels.length);
+	await picker.fill('knit');
+	await page.getByRole('checkbox', { name: 'Knitting' }).click();
+	for (const name of ['Crochet', 'Sewing']) {
+		await picker.click();
+		await page.getByRole('checkbox', { name }).click();
+	}
+	await picker.click();
+	await expect(
+		page.getByRole('checkbox', { name: 'Embroidery' })
+	).toBeDisabled();
+	await page
+		.getByRole('button', { name: /Remove Knitting from Crafts/ })
+		.click();
+	await picker.click();
+	await expect(
+		page.getByRole('checkbox', { name: 'Embroidery' })
+	).toBeEnabled();
+});
+
 test('post languages use the selected-language menu and a separate searchable add dialog', async ({
 	page
 }) => {
 	await page.goto('/compose');
+	const media = page.locator('.attachment-section');
+	const controls = page.locator('.metadata-controls');
+	await expect(controls).toBeVisible();
+	const count = (await page.locator('.character-count').boundingBox())!;
+	const row = (await controls.boundingBox())!;
+	expect(row.y).toBeCloseTo(count.y + count.height);
+	for (const field of [page.locator('.native-multi-select'), media]) {
+		expect(row.y + row.height).toBeLessThanOrEqual(
+			(await field.boundingBox())!.y
+		);
+	}
 	await page
 		.getByRole('button', { name: 'Post languages', exact: true })
 		.click();

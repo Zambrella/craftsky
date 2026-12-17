@@ -7,10 +7,21 @@
 	import NavigationFooter from '../shell/NavigationFooter.svelte';
 	import { contentBounds } from '../shell/content-bounds';
 	let { children, banner }: { children: Snippet; banner?: Snippet } = $props();
-	const nav = [
+	let resumeAdvanced = $state(false);
+	afterNavigate(() => {
+		if (page.url.pathname.startsWith('/search'))
+			resumeAdvanced = page.url.pathname === '/search/advanced';
+	});
+	const nav = $derived([
 		['home', 'Home', '/feed'],
-		['search', 'Search', '/search']
-	];
+		[
+			'search',
+			'Search',
+			resumeAdvanced && !page.url.pathname.startsWith('/search')
+				? '/search/advanced?resume=1'
+				: '/search'
+		]
+	]);
 	let drawer = $state(false);
 	let menuButton = $state<HTMLButtonElement>();
 	let rail = $state<HTMLElement>();

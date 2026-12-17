@@ -24,6 +24,9 @@ void main() {
       (
         tester,
       ) async {
+        // Keep the photo controls above the fixed submit bar in both composers.
+        await tester.binding.setSurfaceSize(const Size(800, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
         const composerId = 'live-photo-details';
         final imagesNotifier = _PreparingComposerImages();
         final container = ProviderContainer.test(

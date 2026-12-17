@@ -35,6 +35,7 @@ import 'package:craftsky_app/shared/rich_text/facet_generator.dart';
 import 'package:craftsky_app/shared/rich_text/providers/facet_suggestion_providers.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
+import 'package:craftsky_app/theme/craftsky_select_inputs.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -517,6 +518,55 @@ void main() {
     );
   }
 
+  testWidgets(
+    'published regular post preselects crafts and can clear the last one',
+    (tester) async {
+      final base = _seed();
+      const knitting = 'social.craftsky.feed.defs#knitting';
+      final seed = PostEditSeed(
+        post: base.post,
+        baseCid: base.baseCid,
+        recordRevision: base.recordRevision,
+        editable: {
+          ...base.editable,
+          'crafts': [
+            {'craftType': knitting},
+          ],
+        },
+      );
+      PostEditChanges? saved;
+      await _pumpEditor(
+        tester,
+        FakePostRepository(
+          onFetchEdit: (did, key) async => seed,
+          onEdit:
+              (
+                did,
+                key, {
+                required changes,
+                required expectedCid,
+                required operationKey,
+              }) async {
+                saved = changes;
+                return PostEditResult(
+                  post: seed.post,
+                  acceptedCid: seed.baseCid,
+                  changed: false,
+                );
+              },
+        ),
+        seed: seed,
+      );
+      final picker = tester.widget<CraftskySearchableMultiSelectInput<String>>(
+        find.byType(CraftskySearchableMultiSelectInput<String>),
+      );
+      expect(picker.values, [knitting]);
+      picker.onChanged!(const []);
+      await tester.pumpAndSettle();
+      await _save(tester);
+      expect(saved!.toMap(), {'crafts': null});
+    },
+  );
   for (final project in [false, true]) {
     testWidgets('UT-002 published editor clears the final language '
         '(project=$project)', (tester) async {

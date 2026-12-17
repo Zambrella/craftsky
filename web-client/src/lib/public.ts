@@ -43,6 +43,7 @@ export type Project = {
 	details?: Record<string, unknown>;
 };
 export type Post = {
+	crafts?: APIPost['crafts'];
 	rkey: string;
 	text: string;
 	author: Author;

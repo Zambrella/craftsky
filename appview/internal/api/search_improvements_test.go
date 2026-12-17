@@ -163,24 +163,25 @@ func TestSearchImprovementsLanguageAndLiteralNames(t *testing.T) {
 	}
 }
 
-// UT-003 / FR-002 / AC-004: all curated groups, both directions and tabs.
-func TestSearchImprovementsCraftEquivalents(t *testing.T) {
+// UT-003 / FR-002 / AC-004: no automatic equivalents, both directions and tabs.
+func TestSearchIndependentCraftWords(t *testing.T) {
 	for _, project := range []bool{false, true} {
 		for _, pair := range [][2]string{{"jumper", "sweater"}, {"wip", "work in progress"}, {"stockinette", "stocking stitch"}} {
 			for direction := range 2 {
 				q, source := pair[direction], pair[1-direction]
 				t.Run(fmt.Sprintf("%t/%s", project, q), func(t *testing.T) {
 					pool, store, now := searchFixture(t)
-					useful := searchFixturePost(t, pool, project, "useful", source+" socks", []string{"en"}, now)
+					useful := searchFixturePost(t, pool, project, "literal", q+" socks", []string{"en"}, now)
+					searchFixturePost(t, pool, project, "alternative", source+" socks", []string{"en"}, now)
 					searchFixturePost(t, pool, project, "missing", source+" hat", []string{"en"}, now)
 					searchFixturePost(t, pool, project, "association", "cardigan yarn garter socks", []string{"en"}, now)
 					rows, _ := submittedSearch(t, store, project, q+" socks", 10, "", now)
 					if !slices.Equal(searchURIs(rows), []string{useful}) {
-						t.Fatalf("equivalent missing or concepts dropped: %v", searchURIs(rows))
+						t.Fatalf("unexpected expansion: %v", searchURIs(rows))
 					}
 					rows, _ = submittedSearch(t, store, project, q+" "+q+" socks", 10, "", now)
 					if !slices.Equal(searchURIs(rows), []string{useful}) {
-						t.Fatalf("repeated equivalence: %v", searchURIs(rows))
+						t.Fatalf("repeated words: %v", searchURIs(rows))
 					}
 				})
 			}
@@ -255,61 +256,11 @@ func TestSearchImprovementsScopedFields(t *testing.T) {
 	}
 }
 
-// UT-004 / FR-003 / AC-005–006: execute the actual SQL-owned edit predicate.
-func TestSearchImprovementsOneEditBoundary(t *testing.T) {
-	pool, _, _ := searchFixture(t)
-	for _, tc := range []struct {
-		a, b string
-		want bool
-	}{
-		{"crochett", "crochet", true}, {"crohet", "crochet", true}, {"croxhet", "crochet", true}, {"corchet", "crochet", true},
-		{"flaxx", "flax", true}, {"chaussette", "chaussettes", true}, {"écharpe", "échrpe", true},
-		{"crochett", "crochetzz", false}, {"crochet", "crochet", false}, {"abc", "cba", false}, {"", "", false},
-	} {
-		t.Run(tc.a+"/"+tc.b, func(t *testing.T) {
-			var got bool
-			if err := pool.QueryRow(context.Background(), `SELECT craftsky_search_one_edit($1,$2)`, tc.a, tc.b).Scan(&got); err != nil {
-				t.Fatal(err)
-			}
-			if got != tc.want {
-				t.Fatalf("one edit %q -> %q = %t want %t", tc.a, tc.b, got, tc.want)
-			}
-		})
-	}
-}
-
-// UT-007 / NFR-002 / AC-012: deterministic eight-candidate vocabulary.
-func TestSearchImprovementsCandidateCap(t *testing.T) {
-	pool, store, now := searchFixture(t)
-	words := []string{"socksj", "socksi", "socksh", "socksg", "socksf", "sockse", "socksd", "socksc", "socksb", "socksa"}
-	want := []string{}
-	for i, word := range words {
-		uri := searchFixturePost(t, pool, false, fmt.Sprint(i), word+" wool", nil, now)
-		if word <= "socksh" {
-			want = append(want, uri)
-		}
-	}
-	// Missing-other-concept candidates sort first but must not consume the cap.
-	searchFixturePost(t, pool, false, "irrelevant", "asocks bsocks csocks dsocks", nil, now)
-	rows, _ := submittedSearch(t, store, false, "socks wool", 100, "", now)
-	got := searchURIs(rows)
-	slices.Sort(got)
-	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		t.Fatalf("capped eligible vocabulary=%v want=%v", got, want)
-	}
-	again, _ := submittedSearch(t, store, false, "socks wool", 100, "", now)
-	if !slices.Equal(searchURIs(rows), searchURIs(again)) {
-		t.Fatal("selection depends on row order")
-	}
-}
-
-// IT-003 / FR-003 / AC-005–006: correction preserves every other concept.
 func TestSearchImprovementsTyposAndProtectedCodes(t *testing.T) {
 	for _, project := range []bool{false, true} {
 		t.Run(fmt.Sprint(project), func(t *testing.T) {
 			pool, store, now := searchFixture(t)
-			corrected := searchFixturePost(t, pool, project, "corrected", "crochet blanket", nil, now)
+			searchFixturePost(t, pool, project, "near", "crochet blanket", nil, now)
 			missing := searchFixturePost(t, pool, project, "missing", "crochet hat", nil, now)
 			code := searchFixturePost(t, pool, project, "code", "DK K2 KAL socks", nil, now)
 			searchFixturePost(t, pool, project, "code-near", "DL K3 KAM socks", nil, now)
@@ -318,11 +269,11 @@ func TestSearchImprovementsTyposAndProtectedCodes(t *testing.T) {
 				q    string
 				want []string
 			}{
-				{"crochett blanket", []string{corrected}}, {"crohett blankett", nil},
+				{"crochett blanket", nil}, {"crohett blankett", nil},
 				{"crochett blankett", nil}, {"zzzzq blanket", nil},
 				{"DK socks", []string{code}}, {"K2 socks", []string{code}}, {"KAL socks", []string{code}},
-				{"Flaxx Light", []string{pattern}}, {"Flaxx Missing", nil},
-				{"crocxet blanket", []string{corrected}}, {"corchet blanket", []string{corrected}}, {"crohet blanket", []string{corrected}},
+				{"Flax Light", []string{pattern}}, {"Flaxx Light", nil}, {"Flaxx Missing", nil},
+				{"crocxet blanket", nil}, {"corchet blanket", nil}, {"crohet blanket", nil},
 			}
 			for _, tc := range queries {
 				rows, _ := submittedSearch(t, store, project, tc.q, 10, "", now)
@@ -332,14 +283,14 @@ func TestSearchImprovementsTyposAndProtectedCodes(t *testing.T) {
 			}
 			reliable := searchFixturePost(t, pool, project, "reliable", "crochett blanket", nil, now.Add(-time.Hour))
 			rows, _ := submittedSearch(t, store, project, "crochett blanket", 10, "", now)
-			if !slices.Equal(searchURIs(rows), []string{reliable, corrected}) {
-				t.Fatalf("reliable before correction: %v", searchURIs(rows))
+			if !slices.Equal(searchURIs(rows), []string{reliable}) {
+				t.Fatalf("unexpected correction: %v", searchURIs(rows))
 			}
 		})
 	}
 }
 
-func TestSearchImprovementsPostJITIsTransactionLocal(t *testing.T) {
+func TestSearchImprovementsJITIsTransactionLocal(t *testing.T) {
 	fixture, _, now := searchFixture(t)
 	searchFixturePost(t, fixture, false, "post", "hat", nil, now)
 	searchFixturePost(t, fixture, true, "project", "hat", nil, now)
@@ -348,10 +299,10 @@ func TestSearchImprovementsPostJITIsTransactionLocal(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	if _, err := fixture.Exec(ctx, `
-CREATE OR REPLACE FUNCTION craftsky_search_score(fields text[], weights real[], english boolean, concepts jsonb)
+CREATE OR REPLACE FUNCTION craftsky_search_words(fields text[], weights real[], english boolean, terms text[], match_any boolean)
 RETURNS double precision LANGUAGE plpgsql STABLE AS $$
 BEGIN
-    IF concepts = '[["err"]]'::jsonb THEN
+    IF terms = ARRAY['err'] THEN
         RAISE SQLSTATE '57014' USING MESSAGE = 'fixture cancelled search';
     END IF;
     RETURN CASE current_setting('jit') WHEN 'off' THEN 1.0 ELSE 2.0 END;
@@ -384,6 +335,16 @@ $$;
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "57014" {
 		t.Fatalf("expected query cancellation, got %v", err)
+	}
+	advanced := api.ProjectSearchRequest{Advanced: &api.AdvancedCriteria{Keywords: []string{"hat"}}, Sort: "relevant", Limit: 10}
+	results, _, err := store.SearchProjectsWithLanguages(ctx, "did:plc:viewer", nil, advanced, now)
+	if err != nil || len(results) != 2 || results[0].Score != 1 || results[1].Score != 1 {
+		t.Fatalf("expected advanced search with JIT off, got %v, %v", results, err)
+	}
+	advanced.Advanced.Keywords = []string{"err"}
+	_, _, err = store.SearchProjectsWithLanguages(ctx, "did:plc:viewer", nil, advanced, now)
+	if !errors.As(err, &pgErr) || pgErr.Code != "57014" {
+		t.Fatalf("expected advanced search cancellation, got %v", err)
 	}
 	projects, _, err := store.SearchProjectsWithLanguages(ctx, "did:plc:viewer", nil, api.ProjectSearchRequest{Query: "hat", Limit: 10}, now)
 	if err != nil || len(projects) != 1 || projects[0].Score != 2 {
@@ -429,7 +390,7 @@ func TestSearchImprovementsRequestAndResultBounds(t *testing.T) {
 }
 
 // IT-010 / RULE-002 / AC-015: real visibility predicates precede vocabulary caps.
-func TestSearchImprovementsVisibilityBeforeCandidates(t *testing.T) {
+func TestSearchImprovementsVisibilityBeforePagination(t *testing.T) {
 	for _, project := range []bool{false, true} {
 		for _, mode := range []string{"mute", "block-out", "block-in", "hide", "takedown", "terminal", "language", "image-hold"} {
 			t.Run(fmt.Sprintf("%t/%s", project, mode), func(t *testing.T) {
@@ -438,9 +399,9 @@ func TestSearchImprovementsVisibilityBeforeCandidates(t *testing.T) {
 				seedMember(t, pool, "did:plc:viewer")
 				seedMember(t, pool, "did:plc:hidden")
 				reliable := searchFixturePost(t, pool, project, "visible-reliable", "socks wool sweater", []string{"en"}, now.Add(-time.Hour))
-				corrected := searchFixturePost(t, pool, project, "visible-corrected", "zsocks wool sweater", []string{"en"}, now)
+				second := searchFixturePost(t, pool, project, "visible-second", "blue socks wool sweater", []string{"en"}, now)
 				for i, word := range []string{"asocks", "bsocks", "csocks", "dsocks", "esocks", "fsocks", "gsocks", "hsocks", "isocks"} {
-					uri := searchFixturePost(t, pool, project, fmt.Sprintf("hidden-%d", i), word+" wool sweater", []string{"en"}, now)
+					uri := searchFixturePost(t, pool, project, fmt.Sprintf("hidden-%d", i), word+" socks wool sweater", []string{"en"}, now)
 					if _, err := pool.Exec(ctx, `UPDATE craftsky_posts SET did='did:plc:hidden' WHERE uri=$1`, uri); err != nil {
 						t.Fatal(err)
 					}
@@ -468,7 +429,7 @@ func TestSearchImprovementsVisibilityBeforeCandidates(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				for _, q := range []string{"socks wool", "jumper wool"} {
+				for _, q := range []string{"socks wool", "sweater wool"} {
 					var all []string
 					cursor := ""
 					for page := 0; page < 20; page++ {
@@ -487,22 +448,19 @@ func TestSearchImprovementsVisibilityBeforeCandidates(t *testing.T) {
 							break
 						}
 					}
-					if len(all) != 2 || !slices.Contains(all, reliable) || !slices.Contains(all, corrected) {
+					if len(all) != 2 || !slices.Contains(all, reliable) || !slices.Contains(all, second) {
 						t.Fatalf("%s visibility got %v", q, all)
-					}
-					if q == "socks wool" && all[0] != reliable {
-						t.Fatal("tier ordering")
 					}
 				}
 				if mode == "language" {
-					if _, err := pool.Exec(ctx, `UPDATE craftsky_posts SET did='did:plc:viewer' WHERE uri=$1`, corrected); err != nil {
+					if _, err := pool.Exec(ctx, `UPDATE craftsky_posts SET did='did:plc:viewer' WHERE uri=$1`, second); err != nil {
 						t.Fatal(err)
 					}
 					rows, _, err := store.SearchPostsWithLanguages(ctx, "did:plc:viewer", []string{"de"}, api.PostSearchRequest{Query: "socks wool", Limit: 10}, now)
 					if project {
 						rows, _, err = store.SearchProjectsWithLanguages(ctx, "did:plc:viewer", []string{"de"}, api.ProjectSearchRequest{Query: "socks wool", Limit: 10}, now)
 					}
-					if err != nil || !slices.Equal(searchURIs(rows), []string{corrected}) {
+					if err != nil || !slices.Equal(searchURIs(rows), []string{second}) {
 						t.Fatalf("own-post language exception %v err=%v", searchURIs(rows), err)
 					}
 					rows, _ = submittedSearch(t, store, project, "socks wool", 100, "", now)
@@ -561,10 +519,10 @@ func TestSearchImprovementsRanking(t *testing.T) {
 			if _, err := pool.Exec(context.Background(), `UPDATE craftsky_posts SET images='[{"alt":"crochett blanket"}]' WHERE uri=$1`, alt); err != nil {
 				t.Fatal(err)
 			}
-			typo := searchFixturePost(t, pool, project, "typo", "crochet crochet crochet blanket blanket", nil, now.Add(3*time.Hour))
+			searchFixturePost(t, pool, project, "typo", "crochet crochet crochet blanket blanket", nil, now.Add(3*time.Hour))
 			typoTag := searchFixturePost(t, pool, project, "typo-tag", "", nil, now)
 			seedPostTags(t, pool, typoTag, []string{"crochet", "blanket"})
-			want := []string{primaryZ, primaryA, primaryOld, tag, alt, typo, typoTag}
+			want := []string{primaryZ, primaryA, primaryOld, tag, alt}
 			rows, _ := submittedSearch(t, store, project, "crochett blanket", 100, "", now)
 			if !slices.Equal(searchURIs(rows), want) {
 				t.Fatalf("ranking=%v want=%v", searchURIs(rows), want)
@@ -597,21 +555,21 @@ func TestSearchImprovementsRanking(t *testing.T) {
 
 // UT-006 / FR-006 / AC-010.
 func TestSearchImprovementsCursorValidation(t *testing.T) {
-	base := map[string]any{"kind": "searchPostsRelevance", "searchVersion": 4, "catalogVersion": projectcatalog.Current.Version, "query": "socks", "tier": 1, "score": 0.2, "createdAt": "2026-10-09T12:00:00Z", "uri": "at://did:plc:author/social.craftsky.feed.post/test"}
+	base := map[string]any{"kind": "searchPostsRelevance", "searchVersion": 9, "catalogVersion": projectcatalog.Current.Version, "query": "socks", "score": 0.2, "createdAt": "2026-10-09T12:00:00Z", "uri": "at://did:plc:author/social.craftsky.feed.post/test"}
 	encoded, err := envelope.EncodeCursor(base)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cur, err := api.DecodeRelevanceSearchCursor(encoded, "searchPostsRelevance", "socks")
-	if err != nil || cur.Tier != 1 || cur.Score != 0.2 {
+	if err != nil || cur.Score != 0.2 {
 		t.Fatalf("roundtrip=%+v error=%v", cur, err)
 	}
 	for _, tc := range []struct {
 		key   string
 		value any
 	}{
-		{"searchVersion", nil}, {"searchVersion", 3}, {"catalogVersion", nil}, {"catalogVersion", projectcatalog.Current.Version - 1},
-		{"tier", nil}, {"tier", 2}, {"tier", 0.5}, {"score", -1}, {"score", "NaN"}, {"createdAt", "yesterday"}, {"uri", "not-an-aturi"}, {"query", "hats"}, {"kind", "searchProjectsRelevance"},
+		{"searchVersion", nil}, {"searchVersion", 8}, {"catalogVersion", nil}, {"catalogVersion", projectcatalog.Current.Version - 1},
+		{"score", -1}, {"score", "NaN"}, {"createdAt", "yesterday"}, {"uri", "not-an-aturi"}, {"query", "hats"}, {"kind", "searchProjectsRelevance"},
 	} {
 		copy := map[string]any{}
 		for k, v := range base {
@@ -637,88 +595,64 @@ func TestSearchImprovementsCursorValidation(t *testing.T) {
 // IT-006, AT-005 / FR-006 / AC-010.
 func TestSearchImprovementsPagination(t *testing.T) {
 	for _, project := range []bool{false, true} {
-		for _, mode := range []string{"reliable", "synonym", "typo", "mixed"} {
-			t.Run(fmt.Sprintf("%t/%s", project, mode), func(t *testing.T) {
-				pool, store, now := searchFixture(t)
-				q := "crochett blanket"
-				reliable := []string{}
-				corrected := []string{}
-				for i := range 6 {
-					source := "crochett blanket"
-					if mode == "synonym" {
-						q = "jumper blanket"
-						source = "sweater blanket"
-					}
-					if mode == "typo" {
-						source = "crochet blanket"
-					}
-					uri := searchFixturePost(t, pool, project, fmt.Sprintf("r%d", i), source, nil, now)
-					if mode == "typo" {
-						corrected = append(corrected, uri)
-					} else {
-						reliable = append(reliable, uri)
-					}
-				}
-				if mode == "mixed" {
-					for i := range 3 {
-						corrected = append(corrected, searchFixturePost(t, pool, project, fmt.Sprintf("c%d", i), "crochet blanket", nil, now.Add(time.Hour)))
-					}
-					reliable = append(reliable, searchFixturePost(t, pool, project, "dual", "crochett crochet blanket", nil, now))
-				}
-				slices.Sort(reliable)
-				slices.Reverse(reliable)
-				slices.Sort(corrected)
-				slices.Reverse(corrected)
-				want := append(reliable, corrected...)
-				for _, limit := range []int{1, 2, 3} {
-					for repeat := range 2 {
-						all := []string{}
-						cursor := ""
-						first := ""
-						for page := 0; page < 20; page++ {
-							rows, next := submittedSearch(t, store, project, q, limit, cursor, now)
-							all = append(all, searchURIs(rows)...)
-							cursor = next
-							if page == 0 {
-								first = cursor
-							}
-							if cursor == "" {
-								break
-							}
+		t.Run(fmt.Sprint(project), func(t *testing.T) {
+			pool, store, now := searchFixture(t)
+			q := "crochet blanket"
+			var want []string
+			for i := range 6 {
+				want = append(want, searchFixturePost(t, pool, project, fmt.Sprintf("r%d", i), q, nil, now))
+			}
+			searchFixturePost(t, pool, project, "typo", "crochett blanket", nil, now.Add(time.Hour))
+			slices.Sort(want)
+			slices.Reverse(want)
+			for _, limit := range []int{1, 2, 3} {
+				for repeat := range 2 {
+					all := []string{}
+					cursor := ""
+					first := ""
+					for page := 0; page < 20; page++ {
+						rows, next := submittedSearch(t, store, project, q, limit, cursor, now)
+						all = append(all, searchURIs(rows)...)
+						cursor = next
+						if page == 0 {
+							first = cursor
 						}
-						if !slices.Equal(all, want) {
-							t.Fatalf("limit=%d repeat=%d got=%v want=%v", limit, repeat, all, want)
+						if cursor == "" {
+							break
 						}
-						for _, other := range []struct{ route, q string }{{"/v1/search/posts", "different"}, {"/v1/search/projects", "different"}} {
-							request := authedReq("GET", other.route+"?q="+url.QueryEscape(other.q)+"&cursor="+url.QueryEscape(first), "", "did:plc:viewer")
-							response := httptest.NewRecorder()
-							if strings.HasSuffix(other.route, "posts") {
-								api.SearchPostsHandler(store, nil, nilLogger()).ServeHTTP(response, request)
-							} else {
-								api.SearchProjectsHandler(store, nil, nilLogger()).ServeHTTP(response, request)
-							}
-							if response.Code != 400 || !strings.Contains(response.Body.String(), "invalid_cursor") {
-								t.Fatalf("wrong-query cursor %d %s", response.Code, response.Body.String())
-							}
-						}
-						otherRoute := "/v1/search/projects"
-						if project {
-							otherRoute = "/v1/search/posts"
-						}
-						request := authedReq("GET", otherRoute+"?q="+url.QueryEscape(q)+"&cursor="+url.QueryEscape(first), "", "did:plc:viewer")
+					}
+					if !slices.Equal(all, want) {
+						t.Fatalf("limit=%d repeat=%d got=%v want=%v", limit, repeat, all, want)
+					}
+					for _, other := range []struct{ route, q string }{{"/v1/search/posts", "different"}, {"/v1/search/projects", "different"}} {
+						request := authedReq("GET", other.route+"?q="+url.QueryEscape(other.q)+"&cursor="+url.QueryEscape(first), "", "did:plc:viewer")
 						response := httptest.NewRecorder()
-						if project {
+						if strings.HasSuffix(other.route, "posts") {
 							api.SearchPostsHandler(store, nil, nilLogger()).ServeHTTP(response, request)
 						} else {
 							api.SearchProjectsHandler(store, nil, nilLogger()).ServeHTTP(response, request)
 						}
 						if response.Code != 400 || !strings.Contains(response.Body.String(), "invalid_cursor") {
-							t.Fatalf("wrong-tab cursor %d %s", response.Code, response.Body.String())
+							t.Fatalf("wrong-query cursor %d %s", response.Code, response.Body.String())
 						}
 					}
+					otherRoute := "/v1/search/projects"
+					if project {
+						otherRoute = "/v1/search/posts"
+					}
+					request := authedReq("GET", otherRoute+"?q="+url.QueryEscape(q)+"&cursor="+url.QueryEscape(first), "", "did:plc:viewer")
+					response := httptest.NewRecorder()
+					if project {
+						api.SearchPostsHandler(store, nil, nilLogger()).ServeHTTP(response, request)
+					} else {
+						api.SearchProjectsHandler(store, nil, nilLogger()).ServeHTTP(response, request)
+					}
+					if response.Code != 400 || !strings.Contains(response.Body.String(), "invalid_cursor") {
+						t.Fatalf("wrong-tab cursor %d %s", response.Code, response.Body.String())
+					}
 				}
-			})
-		}
+			}
+		})
 	}
 }
 
@@ -836,8 +770,8 @@ func TestSearchImprovementsHandlerContract(t *testing.T) {
 			status int
 			code   string
 		}{
-			{"?q=crochett+blanket", 200, ""}, {"?q=crochett+blanket&limit=101", 400, "validation_error"},
-			{"?q=crochett+blanket&cursor=bad@@", 400, "invalid_cursor"}, {"?q=how+to", 200, ""},
+			{"?q=crochet+blanket", 200, ""}, {"?q=crochet+blanket&limit=101", 400, "validation_error"},
+			{"?q=crochet+blanket&cursor=bad@@", 400, "invalid_cursor"}, {"?q=how+to", 200, ""},
 		} {
 			response := httptest.NewRecorder()
 			request := authedReq("GET", route+tc.suffix, "", "did:plc:viewer")
@@ -871,7 +805,7 @@ func TestSearchImprovementsHandlerContract(t *testing.T) {
 				if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
 					t.Fatal(err)
 				}
-				if strings.Contains(tc.suffix, "crochett") && (len(page.Items) != 1 || page.Items[0].URI != useful || !page.Items[0].ViewerHasSaved || page.Items[0].LikeCount != 1) {
+				if strings.Contains(tc.suffix, "crochet") && (len(page.Items) != 1 || page.Items[0].URI != useful || !page.Items[0].ViewerHasSaved || page.Items[0].LikeCount != 1) {
 					t.Fatalf("hydrated response=%s", response.Body.String())
 				}
 			}
@@ -890,19 +824,5 @@ func TestSearchImprovementsHandlerContract(t *testing.T) {
 	}
 	if count != 0 {
 		t.Fatal("result fetching wrote search history")
-	}
-}
-
-// UT-007 / FR-002, NFR-002 / AC-004,012: phrase components cannot consume
-// correction slots unless the complete reconstructed phrase qualifies.
-func TestSearchImprovementsPhraseCandidateCap(t *testing.T) {
-	pool, store, now := searchFixture(t)
-	want := searchFixturePost(t, pool, false, "useful", "zork in progress socks", nil, now)
-	for i, word := range []string{"fork", "pork", "word", "wore", "worf", "worg", "worh", "wori", "worj"} {
-		searchFixturePost(t, pool, false, fmt.Sprint(i), word+" socks progress", nil, now)
-	}
-	rows, _ := submittedSearch(t, store, false, "work in progress socks", 100, "", now)
-	if !slices.Equal(searchURIs(rows), []string{want}) {
-		t.Fatalf("incomplete phrases consumed vocabulary cap: %v", searchURIs(rows))
 	}
 }

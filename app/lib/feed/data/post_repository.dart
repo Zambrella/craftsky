@@ -29,6 +29,7 @@ abstract interface class PostRepository {
     required String text,
     required List<String> langs,
     required bool sponsored,
+    List<Map<String, dynamic>> crafts = const [],
     PostReply? reply,
     PostRef? quote,
     String? quoteImageCid,

@@ -87,7 +87,10 @@ abstract final class ProjectOptionCatalogs {
   static List<ProjectOption> designTagsForCraft(String? craft) =>
       ProjectTaxonomy.options('designTag', craft: craft);
 
-  static List<ProjectOption> craftTypesForPreferences(Iterable<String> crafts) {
+  static List<ProjectOption> craftTypesForPreferences(
+    Iterable<String> crafts, {
+    bool alphabetizeRemaining = false,
+  }) {
     final byId = {
       for (final option in craftTypes)
         profileIdForCraftToken(option.value): option,
@@ -95,10 +98,15 @@ abstract final class ProjectOptionCatalogs {
     final preferred = [
       for (final id in crafts.map(profileIdForCraftToken).toSet()) ?byId[id],
     ];
-    return [
-      ...preferred,
-      ...craftTypes.where((option) => !preferred.contains(option)),
-    ];
+    final remaining = craftTypes
+        .where((option) => !preferred.contains(option))
+        .toList();
+    if (alphabetizeRemaining) {
+      remaining.sort(
+        (a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()),
+      );
+    }
+    return [...preferred, ...remaining];
   }
 
   static final List<ProjectOption> statuses = ProjectTaxonomy.options('status');

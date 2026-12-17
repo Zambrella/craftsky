@@ -204,7 +204,7 @@
 	$effect(() => {
 		const term = q;
 		untrack(() => {
-			query = term;
+			query = term || page.state.simpleSearchDraft || '';
 			suggesting = false;
 			resetSuggestions();
 		});
@@ -292,7 +292,15 @@
 	}
 </script>
 
-<div class="workspace-heading"><h1>Search</h1></div>
+<div class="workspace-heading">
+	<h1>Search</h1>
+	<a
+		class="advanced-entry"
+		href={'/search/advanced' +
+			(query.trim() ? '?q=' + encodeURIComponent(query.trim()) : '')}
+		aria-label="Advanced search">Advanced</a
+	>
+</div>
 <form
 	class="search-form"
 	method="get"
@@ -421,8 +429,8 @@
 		skeleton={tab === 'profiles' || !q ? 'people' : 'posts'}
 		reload={() => load()}
 	/>
-	{#if !q && guest}<p class="empty">
-			Search public profiles, posts, projects and hashtags.
+	{#if !q && guest}<p class="guest-prompt">
+			Submit a search to explore CraftSky
 		</p>{/if}
 	{#if !q && !guest}{#if recent.length}<section class="search-discovery">
 				<h2>Recent searches</h2>
@@ -523,6 +531,23 @@
 {/if}
 
 <style>
+	.guest-prompt {
+		margin: 20px 24px;
+		font-size: 14px;
+		color: var(--ink-2);
+	}
+	.advanced-entry {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		text-decoration: none;
+		font-size: 15px;
+		color: var(--primary);
+		font-weight: 600;
+	}
+	.advanced-entry:hover {
+		text-decoration: underline;
+	}
 	.search-submit {
 		padding: 10px 12px;
 		min-height: 44px;

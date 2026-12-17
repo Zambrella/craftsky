@@ -1,3 +1,4 @@
+import { advancedLink } from './advanced-search';
 import type { Author, RecentSearch } from '#lib/api/types.ts';
 
 export function searchDestination(
@@ -18,6 +19,7 @@ export function searchDestination(
 	return '/search?' + query;
 }
 export function recentDestination(item: RecentSearch): string {
+	if (item.type === 'advanced') return advancedLink(item.payload);
 	const p = item.payload;
 	if (item.type === 'profile' && typeof p.did === 'string')
 		return '/profiles/' + encodeURIComponent(p.did);

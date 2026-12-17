@@ -5,6 +5,7 @@ bool isPublicReadingLocation(String path) =>
     path == '/feed' ||
     path == '/projects' ||
     path == '/search' ||
+    path == '/search/advanced' ||
     RegExp(r'^/search/tags/[^/]+$').hasMatch(path) ||
     RegExp(r'^/profiles/(?!me$|recent$)[^/]+$').hasMatch(path) ||
     RegExp(r'^/posts/[^/]+/[^/]+(?:/(?:likes|reposts|quotes))?$')
@@ -33,15 +34,17 @@ final class GuestSession {
             !uri.hasAuthority &&
             !uri.hasFragment &&
             isPublicReadingLocation(uri.path) &&
-            uri.queryParameters.keys.every(
-              const {
-                'q',
-                'tab',
-                'craft',
-                'showComments',
-                'initialImageCid',
-              }.contains,
-            )
+            (uri.path == '/search/advanced'
+                ? uri.queryParameters.keys.every((key) => key == 'criteria')
+                : uri.queryParameters.keys.every(
+                    const {
+                      'q',
+                      'tab',
+                      'craft',
+                      'showComments',
+                      'initialImageCid',
+                    }.contains,
+                  ))
         ? uri.toString()
         : '/feed';
   }

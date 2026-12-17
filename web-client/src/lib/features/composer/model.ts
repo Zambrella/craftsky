@@ -767,6 +767,8 @@ export function postPayload(draft: Draft, facets: Facet[]): PostPayload {
 		langs: [...draft.langs],
 		sponsored: draft.sponsored
 	};
+	if (draft.kind === 'standard' && !draft.reply && draft.crafts?.length)
+		payload.crafts = draft.crafts.map((c) => ({ ...c }));
 	if (facets.length) payload.facets = facets;
 	if (draft.instagramImport)
 		payload.instagramImport = { ...draft.instagramImport };
@@ -813,6 +815,12 @@ export function editChanges(draft: Draft, facets: Facet[]): PostEditChanges {
 	if (draft.sponsored !== before.sponsored) changes.sponsored = draft.sponsored;
 	if (JSON.stringify(draft.langs) !== JSON.stringify(before.langs || []))
 		changes.langs = draft.langs;
+	if (
+		draft.kind === 'standard' &&
+		!draft.reply &&
+		JSON.stringify(draft.crafts ?? []) !== JSON.stringify(before.crafts ?? [])
+	)
+		changes.crafts = draft.crafts?.length ? draft.crafts : null;
 	const images = draft.images.map((image) =>
 		image.existingIndex !== undefined
 			? { existingIndex: image.existingIndex, alt: image.alt }

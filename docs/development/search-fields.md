@@ -1,6 +1,6 @@
 # Searchable-field contract
 
-Contract revision **4**. Application taxonomy **catalog-v1.json**, version **8**.
+Contract revision **9**. Application taxonomy **catalog-v1.json**, version **8**.
 
 `appview/internal/api/search_fields.go` is the executable keyword allowlist;
 `appview/internal/projectcatalog/catalog-v1.json` supplies stable values, labels,
@@ -11,6 +11,28 @@ revision in relevance cursors. Old cursors fail with `invalid_cursor` rather tha
 mixing rankings. Records retain their original values and require no rewrite.
 
 ## Keyword fields
+
+For submitted and advanced keyword searches, multiply relevance by 1.25 once
+when an ordinary query word exactly matches an indexed hashtag, ignoring case.
+Repeated tags do not stack. The bonus does not affect chronological or
+popularity sorting.
+
+Each distinct ordinary word earns its strongest field score. One occurrence
+earns 0.1 times the field weight. Repetition adds progressively less, with
+a total bonus below 20%. Matching ignores case and supports English word
+forms on English posts. Search does not correct spelling, infer phrases or
+expand keywords into synonyms. For example, `WIP` and `work in progress`
+are independent searches in captions. In Advanced Search use Any with
+`WIP "work in progress"` to request both explicitly. Exclusions check
+authored text and canonical English catalogue labels without expanding
+aliases or parents.
+
+Each quoted phrase earns 0.15 times the strongest matching field weight,
+once. The words must be consecutive and in order within a single value.
+This applies to positive and excluded phrases. For example, separate tags
+`#blue` and `#scarf` cannot satisfy `"blue scarf"` by themselves. Separate
+materials, catalogue labels, pattern values and image descriptions also
+keep their boundaries.
 
 - Weight 1.0: post text, project title, pattern name.
 - Weight 0.7: pattern designer and publisher.
@@ -33,10 +55,10 @@ use general post fields; project metadata does not spill into general posts.
 Unknown extension properties are preserved but never automatically searched.
 Converted Cross-stitch records may carry a copy of earlier Embroidery details.
 Search uses the current craft and item fields.
-Top-level post `crafts` is reserved metadata: it is preserved but does not
-participate in keyword search, craft filtering, or tag discovery. Crafts inside
-`project.common` supply keyword search and tag discovery; only the primary craft
-supplies craft filtering.
+Authors can assign up to three explicit public crafts to regular posts.
+[ADR 032](../adr/032-regular-post-craft-discovery.md) permits these values in
+advanced craft filtering. They do not contribute keywords or hashtags. Project
+crafts come from `project.common` and retain existing keyword and tag behaviour.
 Facet metadata, mention DIDs, raw pattern URLs, embed contents, timestamps,
 duration-derived numeric estimates, import provenance, sponsored flags, and
 technical identifiers do not participate in keyword matching. Visible facet text
@@ -54,12 +76,67 @@ self-drafted field with the weights above.
 
 Vocabulary fields use English catalog labels, aliases, and ancestor labels.
 Thus a cardigan is also searchable as a sweater, while an unspecified sweater
-does not acquire a cardigan label. Equivalence groups are explicit; no fuzzy
-merging of pattern identities or rewriting of authored metadata takes place.
+does not acquire a cardigan label. These aliases apply only to structured
+values. They never rewrite authored metadata.
 Custom item names are keyword searchable. Their authors' selected project type
 sets the browse category.
-Language-aware matching, bounded typo fallback, result tiers, weights, stable
+Language-aware matching, field weights, stable
 tie breaks, and query-bound cursors retain the established search semantics.
+
+## Advanced Search
+
+The mobile and web builders separate the draft from the last submitted search.
+Only Show results, opening a link or recent entry, and pagination initiate
+searches. Clearing a draft leaves the last results and share target available.
+Named feeds and a gallery view remain future work.
+
+Both clients open `https://app.craftsky.social/search/advanced?criteria=…`.
+The value is unpadded base64url of a version 1 UTF-8 JSON object. It is readable
+by anyone who receives it. Keep viewer identity, credentials, draft values,
+resolved dates and cursors out of links and private recent payloads. The 1,500
+byte limit allows 2,000 encoded characters plus the path inside the browser
+sign-in return limit of 2,048 characters. Do not truncate a filter to fit.
+
+Use `GET /v1/search/advanced` for members and `GET /v1/public/search/advanced`
+for guests. Both take `criteria`, an optional opaque cursor and a limit up to
+20. For custom calendar dates also pass `fromInstant` and `untilInstant` as
+UTC timestamps for the viewer's first local midnight and the midnight after
+the last selected day. Relative windows use the first page's anchor.
+
+- `v` is 1. Omission means all post types, everyone, any media, any date
+  and newest first. At least one restriction is required.
+- Each list of keywords, hashtags or exclusions accepts ten terms. Positive
+  and negative keywords share a 256-code-point budget. Straight and curly double quotes delimit
+  phrases. Both clients send straight quotes for phrase matching and
+  preserve positive keyword order in requests, links and recent searches.
+  Unquoted words match independently. History groups reordered terms
+  while preserving word order within quoted phrases.
+  The editor defaults to All terms and splits #tags from words.
+  It sends hashtagMode=all for included tags in All mode. Any sets each
+  active mode to any. Both modes explicitly set to any combine the two
+  groups with OR. Other mixed definitions retain the original intersection
+  for shared links. When edited, the combined selector uses the keyword
+  mode for mixed definitions and the tag mode for tag-only definitions. An exclusion vetoes a
+  result, with no approximate matching or image descriptions for exclusions.
+- Any selected craft matches. Shared project filters use the effective
+  project. Single-craft details require the matching primary craft because
+  additional crafts carry no item or method details.
+- Personal scopes are resolved for the current viewer. Following includes
+  the viewer. Guests must sign in for a personal link. Recent entries use
+  the existing private owner-scoped history with type `advanced`.
+- All sorts paginate after visibility checks. Relevance requires positive
+  keywords. A cursor belongs to the submitted criteria, viewer, languages
+  and search contract version.
+
+Advanced Search runs with PostgreSQL JIT disabled inside a read-only
+transaction. Only Most popular aggregates engagement before pagination.
+All sorts fetch counts and viewer state for the returned page through
+the normal post response path. Migration `000151_search_words`
+adds the word scorer without changing stored posts.
+
+See [the Go criteria decoder](../../appview/internal/api/advanced_search.go)
+for accepted values and [the scenario set](../changes/2026-12-15-advanced-search/02-acceptance-tests.md)
+for examples.
 
 ## Filtering and visibility
 
@@ -112,7 +189,7 @@ same entry when combined. Keyword requests remain text-only.
 The primary/additional crafts are also used for grouped tag discovery. Public
 records contain no private project-management state.
 
-Eligibility is applied before matching and typo candidates. Existing media,
+Eligibility is applied before matching. Existing media,
 moderation, owner lifecycle, block/mute, and content-language restrictions on
 each search surface remain in force. No business/subscription boost is added.
 Timeline ordering remains chronological and independent of search relevance.

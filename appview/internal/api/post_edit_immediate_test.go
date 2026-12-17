@@ -113,6 +113,7 @@ func TestPostEditAuthoritativePrefillVariantsBeforeTap(t *testing.T) {
 	const blob = `{"$type":"blob","ref":{"$link":"bafyreicdvexolyvp6j6yksqiib7hihwktt6ogalbvyzvtkj6ecrtqqw5fq"},"mimeType":"image/jpeg","size":200}`
 	const ref = `{"uri":"at://did:plc:bob/social.craftsky.feed.post/3aaaaaaaaaaa3","cid":"bafyreicdvexolyvp6j6yksqiib7hihwktt6ogalbvyzvtkj6ecrtqqw5fq"}`
 	for _, tc := range []struct{ name, extra string }{
+		{"crafts", `,"crafts":[{"craftType":"social.craftsky.feed.defs#knitting","futureProject":true}]`},
 		{"projectImage", `,"images":[{"image":` + blob + `,"alt":"Retained image","aspectRatio":{"width":4,"height":3}}],"project":{"futureProject":"server only","common":{"craftType":"social.craftsky.feed.defs#sewing","title":"Shirt","materials":[{"text":"Linen","futureMaterial":"server only"}],"pattern":{"selfDrafted":true}},"details":{"$type":"social.craftsky.project.sewing#details","sizeMade":"M"}}`},
 		{"external", `,"embed":{"$type":"app.bsky.embed.external","external":{"uri":"https://example.com/pattern","title":"Pattern","description":"Details","thumb":` + blob + `}}`},
 		{"video", `,"embed":{"$type":"app.bsky.embed.video","video":{"$type":"blob","ref":{"$link":"bafyreicdvexolyvp6j6yksqiib7hihwktt6ogalbvyzvtkj6ecrtqqw5fq"},"mimeType":"video/mp4","size":200},"alt":"Retained video"}`},
@@ -150,6 +151,10 @@ func TestPostEditAuthoritativePrefillVariantsBeforeTap(t *testing.T) {
 				t.Fatalf("raw extension leaked to editor: %s", editable)
 			}
 			switch tc.name {
+			case "crafts":
+				if string(seed.Editable["crafts"]) != `[{"craftType":"social.craftsky.feed.defs#knitting"}]` {
+					t.Fatalf("missing editable crafts: %s", editable)
+				}
 			case "projectImage":
 				if seed.Post.Project == nil || seed.Post.Project.Common.Title == nil || *seed.Post.Project.Common.Title != "Shirt" || len(seed.Post.Images) != 1 || seed.Post.Images[0].Fullsize == "" || seed.Post.Images[0].Alt != "Retained image" || !strings.Contains(string(seed.Editable["project"]), `"existingIndex":0`) {
 					t.Fatalf("project/media incomplete: %s", response.Body.String())

@@ -143,7 +143,7 @@ func TestSearchImprovementsRelevanceCorpus(t *testing.T) {
 			}
 		})
 	}
-	t.Run("corrected_after_six_reliable", func(t *testing.T) {
+	t.Run("near_match_absent_on_later_pages", func(t *testing.T) {
 		pool, store, now := searchFixture(t)
 		for i := range 6 {
 			searchFixturePost(t, pool, false, fmt.Sprint(i), "crochett blanket", nil, now)
@@ -159,8 +159,8 @@ func TestSearchImprovementsRelevanceCorpus(t *testing.T) {
 				break
 			}
 		}
-		if len(all) != 7 || all[6] != corrected {
-			t.Fatalf("tier exception=%v", all)
+		if len(all) != 6 || slices.Contains(all, corrected) {
+			t.Fatalf("unexpected match=%v", all)
 		}
 	})
 }

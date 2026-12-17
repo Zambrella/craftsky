@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -208,5 +209,77 @@ func TestSearchStoreDeleteRecentSearchRejectsStaleOwnerGeneration(t *testing.T) 
 	}
 	if count != 1 {
 		t.Fatalf("recent search rows = %d, want 1", count)
+	}
+}
+
+func TestAdvancedRecentOwner(t *testing.T) {
+	pool, store, now := searchFixture(t)
+	seedMember(t, pool, "did:plc:other")
+	seedCommandOwners(t, pool, now, "did:plc:author")
+	seedCommandOwners(t, pool, now, "did:plc:other")
+	ctx := ownerlifecycle.WithExpectedGeneration(context.Background(), 1)
+	req := recentReq(t, `{"type":"advanced","displayLabel":"My images","payload":{"v":1,"media":"images","author":"me"}}`)
+	row, err := store.SaveRecentSearch(ctx, "did:plc:author", req, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteRecentSearch(ctx, "did:plc:other", row.ID); err != nil {
+		t.Fatal(err)
+	}
+	for did, want := range map[string]int{"did:plc:author": 1, "did:plc:other": 0} {
+		rows, err := store.ListRecentSearches(ctx, did)
+		if err != nil || len(rows) != want {
+			t.Errorf("history size=%d want=%d err=%v", len(rows), want, err)
+		}
+	}
+}
+
+func TestAdvancedRecentKeywordIdentity(t *testing.T) {
+	save := func(words string) api.SaveRecentSearchRequest {
+		return recentReq(t, `{"type":"advanced","displayLabel":"Search","payload":{"v":1,"keywords":[`+words+`]}}`)
+	}
+	ordered := save(`"work","in","progress","blue"`)
+	if save(`"sweater","jumper"`).PayloadHash != save(`"jumper","sweater"`).PayloadHash {
+		t.Error("reordered words should share history")
+	}
+	if ordered.PayloadHash != save(`"blue","work","in","progress"`).PayloadHash {
+		t.Error("equivalent searches should share a history entry")
+	}
+	if ordered.PayloadHash != save(`"in","progress","work","blue"`).PayloadHash {
+		t.Error("reordering independent terms should preserve history identity")
+	}
+	if save(`"blue","scarf"`).PayloadHash != save(`"scarf","blue"`).PayloadHash {
+		t.Error("independent words should be interchangeable")
+	}
+	if save(`"wip","work","in","progress"`).PayloadHash != save(`"wip","in","progress","work"`).PayloadHash {
+		t.Error("WIP is an independent term")
+	}
+	first := recentReq(t, `{"type":"advanced","displayLabel":"Any","payload":{"v":1,"keywordMode":"any","keywords":["work","in","progress"]}}`)
+	second := recentReq(t, `{"type":"advanced","displayLabel":"Any","payload":{"v":1,"keywordMode":"any","keywords":["in","progress","work"]}}`)
+	if first.PayloadHash != second.PayloadHash {
+		t.Error("Any treats each term as an independent alternative")
+	}
+}
+
+func TestAdvancedRecentKeywordOrder(t *testing.T) {
+	ordered := recentReq(t, `{"type":"advanced","displayLabel":"Search","payload":{"v":1,"keywords":["work","in","progress","blue"]}}`)
+	pool, store, now := searchFixture(t)
+	seedCommandOwners(t, pool, now, "did:plc:author")
+	ctx := ownerlifecycle.WithExpectedGeneration(context.Background(), 1)
+	uri := searchFixturePost(t, pool, false, "in-progress", "Blue progress in my work", nil, now)
+	saved, err := store.SaveRecentSearch(ctx, "did:plc:author", ordered, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a api.AdvancedCriteria
+	if err := json.Unmarshal(saved.NormalizedPayload, &a); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(a.Keywords, []string{"work", "in", "progress", "blue"}) {
+		t.Fatalf("lost submitted order in history: %v", a.Keywords)
+	}
+	rows, _, err := store.SearchProjects(ctx, api.ProjectSearchRequest{Advanced: &a, Sort: "relevant", Limit: 20}, now)
+	if err != nil || !slices.Equal(searchURIs(rows), []string{uri}) {
+		t.Fatalf("restoring search should match independent words: %v, %v", searchURIs(rows), err)
 	}
 }

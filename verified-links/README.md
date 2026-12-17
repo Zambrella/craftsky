@@ -4,6 +4,11 @@ Static resources served from `https://app.craftsky.social` for Android App Links
 iOS Universal Links, and safe browser fallbacks for the two OAuth completion
 paths.
 
+The exact `/search/advanced` path supports shared searches on iOS and Android.
+The web client handles the same URL when the app is absent. Keep the criteria
+query intact and verify installed handling after publishing the association
+file and shipping both client builds.
+
 ## Server-rendered web host
 
 `web-client/` now builds the public post/project/profile application for this

@@ -1063,7 +1063,10 @@ void main() {
           .onPressed,
       isNotNull,
     );
-    await tester.tap(find.byKey(const Key('composer-edit-images')));
+    final editImages = find.byKey(const Key('composer-edit-images'));
+    await tester.ensureVisible(editImages);
+    await tester.pumpAndSettle();
+    await tester.tap(editImages);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('composer-alt-old-1')), findsOneWidget);
     expect(find.byKey(const Key('composer-alt-old-2')), findsOneWidget);
@@ -1136,7 +1139,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('composer-edit-images')));
+      final editImages = find.byKey(const Key('composer-edit-images'));
+      await tester.ensureVisible(editImages);
+      await tester.pumpAndSettle();
+      await tester.tap(editImages);
       await tester.pumpAndSettle();
       await tester.enterText(
         find.descendant(
@@ -1146,6 +1152,10 @@ void main() {
         'published front',
       );
       await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('composer-schedule-control')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('composer-schedule-control')));
       await tester.pumpAndSettle();
@@ -1416,6 +1426,10 @@ void main() {
             ),
           ),
         ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('composer-schedule-control')),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('composer-schedule-control')));

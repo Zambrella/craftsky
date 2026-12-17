@@ -41,6 +41,7 @@ final class PostEditChanges {
       'text',
       'sponsored',
       'langs',
+      'crafts',
       'facets',
       'images',
       'embed',

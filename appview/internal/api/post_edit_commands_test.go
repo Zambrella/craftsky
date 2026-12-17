@@ -169,10 +169,13 @@ func TestEditPostPresenceChanges(t *testing.T) {
 		{"sponsorship false", `{"sponsored":false}`, "sponsored", `false`},
 		{"empty languages", `{"langs":[]}`, "langs", `[]`},
 		{"remove languages", `{"langs":null}`, "langs", ``},
+		{"caption only", `{"text":"after"}`, "crafts", `[{"craftType":"social.craftsky.feed.defs#sewing","future":true}]`},
+		{"remove crafts", `{"crafts":null}`, "crafts", ``},
+		{"replace crafts", `{"crafts":[{"craftType":"social.craftsky.feed.defs#knitting"},{"craftType":"social.craftsky.feed.defs#sewing"}]}`, "crafts", `[{"craftType":"social.craftsky.feed.defs#knitting"},{"craftType":"social.craftsky.feed.defs#sewing","future":true}]`},
 		{"remove facets", `{"facets":null}`, "facets", ``},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			commands, response := servePostEdit(t, `{"$type":"social.craftsky.feed.post","text":"before","sponsored":true,"langs":["en"],"facets":[],"createdAt":"2026-01-01T12:00:00Z"}`, tc.changes)
+			commands, response := servePostEdit(t, `{"$type":"social.craftsky.feed.post","text":"before","sponsored":true,"langs":["en"],"crafts":[{"craftType":"social.craftsky.feed.defs#sewing","future":true}],"facets":[],"createdAt":"2026-01-01T12:00:00Z"}`, tc.changes)
 			if response.Code != 200 {
 				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 			}

@@ -36,8 +36,7 @@
 		const from = navigation.from.url,
 			to = navigation.to.url;
 		const tab =
-			(/^\/feed(?:\/filters)?\/?$/.test(from.pathname) &&
-				/^\/feed(?:\/filters)?\/?$/.test(to.pathname)) ||
+			(/^\/feed\/?$/.test(from.pathname) && /^\/feed\/?$/.test(to.pathname)) ||
 			(from.pathname === '/search' &&
 				to.pathname === '/search' &&
 				from.searchParams.get('q') === to.searchParams.get('q'));
@@ -142,13 +141,15 @@
 						...projectDetailFilterKeys,
 						'selfDrafted'
 					]
-				: target.pathname.startsWith('/search')
-					? ['q', 'tab', 'tag', 'cursor']
-					: target.pathname.startsWith('/profiles/')
-						? ['tab', 'cursor']
-						: target.pathname.startsWith('/posts/')
-							? ['focus', 'show-comments', 'imageCid', 'cursor']
-							: []
+				: target.pathname === '/search/advanced'
+					? ['criteria']
+					: target.pathname.startsWith('/search')
+						? ['q', 'tab', 'tag', 'cursor']
+						: target.pathname.startsWith('/profiles/')
+							? ['tab', 'cursor']
+							: target.pathname.startsWith('/posts/')
+								? ['focus', 'show-comments', 'imageCid', 'cursor']
+								: []
 		);
 		for (const key of [...target.searchParams.keys()])
 			if (!allowed.has(key)) target.searchParams.delete(key);
@@ -168,7 +169,7 @@
 	});
 	let ready = $state(false);
 	const welcomePending = $derived(
-		!ready && /^\/(?:feed(?:\/filters)?)?\/?$/.test(page.url.pathname)
+		!ready && /^\/(?:feed)?\/?$/.test(page.url.pathname)
 	);
 	let bannerHeight = $state(150);
 	let guest = $state(new GuestSession());

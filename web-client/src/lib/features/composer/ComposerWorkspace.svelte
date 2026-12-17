@@ -32,6 +32,7 @@
 		type Facet,
 		type JsonObject,
 		type Post,
+		type Profile,
 		type ProjectTarget,
 		type ProjectUpdateSeed,
 		type StrongRef
@@ -69,6 +70,9 @@
 		scheduledUTCDate,
 		validScheduleDate
 	} from './model.ts';
+	import MultiSelect from '#lib/MultiSelect.svelte';
+	import { craftFeeds } from '../social/craft-feeds';
+	import { primaryCrafts, sortedProjectOptions } from './project-options';
 	import { buildSchedulePayload } from './schedule-payload';
 	import {
 		attachmentSelection,
@@ -216,6 +220,18 @@
 	let busy = $state(false);
 	let publishing = $state(false);
 	let scheduling = $state(false);
+	const currentProfile = getContext<(() => Profile | undefined) | undefined>(
+		'craftsky-profile'
+	);
+	const postCrafts = $derived.by(() => {
+		const preferred = craftFeeds(currentProfile?.()?.crafts, true);
+		return [
+			...preferred,
+			...sortedProjectOptions(
+				primaryCrafts.filter((craft) => !preferred.includes(craft))
+			)
+		];
+	});
 	const publications = getContext<Publications | undefined>(
 		publicationsContext
 	);
@@ -614,6 +630,9 @@
 						? (payload.langs as string[])
 						: ['en'],
 					sponsored: payload.sponsored === true,
+					crafts: Array.isArray(payload.crafts)
+						? payload.crafts.map(record)
+						: undefined,
 					project:
 						project && patterns
 							? {
@@ -696,6 +715,9 @@
 					...next,
 					text: str(value.text),
 					sponsored: value.sponsored === true,
+					crafts: Array.isArray(value.crafts)
+						? value.crafts.map(record)
+						: undefined,
 					reply: seed.post.reply ?? undefined,
 					quote: seed.post.quote ?? undefined,
 					langs: Array.isArray(value.langs)
@@ -2231,64 +2253,6 @@
 					<p class:over-limit={draftSize > 2000} class="character-count">
 						{draftSize}/2000
 					</p>
-					{#if draft.projectLinks?.length}
-						<ul class="project-links" aria-label="Linked projects">
-							{#each draft.projectLinks as link, index (`${link.start}:${link.url}`)}
-								{@const address = canonicalProjectPost(link.url)}
-								<li>
-									{#if address}<a href={projectPostPath(address)}
-											>{link.label}</a
-										>{:else}<span>{link.label}</span>{/if}<button
-										type="button"
-										aria-label={`Remove link to ${link.label}`}
-										onclick={() => {
-											draft.projectLinks = draft.projectLinks?.filter(
-												(_, entry) => entry !== index
-											);
-										}}><Icon name="close" size={18} /></button
-									>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-
-					{#if draft.kind !== 'project'}{@render attachments()}{/if}
-					{#if draft.external && !draft.images.length && !draft.quote && !draft.video && !retainedVideo}<div
-							class="link-preview-section"
-							data-field="Link preview"
-						>
-							<ComposerLinkPreview
-								external={draft.external}
-								image={draft.externalImage}
-								thumbnailUrl={draft.edit?.post.external?.thumb?.url}
-								loading={previewState.loading}
-								index={retainedExternal ? 1 : previewState.index || 1}
-								total={retainedExternal ? 1 : previewState.total || 1}
-								disabled={locked}
-								onremove={dismissPreview}
-								onprevious={() => previews?.move(-1)}
-								onnext={() => previews?.move(1)}
-							/>
-						</div>
-					{:else if previewState.loading && !previewSuppressed && !draft.externalDismissed}<p
-							role="status"
-							class="link-preview-section"
-							data-field="Link preview"
-						>
-							Loading link preview
-						</p>{/if}
-					{#if draft.externalDismissed && !previewSuppressed}<p
-							class="link-preview-section preview-dismissed"
-							role="status"
-						>
-							Link previews hidden <button
-								type="button"
-								disabled={locked}
-								onclick={() => {
-									draft.externalDismissed = false;
-								}}>Undo</button
-							>
-						</p>{/if}
 					<div
 						class="metadata-controls"
 						aria-label="Post options"
@@ -2354,6 +2318,81 @@
 							You can't schedule another post because you already have 3
 							scheduled posts. <a href="/scheduled">Manage scheduled posts</a>
 						</p>{/if}
+					{#if draft.projectLinks?.length}
+						<ul class="project-links" aria-label="Linked projects">
+							{#each draft.projectLinks as link, index (`${link.start}:${link.url}`)}
+								{@const address = canonicalProjectPost(link.url)}
+								<li>
+									{#if address}<a href={projectPostPath(address)}
+											>{link.label}</a
+										>{:else}<span>{link.label}</span>{/if}<button
+										type="button"
+										aria-label={`Remove link to ${link.label}`}
+										onclick={() => {
+											draft.projectLinks = draft.projectLinks?.filter(
+												(_, entry) => entry !== index
+											);
+										}}><Icon name="close" size={18} /></button
+									>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+
+					{#if draft.kind === 'standard' && !draft.reply}
+						<MultiSelect
+							label="Crafts"
+							placeholder="Choose up to 3 crafts"
+							options={postCrafts}
+							maximum={3}
+							disabled={locked}
+							values={(draft.crafts ?? []).map((c) => str(c.craftType))}
+							onchange={(ids) =>
+								void (draft.crafts = ids.map(
+									(craftType) =>
+										draft.crafts?.find((c) => c.craftType === craftType) ?? {
+											craftType
+										}
+								))}
+						/>
+					{/if}
+					{#if draft.external && !draft.images.length && !draft.quote && !draft.video && !retainedVideo}<div
+							class="link-preview-section"
+							data-field="Link preview"
+						>
+							<ComposerLinkPreview
+								external={draft.external}
+								image={draft.externalImage}
+								thumbnailUrl={draft.edit?.post.external?.thumb?.url}
+								loading={previewState.loading}
+								index={retainedExternal ? 1 : previewState.index || 1}
+								total={retainedExternal ? 1 : previewState.total || 1}
+								disabled={locked}
+								onremove={dismissPreview}
+								onprevious={() => previews?.move(-1)}
+								onnext={() => previews?.move(1)}
+							/>
+						</div>
+					{:else if previewState.loading && !previewSuppressed && !draft.externalDismissed}<p
+							role="status"
+							class="link-preview-section"
+							data-field="Link preview"
+						>
+							Loading link preview
+						</p>{/if}
+					{#if draft.externalDismissed && !previewSuppressed}<p
+							class="link-preview-section preview-dismissed"
+							role="status"
+						>
+							Link previews hidden <button
+								type="button"
+								disabled={locked}
+								onclick={() => {
+									draft.externalDismissed = false;
+								}}>Undo</button
+							>
+						</p>{/if}
+					{#if draft.kind !== 'project'}{@render attachments()}{/if}
 				</fieldset>
 			</div>
 			<footer class="composer-actions">

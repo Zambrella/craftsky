@@ -20,6 +20,7 @@
 			label: string;
 			icon: string;
 			description?: string;
+			disabled?: boolean;
 		}[];
 		disabled?: boolean;
 		onchange?: (value: string) => void;
@@ -37,6 +38,7 @@
 
 <details class="choice-menu" class:app-bar={appBar} use:contextMenu>
 	<summary
+		class:sort={triggerIcon === 'filter'}
 		aria-label={label + ': ' + selected.label}
 		aria-disabled={disabled}
 		onclick={(event) => {
@@ -44,7 +46,8 @@
 		}}
 		><Icon
 			name={triggerIcon || selected.icon}
-			size={appBar ? 24 : 20}
+			size={appBar ? 24 : triggerIcon === 'filter' ? 18 : 20}
+			bold={triggerIcon === 'filter'}
 		/>{#if !appBar}{selected.label}{/if}</summary
 	>
 	<div class="menu-items">
@@ -60,7 +63,7 @@
 				>
 			{:else}<button
 					type="button"
-					{disabled}
+					disabled={disabled || option.disabled}
 					aria-pressed={value === option.value}
 					onclick={() => onchange?.(option.value)}
 					><Icon name={option.icon} /><span
@@ -103,6 +106,9 @@
 	}
 	summary :global(svg) {
 		color: var(--primary);
+	}
+	summary.sort :global(svg) {
+		color: inherit;
 	}
 	summary[aria-disabled='true'] {
 		opacity: 0.5;

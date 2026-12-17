@@ -6,10 +6,47 @@ import (
 	"errors"
 	"strings"
 
+	craftskylex "social.craftsky/appview/internal/lexicon/craftsky"
 	"social.craftsky/appview/internal/projectcatalog"
 )
 
 type postEditObjectMerger func(json.RawMessage, json.RawMessage) (json.RawMessage, error)
+
+// Keep server-only fields on retained crafts, even if the picker reordered them.
+func mergePostEditCrafts(base, changes json.RawMessage) (json.RawMessage, error) {
+	var previous, selected []json.RawMessage
+	if len(base) > 0 {
+		if err := json.Unmarshal(base, &previous); err != nil {
+			return nil, err
+		}
+	}
+	invalid := &FieldError{Code: "validation_failed", Fields: map[string]string{"crafts": "choose up to three distinct crafts"}}
+	if json.Unmarshal(changes, &selected) != nil || len(selected) > 3 {
+		return nil, invalid
+	}
+	retained := map[string]json.RawMessage{}
+	for _, raw := range previous {
+		var craft craftskylex.FeedPost_Craft
+		if err := json.Unmarshal(raw, &craft); err != nil {
+			return nil, err
+		}
+		retained[craft.CraftType] = raw
+	}
+	seen := map[string]bool{}
+	for i, raw := range selected {
+		var craft craftskylex.FeedPost_Craft
+		if json.Unmarshal(raw, &craft) != nil || strings.TrimSpace(craft.CraftType) == "" || seen[craft.CraftType] {
+			return nil, invalid
+		}
+		seen[craft.CraftType] = true
+		merged, err := mergeSupportedPostEditObject(retained[craft.CraftType], raw, []string{"craftType"}, nil)
+		if err != nil {
+			return nil, err
+		}
+		selected[i] = merged
+	}
+	return json.Marshal(selected)
+}
 
 func mergePostEditAspectRatio(base, changes json.RawMessage) (json.RawMessage, error) {
 	return mergeSupportedPostEditObject(base, changes, []string{"width", "height"}, nil)

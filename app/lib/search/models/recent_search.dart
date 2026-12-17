@@ -9,6 +9,7 @@ part 'recent_search.mapper.dart';
 
 @MappableEnum()
 enum RecentSearchType {
+  advanced,
   query,
   hashtag,
   profile,
@@ -30,6 +31,7 @@ sealed class RecentSearchPayload {
     RecentSearchType type,
     Map<String, dynamic> map,
   ) => switch (type) {
+    RecentSearchType.advanced => AdvancedRecentSearchPayload(map),
     RecentSearchType.query => QueryRecentSearchPayload(q: map['q'] as String),
     RecentSearchType.hashtag => HashtagRecentSearchPayload(
       tag: map['tag'] as String,
@@ -63,6 +65,13 @@ sealed class RecentSearchPayload {
       ),
     ),
   };
+}
+
+class AdvancedRecentSearchPayload extends RecentSearchPayload {
+  const new(this.criteria);
+  final Map<String, dynamic> criteria;
+  @override
+  Map<String, dynamic> toMap() => criteria;
 }
 
 @MappableClass()

@@ -12,11 +12,16 @@ test('AT-005 guest engagement identities and project feed controls remain usable
 	).toHaveCount(0);
 	await page.goto('/feed?craft=sewing&sort=popular');
 	await page.getByRole('button', { name: 'Explore CraftSky' }).click();
-	await page.getByRole('button', { name: 'Filter projects' }).click();
+	await page
+		.getByRole('link', { name: 'Search projects', exact: true })
+		.click();
 	await expect(
-		page.getByRole('heading', { name: /Filter .* projects/ })
+		page.getByRole('heading', { name: 'Advanced search' })
 	).toBeVisible();
-	await page.getByRole('button', { name: /Apply/ }).click();
+	await expect(
+		page.getByRole('combobox', { name: 'Post type', exact: true })
+	).toHaveValue('Projects');
+	await page.goBack();
 	await expect(page).toHaveURL(/\/feed\?/);
 });
 

@@ -84,3 +84,18 @@ describe('public read route and query allowlist', () => {
 		expect(() => publicReadPath(history, query)).toThrow();
 	});
 });
+it('allows advanced guest criteria without relaxing simple search', () => {
+	const criteria = 'eyJ2IjoxLCJtZWRpYSI6ImltYWdlcyJ9';
+	expect(
+		publicReadPath('search/advanced', new URLSearchParams({ criteria }))
+	).toContain(criteria);
+	expect(() =>
+		publicReadPath(
+			'search/advanced',
+			new URLSearchParams({ criteria, viewer: 'private' })
+		)
+	).toThrow();
+	expect(() =>
+		publicReadPath('search/posts', new URLSearchParams({ criteria }))
+	).toThrow();
+});

@@ -33,3 +33,12 @@ func TestPublicPostPreservesImportedDisclosure(t *testing.T) {
 		t.Fatalf("guest/member provenance differs: %+v %+v", disclosure, member.ExternalImport)
 	}
 }
+
+func TestPublicPostPreservesPostCrafts(t *testing.T) {
+	store := &PublicPageStore{posts: &PostStore{}}
+	row := &PostRow{Crafts: json.RawMessage(`[{"craftType":"social.craftsky.feed.defs#sewing"}]`)}
+	post := store.publicPost(row, PublicAuthor{DID: "did:plc:alice", Handle: "alice.test"})
+	if string(post.Crafts) != string(row.Crafts) {
+		t.Fatalf("unexpected public post crafts: %s", post.Crafts)
+	}
+}
