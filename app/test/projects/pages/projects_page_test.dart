@@ -1617,7 +1617,7 @@ void main() {
           final count = requests.update(craft, (n) => n + 1, ifAbsent: () => 1);
           // A repeat request stays pending to expose loading-state scroll loss.
           return count == 1
-              ? Future.value(PostPage(items: List.generate(30, _post)))
+              ? Future.syncValue(PostPage(items: List.generate(30, _post)))
               : reload.future;
         },
       ),

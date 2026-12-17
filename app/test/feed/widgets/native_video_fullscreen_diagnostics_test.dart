@@ -12,7 +12,6 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 // The public video_player library does not export the test platform seam.
-// ignore: depend_on_referenced_packages
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 import '../../test_support/serialized_sentry_transport.dart';

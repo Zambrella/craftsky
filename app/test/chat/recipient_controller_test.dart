@@ -58,7 +58,7 @@ class _Chat implements ChatRepository {
   Future<ChatAvailability> availability(Did recipient) async {
     checks++;
     return await (heldAvailability ??
-        Future.value(ChatAvailability.fromMap({'canChat': available})));
+        Future.syncValue(ChatAvailability.fromMap({'canChat': available})));
   }
 
   @override

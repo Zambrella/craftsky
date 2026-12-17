@@ -112,7 +112,7 @@ class ProductsController extends _$ProductsController {
   Future<bool> add(ProductDraft product) {
     final current = state.value;
     if (current == null || current.products.length >= businessProductLimit) {
-      return Future.value(false);
+      return Future.syncValue(false);
     }
     return _persist([...current.products, product]);
   }
@@ -121,7 +121,7 @@ class ProductsController extends _$ProductsController {
     final current = state.value;
     if (current == null ||
         !current.products.any((existing) => existing.id == product.id)) {
-      return Future.value(false);
+      return Future.syncValue(false);
     }
     return _persist([
       for (final existing in current.products)
@@ -133,7 +133,7 @@ class ProductsController extends _$ProductsController {
     final current = state.value;
     if (current == null ||
         !current.products.any((product) => product.id == id)) {
-      return Future.value(false);
+      return Future.syncValue(false);
     }
     return _persist(
       current.products.where((product) => product.id != id).toList(),
@@ -145,11 +145,11 @@ class ProductsController extends _$ProductsController {
     if (current == null ||
         oldIndex < 0 ||
         oldIndex >= current.products.length) {
-      return Future.value(false);
+      return Future.syncValue(false);
     }
     final products = [...current.products];
     if (newIndex < 0 || newIndex >= products.length) {
-      return Future.value(false);
+      return Future.syncValue(false);
     }
     final product = products.removeAt(oldIndex);
     products.insert(newIndex, product);
@@ -158,11 +158,11 @@ class ProductsController extends _$ProductsController {
 
   Future<bool> move(String id, int delta) {
     final current = state.value;
-    if (current == null) return Future.value(false);
+    if (current == null) return Future.syncValue(false);
     final from = current.products.indexWhere((product) => product.id == id);
     final to = from + delta;
     if (from < 0 || to < 0 || to >= current.products.length) {
-      return Future.value(false);
+      return Future.syncValue(false);
     }
     final products = [...current.products];
     final product = products.removeAt(from);
@@ -172,7 +172,7 @@ class ProductsController extends _$ProductsController {
 
   Future<bool> replaceImage(String id, BusinessImageDraft image) {
     final current = state.value;
-    if (current == null) return Future.value(false);
+    if (current == null) return Future.syncValue(false);
     final product = current.products.firstWhere((value) => value.id == id);
     return editProduct(
       ProductDraft(

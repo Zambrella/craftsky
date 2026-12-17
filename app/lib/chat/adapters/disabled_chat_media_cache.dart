@@ -21,7 +21,7 @@ final class DisabledChatMediaCache implements CrossCache {
   Future<void> set(String key, Uint8List value) =>
       Future.error(StateError('Messaging media cache is disabled'));
   @override
-  Future<bool> contains(String key) => Future.value(false);
+  Future<bool> contains(String key) => Future.syncValue(false);
   @override
   Future<void> delete(String key) => Future.value();
   @override

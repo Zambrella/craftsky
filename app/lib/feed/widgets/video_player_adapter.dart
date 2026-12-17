@@ -140,7 +140,7 @@ final class VideoPlayerAdapter
       final captions = track == null ? null : await _readCaption(track.uri);
       if (_disposed || selection != _captionSelection) return;
       await player.setClosedCaptionFile(
-        captions == null ? null : Future.value(captions),
+        captions == null ? null : Future.syncValue(captions),
       );
     } on Object {
       if (!_disposed && selection == _captionSelection) rethrow;

@@ -269,7 +269,7 @@ void main() {
           secureSessionRegistryStorageProvider.overrideWithValue(storage),
           languagePreferencesRepositoryProvider.overrideWith(
             (ref, account) async => _PreferencesRepository(
-              Future.value(
+              Future.syncValue(
                 account == alice ? alicePreferences : bobPreferences,
               ),
             ),

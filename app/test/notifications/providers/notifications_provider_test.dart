@@ -28,11 +28,11 @@ void main() {
     final repositories = <AccountKey, NotificationRepository>{
       alice: _FakeNotificationRepository()
         ..responses.add(
-          Future.value(NotificationPage(items: [_follow('alice')])),
+          Future.syncValue(NotificationPage(items: [_follow('alice')])),
         ),
       bob: _FakeNotificationRepository()
         ..responses.add(
-          Future.value(NotificationPage(items: [_follow('bob')])),
+          Future.syncValue(NotificationPage(items: [_follow('bob')])),
         ),
     };
     final registry = auth_model.SessionRegistry.empty()
@@ -82,18 +82,18 @@ void main() {
       );
       final repo = _FakeNotificationRepository()
         ..responses.addAll([
-          Future.value(
+          Future.syncValue(
             NotificationPage(items: [_follow('one')], cursor: 'next'),
           ),
-          Future.value(NotificationPage(items: [_follow('two')])),
-          Future.value(
+          Future.syncValue(NotificationPage(items: [_follow('two')])),
+          Future.syncValue(
             NotificationPage(
               items: [_follow('one-refreshed')],
               cursor: 'new-next',
             ),
           ),
-          Future.value(NotificationPage(items: [_follow('two-refreshed')])),
-          Future.value(
+          Future.syncValue(NotificationPage(items: [_follow('two-refreshed')])),
+          Future.syncValue(
             NotificationPage(
               items: [_follow('filtered')],
               cursor: 'filtered-next',
@@ -196,7 +196,7 @@ void main() {
         final repository = _FakeNotificationRepository()
           ..responses.addAll([
             oldPage.future,
-            Future.value(
+            Future.syncValue(
               NotificationPage(
                 items: [_follow('new', actorDid: 'did:plc:bob')],
               ),
@@ -312,14 +312,14 @@ void main() {
       final oldPage = Completer<NotificationPage>();
       final repository = _FakeNotificationRepository()
         ..responses.addAll([
-          Future.value(
+          Future.syncValue(
             NotificationPage(
               items: [_follow('first', actorDid: 'did:plc:bob')],
               cursor: 'next',
             ),
           ),
           oldPage.future,
-          Future.value(
+          Future.syncValue(
             NotificationPage(items: [_follow('new', actorDid: 'did:plc:bob')]),
           ),
         ]);
@@ -387,17 +387,17 @@ void main() {
       final pending = Completer<NotificationPage>();
       final repo = _FakeNotificationRepository()
         ..responses.addAll([
-          Future.value(
+          Future.syncValue(
             NotificationPage(items: [_follow('all')], cursor: 'all-next'),
           ),
           pending.future,
-          Future.value(
+          Future.syncValue(
             NotificationPage(
               items: [_follow('filtered')],
               cursor: 'filtered-next',
             ),
           ),
-          Future.value(NotificationPage(items: [_follow('filtered-more')])),
+          Future.syncValue(NotificationPage(items: [_follow('filtered-more')])),
         ]);
       final container = ProviderContainer.test(
         overrides: [notificationRepositoryProvider.overrideWithValue(repo)],
@@ -479,7 +479,9 @@ void main() {
   test('initial load retries after failure', () async {
     final repo = _FakeNotificationRepository()
       ..responses.add(Future<NotificationPage>.error(Exception('nope')))
-      ..responses.add(Future.value(NotificationPage(items: [_follow('one')])));
+      ..responses.add(
+        Future.syncValue(NotificationPage(items: [_follow('one')])),
+      );
     final container = ProviderContainer.test(
       overrides: [notificationRepositoryProvider.overrideWithValue(repo)],
     );
@@ -502,9 +504,13 @@ void main() {
   test('appends next page and marks terminal cursor', () async {
     final repo = _FakeNotificationRepository()
       ..responses.add(
-        Future.value(NotificationPage(items: [_follow('one')], cursor: 'next')),
+        Future.syncValue(
+          NotificationPage(items: [_follow('one')], cursor: 'next'),
+        ),
       )
-      ..responses.add(Future.value(NotificationPage(items: [_follow('two')])));
+      ..responses.add(
+        Future.syncValue(NotificationPage(items: [_follow('two')])),
+      );
     final container = ProviderContainer.test(
       overrides: [notificationRepositoryProvider.overrideWithValue(repo)],
     );
@@ -524,7 +530,7 @@ void main() {
       final gate = Completer<NotificationPage>();
       final repo = _FakeNotificationRepository()
         ..responses.add(
-          Future.value(
+          Future.syncValue(
             NotificationPage(items: [_follow('one')], cursor: 'next'),
           ),
         )
@@ -553,7 +559,7 @@ void main() {
     final page = Completer<NotificationPage>();
     final repository = _FakeNotificationRepository()
       ..responses.addAll([
-        Future.value(
+        Future.syncValue(
           NotificationPage(items: [_follow('old')], cursor: 'next'),
         ),
         page.future,
@@ -586,7 +592,7 @@ void main() {
     () async {
       final repo = _FakeNotificationRepository()
         ..responses.add(
-          Future.value(
+          Future.syncValue(
             NotificationPage(
               items: [
                 _follow('alice-one'),

@@ -6,7 +6,7 @@ final class NormalServiceStatusRepository extends ServiceStatusRepository {
   const new();
   @override
   StatusRequest start() => StatusRequest(
-    Future.value(
+    Future.syncValue(
       const ServiceStatusDocument(
         revision: 'test',
       ),

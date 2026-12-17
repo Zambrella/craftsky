@@ -233,7 +233,7 @@ final class _DelayedSavedRepository implements SavedPostRepository {
   }) {
     if (cursor != null) return listMore.future;
     listFirstPageCalls++;
-    return Future.value(
+    return Future.syncValue(
       SavedPostPage(
         items: [_item(listFirstPageCalls == 1 ? 'initial' : 'server-alice')],
         cursor: listFirstPageCalls == 1 ? 'next' : null,
@@ -244,7 +244,7 @@ final class _DelayedSavedRepository implements SavedPostRepository {
   @override
   Future<SavedPostFolderPage> listFolders({String? cursor, int? limit}) {
     folderFirstPageCalls++;
-    return Future.value(
+    return Future.syncValue(
       SavedPostFolderPage(
         items: [
           if (folderFirstPageCalls == 1)

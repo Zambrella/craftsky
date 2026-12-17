@@ -309,7 +309,7 @@ final class _ControlledSavedPostRepository implements SavedPostRepository {
     Post post, {
     required String? folderId,
     bool clearFolder = false,
-  }) => saveCompleter?.future ?? Future.value(saveResult);
+  }) => saveCompleter?.future ?? Future.syncValue(saveResult);
 
   @override
   Future<void> unsave(Post post) {

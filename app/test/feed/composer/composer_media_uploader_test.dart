@@ -133,7 +133,7 @@ void main() {
           if (String.fromCharCodes(bytes) == 'a') {
             return Completer<UploadedImageBlob>().future;
           }
-          return Future.value(_uploaded('cid-b', bytes.length));
+          return Future.syncValue(_uploaded('cid-b', bytes.length));
         },
       ),
       throwsA(isA<ComposerImageUploadTimeout>()),

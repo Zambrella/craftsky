@@ -215,10 +215,10 @@ void main() {
     'and clears from empty state',
     (tester) async {
       final repo = _QueueNotificationRepository([
-        Future.value(NotificationPage(items: [_follow('all')])),
-        Future.value(const NotificationPage(items: [])),
-        Future.value(const NotificationPage(items: [])),
-        Future.value(NotificationPage(items: [_follow('all-again')])),
+        Future.syncValue(NotificationPage(items: [_follow('all')])),
+        Future.syncValue(const NotificationPage(items: [])),
+        Future.syncValue(const NotificationPage(items: [])),
+        Future.syncValue(NotificationPage(items: [_follow('all-again')])),
       ]);
       await tester.pumpWidget(
         ProviderScope(
@@ -259,7 +259,7 @@ void main() {
 
   testWidgets('dismissing the category sheet preserves All', (tester) async {
     final repo = _QueueNotificationRepository([
-      Future.value(const NotificationPage(items: [])),
+      Future.syncValue(const NotificationPage(items: [])),
     ]);
     await tester.pumpWidget(
       ProviderScope(
@@ -284,7 +284,7 @@ void main() {
   ) async {
     final pending = Completer<NotificationPage>();
     final repo = _QueueNotificationRepository([
-      Future.value(NotificationPage(items: [_follow('all')])),
+      Future.syncValue(NotificationPage(items: [_follow('all')])),
       pending.future,
     ]);
     await tester.pumpWidget(
@@ -405,8 +405,8 @@ void main() {
     tester,
   ) async {
     final repo = _QueueNotificationRepository([
-      Future.value(const NotificationPage(items: [])),
-      Future.value(NotificationPage(items: [_follow('refreshed')])),
+      Future.syncValue(const NotificationPage(items: [])),
+      Future.syncValue(NotificationPage(items: [_follow('refreshed')])),
     ]);
     await tester.pumpWidget(
       ProviderScope(
@@ -1186,9 +1186,11 @@ void main() {
   ) async {
     final nextPage = Completer<NotificationPage>();
     final repo = _QueueNotificationRepository([
-      Future.value(NotificationPage(items: [_follow('follow1')], cursor: 'c1')),
+      Future.syncValue(
+        NotificationPage(items: [_follow('follow1')], cursor: 'c1'),
+      ),
       nextPage.future,
-      Future.value(NotificationPage(items: [_follow('follow2')])),
+      Future.syncValue(NotificationPage(items: [_follow('follow2')])),
     ]);
 
     await tester.pumpWidget(

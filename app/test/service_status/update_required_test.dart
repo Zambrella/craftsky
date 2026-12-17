@@ -97,7 +97,7 @@ void main() {
             statusExternalLauncherProvider.overrideWithValue((uri) {
               requests.add(uri);
               if (throwLaunch) throw StateError('Launcher unavailable');
-              return fail ? completion.future : Future.value(true);
+              return fail ? completion.future : Future.syncValue(true);
             }),
           ],
         );

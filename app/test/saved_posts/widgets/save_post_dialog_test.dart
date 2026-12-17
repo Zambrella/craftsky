@@ -599,7 +599,7 @@ final class _DialogSavedPostRepository implements SavedPostRepository {
     saveCalls++;
     lastSavedFolderId = folderId;
     return saveCompleter?.future ??
-        Future.value(
+        Future.syncValue(
           SavedPostState(
             savedAt: DateTime.utc(2026, 7, 21),
             folderId: folderId,

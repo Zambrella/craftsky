@@ -30,8 +30,8 @@ void main() {
       overrides: [
         notificationRepositoryProvider.overrideWithValue(
           _QueuedNotificationRepository([
-            Future.value(const NotificationPage(items: [])),
-            Future.value(const NotificationPage(items: [])),
+            Future.syncValue(const NotificationPage(items: [])),
+            Future.syncValue(const NotificationPage(items: [])),
           ]),
         ),
         notificationNewnessRepositoryProvider.overrideWithValue(newness),
@@ -64,8 +64,8 @@ void main() {
       final firstPage = Completer<NotificationPage>();
       final list = _QueuedNotificationRepository([
         firstPage.future,
-        Future.value(NotificationPage(items: [_follow('one')])),
-        Future.value(const NotificationPage(items: [])),
+        Future.syncValue(NotificationPage(items: [_follow('one')])),
+        Future.syncValue(const NotificationPage(items: [])),
       ]);
       final newness = _RecordingNewnessRepository();
       final container = ProviderContainer.test(

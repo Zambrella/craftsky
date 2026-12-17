@@ -64,7 +64,7 @@ final class UnsavedWorkGuard {
         break;
       }
     }
-    if (dirty == null) return Future.value(true);
+    if (dirty == null) return Future.syncValue(true);
 
     final operation = dirty.confirmAndClose();
     _pendingConfirmation = operation;

@@ -30,7 +30,7 @@ void main() {
     final lease = registry.activeLease!.session;
     var now = DateTime.utc(2026, 11, 16);
     final api = _AccessApi(
-      Future.value(
+      Future.syncValue(
         _access('did:plc:alice', SubscriptionTier.business).copyWith(
           accessEndsAt: now.add(const Duration(seconds: 30)),
         ),
@@ -66,14 +66,16 @@ void main() {
     final registry = _registry();
     final lease = registry.activeLease!.session;
     final api = _AccessApi(
-      Future.value(_access('did:plc:alice', SubscriptionTier.plus)),
+      Future.syncValue(_access('did:plc:alice', SubscriptionTier.plus)),
     );
     final container = _container(registry, api);
     final provider = subscriptionAccessProvider(lease);
     final listener = container.listen(provider, (_, _) {});
     expect((await container.read(provider.future)).allowsPlus, isTrue);
 
-    api.result = Future.value(_access('did:plc:alice', SubscriptionTier.free));
+    api.result = Future.syncValue(
+      _access('did:plc:alice', SubscriptionTier.free),
+    );
     await tester.pump(subscriptionAccessMaximumAge);
 
     expect((await container.read(provider.future)).allowsPlus, isFalse);
@@ -86,7 +88,7 @@ void main() {
     final registry = _registry();
     final lease = registry.activeLease!.session;
     final api = _AccessApi(
-      Future.value(_access('did:plc:alice', SubscriptionTier.plus)),
+      Future.syncValue(_access('did:plc:alice', SubscriptionTier.plus)),
     );
     final container = _container(registry, api);
     addTearDown(container.dispose);
@@ -114,7 +116,7 @@ void main() {
       final registry = _registry();
       final bob = registry.leaseFor(AccountKey('did:plc:bob'))!;
       final api = _AccessApi(
-        Future.value(_access('did:plc:bob', SubscriptionTier.business)),
+        Future.syncValue(_access('did:plc:bob', SubscriptionTier.business)),
       );
       final container = _container(registry, api);
       addTearDown(container.dispose);
@@ -162,7 +164,7 @@ void main() {
     final registry = _registry();
     final bob = registry.leaseFor(AccountKey('did:plc:bob'))!;
     final api = _AccessApi(
-      Future.value(_access('did:plc:alice', SubscriptionTier.business)),
+      Future.syncValue(_access('did:plc:alice', SubscriptionTier.business)),
     );
     final container = _container(registry, api);
     addTearDown(container.dispose);

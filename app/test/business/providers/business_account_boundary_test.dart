@@ -613,7 +613,7 @@ final class _ReadBusinessRepository extends Fake implements BusinessRepository {
     publicCursors.add(cursor);
     _publicCalls++;
     if (_publicCalls == 1) {
-      return Future.value(
+      return Future.syncValue(
         BusinessEventPage(
           items: [_event('alice-public')],
           cursor: 'alice-public-cursor',
@@ -622,9 +622,9 @@ final class _ReadBusinessRepository extends Fake implements BusinessRepository {
     }
     if (_publicCalls == 2) return alicePublicMore.future;
     if (owner.toString() == 'did:plc:bob') {
-      return Future.value(BusinessEventPage(items: [_event('bob-public')]));
+      return Future.syncValue(BusinessEventPage(items: [_event('bob-public')]));
     }
-    return Future.value(
+    return Future.syncValue(
       BusinessEventPage(items: [_event('alice-authoritative-public')]),
     );
   }
@@ -638,7 +638,7 @@ final class _ReadBusinessRepository extends Fake implements BusinessRepository {
     ownerCursors.add(cursor);
     _ownerCalls++;
     if (_ownerCalls == 1) {
-      return Future.value(
+      return Future.syncValue(
         BusinessEventPage(
           items: [_event('alice-owner', owner: 'did:plc:alice')],
           cursor: 'alice-owner-cursor',
@@ -647,11 +647,11 @@ final class _ReadBusinessRepository extends Fake implements BusinessRepository {
     }
     if (_ownerCalls == 2) return aliceOwnerMore.future;
     if (_ownerCalls == 3) {
-      return Future.value(
+      return Future.syncValue(
         BusinessEventPage(items: [_event('bob-owner', owner: 'did:plc:bob')]),
       );
     }
-    return Future.value(
+    return Future.syncValue(
       BusinessEventPage(
         items: [_event('alice-authoritative-owner', owner: 'did:plc:alice')],
       ),
@@ -663,9 +663,9 @@ final class _ReadBusinessRepository extends Fake implements BusinessRepository {
     _detailCalls++;
     if (_detailCalls == 1) return aliceDetail.future;
     if (owner.toString() == 'did:plc:bob') {
-      return Future.value(_event('bob-detail', owner: 'did:plc:bob'));
+      return Future.syncValue(_event('bob-detail', owner: 'did:plc:bob'));
     }
-    return Future.value(
+    return Future.syncValue(
       _event('alice-authoritative-detail', owner: 'did:plc:alice'),
     );
   }
@@ -683,11 +683,11 @@ final class _ReadProfileRepository extends Fake implements ProfileRepository {
     aliceCalls++;
     if (aliceCalls == 1) return aliceProfile.future;
     if (serveBob) {
-      return Future.value(
+      return Future.syncValue(
         _profile('bob', tagline: 'Bob authoritative profile'),
       );
     }
-    return Future.value(
+    return Future.syncValue(
       _profile('alice', tagline: 'Alice authoritative profile'),
     );
   }
@@ -695,13 +695,13 @@ final class _ReadProfileRepository extends Fake implements ProfileRepository {
   @override
   Future<Profile> fetch(String handleOrDid) {
     if (handleOrDid == 'bob.test') {
-      return Future.value(
+      return Future.syncValue(
         _profile('bob', tagline: 'Bob authoritative profile'),
       );
     }
     aliceCalls++;
     if (aliceCalls == 1) return aliceProfile.future;
-    return Future.value(
+    return Future.syncValue(
       _profile('alice', tagline: 'Alice authoritative profile'),
     );
   }

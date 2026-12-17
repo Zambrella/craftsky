@@ -453,7 +453,7 @@ void main() {
       FakePostRepository(
         onCommentSection: (did, rkey, {cursor, sort, focus, limit}) {
           calls++;
-          if (calls == 1) return Future.value(_section('original post'));
+          if (calls == 1) return Future.syncValue(_section('original post'));
           return pending.future;
         },
       ),
@@ -1341,7 +1341,7 @@ void main() {
       expect(tester.widget<PostCard>(commentCard).onReply, isNotNull);
       expect(tester.widget<PostCard>(nestedCard).onReply, isNotNull);
 
-      commentMenu.groups
+      final report = commentMenu.groups
           .expand((group) => group.items)
           .singleWhere((item) => item.text == 'Report comment')
           .onPressed!();
@@ -1349,8 +1349,9 @@ void main() {
       expect(find.text('Report comment'), findsOneWidget);
       Navigator.of(tester.element(find.text('Report comment'))).pop();
       await tester.pumpAndSettle();
+      await report;
 
-      nestedMenu.groups
+      final deletion = nestedMenu.groups
           .expand((group) => group.items)
           .singleWhere((item) => item.text == 'Delete reply')
           .onPressed!();
@@ -1359,6 +1360,7 @@ void main() {
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
 
+      await deletion;
       expect(deleted, ['did:plc:alice/nested']);
     },
   );

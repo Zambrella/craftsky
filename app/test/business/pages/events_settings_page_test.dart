@@ -55,7 +55,7 @@ void main() {
         ),
         access: (lease) => refreshing
             ? pending.future
-            : Future.value(
+            : Future.syncValue(
                 SubscriptionAccess(
                   did: lease.account.did,
                   effectiveTier: SubscriptionTier.business,
@@ -521,7 +521,7 @@ Widget _app(
     subscriptionAccessProvider.overrideWith(
       (ref, lease) =>
           access?.call(lease) ??
-          Future.value(
+          Future.syncValue(
             SubscriptionAccess(
               did: lease.account.did,
               effectiveTier: tier,

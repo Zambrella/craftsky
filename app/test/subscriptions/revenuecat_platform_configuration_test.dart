@@ -108,7 +108,8 @@ void main() {
 
   test('IT-012 native dependencies, targets, and key inputs are explicit', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    final podfile = File('ios/Podfile').readAsStringSync();
+    final project = File('ios/Runner.xcodeproj/project.pbxproj')
+        .readAsStringSync();
     final config = File('config/.env.production.local.example')
         .readAsStringSync();
     final nativeService = File(
@@ -117,7 +118,11 @@ void main() {
 
     expect(pubspec, contains('purchases_flutter: ^10.15.2'));
     expect(pubspec, contains('purchases_ui_flutter: ^10.15.2'));
-    expect(podfile, contains("platform :ios, '15.0'"));
+    final targets = RegExp('IPHONEOS_DEPLOYMENT_TARGET = ([^;]+);')
+        .allMatches(project)
+        .map((match) => match[1]);
+    expect(targets, isNotEmpty);
+    expect(targets, everyElement('15.0'));
     expect(config, contains('REVENUECAT_IOS_PUBLIC_KEY='));
     expect(config, contains('REVENUECAT_ANDROID_PUBLIC_KEY='));
     expect(config, contains('REVENUECAT_TEST_STORE_PUBLIC_KEY='));

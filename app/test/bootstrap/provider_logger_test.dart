@@ -193,7 +193,7 @@ void main() {
           sessionGeneration: 1,
         );
         final provider = FutureProvider.family<int, AccountSessionLease>(
-          (ref, lease) => lease == leaseA ? failed.future : Future.value(2),
+          (ref, lease) => lease == leaseA ? failed.future : Future.syncValue(2),
           name: 'accountLoad',
         );
         final container = ProviderContainer(

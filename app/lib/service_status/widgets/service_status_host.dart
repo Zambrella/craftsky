@@ -100,7 +100,7 @@ class _ServiceStatusHostState extends ConsumerState<ServiceStatusHost> {
                             return widget.onDestination?.call(
                                   cta.destination!,
                                 ) ??
-                                Future.value(false);
+                                Future.syncValue(false);
                           }),
                         );
                       },

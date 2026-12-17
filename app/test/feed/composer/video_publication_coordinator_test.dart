@@ -447,10 +447,10 @@ void main() {
           operationAccountDid: 'did:plc:alice',
           checkEligibility: () => phase == 'limits'
               ? failed()
-              : Future.value(const VideoUploadLimits(canUpload: true)),
+              : Future.syncValue(const VideoUploadLimits(canUpload: true)),
           authorize: () => phase == 'authorization'
               ? failed()
-              : Future.value(_authorization()),
+              : Future.syncValue(_authorization()),
           upload:
               ({
                 required authorizationHeader,
@@ -459,7 +459,7 @@ void main() {
                 required onProgress,
               }) => phase == 'upload'
               ? failed()
-              : Future.value(
+              : Future.syncValue(
                   phase == 'polling'
                       ? const VideoServiceResult(
                           outcome: VideoServiceOutcome.processing,
@@ -468,7 +468,7 @@ void main() {
                       : completed,
                 ),
           poll: (_, _) =>
-              phase == 'polling' ? failed() : Future.value(completed),
+              phase == 'polling' ? failed() : Future.syncValue(completed),
           wait: (_) async {},
           publish: (_, {required allowBlobRecovery}) =>
               phase == 'publication' ? failed<void>() : Future.value(),

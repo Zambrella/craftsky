@@ -254,7 +254,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('We couldn’t load this account'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      initialized = Future.value(
+      initialized = Future.syncValue(
         ActiveAccountInitialization(
           lease: container
               .read(sessionRegistryProvider)
@@ -294,7 +294,7 @@ void main() {
           ),
           languagePreferencesRepositoryProvider.overrideWith(
             (ref, account) async => _PreferencesRepository(
-              Future.value(
+              Future.syncValue(
                 const LanguagePreferences(
                   primaryLanguage: 'en',
                   contentLanguages: ['en'],
@@ -590,7 +590,7 @@ void main() {
           ),
           languagePreferencesRepositoryProvider.overrideWith(
             (ref, account) async => _PreferencesRepository(
-              Future.value(readyPreferences),
+              Future.syncValue(readyPreferences),
             ),
           ),
           onboardingRepositoryProvider.overrideWith(
@@ -625,7 +625,7 @@ class _ProfileUpdateOnboardingRepository implements OnboardingRepository {
   Future<OnboardingCompletion> readStatus() {
     reads++;
     return reads == 1
-        ? Future.value(const OnboardingCompletion(completed: true))
+        ? Future.syncValue(const OnboardingCompletion(completed: true))
         : pending.future;
   }
 

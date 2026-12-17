@@ -65,7 +65,7 @@ final class _CompletionRepository implements OnboardingRepository {
     required String policyVersion,
   }) =>
       completion?.future ??
-      Future.value(const OnboardingCompletion(completed: true));
+      Future.syncValue(const OnboardingCompletion(completed: true));
 }
 
 void main() {
