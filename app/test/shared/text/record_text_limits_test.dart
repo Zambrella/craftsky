@@ -7,14 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('input limits match canonical and embedded lexicon contracts', () {
-    void check(String path, String propertyPath, RecordTextLimit limit) {
+    void check(String path, String propertyPath, RecordTextLimit? limit) {
       Object? node = jsonDecode(File('../$path').readAsStringSync());
       for (final key in propertyPath.split('.')) {
         node = (node! as Map<String, dynamic>)[key];
       }
       final property = node! as Map<String, dynamic>;
-      expect(property['maxGraphemes'], limit.graphemes, reason: propertyPath);
-      expect(property['maxLength'], limit.bytes, reason: propertyPath);
+      expect(property['type'], 'string', reason: propertyPath);
+      expect(property['maxGraphemes'], limit?.graphemes, reason: propertyPath);
+      expect(property['maxLength'], limit?.bytes, reason: propertyPath);
     }
 
     const projectRoot = 'lexicon/social/craftsky/project';
@@ -64,11 +65,8 @@ void main() {
         entry.value,
       );
     }
-    check(
-      '$standard/embed/video.json',
-      'defs.main.properties.alt',
-      RecordTextLimits.videoAlt,
-    );
+    // Bluesky leaves video alt text unbounded. AppView sets its own limits.
+    check('$standard/embed/video.json', 'defs.main.properties.alt', null);
     check(
       '$standard/richtext/facet.json',
       'defs.tag.properties.tag',
@@ -106,6 +104,17 @@ void main() {
       'defs.image.properties.alt',
       RecordTextLimits.imageAlt,
     );
+  });
+
+  test('video alt text respects AppView grapheme and byte limits', () {
+    const limit = RecordTextLimits.videoAlt;
+    expect(limit.accepts('a' * 1000), isTrue);
+    expect(limit.accepts('a' * 1001), isFalse);
+
+    // One grapheme with a two-byte base and two-byte combining marks.
+    final atByteLimit = 'é${'\u0301' * 4999}';
+    expect(limit.accepts(atByteLimit), isTrue);
+    expect(limit.accepts('${atByteLimit}a'), isFalse);
   });
 
   test('UTF-8 formatter preserves complete clusters and composition', () {
