@@ -176,9 +176,11 @@ func TestCompoundPutDispatchesOnlyChangedRecords(t *testing.T) {
 		displayName     string
 		crafts          string
 		missingCraftsky bool
+		readOnlySource  bool
 		loseResponse    bool
 		wantWrites      []string
 	}{
+		{name: "independent profile without Bluesky", readOnlySource: true, crafts: `["sewing","quilting"]`, wantWrites: []string{"social.craftsky.actor.profile"}},
 		{name: "crafts only", displayName: "Before", crafts: ` ["sewing", "embroidery"] `, wantWrites: []string{"social.craftsky.actor.profile"}},
 		{name: "bluesky only", displayName: "After", crafts: `["sewing"]`, wantWrites: []string{"app.bsky.actor.profile"}},
 		{name: "both changed", displayName: "After", crafts: `["embroidery"]`, wantWrites: []string{"app.bsky.actor.profile", "social.craftsky.actor.profile"}},
@@ -242,6 +244,14 @@ func TestCompoundPutDispatchesOnlyChangedRecords(t *testing.T) {
 					return TerminalResult{State: CommandAccepted, HTTPStatus: 200}, nil
 				},
 				Rejected: func(error) TerminalResult { return TerminalResult{State: CommandRejected, HTTPStatus: 502} },
+			}
+			if tc.readOnlySource {
+				delete(pds.records, bskyURI)
+				request.Records[0].ReadOnly = true
+				request.BuildRecords = func([]AuthoritativeRecord) ([]json.RawMessage, error) {
+					return []json.RawMessage{desiredBsky, desiredCraftsky}, nil
+				}
+				desiredBsky = nil
 			}
 			result, err := service.Put(ctx, request)
 			if err != nil {

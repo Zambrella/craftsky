@@ -10,7 +10,23 @@ const callbackPolicy =
 export const handle: Handle = async ({ event, resolve }) => {
 	const path = event.url.pathname;
 	let response: Response;
+	// Compose registers the numeric loopback origin. Switch before the browser
+	// creates its sign-in cookies, so the OAuth callback receives them too.
 	if (
+		import.meta.env.DEV &&
+		event.url.protocol === 'http:' &&
+		event.url.hostname === 'localhost' &&
+		event.url.port &&
+		event.request.method === 'GET' &&
+		event.request.headers.get('accept')?.includes('text/html')
+	) {
+		const target = new URL(event.url);
+		target.hostname = '127.0.0.1';
+		response = new Response(null, {
+			status: 307,
+			headers: { location: target.href }
+		});
+	} else if (
 		path === '/auth/complete' ||
 		path === '/account-deletion/reauth-complete'
 	) {

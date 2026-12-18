@@ -62,10 +62,12 @@ func TestBusinessMembershipDepartureAndRejoinRetainsAndRestoresState(t *testing.
 		CREATE TABLE craftsky_profiles (
 			did TEXT PRIMARY KEY,
 			crafts TEXT[] NOT NULL DEFAULT '{}',
+			identity_record JSONB NOT NULL DEFAULT '{}',
 			record_cid TEXT NOT NULL,
 			indexed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 		);
 		CREATE TABLE bluesky_profiles (did TEXT PRIMARY KEY);
+		CREATE VIEW effective_profiles AS SELECT * FROM bluesky_profiles;
 		CREATE TABLE pds_set_aggregates (
 			kind TEXT NOT NULL,
 			actor_did TEXT NOT NULL,

@@ -3166,6 +3166,11 @@
     "description": "Stable fallback shown when the YouTube iframe reports a playback error."
   },
   "onboardingTitle": "Set up your CraftSky profile",
+  "profileSyncTitle": "Keep in sync with Bluesky",
+  "profileSyncEnabled": "Your name, pronouns, bio, images and links come from Bluesky. Turn this off to edit them here.",
+  "profileSyncDisabled": "Turning this on replaces your CraftSky details when you save.",
+  "onboardingSaving": "Saving…",
+  "onboardingFinishing": "Finishing…",
   "onboardingNext": "Next",
   "onboardingSaveNext": "Save & next",
   "onboardingFinish": "Finish",

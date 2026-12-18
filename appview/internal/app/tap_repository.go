@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -59,4 +61,39 @@ func newTapRepositoryJobHandler(
 			return "", fmt.Errorf("unsupported Tap repository job kind %q", claim.Kind)
 		}
 	}
+}
+
+// OAuth and repository repair can independently schedule imports after bootstrap.
+// In local Compose, consume out-of-scope requests without fetching those repos.
+func devRepositoryHandler(path string, next ingestion.RepositoryJobHandler) (ingestion.RepositoryJobHandler, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var list struct {
+		DIDs []string `json:"dids"`
+	}
+	if err := json.Unmarshal(data, &list); err != nil {
+		return nil, err
+	}
+	if len(list.DIDs) == 0 {
+		return nil, errors.New("empty repository list")
+	}
+	allowed := make(map[syntax.DID]bool, len(list.DIDs))
+	for _, raw := range list.DIDs {
+		did, err := syntax.ParseDID(raw)
+		if err != nil {
+			return nil, err
+		}
+		if allowed[did] {
+			return nil, fmt.Errorf("duplicate repository %s", did)
+		}
+		allowed[did] = true
+	}
+	return func(ctx context.Context, claim ingestion.RepositoryClaim) (string, error) {
+		if !allowed[claim.DID] {
+			return "", nil
+		}
+		return next(ctx, claim)
+	}, nil
 }

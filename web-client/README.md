@@ -233,7 +233,9 @@ onboarding completion**, as the Patrol wrapper does. The backend must already
 support real OAuth and allow its configured browser callback. The web port must
 be free; the suite never reuses an unrelated running server.
 
-The journey changes the profile bio, completes all three onboarding steps,
+The journey imports Bluesky details when offered and switches off sync if
+enabled. It saves an independent CraftSky bio and verifies that sync is off.
+Repeat runs reuse the independent profile. It completes all three onboarding steps,
 selects the two fixtures, rotates the first image through the editor, publishes,
 likes, edits the text and removes the second image, then deletes its own post
 through the UI. Fresh account-bound AppView reads check bio persistence, image

@@ -97,7 +97,7 @@ func (s *FacetStore) SearchMentionSuggestions(ctx context.Context, viewerDID syn
 			) AS viewer_is_following
 		FROM atproto_identity_cache ic
 		JOIN craftsky_profiles cp ON cp.did = ic.did
-		LEFT JOIN bluesky_profiles bp ON bp.did = ic.did
+		LEFT JOIN effective_profiles bp ON bp.did = ic.did
 		WHERE ic.resolved_at >= $2
 		  AND NOT appview_owner_is_terminal(ic.did)
 		  AND NOT EXISTS (

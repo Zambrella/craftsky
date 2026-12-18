@@ -29,7 +29,7 @@ func (s *PostStore) ListRootComments(ctx context.Context, rootURI, viewerDID, so
 		SELECT ` + postSelectColumns + `
 		FROM craftsky_posts p
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE p.reply_parent_uri = $1
 		  AND NOT ` + postAuthorBlockedPredicate("p", "$5") + `
 		  AND NOT ` + postReplyAuthorBlockedPredicate("p") + `
@@ -154,7 +154,7 @@ func (s *PostStore) ListCommentBranchReplies(ctx context.Context, commentURI, ro
 		FROM page
 		JOIN craftsky_posts p ON p.uri = page.uri
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE true
 		` + postReadPredicate(ctx) + `
 		ORDER BY page.created_at ASC, page.uri ASC
@@ -243,7 +243,7 @@ func (s *PostStore) ListCommentBranchRepliesAround(ctx context.Context, commentU
 		FROM ordered_page
 		JOIN craftsky_posts p ON p.uri = ordered_page.uri
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE true
 		` + postReadPredicate(ctx) + `
 		ORDER BY ordered_page.created_at ASC, ordered_page.uri ASC

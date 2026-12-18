@@ -9,6 +9,9 @@ final class OnboardingProfilePayload {
     required this.pronouns,
     required this.description,
     required this.crafts,
+    this.craftsOnly = false,
+    this.sync = false,
+    this.blueskyCid,
     this.links,
     this.removedLinks,
     this.avatar,
@@ -21,14 +24,22 @@ final class OnboardingProfilePayload {
     UploadedBlob? avatar,
   }) {
     final savesIdentity = state.step == OnboardingStep.profile;
-    final savesLinks = savesIdentity && state.linksDirty;
+    final savesLinks =
+        savesIdentity && !state.sync && (state.linksDirty || state.choiceMade);
     return OnboardingProfilePayload(
+      craftsOnly: !savesIdentity,
+      sync: state.sync,
+      blueskyCid: state.scratch ? null : state.baseline.blueskyCid,
+      clearAvatar: savesIdentity && state.scratch && avatar == null,
+      clearBanner: savesIdentity && state.scratch,
       displayName: savesIdentity
           ? state.identity.displayName.trim()
           : (state.baseline.displayName ?? '').trim(),
-      pronouns: _optionalTrimmed(
-        savesIdentity ? state.identity.pronouns : state.baseline.pronouns,
-      ),
+      pronouns: state.sync
+          ? null
+          : _optionalTrimmed(
+              savesIdentity ? state.identity.pronouns : state.baseline.pronouns,
+            ),
       description: savesIdentity
           ? state.identity.bio.trim()
           : (state.baseline.description ?? '').trim(),
@@ -48,10 +59,13 @@ final class OnboardingProfilePayload {
               ),
             )
           : null,
-      avatar: savesIdentity ? avatar : null,
+      avatar: savesIdentity && !state.sync ? avatar : null,
     );
   }
 
+  final bool craftsOnly;
+  final bool sync;
+  final String? blueskyCid;
   final String displayName;
   final String? pronouns;
   final String description;

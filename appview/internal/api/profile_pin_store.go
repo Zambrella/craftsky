@@ -160,7 +160,7 @@ func (s *ProfilePinStore) ReadProfileListPin(
 		    ELSE pin.post_uri
 		END
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE pin.owner_did = $1
 		  AND pin.slot = $2
 		  AND p.did = pin.owner_did

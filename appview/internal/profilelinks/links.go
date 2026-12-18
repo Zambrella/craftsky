@@ -38,6 +38,7 @@ type Record struct {
 }
 
 type View struct {
+	Rkey  string       `json:"rkey,omitempty"`
 	URI   syntax.ATURI `json:"uri"`
 	CID   syntax.CID   `json:"cid"`
 	URL   string       `json:"url"`

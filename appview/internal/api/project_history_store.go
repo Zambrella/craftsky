@@ -134,7 +134,7 @@ func (s *PostStore) readProjectHistory(ctx context.Context, anchor syntax.ATURI,
 	FROM history
 	JOIN craftsky_posts p ON p.uri=history.uri
 	LEFT JOIN craftsky_project_posts pp ON pp.uri=p.uri
-	LEFT JOIN bluesky_profiles bp ON bp.did=p.did
+	LEFT JOIN effective_profiles bp ON bp.did=p.did
 	WHERE p.uri<>$1` + anchorBoundary + `
 	  AND ($3::bigint IS NULL OR ` + historyKey + ` ` + comparison + ` ($3, $4::text COLLATE "C"))
 	ORDER BY history.history_order ` + sortOrder + `, p.uri COLLATE "C" ` + sortOrder + `

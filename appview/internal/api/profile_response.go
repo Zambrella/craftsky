@@ -18,6 +18,10 @@ import (
 // syntax.DID and syntax.Handle JSON-marshal via TextMarshaler — the
 // wire shape is the same plain-string JSON it always was.
 type ProfileResponse struct {
+	BlueskyPreview *ProfileResponse `json:"blueskyPreview,omitempty"`
+	SyncBluesky    *bool            `json:"syncBluesky,omitempty"`
+	BlueskyCID     string           `json:"blueskyCid,omitempty"`
+
 	EditableLinks       []profilelinks.View      `json:"editableLinks,omitempty"`
 	Links               []profilelinks.View      `json:"links"`
 	DID                 syntax.DID               `json:"did"`
@@ -209,7 +213,7 @@ func BuildProfileResponse(row *ProfileRow, handle syntax.Handle, includeCreatedA
 	if crafts == nil {
 		crafts = []string{}
 	}
-	out := ProfileResponse{
+	out := ProfileResponse{SyncBluesky: row.SyncBluesky, BlueskyCID: row.BlueskyCID,
 		Links:               append([]profilelinks.View{}, row.Links...),
 		EditableLinks:       row.EditableLinks,
 		DID:                 syntax.DID(row.DID),
@@ -229,6 +233,11 @@ func BuildProfileResponse(row *ProfileRow, handle syntax.Handle, includeCreatedA
 		Description:         row.Description,
 		Pronouns:            row.Pronouns,
 		Crafts:              crafts,
+	}
+	// Only visible Bluesky links can seed a new independent profile. The
+	// legacy editor list may contain labelled or moderated records.
+	if row.BlueskyCID != "" && (row.SyncBluesky == nil || *row.SyncBluesky) {
+		out.EditableLinks = nil
 	}
 	if row.IsCraftskyProfile {
 		value := DefaultProfileCustomisation

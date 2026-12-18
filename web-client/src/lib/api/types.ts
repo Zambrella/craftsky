@@ -42,6 +42,7 @@ export interface Facet {
 	features: JsonObject[];
 }
 export interface ProfileLink extends StrongRef {
+	rkey?: string;
 	url: string;
 	title?: string;
 	icon?: string;
@@ -73,6 +74,9 @@ export interface Author {
 	viewerIsFollowing?: boolean;
 }
 export interface Profile extends Author {
+	syncBluesky?: boolean;
+	blueskyCid?: string;
+	blueskyPreview?: Profile;
 	description?: string | null;
 	pronouns?: string | null;
 	banner?: string | null;
@@ -96,6 +100,9 @@ export interface ProfilePage extends Page<Author> {
 	totalCount: number;
 }
 export interface ProfileUpdate {
+	craftsOnly?: boolean;
+	syncBluesky?: boolean;
+	blueskyCid?: string;
 	displayName?: string;
 	description?: string;
 	pronouns?: string;

@@ -106,7 +106,7 @@ func (s *SearchStore) searchPosts(ctx context.Context, req searchPostQuery) ([]S
 					pow(1 + greatest(extract(epoch from ($3::timestamptz - LEAST(p.created_at, p.indexed_at, p.profile_sort_at))) / 3600, 0) / 72, 1.5) AS popularity_score
 			FROM craftsky_posts p
 			LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-			LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+			LEFT JOIN effective_profiles bp ON bp.did = p.did
 			LEFT JOIN (SELECT subject_uri, count(*) AS like_count FROM pds_set_aggregates WHERE kind='like' AND NOT appview_owner_is_terminal(actor_did) GROUP BY subject_uri) l ON l.subject_uri = p.uri
 			LEFT JOIN (SELECT subject_uri, count(*) AS repost_count FROM pds_set_aggregates WHERE kind='repost' AND NOT appview_owner_is_terminal(actor_did) GROUP BY subject_uri) r ON r.subject_uri = p.uri
 			LEFT JOIN (
@@ -139,7 +139,7 @@ func (s *SearchStore) searchPosts(ctx context.Context, req searchPostQuery) ([]S
 		SELECT ` + postSelectColumns + `, popularity_score
 		FROM candidate p
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE ($4::double precision IS NULL OR (popularity_score, LEAST(p.created_at, p.indexed_at, p.profile_sort_at), p.uri) < ($4::double precision, $5::timestamptz, $6::text))
 		ORDER BY popularity_score DESC, LEAST(p.created_at, p.indexed_at, p.profile_sort_at) DESC, p.uri DESC
 		LIMIT $2`
@@ -157,7 +157,7 @@ func (s *SearchStore) searchPosts(ctx context.Context, req searchPostQuery) ([]S
 		SELECT ` + postSelectColumns + `, 0::double precision AS popularity_score
 		FROM craftsky_posts p
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE p.reply_root_uri IS NULL AND p.reply_parent_uri IS NULL
 		  AND (
 			($1 <> '' AND lower($1) = ANY(p.tags))

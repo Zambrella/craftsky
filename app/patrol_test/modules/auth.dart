@@ -27,11 +27,16 @@ final class AuthModule {
     }
   }
 
+  bool get _onboardingReady =>
+      $(keys.onboarding.importBluesky).exists ||
+      $(keys.onboarding.syncBluesky).exists ||
+      $(keys.onboarding.bio).exists;
+
   Future<void> _signInAndroid(String password) async {
     final deadline = DateTime.now().add(const Duration(seconds: 90));
     var submittedPassword = false;
     do {
-      if ($(keys.onboarding.bio).exists) return;
+      if (_onboardingReady) return;
       final tree = await $.platform.android.getNativeViews(null);
       final views = tree.roots.expand(_flatten).toList();
       if (views.any((view) => view.text == 'Wrong identifier or password')) {
@@ -97,7 +102,7 @@ final class AuthModule {
     final deadline = DateTime.now().add(const Duration(seconds: 90));
     var submittedPassword = false;
     do {
-      if ($(keys.onboarding.bio).exists) return;
+      if (_onboardingReady) return;
       final state = await _iosOAuthRequest('oauthState');
       final buttons = (state['buttons'] as List).cast<String>();
       if (buttons.contains('Not Now')) {

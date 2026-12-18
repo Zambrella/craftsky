@@ -186,7 +186,7 @@ func postInteractionAccountListQuery(kind PostInteractionKind, audience ReadAudi
 			       ) AS muted
 			FROM pds_set_aggregates interaction
 			JOIN craftsky_profiles actor ON actor.did = interaction.actor_did
-			LEFT JOIN bluesky_profiles bp ON bp.did = actor.did
+			LEFT JOIN effective_profiles bp ON bp.did = actor.did
 			LEFT JOIN atproto_identity_cache identity ON identity.did = actor.did
 			WHERE interaction.kind = '` + setKind + `' AND interaction.subject_uri = $1
 			  ` + eligibleAccountInteractionPredicate("actor", "$3", "$2") + guest + `
@@ -321,7 +321,7 @@ func postQuoteListQuery(audience ReadAudience) string {
 		SELECT ` + postSelectColumns + `
 		FROM craftsky_posts p
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE p.quote_uri = $1
 		  AND p.reply_root_uri IS NULL
 		  AND p.reply_parent_uri IS NULL

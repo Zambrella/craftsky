@@ -88,7 +88,7 @@ func (s *PostStore) readProjectTarget(ctx context.Context, anchor syntax.ATURI, 
 		SELECT ` + postSelectColumns + `, membership.make_uri, ` + projectTargetLabel("$3") + `, pp.common_craft_type, pp.common_status, ` + projectTargetOrder + `, NULL::text
 		FROM ` + from + `
 		JOIN craftsky_project_posts pp ON pp.uri=p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did=p.did
+		LEFT JOIN effective_profiles bp ON bp.did=p.did
 		WHERE membership.uri=$1 AND EXISTS (SELECT 1 FROM anchor) ` + projectHistoryPolicy(ctx) + postUnwarnedPredicate
 	target, _, err := s.scanProjectTarget(s.pool.QueryRow(ctx, query, anchor, viewer, projectCraftLabels))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -124,7 +124,7 @@ func (s *PostStore) ListProjectSuggestions(ctx context.Context, owner syntax.DID
 		FROM craftsky_current_projects current_project
 		JOIN craftsky_posts p ON p.uri=current_project.uri
 		JOIN craftsky_project_posts pp ON pp.uri=p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did=p.did
+		LEFT JOIN effective_profiles bp ON bp.did=p.did
 		CROSS JOIN LATERAL (SELECT ` + projectTargetLabel("$4") + ` AS value) label
 		WHERE current_project.did=$1
 		  AND ($2='' OR strpos(lower(label.value),lower($2))>0)

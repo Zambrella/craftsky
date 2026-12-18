@@ -24,8 +24,10 @@ service-status Worker. Instagram features live in the clients and AppView.
 
 ## Data ownership
 
-Published CraftSky records use the `social.craftsky.*` namespace. Shared Bluesky
-records are used where appropriate, including profiles and the social graph.
+Published CraftSky records use the `social.craftsky.*` namespace. Profiles can mirror Bluesky or use independent identity fields and links on
+`social.craftsky.actor.profile/self`. AppView selects one source for display
+and keeps the shared guest visibility label separate. See [ADR 033](adr/033-independent-profiles.md).
+The social graph continues to use shared Bluesky records.
 The [Lexicons](../lexicon/README.md) define public record shapes; changes require
 an ADR and regenerated types.
 

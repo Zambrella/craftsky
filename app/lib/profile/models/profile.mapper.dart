@@ -20,6 +20,7 @@ class ProfileMapper extends ClassMapperBase<Profile> {
         HandleMapper(),
         ProfileCustomisationMapper(),
       ]);
+      ProfileMapper.ensureInitialized();
       ProfileLinkMapper.ensureInitialized();
       ModerationMetadataMapper.ensureInitialized();
       AccountTypeMapper.ensureInitialized();
@@ -49,6 +50,24 @@ class ProfileMapper extends ClassMapperBase<Profile> {
   static const Field<Profile, List<String>> _f$crafts = Field(
     'crafts',
     _$crafts,
+  );
+  static bool? _$syncBluesky(Profile v) => v.syncBluesky;
+  static const Field<Profile, bool> _f$syncBluesky = Field(
+    'syncBluesky',
+    _$syncBluesky,
+    opt: true,
+  );
+  static String? _$blueskyCid(Profile v) => v.blueskyCid;
+  static const Field<Profile, String> _f$blueskyCid = Field(
+    'blueskyCid',
+    _$blueskyCid,
+    opt: true,
+  );
+  static Profile? _$blueskyPreview(Profile v) => v.blueskyPreview;
+  static const Field<Profile, Profile> _f$blueskyPreview = Field(
+    'blueskyPreview',
+    _$blueskyPreview,
+    opt: true,
   );
   static List<ProfileLink> _$links(Profile v) => v.links;
   static const Field<Profile, List<ProfileLink>> _f$links = Field(
@@ -208,6 +227,9 @@ class ProfileMapper extends ClassMapperBase<Profile> {
     #did: _f$did,
     #handle: _f$handle,
     #crafts: _f$crafts,
+    #syncBluesky: _f$syncBluesky,
+    #blueskyCid: _f$blueskyCid,
+    #blueskyPreview: _f$blueskyPreview,
     #links: _f$links,
     #editableLinks: _f$editableLinks,
     #displayName: _f$displayName,
@@ -239,6 +261,9 @@ class ProfileMapper extends ClassMapperBase<Profile> {
       did: data.dec(_f$did),
       handle: data.dec(_f$handle),
       crafts: data.dec(_f$crafts),
+      syncBluesky: data.dec(_f$syncBluesky),
+      blueskyCid: data.dec(_f$blueskyCid),
+      blueskyPreview: data.dec(_f$blueskyPreview),
       links: data.dec(_f$links),
       editableLinks: data.dec(_f$editableLinks),
       displayName: data.dec(_f$displayName),
@@ -324,6 +349,7 @@ extension ProfileValueCopy<$R, $Out> on ObjectCopyWith<$R, Profile, $Out> {
 abstract class ProfileCopyWith<$R, $In extends Profile, $Out>
     implements ClassCopyWith<$R, $In, $Out> {
   ListCopyWith<$R, String, ObjectCopyWith<$R, String, String>> get crafts;
+  ProfileCopyWith<$R, Profile, Profile>? get blueskyPreview;
   ListCopyWith<
     $R,
     ProfileLink,
@@ -343,6 +369,9 @@ abstract class ProfileCopyWith<$R, $In extends Profile, $Out>
     String? did,
     String? handle,
     List<String>? crafts,
+    bool? syncBluesky,
+    String? blueskyCid,
+    Profile? blueskyPreview,
     List<ProfileLink>? links,
     List<ProfileLink>? editableLinks,
     String? displayName,
@@ -387,6 +416,9 @@ class _ProfileCopyWithImpl<$R, $Out>
         (v) => call(crafts: v),
       );
   @override
+  ProfileCopyWith<$R, Profile, Profile>? get blueskyPreview =>
+      $value.blueskyPreview?.copyWith.$chain((v) => call(blueskyPreview: v));
+  @override
   ListCopyWith<
     $R,
     ProfileLink,
@@ -422,6 +454,9 @@ class _ProfileCopyWithImpl<$R, $Out>
     String? did,
     String? handle,
     List<String>? crafts,
+    Object? syncBluesky = $none,
+    Object? blueskyCid = $none,
+    Object? blueskyPreview = $none,
     List<ProfileLink>? links,
     Object? editableLinks = $none,
     Object? displayName = $none,
@@ -451,6 +486,9 @@ class _ProfileCopyWithImpl<$R, $Out>
       if (did != null) #did: did,
       if (handle != null) #handle: handle,
       if (crafts != null) #crafts: crafts,
+      if (syncBluesky != $none) #syncBluesky: syncBluesky,
+      if (blueskyCid != $none) #blueskyCid: blueskyCid,
+      if (blueskyPreview != $none) #blueskyPreview: blueskyPreview,
       if (links != null) #links: links,
       if (editableLinks != $none) #editableLinks: editableLinks,
       if (displayName != $none) #displayName: displayName,
@@ -483,6 +521,9 @@ class _ProfileCopyWithImpl<$R, $Out>
     did: data.get(#did, or: $value.did),
     handle: data.get(#handle, or: $value.handle),
     crafts: data.get(#crafts, or: $value.crafts),
+    syncBluesky: data.get(#syncBluesky, or: $value.syncBluesky),
+    blueskyCid: data.get(#blueskyCid, or: $value.blueskyCid),
+    blueskyPreview: data.get(#blueskyPreview, or: $value.blueskyPreview),
     links: data.get(#links, or: $value.links),
     editableLinks: data.get(#editableLinks, or: $value.editableLinks),
     displayName: data.get(#displayName, or: $value.displayName),

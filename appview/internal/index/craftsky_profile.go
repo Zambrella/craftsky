@@ -68,17 +68,17 @@ func (c *CraftskyProfile) Handle(ctx context.Context, ev tap.Event) error {
 			rec.Crafts = []string{}
 		}
 		const q = `
-			INSERT INTO craftsky_profiles (did, crafts, record_cid)
-			VALUES ($1, $2, $3)
+			INSERT INTO craftsky_profiles (did, crafts, record_cid, identity_record)
+			VALUES ($1, $2, $3, $4)
 			ON CONFLICT (did) DO UPDATE SET
-				crafts = EXCLUDED.crafts,
+				crafts = EXCLUDED.crafts, identity_record=EXCLUDED.identity_record,
 				record_cid = EXCLUDED.record_cid,
 				indexed_at = now()
 			WHERE craftsky_profiles.record_cid IS DISTINCT FROM EXCLUDED.record_cid
 			RETURNING xmax = 0 AS created
 		`
 		var created bool
-		err := c.database().QueryRow(ctx, q, ev.DID, rec.Crafts, ev.CID).Scan(&created)
+		err := c.database().QueryRow(ctx, q, ev.DID, rec.Crafts, ev.CID, ev.Record).Scan(&created)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			// Replay of an existing row: ON CONFLICT ... WHERE IS DISTINCT FROM

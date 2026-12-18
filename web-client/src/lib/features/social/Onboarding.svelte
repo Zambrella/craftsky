@@ -4,6 +4,7 @@
 	import { CraftskyAPI, type OnboardingStatus } from '#lib/api/client.ts';
 	import { Work } from './work.svelte';
 	import Status from './Status.svelte';
+	import OnboardingActionLabel from './OnboardingActionLabel.svelte';
 	import { setConsent, consent } from '../diagnostics/client.ts';
 	let {
 		api,
@@ -135,10 +136,19 @@
 				<p class="muted">
 					Send crash reports and diagnostic logs to help improve CraftSky.
 				</p>
-				<Status {work} />
+				<Status {work} showLoading={false} />
 				<div class="onboarding-action">
-					<button class="button" disabled={!age || work.busy} onclick={finish}>
-						{work.busy ? 'Finishing…' : 'Finish'}
+					<button
+						class="button"
+						aria-busy={work.busy}
+						disabled={!age || work.busy}
+						onclick={finish}
+					>
+						<OnboardingActionLabel
+							busy={work.busy}
+							label="Finish"
+							pending="Finishing…"
+						/>
 					</button>
 				</div>
 			</section>{/if}

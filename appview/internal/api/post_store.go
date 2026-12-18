@@ -22,7 +22,7 @@ var ErrPostNotFound = errors.New("post: not found")
 var ErrInteractionNotFound = errors.New("interaction: not found")
 
 // PostRow is the joined view of craftsky_posts plus author display fields
-// from bluesky_profiles. Reply/quote pointers are kept as separate
+// from effective_profiles. Reply/quote pointers are kept as separate
 // pointers so handlers can decide nesting at the JSON layer.
 type PostRow struct {
 	URI                  string

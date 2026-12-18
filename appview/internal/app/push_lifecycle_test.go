@@ -451,6 +451,7 @@ func newPushLifecycleFixture(t *testing.T) pushLifecycleFixture {
 	t.Helper()
 	poolA := testdb.WithSchema(t, `
 		CREATE TABLE bluesky_profiles(did TEXT PRIMARY KEY,display_name TEXT,avatar_cid TEXT);
+CREATE VIEW effective_profiles AS SELECT * FROM bluesky_profiles;
 		CREATE TABLE craftsky_posts(uri TEXT PRIMARY KEY,reply_root_uri TEXT,reply_parent_uri TEXT);
 		CREATE TABLE moderation_outputs(source_did TEXT,subject_type TEXT,subject_did TEXT,value TEXT,action TEXT,expires_at TIMESTAMPTZ,indexed_at TIMESTAMPTZ);
 		CREATE TABLE actor_mutes(owner_did TEXT NOT NULL,subject_did TEXT NOT NULL,PRIMARY KEY(owner_did,subject_did));

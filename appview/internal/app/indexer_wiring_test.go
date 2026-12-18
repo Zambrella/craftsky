@@ -45,6 +45,7 @@ const indexerWiringDDL = `
 	    ), false)
 	$$;
 	CREATE TABLE craftsky_profiles (
+ identity_record JSONB NOT NULL DEFAULT '{}',
     did         TEXT        NOT NULL PRIMARY KEY,
     crafts      TEXT[]      NOT NULL DEFAULT '{}',
     record_cid  TEXT        NOT NULL,

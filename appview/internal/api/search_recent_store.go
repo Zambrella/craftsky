@@ -39,7 +39,7 @@ func (s *SearchStore) listRecentSearchesObserved(ctx context.Context, viewerDID 
 		SELECT history.id, history.search_type, history.display_label, history.normalized_payload,
 		       history.updated_at, COALESCE(cp.did, ''), cp.avatar_cid, cp.avatar_mime
 		FROM craftsky_recent_searches history
-		LEFT JOIN bluesky_profiles cp
+		LEFT JOIN effective_profiles cp
 		  ON history.search_type = 'profile' AND cp.did = history.normalized_payload->>'did'
 		  AND NOT `+postAuthorBlockedPredicate("cp", "$1")+`
 		  `+profileVisibleModerationPredicate+`

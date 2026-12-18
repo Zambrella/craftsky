@@ -124,6 +124,28 @@ class OnboardingFlow extends _$OnboardingFlow {
     state = AsyncData(OnboardingFlowState.fromProfile(profile));
   }
 
+  void chooseSource(bool fromBluesky) {
+    final current = state.requireValue;
+    state = AsyncData(
+      current.copyWith(
+        choiceMade: true,
+        sync: fromBluesky,
+        scratch: !fromBluesky,
+        identity: fromBluesky
+            ? current.identity
+            : const OnboardingIdentityDraft(
+                displayName: '',
+                pronouns: '',
+                bio: '',
+              ),
+      ),
+    );
+  }
+
+  void setSync(bool sync) {
+    state = AsyncData(state.requireValue.copyWith(sync: sync));
+  }
+
   void updateIdentity({
     String? displayName,
     String? pronouns,
@@ -304,11 +326,17 @@ class OnboardingFlow extends _$OnboardingFlow {
             token: token,
             profile: updated,
             avatar: payload.avatar,
+            clearAvatar: payload.clearAvatar,
+            clearBanner: payload.clearBanner,
           )) {
         return;
       }
       final saved = OnboardingFlowState.fromProfile(
-        AcceptedPersonalProfile(updated).applyTo(current.baseline),
+        AcceptedPersonalProfile(
+          updated,
+          clearAvatar: payload.clearAvatar,
+          clearBanner: payload.clearBanner,
+        ).applyTo(current.baseline),
       );
       final next = switch (current.step) {
         OnboardingStep.profile => saved.copyWith(
@@ -339,9 +367,13 @@ class OnboardingFlow extends _$OnboardingFlow {
         !current.meetsMinimumAge) {
       return Future.value();
     }
+    state = AsyncData(current.copyWith(saving: true));
     return ref
         .read(onboardingStatusProvider(lease.session).notifier)
-        .completeOptimistically(meetsMinimumAge: true);
+        .completeOptimistically(meetsMinimumAge: true)
+        .whenComplete(() {
+          if (_isCurrent()) state = AsyncData(current);
+        });
   }
 
   Future<Profile> _updateProfileWithRetry({
@@ -371,6 +403,11 @@ class OnboardingFlow extends _$OnboardingFlow {
           links: payload.links,
           removedLinks: payload.removedLinks,
           avatar: payload.avatar,
+          craftsOnly: payload.craftsOnly,
+          syncBluesky: payload.sync,
+          blueskyCid: payload.blueskyCid,
+          clearAvatar: payload.clearAvatar,
+          clearBanner: payload.clearBanner,
         );
       } on PdsMutationAmbiguousException catch (error) {
         final decision = await retry.wait(error);
@@ -393,6 +430,8 @@ class OnboardingFlow extends _$OnboardingFlow {
   bool _isCurrent() => ActiveAccountOperation.fromLease(ref, lease).isCurrent;
 
   static bool _hasIdentity(Profile profile) =>
+      profile.syncBluesky != null ||
+      profile.blueskyCid != null ||
       (profile.displayName?.isNotEmpty ?? false) ||
       (profile.pronouns?.isNotEmpty ?? false) ||
       (profile.description?.isNotEmpty ?? false) ||
@@ -401,16 +440,18 @@ class OnboardingFlow extends _$OnboardingFlow {
 }
 
 Map<String, dynamic> _profileMutationBody(OnboardingProfilePayload payload) => {
+  if (payload.craftsOnly) 'craftsOnly': true,
+  'syncBluesky': payload.sync,
+  'blueskyCid': ?payload.blueskyCid,
+  if (payload.clearAvatar) 'avatar': null,
+  if (payload.clearBanner) 'banner': null,
   'displayName': payload.displayName,
   'pronouns': payload.pronouns,
   'description': payload.description,
   'crafts': payload.crafts,
   if (payload.links != null)
     'links': payload.links!.map((link) => link.toInput()).toList(),
-  if (payload.removedLinks != null)
-    'removedLinks': payload.removedLinks!
-        .map((link) => {'uri': link.uri, 'cid': link.cid})
-        .toList(),
+
   if (payload.avatar case final avatar?)
     'avatar': {
       r'$type': avatar.type,

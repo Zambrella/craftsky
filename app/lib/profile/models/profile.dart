@@ -25,6 +25,9 @@ class Profile with ProfileMappable {
     required String did,
     required String handle,
     required this.crafts,
+    this.syncBluesky,
+    this.blueskyCid,
+    this.blueskyPreview,
     this.links = const [],
     this.editableLinks,
     this.displayName,
@@ -52,6 +55,10 @@ class Profile with ProfileMappable {
   }) : did = Did.parse(did),
        handle = Handle.parse(handle);
 
+  final bool? syncBluesky;
+  final String? blueskyCid;
+  final Profile? blueskyPreview;
+  bool get mirrorsBluesky => syncBluesky ?? blueskyCid != null;
   final Did did;
   final Handle handle;
   final String? displayName;

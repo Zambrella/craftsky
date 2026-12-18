@@ -176,7 +176,7 @@ func (s *Store) ListMutes(
 		SELECT m.subject_did, m.created_at, cp.crafts, bp.display_name, bp.avatar_cid, bp.avatar_mime
 		FROM actor_mutes m
 		JOIN craftsky_profiles cp ON cp.did = m.subject_did
-		LEFT JOIN bluesky_profiles bp ON bp.did = m.subject_did
+		LEFT JOIN effective_profiles bp ON bp.did = m.subject_did
 		WHERE m.owner_did = $1
 		  AND NOT appview_owner_is_terminal(m.owner_did)
 		  AND NOT appview_owner_is_terminal(m.subject_did)
@@ -212,7 +212,7 @@ func (s *Store) ListBlocks(
 		SELECT block.subject_did, block.activated_at, cp.crafts, bp.display_name, bp.avatar_cid, bp.avatar_mime
 		FROM pds_set_aggregates block
 		JOIN craftsky_profiles cp ON cp.did = block.subject_did
-		LEFT JOIN bluesky_profiles bp ON bp.did = block.subject_did
+		LEFT JOIN effective_profiles bp ON bp.did = block.subject_did
 		WHERE block.kind = 'block'
 		  AND block.actor_did = $1
 		  AND NOT appview_owner_is_terminal(block.actor_did)

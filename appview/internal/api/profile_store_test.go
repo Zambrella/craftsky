@@ -23,6 +23,7 @@ LANGUAGE sql
 STABLE
 AS $$ SELECT false $$;
 CREATE TABLE craftsky_profiles (
+ identity_record JSONB NOT NULL DEFAULT '{}',
     did         TEXT        NOT NULL PRIMARY KEY,
     crafts      TEXT[]      NOT NULL DEFAULT '{}',
     record_cid  TEXT        NOT NULL,
@@ -43,7 +44,8 @@ CREATE TABLE bluesky_profiles (
     indexed_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE bluesky_profile_links (uri TEXT PRIMARY KEY,did TEXT NOT NULL,cid TEXT NOT NULL,record JSONB NOT NULL,indexed_at TIMESTAMPTZ DEFAULT now());
-CREATE TABLE image_subject_states (subject_uri TEXT PRIMARY KEY,visibility_state TEXT NOT NULL);
+CREATE VIEW effective_profiles AS SELECT *, NULL::jsonb AS sync_bluesky, record_cid AS bluesky_cid FROM bluesky_profiles;
+CREATE TABLE image_subject_states (source_cid TEXT,subject_uri TEXT PRIMARY KEY,visibility_state TEXT NOT NULL);
 CREATE TABLE tap_source_records (
     uri        TEXT PRIMARY KEY,
     rkey       TEXT        NOT NULL,

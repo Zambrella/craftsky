@@ -80,7 +80,7 @@ func (s *SearchStore) searchSubmittedByRelevance(ctx context.Context, viewer str
   OFFSET 0
  )
  SELECT ` + postSelectColumns + `,relevance_score
- FROM ranked p LEFT JOIN craftsky_project_posts pp ON pp.uri=p.uri LEFT JOIN bluesky_profiles bp ON bp.did=p.did
+ FROM ranked p LEFT JOIN craftsky_project_posts pp ON pp.uri=p.uri LEFT JOIN effective_profiles bp ON bp.did=p.did
  WHERE relevance_score IS NOT NULL AND ($3::double precision IS NULL OR (relevance_score,LEAST(p.created_at,p.indexed_at,p.profile_sort_at),p.uri)<($3::double precision,$4::timestamptz,$5::text))
  ORDER BY relevance_score DESC,LEAST(p.created_at,p.indexed_at,p.profile_sort_at) DESC,p.uri DESC LIMIT $2`
 

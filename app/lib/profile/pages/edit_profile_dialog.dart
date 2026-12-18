@@ -25,6 +25,7 @@ import 'package:craftsky_app/profile/widgets/edit_profile_banner_avatar.dart';
 import 'package:craftsky_app/profile/widgets/edit_profile_crafts_picker.dart';
 import 'package:craftsky_app/profile/widgets/profile_links_editor.dart';
 import 'package:craftsky_app/profile/widgets/profile_page_error.dart';
+import 'package:craftsky_app/profile/widgets/profile_sync.dart';
 import 'package:craftsky_app/router/responsive_modal_navigation.dart';
 import 'package:craftsky_app/settings/settings_links.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
@@ -322,6 +323,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
 
   /// Existing craft IDs that are not currently selectable. These include
   /// legacy enum values and unknown values from newer clients.
+  late bool _sync;
   late Profile _ordinaryBaseline;
   late List<ProfileLink> _links;
   late BusinessDeclarationDraft _businessBaseline;
@@ -337,6 +339,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     super.initState();
     _unsavedGuard = ref.read(unsavedWorkGuardProvider);
     _ordinaryBaseline = widget.profile;
+    _sync = widget.profile.mirrorsBluesky;
     _links = List.of(widget.profile.editingLinks);
     _businessBaseline = BusinessDeclarationDraft.fromProfile(
       widget.profile.business,
@@ -379,24 +382,27 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     final values = _formValues;
     if (values.isEmpty) return false;
 
-    final initialDisplayName = _ordinaryBaseline.displayName ?? '';
-    final initialPronouns = _ordinaryBaseline.pronouns ?? '';
-    final initialBio = _ordinaryBaseline.description ?? '';
-    if ((values[_fieldDisplayName] as String? ?? '') != initialDisplayName) {
-      return true;
-    }
-    if ((values[_fieldPronouns] as String? ?? '') != initialPronouns) {
-      return true;
-    }
-    if ((values[_fieldBio] as String? ?? '') != initialBio) return true;
+    if (_sync != _ordinaryBaseline.mirrorsBluesky) return true;
+    if (!_sync) {
+      final initialDisplayName = _ordinaryBaseline.displayName ?? '';
+      final initialPronouns = _ordinaryBaseline.pronouns ?? '';
+      final initialBio = _ordinaryBaseline.description ?? '';
+      if ((values[_fieldDisplayName] as String? ?? '') != initialDisplayName) {
+        return true;
+      }
+      if ((values[_fieldPronouns] as String? ?? '') != initialPronouns) {
+        return true;
+      }
+      if ((values[_fieldBio] as String? ?? '') != initialBio) return true;
 
+      if (!listEquals(_links, _ordinaryBaseline.editingLinks)) return true;
+      if (_avatarDraft.changed) return true;
+    }
     final initialIds = selectableCraftIdsFrom(_ordinaryBaseline.crafts);
     final currentIds = (values[_fieldCrafts] as Set<Craft>? ?? const <Craft>{})
         .map((c) => c.id)
         .toList();
     if (!listEquals(currentIds, initialIds)) return true;
-    if (!listEquals(_links, _ordinaryBaseline.editingLinks)) return true;
-    if (_avatarDraft.changed) return true;
     return false;
   }
 
@@ -453,11 +459,13 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
             businessChanged: businessChanged,
             businessDraft: businessDraft,
             displayName: (values[_fieldDisplayName] as String? ?? '').trim(),
-            pronouns: pronounsValue.isEmpty ? null : pronounsValue,
+            pronouns: _sync || pronounsValue.isEmpty ? null : pronounsValue,
             description: description,
             crafts: craftsPayload,
-            links: _links,
-            avatar: _avatarDraft.uploaded?.blob,
+            syncBluesky: _sync,
+            blueskyCid: _ordinaryBaseline.blueskyCid,
+            links: _sync ? null : _links,
+            avatar: _sync ? null : _avatarDraft.uploaded?.blob,
           ),
     );
   }
@@ -648,7 +656,19 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
                         ),
                       ],
                     ),
-                  if (!widget.businessDetails)
+                  if (!widget.businessDetails &&
+                      (widget.profile.blueskyCid != null ||
+                          widget.profile.mirrorsBluesky))
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: spacing.sp4),
+                      child: ProfileSyncSwitch(
+                        value: _sync,
+                        onChanged: isSaving || _imageUploadInFlight
+                            ? null
+                            : (value) => setState(() => _sync = value),
+                      ),
+                    ),
+                  if (!widget.businessDetails && !_sync)
                     EditProfileBannerAvatar(
                       profile: widget.profile,
                       avatarPreviewBytes: _avatarDraft.previewBytes,
@@ -668,87 +688,94 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (!widget.businessDetails) ...[
-                          FormBuilderField<String>(
-                            name: _fieldDisplayName,
-                            // Shared node — see _displayNameFocusNode docstring
-                            // for why this matters.
-                            focusNode: _displayNameFocusNode,
-                            initialValue: widget.profile.displayName ?? '',
-                            validator: (value) =>
-                                RecordTextLimits.displayName.accepts(
-                                  value ?? '',
-                                )
-                                ? null
-                                : l10n.editProfileDisplayNameTooLong,
-                            builder: (field) => BrandTextField(
-                              label: l10n.editProfileDisplayNameLabel,
-                              controller: _displayNameController,
-                              maxLength: RecordTextLimits.displayName.graphemes,
-                              maxBytes: RecordTextLimits.displayName.bytes,
+                          if (_sync)
+                            SyncedProfilePreview(profile: widget.profile)
+                          else ...[
+                            FormBuilderField<String>(
+                              name: _fieldDisplayName,
+                              // See _displayNameFocusNode for why we share it.
                               focusNode: _displayNameFocusNode,
-                              hintText: l10n.editProfileDisplayNameHint,
-                              textInputAction: TextInputAction.next,
-                              textCapitalization: TextCapitalization.words,
-                              enabled: !isSaving,
-                              onChanged: field.didChange,
-                              errorText: field.errorText,
+                              initialValue: _displayNameController.text,
+                              validator: (value) =>
+                                  RecordTextLimits.displayName.accepts(
+                                    value ?? '',
+                                  )
+                                  ? null
+                                  : l10n.editProfileDisplayNameTooLong,
+                              builder: (field) => BrandTextField(
+                                label: l10n.editProfileDisplayNameLabel,
+                                controller: _displayNameController,
+                                maxLength:
+                                    RecordTextLimits.displayName.graphemes,
+                                maxBytes: RecordTextLimits.displayName.bytes,
+                                focusNode: _displayNameFocusNode,
+                                hintText: l10n.editProfileDisplayNameHint,
+                                textInputAction: TextInputAction.next,
+                                textCapitalization: TextCapitalization.words,
+                                enabled: !isSaving,
+                                onChanged: field.didChange,
+                                errorText: field.errorText,
+                              ),
                             ),
-                          ),
-                          SizedBox(height: spacing.sp5),
-                          FormBuilderField<String>(
-                            name: _fieldPronouns,
-                            focusNode: _pronounsFocusNode,
-                            initialValue: widget.profile.pronouns ?? '',
-                            validator: (value) =>
-                                !RecordTextLimits.pronouns.accepts(value ?? '')
-                                ? l10n.editProfilePronounsTooLong
-                                : null,
-                            builder: (field) => BrandTextField(
-                              label: l10n.editProfilePronounsLabel,
-                              controller: _pronounsController,
+                            SizedBox(height: spacing.sp5),
+                            FormBuilderField<String>(
+                              name: _fieldPronouns,
                               focusNode: _pronounsFocusNode,
-                              hintText: l10n.editProfilePronounsHint,
-                              maxLength: profilePronounsMaxLength,
-                              maxBytes: RecordTextLimits.pronouns.bytes,
-                              textInputAction: TextInputAction.next,
-                              enabled: !isSaving,
-                              onChanged: field.didChange,
-                              errorText: field.errorText,
+                              initialValue: _pronounsController.text,
+                              validator: (value) =>
+                                  !RecordTextLimits.pronouns.accepts(
+                                    value ?? '',
+                                  )
+                                  ? l10n.editProfilePronounsTooLong
+                                  : null,
+                              builder: (field) => BrandTextField(
+                                label: l10n.editProfilePronounsLabel,
+                                controller: _pronounsController,
+                                focusNode: _pronounsFocusNode,
+                                hintText: l10n.editProfilePronounsHint,
+                                maxLength: profilePronounsMaxLength,
+                                maxBytes: RecordTextLimits.pronouns.bytes,
+                                textInputAction: TextInputAction.next,
+                                enabled: !isSaving,
+                                onChanged: field.didChange,
+                                errorText: field.errorText,
+                              ),
                             ),
-                          ),
-                          SizedBox(height: spacing.sp5),
-                          FormBuilderField<String>(
-                            name: _fieldBio,
-                            focusNode: _bioFocusNode,
-                            initialValue: widget.profile.description ?? '',
-                            validator: (value) =>
-                                RecordTextLimits.bio.accepts(value ?? '')
-                                ? null
-                                : l10n.editProfileBioTooLong,
-                            builder: (field) => BrandTextField(
-                              label: l10n.editProfileBioLabel,
-                              controller: _bioController,
-                              maxLength: RecordTextLimits.bio.graphemes,
-                              maxBytes: RecordTextLimits.bio.bytes,
+                            SizedBox(height: spacing.sp5),
+                            FormBuilderField<String>(
+                              name: _fieldBio,
                               focusNode: _bioFocusNode,
-                              hintText: l10n.editProfileBioHint,
-                              minLines: 3,
-                              maxLines: 6,
-                              keyboardType: TextInputType.multiline,
-                              textInputAction: TextInputAction.newline,
-                              textCapitalization: TextCapitalization.sentences,
-                              enabled: !isSaving,
-                              onChanged: field.didChange,
-                              errorText: field.errorText,
+                              initialValue: _bioController.text,
+                              validator: (value) =>
+                                  RecordTextLimits.bio.accepts(value ?? '')
+                                  ? null
+                                  : l10n.editProfileBioTooLong,
+                              builder: (field) => BrandTextField(
+                                label: l10n.editProfileBioLabel,
+                                controller: _bioController,
+                                maxLength: RecordTextLimits.bio.graphemes,
+                                maxBytes: RecordTextLimits.bio.bytes,
+                                focusNode: _bioFocusNode,
+                                hintText: l10n.editProfileBioHint,
+                                minLines: 3,
+                                maxLines: 6,
+                                keyboardType: TextInputType.multiline,
+                                textInputAction: TextInputAction.newline,
+                                textCapitalization:
+                                    TextCapitalization.sentences,
+                                enabled: !isSaving,
+                                onChanged: field.didChange,
+                                errorText: field.errorText,
+                              ),
                             ),
-                          ),
-                          SizedBox(height: spacing.sp5),
-                          ProfileLinksEditor(
-                            links: _links,
-                            enabled: !isSaving,
-                            onChanged: (links) =>
-                                setState(() => _links = links),
-                          ),
+                            SizedBox(height: spacing.sp5),
+                            ProfileLinksEditor(
+                              links: _links,
+                              enabled: !isSaving,
+                              onChanged: (links) =>
+                                  setState(() => _links = links),
+                            ),
+                          ],
                           SizedBox(height: spacing.sp5),
                           Text(
                             l10n.editProfileCraftsLabel,

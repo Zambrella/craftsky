@@ -89,7 +89,7 @@ func (s *SearchStore) searchProfilesObserved(ctx context.Context, viewerDID stri
 			END AS relevance_rank
 		FROM craftsky_profiles cp
 		JOIN atproto_identity_cache ic ON ic.did = cp.did
-		LEFT JOIN bluesky_profiles bp ON bp.did = cp.did
+		LEFT JOIN effective_profiles bp ON bp.did = cp.did
 		WHERE (
 			(ic.handle_lower <> 'handle.invalid' AND ic.handle_lower LIKE '%' || $1 || '%')
 			OR lower(coalesce(bp.display_name, '')) LIKE '%' || $1 || '%'

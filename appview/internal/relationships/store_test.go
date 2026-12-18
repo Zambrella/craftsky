@@ -28,6 +28,7 @@ CREATE TABLE bluesky_profiles (
     avatar_cid TEXT,
     avatar_mime TEXT
 );
+CREATE VIEW effective_profiles AS SELECT * FROM bluesky_profiles;
 CREATE TABLE owner_lifecycles (
 	owner_did TEXT PRIMARY KEY,
 	state TEXT NOT NULL,
