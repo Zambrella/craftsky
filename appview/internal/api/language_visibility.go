@@ -33,6 +33,7 @@ func languageVisibilityPredicate(
 			  AND (
 				` + postAlias + `.did = ` + viewerParameter + `
 				OR cardinality(` + languagesParameter + `::text[]) = 0
+				OR (` + postAlias + `.langs = '{}'::text[] AND 'en' = ANY(` + languagesParameter + `::text[]))
 				OR ` + postAlias + `.langs && ` + languagesParameter + `::text[]
 			  )
 	`

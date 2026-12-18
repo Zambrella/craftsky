@@ -17,7 +17,8 @@ func TestLanguageVisibilityCorpusTruthTable(t *testing.T) {
 		{name: "exact match", viewer: "viewer", author: "alice", selected: []string{"en", "cy"}, post: []string{"en"}, want: true},
 		{name: "any exact match", viewer: "viewer", author: "alice", selected: []string{"en", "cy"}, post: []string{"fr", "cy"}, want: true},
 		{name: "mismatch", viewer: "viewer", author: "alice", selected: []string{"en", "cy"}, post: []string{"fr"}, want: false},
-		{name: "active filter hides untagged", viewer: "viewer", author: "alice", selected: []string{"en"}, post: []string{}, want: false},
+		{name: "English filter shows untagged", viewer: "viewer", author: "alice", selected: []string{"en"}, post: []string{}, want: true},
+		{name: "French filter hides untagged", viewer: "viewer", author: "alice", selected: []string{"fr"}, post: []string{}, want: false},
 		{name: "empty filter shows tagged", viewer: "viewer", author: "alice", selected: []string{}, post: []string{"fr"}, want: true},
 		{name: "empty filter shows untagged", viewer: "viewer", author: "alice", selected: []string{}, post: []string{}, want: true},
 		{name: "viewer owns mismatched", viewer: "viewer", author: "viewer", selected: []string{"en"}, post: []string{"fr"}, want: true},
@@ -37,6 +38,9 @@ func TestLanguageVisibilityCorpusTruthTable(t *testing.T) {
 func languageEligibleForCorpus(viewer, author string, selected, post []string) bool {
 	if viewer == author || len(selected) == 0 {
 		return true
+	}
+	if len(post) == 0 {
+		return slices.Contains(selected, "en")
 	}
 	return slices.ContainsFunc(post, func(tag string) bool {
 		return slices.Contains(selected, tag)

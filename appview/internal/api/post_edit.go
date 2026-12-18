@@ -10,6 +10,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"social.craftsky/appview/internal/api/envelope"
+	"social.craftsky/appview/internal/languages"
 	lexiconschema "social.craftsky/appview/internal/lexicon/schema"
 	"social.craftsky/appview/internal/middleware"
 	"social.craftsky/appview/internal/pdscommands"
@@ -263,6 +264,9 @@ func CommandEditPostHandler(store postAuthorReader, commands AddressedPutCommand
 				}
 				if reflect.DeepEqual(before, after) {
 					return current.Record, nil
+				}
+				if len(candidate.Langs) == 0 {
+					fields["langs"], _ = json.Marshal(languages.PostTagsOrEnglish(candidate.Langs))
 				}
 				fields["editedAt"], _ = json.Marshal(prepared.CreatedAt.UTC().Format(time.RFC3339Nano))
 				return json.Marshal(fields)
