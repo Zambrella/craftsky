@@ -27,6 +27,7 @@ import (
 )
 
 const videoPostFlowDDL = indexerWiringDDL + `
+CREATE VIEW effective_profiles AS SELECT * FROM bluesky_profiles;
 ALTER TABLE craftsky_posts
     ADD COLUMN langs TEXT[] NOT NULL DEFAULT '{}',
 	ADD COLUMN sponsored BOOLEAN NOT NULL DEFAULT false,
