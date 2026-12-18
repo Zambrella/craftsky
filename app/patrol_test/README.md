@@ -78,8 +78,11 @@ and `simctl addmedia` imports fresh-dated copies into Photos. The iOS picker
 selects the newest two photo tiles. Imports accumulate in the test simulator;
 the runner does not delete library photos. Never run it on a personal device.
 
-The UI journey performs real OAuth in the browser, changes the onboarding bio,
-completes onboarding, selects two photos through the native picker, opens photo
+The UI journey performs real OAuth in the browser. It imports Bluesky details
+when offered and turns sync off if enabled. Repeat runs keep the existing
+independent profile. The test saves a unique CraftSky bio, completes onboarding
+and verifies both the bio and independent mode through AppView. It then
+selects two photos through the native picker, opens photo
 details from the overview, rotates the first photo by 90 degrees, accepts the
 edit, and publishes a
 regular post, likes it, edits its text and removes its second image, then deletes

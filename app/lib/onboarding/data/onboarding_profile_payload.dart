@@ -35,9 +35,11 @@ final class OnboardingProfilePayload {
       displayName: savesIdentity
           ? state.identity.displayName.trim()
           : (state.baseline.displayName ?? '').trim(),
-      pronouns: _optionalTrimmed(
-        savesIdentity ? state.identity.pronouns : state.baseline.pronouns,
-      ),
+      pronouns: state.sync
+          ? null
+          : _optionalTrimmed(
+              savesIdentity ? state.identity.pronouns : state.baseline.pronouns,
+            ),
       description: savesIdentity
           ? state.identity.bio.trim()
           : (state.baseline.description ?? '').trim(),

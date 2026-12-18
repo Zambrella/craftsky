@@ -4207,6 +4207,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingTitle => 'Set up your CraftSky profile';
 
   @override
+  String get profileSyncTitle => 'Keep in sync with Bluesky';
+
+  @override
+  String get profileSyncEnabled =>
+      'Your name, pronouns, bio, images and links come from Bluesky. Turn this off to edit them here.';
+
+  @override
+  String get profileSyncDisabled =>
+      'Turning this on replaces your CraftSky details when you save.';
+
+  @override
+  String get onboardingSaving => 'Saving…';
+
+  @override
+  String get onboardingFinishing => 'Finishing…';
+
+  @override
   String get onboardingNext => 'Next';
 
   @override

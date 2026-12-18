@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { saveIndependentBio } from './live/onboarding';
 const alice = {
 	id: '0c10030a-6208-43c2-8048-d3edcc609271',
 	did: 'did:plc:alice',
@@ -363,6 +364,7 @@ for (const mode of ['scratch', 'copy', 'sync']) {
 			handle: alice.handle,
 			displayName: 'Blue Maker',
 			description: 'Blue bio',
+			pronouns: 'they/them',
 			blueskyCid: 'source',
 			crafts: [],
 			links: [
@@ -376,24 +378,52 @@ for (const mode of ['scratch', 'copy', 'sync']) {
 			]
 		};
 		const writes: Record<string, unknown>[] = [];
+		let finishSave!: () => void;
+		const saving = new Promise<void>((resolve) => (finishSave = resolve));
 		await page.route('**/api/appview/v1/profiles/me', async (route) => {
-			if (route.request().method() === 'PUT')
+			if (route.request().method() === 'PUT') {
 				writes.push(route.request().postDataJSON());
+				await saving;
+			}
 			await route.fulfill({ json: profile });
 		});
+		if (mode !== 'sync')
+			await page.setViewportSize({ width: 360, height: 780 });
 		await page.goto('/feed');
-		await page
-			.getByRole('button', {
-				name: mode === 'scratch' ? 'Start from scratch' : 'Import from Bluesky'
-			})
-			.click();
+		const bluesky = page.getByRole('button', { name: 'Import from Bluesky' });
+		const scratch = page.getByRole('button', { name: 'Start from scratch' });
+		await expect(bluesky).toBeVisible();
+		await expect(scratch).toBeVisible();
+		const left = (await bluesky.boundingBox())!;
+		const right = (await scratch.boundingBox())!;
+		expect(left.y).toBe(right.y);
+		expect(left.x + left.width).toBeLessThan(right.x);
+		expect(right.x + right.width).toBeLessThanOrEqual(
+			page.viewportSize()!.width
+		);
+		await (mode === 'scratch' ? scratch : bluesky).click();
 		if (mode !== 'scratch') {
 			const toggle = page.getByRole('switch', {
 				name: 'Keep in sync with Bluesky'
 			});
 			await expect(toggle).toBeChecked();
-			await expect(page.getByText('Blue Maker', { exact: true })).toBeVisible();
-			if (mode === 'copy') await toggle.click();
+			await expect(toggle).toHaveCSS('width', '52px');
+			await expect(toggle).toHaveCSS('height', '32px');
+			const preview = page.getByRole('region', {
+				name: 'CraftSky profile preview'
+			});
+			await expect(
+				preview.getByRole('heading', { name: 'Blue Maker' })
+			).toBeVisible();
+			await expect(preview.getByText('@' + alice.handle)).toBeVisible();
+			await expect(preview.getByRole('link', { name: 'Shop' })).toBeVisible();
+			await expect(preview.getByText('they/them')).toBeVisible();
+			await expect(page.locator('input[name=pronouns]')).toHaveCount(0);
+			if (mode === 'copy') {
+				await toggle.click();
+				await expect(preview).toBeHidden();
+				await page.locator('input[name=pronouns]').fill('she/her');
+			}
 		}
 		if (mode !== 'sync') {
 			const name = page.locator('input[name=displayName]');
@@ -401,8 +431,21 @@ for (const mode of ['scratch', 'copy', 'sync']) {
 			await name.fill('Craft Maker');
 		}
 		await page.getByRole('button', { name: 'Save & next' }).click();
+		try {
+			const button = page.getByRole('button', { name: 'Saving…' });
+			await expect(button).toBeDisabled();
+			await expect(button.locator('.stitch-spinner')).toBeVisible();
+			await expect(page.locator('.social-loading')).toHaveCount(0);
+		} finally {
+			finishSave();
+		}
+		await expect(
+			page.getByRole('heading', { name: 'What do you make?' })
+		).toBeVisible();
 		await expect.poll(() => writes.length).toBe(1);
 		expect(writes[0].syncBluesky).toBe(mode === 'sync');
+		if (mode === 'sync') expect(writes[0].pronouns).toBeUndefined();
+		if (mode === 'copy') expect(writes[0].pronouns).toBe('she/her');
 		expect(writes[0].removedLinks).toBeUndefined();
 		if (mode === 'scratch')
 			expect(writes[0]).toMatchObject({
@@ -418,4 +461,50 @@ for (const mode of ['scratch', 'copy', 'sync']) {
 				links: [{ url: 'https://example.com/' }]
 			});
 	});
+}
+
+for (const mode of [
+	'first import',
+	'synced',
+	'independent',
+	'no Bluesky profile'
+]) {
+	test(
+		'live onboarding saves an independent bio from ' + mode,
+		async ({ page }) => {
+			await fetch('http://127.0.0.1:19847/__test/control', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ owners: { alice: { completed: false } } })
+			});
+			const profile = {
+				did: alice.did,
+				handle: alice.handle,
+				crafts: [],
+				links: [],
+				blueskyCid: mode === 'no Bluesky profile' ? undefined : 'source',
+				syncBluesky:
+					mode === 'synced' ? true : mode === 'independent' ? false : undefined,
+				displayName: 'Existing maker'
+			};
+			const writes: unknown[] = [];
+			await page.route('**/api/appview/v1/profiles/me', async (route) => {
+				if (route.request().method() === 'PUT') {
+					const body = route.request().postDataJSON();
+					writes.push(body);
+					return route.fulfill({ json: { ...profile, ...body } });
+				}
+				return route.fulfill({ json: profile });
+			});
+			await page.goto('/feed');
+			await saveIndependentBio(page, 'Smoke test bio');
+			expect(writes).toEqual([
+				expect.objectContaining({
+					description: 'Smoke test bio',
+					displayName: 'Existing maker',
+					syncBluesky: false
+				})
+			]);
+		}
+	);
 }

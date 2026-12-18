@@ -533,9 +533,6 @@ func PutMeProfileHandler(
 								return pdscommands.TerminalResult{}, err
 							}
 						} else {
-							if override, ok := local["pronouns"].(string); ok && override != "" {
-								saved.Pronouns = &override
-							}
 							if concrete, ok := store.(*ProfileStore); ok {
 								saved.Links, saved.EditableLinks, err = concrete.readBlueskyLinks(r.Context(), did, did.String())
 								if err != nil {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/providers/active_account_initialization_provider.dart';
+import 'package:craftsky_app/keys.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/onboarding/models/onboarding_action_state.dart';
 import 'package:craftsky_app/onboarding/models/onboarding_flow_state.dart';
@@ -18,10 +19,13 @@ import 'package:craftsky_app/shared/media/image_source_menu.dart';
 import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
 import 'package:craftsky_app/shared/observability/error_reporting_consent_tile.dart';
 import 'package:craftsky_app/shared/text/record_text_limits.dart';
+import 'package:craftsky_app/theme/craftsky_card.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:craftsky_app/theme/form_factor.dart';
 import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
+import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -107,31 +111,58 @@ class _OnboardingFlowScaffold extends ConsumerWidget {
       return Scaffold(
         appBar: AppBar(title: const Text('Set up your profile')),
         body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Use your Bluesky profile?',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Import your details and choose whether to keep '
-                  'them in sync, or create a separate CraftSky profile.',
-                ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: () => notifier.chooseSource(true),
-                  child: const Text('Import from Bluesky'),
-                ),
-                TextButton(
-                  onPressed: () => notifier.chooseSource(false),
-                  child: const Text('Start from scratch'),
-                ),
-              ],
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Use your Bluesky profile?',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 20),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          key: keys.onboarding.importBluesky,
+                          child: _ProfileSourceCard(
+                            icon: SvgPicture.asset(
+                              'assets/atmosphere/bluesky.svg',
+                              width: 36,
+                              height: 36,
+                              colorFilter: ColorFilter.mode(
+                                Theme.of(context).colorScheme.primary,
+                                BlendMode.srcIn,
+                              ),
+                              excludeFromSemantics: true,
+                            ),
+                            label: 'Import from Bluesky',
+                            onTap: () => notifier.chooseSource(true),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _ProfileSourceCard(
+                            icon: const Icon(CraftskyIcons.drafts, size: 36),
+                            label: 'Start from scratch',
+                            onTap: () => notifier.chooseSource(false),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'You can choose whether to keep imported details '
+                    'in sync with Bluesky.',
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -283,6 +314,49 @@ class _OnboardingFlowScaffold extends ConsumerWidget {
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileSourceCard extends StatelessWidget {
+  const new({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final Widget icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final highlight = Theme.of(context).extension<BrandSwatchTheme>()!.butter;
+    return CraftskyCard(
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          hoverColor: highlight,
+          focusColor: highlight,
+          highlightColor: highlight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                icon,
+                const SizedBox(height: 12),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
             ),
           ),
         ),

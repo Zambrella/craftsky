@@ -39,6 +39,7 @@
 	import BusinessSummary from './BusinessSummary.svelte';
 	import ProductCard from './ProductCard.svelte';
 	import BusinessEventCard from './BusinessEventCard.svelte';
+	import { reconcileProfile } from './saved-profile';
 	import { Work } from './work.svelte';
 	import Status from './Status.svelte';
 	import Icon from '../shell/Icon.svelte';
@@ -172,15 +173,26 @@
 	onMount(() => {
 		hydrated = true;
 		if (snapshot) return;
-		void work.run(
-			() => api.profiles.get(id),
-			(value) => {
-				profile = value;
-				publications?.observeProfile(value);
-			},
-			undefined,
-			'social.Profile.profiles.get'
-		);
+		let timer: ReturnType<typeof setTimeout>;
+		const delays = [400, 1000, 2500, 5000];
+		function loadProfile() {
+			void work.run(
+				() => api.profiles.get(id),
+				(value) => {
+					const resolved =
+						session?.did === value.did ? reconcileProfile(api, value) : value;
+					profile = resolved;
+					publications?.observeProfile(value);
+					const delay = delays.shift();
+					if (resolved !== value && delay !== undefined)
+						timer = setTimeout(loadProfile, delay);
+				},
+				undefined,
+				'social.Profile.profiles.get'
+			);
+		}
+		loadProfile();
+		return () => clearTimeout(timer);
 	});
 	onDestroy(() => {
 		generation++;
@@ -447,7 +459,7 @@
 			/>
 		</div>
 	</div>{/if}
-<Status {work} skeleton="profile" />{#if profile}<div
+<Status {work} skeleton="profile" showLoading={!profile} />{#if profile}<div
 		class="profile member-profile"
 		style={profileStyle(profile.customisation)}
 	>

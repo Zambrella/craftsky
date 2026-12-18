@@ -4,6 +4,7 @@ import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/models/active_account_initialization.dart';
 import 'package:craftsky_app/auth/providers/active_account_initialization_provider.dart';
+import 'package:craftsky_app/keys.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/onboarding/models/onboarding_flow_state.dart';
@@ -14,6 +15,7 @@ import 'package:craftsky_app/shared/image/basic_image_editor.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoSwitch;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
@@ -120,6 +122,7 @@ void main() {
               blueskyCid: 'source',
               displayName: 'Blue Maker',
               description: 'Blue bio',
+              pronouns: 'they/them',
             ),
           ),
         );
@@ -127,8 +130,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Import from Bluesky'), findsOneWidget);
         expect(find.text('Start from scratch'), findsOneWidget);
+        final left = tester.getRect(find.text('Import from Bluesky'));
+        final right = tester.getRect(find.text('Start from scratch'));
+        expect(left.center.dy, closeTo(right.center.dy, 1));
+        expect(left.right, lessThan(right.left));
         await tester.tap(
-          find.text(copyProfile ? 'Import from Bluesky' : 'Start from scratch'),
+          copyProfile
+              ? find.byKey(keys.onboarding.importBluesky)
+              : find.text('Start from scratch'),
         );
         await tester.pumpAndSettle();
         expect(
@@ -136,11 +145,30 @@ void main() {
           copyProfile ? findsOneWidget : findsNothing,
         );
         if (copyProfile) {
-          await tester.tap(find.text('Keep in sync with Bluesky'));
+          expect(find.byType(CupertinoSwitch), findsNothing);
+          final toggle = tester.widget<Switch>(find.byType(Switch));
+          final colors = AppTheme.lightThemeData.colorScheme;
+          expect(toggle.activeTrackColor, colors.primary);
+          expect(toggle.activeThumbColor, colors.onPrimary);
+          expect(find.text('@alice.test'), findsOneWidget);
+          expect(find.text('Blue bio'), findsOneWidget);
+          expect(find.text('they/them'), findsOneWidget);
+          expect(find.byKey(const Key('onboarding-pronouns')), findsNothing);
+          expect(
+            find.byKey(const Key('onboarding-display-name')),
+            findsNothing,
+          );
+          expect(find.byKey(keys.onboarding.bio), findsNothing);
+          await tester.tap(find.byKey(keys.onboarding.syncBluesky));
           await tester.pumpAndSettle();
           expect(find.text('Blue Maker'), findsOneWidget);
         }
+        expect(find.byKey(keys.onboarding.bio), findsOneWidget);
       },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.iOS,
+        TargetPlatform.android,
+      }),
     );
   }
   testWidgets('Skip is absent during prefill loading and error', (

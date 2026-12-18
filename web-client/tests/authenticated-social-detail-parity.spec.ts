@@ -1133,6 +1133,54 @@ test('loading skeletons stop shimmering for reduced motion and disappear when co
 	).toBeVisible();
 });
 
+test('profile shows saved edits while the first read still has the previous identity', async ({
+	page
+}) => {
+	const previous = {
+		...editableProfile,
+		description: 'Old bio',
+		pronouns: 'they/them',
+		syncBluesky: false
+	};
+	let saved = previous;
+	let reads = 0;
+	let release!: () => void;
+	const indexed = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/api/appview/v1/profiles/me', (route) => {
+		if (route.request().method() === 'PUT') {
+			const body = route.request().postDataJSON();
+			saved = {
+				...previous,
+				displayName: body.displayName,
+				description: body.description,
+				pronouns: body.pronouns
+			};
+		}
+		return route.fulfill({ json: saved });
+	});
+	await page.route(
+		/\/api\/appview\/v1\/profiles\/(?:%40)?did(?:%3A|:)plc(?:%3A|:)alice$/i,
+		async (route) => {
+			if (++reads === 1) return route.fulfill({ json: previous });
+			await indexed;
+			return route.fulfill({ json: { ...saved, displayName: 'Newer edit' } });
+		}
+	);
+	await page.goto('/profile/edit');
+	await page.locator('input[name=displayName]').fill('New maker');
+	await page.locator('input[name=pronouns]').fill('');
+	await page.locator('textarea[name=description]').fill('Updated bio');
+	await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+	try {
+		await expect(page.locator('.profile-identity h1')).toHaveText('New maker');
+		await expect(page.locator('.profile-bio')).toHaveText('Updated bio');
+		await expect(page.locator('.profile-identity .pronouns')).toHaveCount(0);
+	} finally {
+		release();
+	}
+	await expect(page.locator('.profile-identity h1')).toHaveText('Newer edit');
+});
+
 test('authoritative profile save immediately refreshes shell identity and ignores other-account update events', async ({
 	page
 }) => {

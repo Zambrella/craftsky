@@ -367,9 +367,13 @@ class OnboardingFlow extends _$OnboardingFlow {
         !current.meetsMinimumAge) {
       return Future.value();
     }
+    state = AsyncData(current.copyWith(saving: true));
     return ref
         .read(onboardingStatusProvider(lease.session).notifier)
-        .completeOptimistically(meetsMinimumAge: true);
+        .completeOptimistically(meetsMinimumAge: true)
+        .whenComplete(() {
+          if (_isCurrent()) state = AsyncData(current);
+        });
   }
 
   Future<Profile> _updateProfileWithRetry({

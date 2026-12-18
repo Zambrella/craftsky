@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { rememberProfileSave } from './saved-profile';
 	import { notify } from './toasts.svelte';
 	import {
 		clearFieldError,
@@ -26,12 +27,15 @@
 	import { prepareImage } from '../composer/media';
 	import { Work } from './work.svelte';
 	import Status from './Status.svelte';
+	import OnboardingActionLabel from './OnboardingActionLabel.svelte';
 	import { primaryCrafts } from '../composer/project-options';
 	import { craftKey } from './craft-feeds';
 	import { craftIconMask } from './craft-icons';
 	import Icon from '../shell/Icon.svelte';
 	import Avatar from '#lib/Avatar.svelte';
-	import { profileStyle, safeLink } from './model';
+	import ProfileLinkIcon from './ProfileLinkIcon.svelte';
+	import { confirmExternalLink } from './prompt';
+	import { profileStyle, safeLink, texture } from './model';
 	import { contextMenu } from './context-menu';
 	import { label } from '#lib/public.ts';
 	import { InputError } from '#lib/user-facing-error.ts';
@@ -390,7 +394,7 @@
 		if (
 			!validateText(displayName, 64) ||
 			!validateText(description, 256) ||
-			!validateText(pronouns, 20)
+			(!syncBluesky && !validateText(pronouns, 20))
 		) {
 			let first: HTMLElement | undefined;
 			for (const [value, limit, label, message] of [
@@ -434,11 +438,7 @@
 						blueskyCid: scratch ? undefined : base.blueskyCid,
 						displayName: displayName.trim(),
 						description,
-						pronouns:
-							syncBluesky &&
-							pronouns.trim() === (base.blueskyPreview ?? base).pronouns
-								? ''
-								: pronouns.trim(),
+						pronouns: syncBluesky ? undefined : pronouns.trim(),
 						crafts: [...crafts],
 						links: syncBluesky
 							? undefined
@@ -493,6 +493,13 @@
 					return;
 				}
 				dirty = false;
+				if (scope === 'all')
+					rememberProfileSave(
+						api,
+						$state.snapshot(base),
+						saved,
+						a !== undefined
+					);
 				original = saved;
 				links = (saved.editableLinks || saved.links || []).map((link) => ({
 					rkey: link.rkey ?? link.uri.split('/').pop()!,
@@ -558,20 +565,21 @@
 			? 'Add a name, pronouns, bio, and photo so other crafters can recognize you.'
 			: 'Choose up to ten crafts. You can change these later.'}
 	</p>{/if}
-<Status {work} />
+<Status {work} showLoading={!original || scope === 'all'} />
 {#if choosing}
 	<div class="stack">
 		<h2>Use your Bluesky profile?</h2>
-		<p>
-			Import your details and choose whether to keep them in sync, or create a
-			separate CraftSky profile.
-		</p>
-		<button class="button" onclick={() => chooseSource(true)}>
-			Import from Bluesky
-		</button>
-		<button class="button secondary" onclick={() => chooseSource(false)}>
-			Start from scratch
-		</button>
+		<div class="profile-sources">
+			<button onclick={() => chooseSource(true)}>
+				<span class="bluesky-mark" aria-hidden="true"></span>
+				Import from Bluesky
+			</button>
+			<button onclick={() => chooseSource(false)}>
+				<Icon name="drafts" size={36} />
+				Start from scratch
+			</button>
+		</div>
+		<p>You can choose whether to keep imported details in sync with Bluesky.</p>
 	</div>
 {:else if original}<form
 		id={editorId + '-profile-form'}
@@ -586,38 +594,73 @@
 		<div inert={work.busy || !!work.retry} class="stack">
 			{#if scope !== 'crafts'}
 				{#if !scratch && (original.blueskyCid || original.syncBluesky)}
-					<label class="sync-choice">
-						<input
-							type="checkbox"
-							role="switch"
-							bind:checked={syncBluesky}
-							disabled={imageBusy}
-							onchange={() => (dirty = true)}
-						/> Keep in sync with Bluesky
-					</label>
-					<p>
-						{syncBluesky
-							? 'Your name, bio, images and links come from Bluesky. Turn this off to edit them here.'
-							: 'Turning this on replaces your CraftSky details when you save.'}
-					</p>
+					<div class="sync-settings">
+						<label class="sync-choice">
+							Keep in sync with Bluesky
+							<input
+								type="checkbox"
+								role="switch"
+								aria-describedby={editorId + '-sync-description'}
+								bind:checked={syncBluesky}
+								disabled={imageBusy}
+								onchange={() => (dirty = true)}
+							/>
+						</label>
+						<p id={editorId + '-sync-description'}>
+							{syncBluesky
+								? 'Your name, pronouns, bio, images and links come from Bluesky. Turn this off to edit them here.'
+								: 'Turning this on replaces your CraftSky details when you save.'}
+						</p>
+					</div>
 				{/if}
 				{#if syncBluesky}
 					{@const preview = original.blueskyPreview ?? original}
-					<div class="stack">
-						<Avatar author={preview} />
-						<strong>{preview.displayName || '@' + preview.handle}</strong>
-						<p>{preview.description || ''}</p>
-						{#each preview.links || [] as link}<span>
-								{link.title || link.url}
-							</span>{/each}
-					</div>
-					<label>
-						Pronouns<input
-							name="pronouns"
-							bind:value={pronouns}
-							maxlength="200"
-						/>
-					</label>
+					<section
+						class="profile-preview"
+						aria-label="CraftSky profile preview"
+						style={profileStyle(original.customisation)}
+					>
+						<div class="profile-band">
+							{#if texture(original.customisation)}
+								<span style:mask-image={texture(original.customisation)}></span>
+							{/if}
+						</div>
+						<div class="profile-identity">
+							<Avatar author={preview} large />
+							<h2>{preview.displayName || '@' + original.handle}</h2>
+							{#if preview.pronouns}<p class="pronouns">
+									{preview.pronouns}
+								</p>{/if}
+							{#if preview.displayName}<p class="handle">
+									@{original.handle}
+								</p>{/if}
+						</div>
+						{#if preview.description}<p class="preview-bio">
+								{preview.description}
+							</p>{/if}
+						{#if preview.links?.length}
+							<ul class="profile-links">
+								{#each preview.links as link}
+									{#if safeLink(link.url)}
+										<li>
+											<a
+												href={safeLink(link.url)}
+												target="_blank"
+												rel="ugc nofollow noopener noreferrer"
+												onclick={confirmExternalLink}
+											>
+												<ProfileLinkIcon url={link.icon} />{link.title ||
+													new URL(link.url).hostname}<Icon
+													name="external"
+													size={16}
+												/>
+											</a>
+										</li>
+									{/if}
+								{/each}
+							</ul>
+						{/if}
+					</section>
 				{:else}
 					<div
 						class="form-grid profile-images"
@@ -925,18 +968,24 @@
 				</fieldset>{/if}
 			{#if imageBusy}<p role="status">
 					Apply or cancel your image edits before continuing.
-				</p>{/if}{#if scope !== 'all'}<div class="onboarding-action">
-					<button
-						class="button"
-						disabled={work.busy ||
-							!!work.retry ||
-							imageBusy ||
-							(!dirty && !onSaved)}
-					>
-						{work.busy ? 'Saving…' : dirty ? 'Save & next' : 'Next'}
-					</button>
-				</div>{/if}
+				</p>{/if}
 		</div>
+		{#if scope !== 'all'}<div class="onboarding-action">
+				<button
+					class="button"
+					aria-busy={work.busy}
+					disabled={work.busy ||
+						!!work.retry ||
+						imageBusy ||
+						(!dirty && !onSaved)}
+				>
+					<OnboardingActionLabel
+						busy={work.busy}
+						label={dirty ? 'Save & next' : 'Next'}
+						pending="Saving…"
+					/>
+				</button>
+			</div>{/if}
 	</form>{/if}
 
 <dialog
@@ -987,14 +1036,92 @@
 </dialog>
 
 <style>
-	.sync-choice {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
+	.profile-sources {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 16px;
 	}
-	.sync-choice input {
-		width: 1.25rem;
-		height: 1.25rem;
+	.bluesky-mark {
+		width: 36px;
+		height: 36px;
+		background: var(--primary);
+		mask: url('/atmosphere/bluesky.svg') center / contain no-repeat;
+	}
+	.profile-sources button {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 12px;
+		padding: 24px 10px;
+		background: var(--surface);
+		border: 1.5px solid var(--ink);
+		border-radius: 16px;
+		box-shadow: 3px 3px var(--shadow);
+		color: var(--ink);
+		font: inherit;
+		font-weight: 600;
+		text-align: center;
+		text-wrap: balance;
+		overflow-wrap: anywhere;
+		cursor: pointer;
+	}
+	.profile-sources button:hover,
+	.profile-sources button:focus-visible {
+		background: var(--butter);
+		transform: translate(-1px, -1px);
+		box-shadow: 4px 4px var(--shadow);
+	}
+	.profile-sources button:active {
+		transform: translate(2px, 2px);
+		box-shadow: 1px 1px var(--shadow);
+	}
+
+	.profile-form .sync-choice {
+		flex-direction: row;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		cursor: pointer;
+	}
+	.profile-form .sync-choice input {
+		flex: none;
+		margin: 0;
+	}
+	.sync-settings p {
+		margin-top: 4px;
+		color: var(--ink-2);
+	}
+	.profile-preview {
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		border: 1.5px solid var(--ink);
+		border-radius: 16px;
+		background: var(--paper);
+		padding-bottom: 20px;
+	}
+	.profile-preview .profile-band {
+		height: 88px;
+	}
+	.profile-band span {
+		display: block;
+		height: 100%;
+		background: var(--profile-texture-tint);
+		opacity: 0.18;
+	}
+	.profile-identity h2 {
+		margin-top: 12px;
+		font-size: 26px;
+		line-height: 1.15;
+		letter-spacing: -0.02em;
+	}
+	.preview-bio,
+	.profile-preview .profile-links {
+		margin: 14px 18px 0;
+	}
+	.preview-bio {
+		white-space: pre-wrap;
+		font-size: 16px;
 	}
 	.onboarding-crafts > legend,
 	.onboarding-crafts > .crafts-helper {

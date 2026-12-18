@@ -15,6 +15,7 @@ import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/profile/models/profile.dart';
 import 'package:craftsky_app/profile/models/profile_customisation.dart';
 import 'package:craftsky_app/profile/models/profile_image_failure.dart';
+import 'package:craftsky_app/profile/models/profile_link.dart';
 import 'package:craftsky_app/profile/pages/edit_profile_dialog.dart';
 import 'package:craftsky_app/profile/providers/profile_image_picker_provider.dart';
 import 'package:craftsky_app/profile/providers/profile_repository_provider.dart';
@@ -861,6 +862,46 @@ void main() {
         find.widgetWithText(ChunkyButton, 'Save'),
       );
       expect(updated.onPressed, isNotNull);
+    });
+
+    testWidgets('sync previews Bluesky and preserves independent edits', (
+      tester,
+    ) async {
+      final source = _seedProfile.copyWith(
+        displayName: 'Blue Maker',
+        pronouns: 'she/her',
+        description: 'Bluesky bio',
+        links: const [
+          ProfileLink(url: 'https://example.com/', title: 'Blue shop'),
+        ],
+      );
+      final profile = _seedProfile.copyWith(
+        syncBluesky: false,
+        blueskyCid: 'source',
+        blueskyPreview: source,
+      );
+      final repo = FakeProfileRepository(onFetchMe: () async => profile);
+      await _pumpEditDialog(tester, repo: repo);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Test User'),
+        'My draft',
+      );
+      await tester.pumpAndSettle();
+      final toggle = find.text('Keep in sync with Bluesky');
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text('Blue Maker'), findsOneWidget);
+      expect(find.text('she/her'), findsOneWidget);
+      expect(find.text('Bluesky bio'), findsOneWidget);
+      expect(find.text('Blue shop'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'My draft'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'they/them'), findsOneWidget);
+      expect(find.text('Blue shop'), findsNothing);
+      expect(repo.updateOperationKeys, isEmpty);
     });
 
     testWidgets('saving sends the full current form state', (tester) async {

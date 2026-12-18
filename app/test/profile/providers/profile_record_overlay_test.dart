@@ -3,6 +3,7 @@ import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/business/models/business_profile.dart';
 import 'package:craftsky_app/business/providers/business_record_overlay.dart';
 import 'package:craftsky_app/profile/models/profile.dart';
+import 'package:craftsky_app/profile/models/profile_link.dart';
 import 'package:craftsky_app/profile/providers/profile_record_overlay.dart';
 import 'package:craftsky_app/profile/providers/user_profile_provider.dart';
 import 'package:craftsky_app/shared/mutations/pds_record_operation_controller.dart';
@@ -11,6 +12,39 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a stale read cannot undo a saved sync change or cleared pronouns', () {
+    final previous = Profile(
+      did: 'did:plc:owner',
+      handle: 'maker.test',
+      syncBluesky: true,
+      displayName: 'Blue Maker',
+      pronouns: 'they/them',
+      description: 'Old bio',
+      crafts: const ['sewing'],
+      links: const [ProfileLink(url: 'https://old.example/')],
+      followerCount: 42,
+    );
+    final saved = Profile(
+      did: 'did:plc:owner',
+      handle: 'maker.test',
+      syncBluesky: false,
+      displayName: 'New maker',
+      description: 'Updated bio',
+      crafts: const ['sewing'],
+      links: const [ProfileLink(url: 'https://new.example/')],
+    );
+    final update = AcceptedPersonalProfile(saved);
+    final visible = update.applyTo(previous);
+    expect(visible.mirrorsBluesky, isFalse);
+    expect(visible.displayName, 'New maker');
+    expect(visible.description, 'Updated bio');
+    expect(visible.pronouns, isNull);
+    expect(visible.links.single.url, 'https://new.example/');
+    expect(visible.followerCount, 42);
+    expect(update.agrees(personalProfileProjection(previous)), isFalse);
+    expect(update.agrees(personalProfileProjection(visible)), isTrue);
+  });
+
   test('personal profile overlay waits for both fixed projections', () {
     final controller = PdsRecordOperationController(schedule: (_, _) {});
     final container = ProviderContainer(

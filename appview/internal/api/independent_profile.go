@@ -37,17 +37,6 @@ func buildSeparateProfile(current []pdscommands.AuthoritativeRecord, req Profile
 		for _, key := range []string{"displayName", "description", "avatar", "banner", "links", "pronouns"} {
 			delete(local, key)
 		}
-		if req.Pronouns != nil && *req.Pronouns != "" {
-			var source map[string]any
-			if len(current[0].Record) > 0 {
-				if err := recordjson.Unmarshal(current[0].Record, &source); err != nil {
-					return nil, err
-				}
-			}
-			if source["pronouns"] != *req.Pronouns {
-				local["pronouns"] = *req.Pronouns
-			}
-		}
 	} else {
 		if previous != false && req.BlueskyCID != "" {
 			if current[0].CID.String() != req.BlueskyCID {

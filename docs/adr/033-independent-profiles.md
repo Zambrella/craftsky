@@ -10,7 +10,8 @@ Extend social.craftsky.actor.profile/self with optional syncBluesky, displayName
 description, pronouns, avatar, banner and ordered links. Keep the existing crafts
 and preserve unknown fields. Missing syncBluesky retains legacy Bluesky display.
 An explicit false selects only CraftSky values, even when empty. True selects
-Bluesky values at read time, with an optional CraftSky pronoun override.
+Bluesky values at read time, including pronouns. A local override would
+prevent later Bluesky edits or removals from reaching CraftSky.
 The DID, handle and guest visibility policy remain shared.
 
 Amend ADR 022 for independent profiles. Store ordered link values inline,

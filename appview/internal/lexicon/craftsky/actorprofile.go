@@ -26,7 +26,7 @@ type ActorProfile struct {
 	Links       []*ActorProfile_Link `json:"links,omitempty" cborgen:"links,omitempty"`
 	// pronouns: Free-form pronouns text.
 	Pronouns *string `json:"pronouns,omitempty" cborgen:"pronouns,omitempty"`
-	// syncBluesky: Mirror the Bluesky profile, allowing a local pronoun override. False selects only this record.
+	// syncBluesky: Mirror the Bluesky profile, including pronouns. False selects only this record.
 	SyncBluesky *bool `json:"syncBluesky,omitempty" cborgen:"syncBluesky,omitempty"`
 }
 

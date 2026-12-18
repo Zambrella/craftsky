@@ -21,7 +21,7 @@
           },
           "syncBluesky": {
             "type": "boolean",
-            "description": "Mirror the Bluesky profile, allowing a local pronoun override. False selects only this record."
+            "description": "Mirror the Bluesky profile, including pronouns. False selects only this record."
           },
           "displayName": {
             "type": "string",
