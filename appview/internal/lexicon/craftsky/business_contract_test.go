@@ -129,8 +129,11 @@ func TestBusinessLexiconContract(t *testing.T) {
 		t.Fatal("actor profile must keep every field optional")
 	}
 	actorProperties := object(t, actorRecord, "properties")
-	if got := sortedKeys(actorProperties); !reflect.DeepEqual(got, []string{"crafts"}) {
-		t.Fatalf("actor profile properties = %v, want [crafts]", got)
+	wantActorProperties := []string{
+		"avatar", "banner", "crafts", "description", "displayName", "links", "pronouns", "syncBluesky",
+	}
+	if got := sortedKeys(actorProperties); !reflect.DeepEqual(got, wantActorProperties) {
+		t.Fatalf("actor profile properties = %v, want %v", got, wantActorProperties)
 	}
 	crafts := object(t, actorProperties, "crafts")
 	craftItems := object(t, crafts, "items")
