@@ -76,7 +76,6 @@ class _SignInPageState extends ConsumerState<SignInPage> {
         ),
       ),
       body: FormActionLayout(
-        keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
         label: l10n.signInContinueAction,
         actionKey: const Key('sign-in-continue'),
         onPressed: canAddAccount && !busy ? _submit : null,
