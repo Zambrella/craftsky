@@ -111,6 +111,7 @@ void main() {
   testWidgets(
     'tapping Continue dispatches AuthController.signIn with text',
     (tester) async {
+      addTearDown(tester.view.resetViewInsets);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -128,7 +129,15 @@ void main() {
         find.byType(BrandTextField),
         '  @alice.bsky.social ',
       );
-      await tester.tap(find.widgetWithText(ChunkyButton, 'Continue'));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      final continueButton = find.widgetWithText(ChunkyButton, 'Continue');
+      final keyboardTop =
+          (tester.view.physicalSize.height - tester.view.viewInsets.bottom) /
+          tester.view.devicePixelRatio;
+      expect(tester.getRect(continueButton).bottom, lessThan(keyboardTop));
+      expect(continueButton.hitTestable(), findsOneWidget);
+      await tester.tap(continueButton);
       await tester.pump();
 
       final fake = tester.container().read(
