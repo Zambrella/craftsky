@@ -4,6 +4,10 @@ const choices = Object.entries(labels)
 	.sort((a, b) => a[1].localeCompare(b[1]))
 	.map(([tag, name]) => ({ tag, name, searchName: name.toLowerCase() }));
 
+export function composerLanguages(tags: unknown): string[] {
+	return Array.isArray(tags) && tags.length ? [...tags] : ['en'];
+}
+
 /** Keep the picker aligned with Flutter's v1 language catalogue. */
 export const languageName = (tag: string): string =>
 	(labels as Record<string, string>)[tag] || tag;

@@ -96,6 +96,7 @@
 		type TextEditRange
 	} from '#lib/project-links.ts';
 	import { postAddress } from '../social/model';
+	import { composerLanguages } from './languages';
 	import LanguagePicker from './LanguagePicker.svelte';
 	import ComposerTarget from './ComposerTarget.svelte';
 	import SchedulePicker from './SchedulePicker.svelte';
@@ -604,7 +605,7 @@
 					throw new UserFacingError(
 						'This draft was not found for your account.'
 					);
-				next = value;
+				next = { ...value, langs: composerLanguages(value.langs) };
 			} else if (scheduled) {
 				const item = await ownedApi.schedules.get(scheduled);
 				if (seq !== generation || destroyed) return;
@@ -626,9 +627,7 @@
 					...next,
 					kind: payload.kind === 'project' ? 'project' : 'standard',
 					text: str(payload.text),
-					langs: Array.isArray(payload.langs)
-						? (payload.langs as string[])
-						: ['en'],
+					langs: composerLanguages(payload.langs),
 					sponsored: payload.sponsored === true,
 					crafts: Array.isArray(payload.crafts)
 						? payload.crafts.map(record)
@@ -720,9 +719,7 @@
 						: undefined,
 					reply: seed.post.reply ?? undefined,
 					quote: seed.post.quote ?? undefined,
-					langs: Array.isArray(value.langs)
-						? (value.langs as string[])
-						: ['en'],
+					langs: composerLanguages(value.langs),
 					kind: value.project ? 'project' : 'standard',
 					project: value.project ? record(value.project) : undefined,
 					edit: seed

@@ -854,3 +854,11 @@ func TestListPosts_HandleResolutionFails_502(t *testing.T) {
 		t.Errorf("expected identity_unavailable in body, got: %s", body)
 	}
 }
+
+func TestUntaggedPostDisplaysEnglishWithoutChangingIndexedTags(t *testing.T) {
+	row := &api.PostRow{DID: "did:plc:alice", Langs: []string{}}
+	response := api.BuildPostResponse(row, "alice.example")
+	if !slices.Equal(response.Langs, []string{"en"}) || len(row.Langs) != 0 {
+		t.Fatalf("display tags = %v, indexed tags = %v", response.Langs, row.Langs)
+	}
+}

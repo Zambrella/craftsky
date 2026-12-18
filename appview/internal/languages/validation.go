@@ -10,6 +10,15 @@ import (
 var ErrInvalidPreferences = errors.New("invalid language preferences")
 var ErrInvalidPostTags = errors.New("invalid post language tags")
 
+// PostTagsOrEnglish defaults CraftSky writes and display values to English.
+// The feed predicate applies the same fallback to untagged indexed records.
+func PostTagsOrEnglish(tags []string) []string {
+	if len(tags) == 0 {
+		return []string{"en"}
+	}
+	return tags
+}
+
 func ValidatePostTags(tags []string) error {
 	if len(tags) > 3 {
 		return fmt.Errorf("%w: exceeds three entries", ErrInvalidPostTags)

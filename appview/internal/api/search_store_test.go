@@ -293,11 +293,11 @@ func TestSearchStore_ProjectBrowseAppliesLanguageVisibilityBeforePagination(t *t
 	if err != nil {
 		t.Fatalf("second page: %v", err)
 	}
-	if got, want := searchURIs(second), []string{ownFrench}; !slices.Equal(got, want) || next != "" {
+	if got, want := searchURIs(second), []string{untagged, ownFrench}; !slices.Equal(got, want) || next != "" {
 		t.Fatalf("second page = %v cursor=%q, want %v and terminal", got, next, want)
 	}
-	if slices.Contains(searchURIs(first), french) || slices.Contains(searchURIs(first), untagged) {
-		t.Fatal("project browse leaked mismatched or untagged content")
+	if slices.Contains(searchURIs(first), french) {
+		t.Fatal("project browse leaked mismatched content")
 	}
 }
 
@@ -345,11 +345,11 @@ func TestSearchStore_PostSearchAppliesLanguageVisibilityBeforePagination(t *test
 	if err != nil {
 		t.Fatalf("second page: %v", err)
 	}
-	if got, want := searchURIs(second), []string{ownFrench}; !slices.Equal(got, want) || next != "" {
+	if got, want := searchURIs(second), []string{untagged, ownFrench}; !slices.Equal(got, want) || next != "" {
 		t.Fatalf("second page = %v cursor=%q, want %v and terminal", got, next, want)
 	}
-	if slices.Contains(searchURIs(first), french) || slices.Contains(searchURIs(first), untagged) {
-		t.Fatal("post search leaked mismatched or untagged content")
+	if slices.Contains(searchURIs(first), french) {
+		t.Fatal("post search leaked mismatched content")
 	}
 }
 
@@ -462,7 +462,7 @@ func TestSearchStore_HashtagPostsApplyLanguageVisibilityBeforePagination(t *test
 	if err != nil {
 		t.Fatalf("second page: %v", err)
 	}
-	if got, want := searchURIs(second), []string{ownFrench}; !slices.Equal(got, want) || next != "" {
+	if got, want := searchURIs(second), []string{untagged, ownFrench}; !slices.Equal(got, want) || next != "" {
 		t.Fatalf("second page = %v cursor=%q, want %v and terminal", got, next, want)
 	}
 }

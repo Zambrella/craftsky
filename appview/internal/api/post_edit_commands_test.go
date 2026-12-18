@@ -167,8 +167,8 @@ func TestEditPostNoOpPreservesEditTime(t *testing.T) {
 func TestEditPostPresenceChanges(t *testing.T) {
 	for _, tc := range []struct{ name, changes, field, want string }{
 		{"sponsorship false", `{"sponsored":false}`, "sponsored", `false`},
-		{"empty languages", `{"langs":[]}`, "langs", `[]`},
-		{"remove languages", `{"langs":null}`, "langs", ``},
+		{"empty languages", `{"langs":[]}`, "langs", `["en"]`},
+		{"remove languages", `{"langs":null}`, "langs", `["en"]`},
 		{"caption only", `{"text":"after"}`, "crafts", `[{"craftType":"social.craftsky.feed.defs#sewing","future":true}]`},
 		{"remove crafts", `{"crafts":null}`, "crafts", ``},
 		{"replace crafts", `{"crafts":[{"craftType":"social.craftsky.feed.defs#knitting"},{"craftType":"social.craftsky.feed.defs#sewing"}]}`, "crafts", `[{"craftType":"social.craftsky.feed.defs#knitting"},{"craftType":"social.craftsky.feed.defs#sewing","future":true}]`},
@@ -941,5 +941,13 @@ func TestEditPostPromotesCrossStitchOnlyOnExplicitCraftChange(t *testing.T) {
 	_, response = servePostEdit(t, annotated, `{"project":{"common":{"craftType":"social.craftsky.feed.defs#crossStitch","additionalCrafts":[{"existingIndex":1}]}}}`)
 	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), `"project.common.additionalCrafts"`) {
 		t.Fatalf("annotated duplicate must be resolved first: %d %s", response.Code, response.Body.String())
+	}
+}
+
+func TestEditUntaggedPostAddsEnglishOnWrite(t *testing.T) {
+	commands, response := servePostEdit(t, `{"$type":"social.craftsky.feed.post","text":"before","sponsored":false,"createdAt":"2026-01-01T12:00:00Z"}`, `{"text":"after"}`)
+	var record struct{ Langs []string }
+	if response.Code != 200 || json.Unmarshal(commands.desired, &record) != nil || len(record.Langs) != 1 || record.Langs[0] != "en" {
+		t.Fatalf("status=%d desired=%s", response.Code, commands.desired)
 	}
 }

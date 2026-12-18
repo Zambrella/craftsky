@@ -460,8 +460,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       _sponsored = edit.seed.editable['sponsored']! as bool;
       final languages = (edit.seed.editable['langs'] as List? ?? const [])
           .cast<String>();
-      _languages = PostLanguageSelection.forPublishedEdit(languages);
-      _initialLanguages = List.of(languages);
+      _languages = PostLanguageSelection.fromValues(languages);
       _publishedImages = hydratePublishedPostImages(edit.seed);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -475,10 +474,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       _bodyText = draftContent.body;
       _initialBodyText = draftContent.body;
       _bodyController.text = draftContent.body;
-      if (draftContent.languages.isNotEmpty) {
-        _languages = PostLanguageSelection.fromValues(draftContent.languages);
-        _initialLanguages = List.of(draftContent.languages);
-      }
+      _languages = PostLanguageSelection.fromValues(draftContent.languages);
       _sponsored = draftContent.sponsored;
       _blueskyCaption = _initialBlueskyCaption = draftContent.blueskyCaption;
       if (_blueskyCaption != null) _blueskyCaptionOwner = widget.draftOwner;
@@ -522,9 +518,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       _bodyController.text = _bodyText;
       final langs = (scheduled.payload['langs'] as List<dynamic>? ?? const [])
           .cast<String>();
-      if (langs.isNotEmpty) {
-        _languages = PostLanguageSelection.fromValues(langs);
-      }
+      _languages = PostLanguageSelection.fromValues(langs);
       _sponsored = scheduled.payload['sponsored'] == true;
       if (scheduled.status == ScheduledPostStatus.needsAttention) {
         _scheduleChoice = ScheduleChoice.now;
