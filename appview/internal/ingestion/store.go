@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -18,9 +19,11 @@ import (
 
 	"social.craftsky/appview/internal/guestvisibility"
 	"social.craftsky/appview/internal/guestvisibilitydb"
+	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/postfence"
 	"social.craftsky/appview/internal/postpublication"
+	"social.craftsky/appview/internal/recordjson"
 	"social.craftsky/appview/internal/sourcevalidation"
 	"social.craftsky/appview/internal/tap"
 )
@@ -35,6 +38,8 @@ type Store struct {
 	pool           *pgxpool.Pool
 	now            func() time.Time
 	lifecycleAware bool
+	trackWrites    bool
+	writeObserver  *observability.Observer
 }
 
 func NewStore(pool *pgxpool.Pool, now func() time.Time) (*Store, error) {
@@ -48,6 +53,7 @@ func NewStore(pool *pgxpool.Pool, now func() time.Time) (*Store, error) {
 }
 
 type SourceRecord struct {
+	Historical bool // Origin-aware projection of backfill or snapshot data.
 	// ProjectionKind is populated only while executing a claimed projection job.
 	ProjectionKind             string
 	URI                        syntax.ATURI
@@ -124,10 +130,18 @@ func selectSourceVersion(current *sourceVersion, incoming sourceVersion) sourceV
 		return sourceVersionStale
 	}
 	if current.action == incoming.action && nullableStringsEqual(current.cid, incoming.cid) &&
-		bytes.Equal(current.record, incoming.record) {
+		sameRecord(current.record, incoming.record) {
 		return sourceVersionDuplicate
 	}
 	return sourceVersionConflict
+}
+
+func sameRecord(a, b []byte) bool {
+	if bytes.Equal(a, b) {
+		return true
+	}
+	var left, right any
+	return recordjson.Unmarshal(a, &left) == nil && recordjson.Unmarshal(b, &right) == nil && reflect.DeepEqual(left, right)
 }
 
 func nullableStringsEqual(left, right *string) bool {
@@ -174,7 +188,7 @@ func (store *Store) ingestRecordTx(
 	if err != nil {
 		return tap.Outcome{}, err
 	}
-	if event.Collection == "social.craftsky.feed.post" && event.Action == "delete" {
+	if event.Collection == "social.craftsky.feed.post" && (event.Action == "delete" || (store.trackWrites && event.Live && event.Action == "create")) {
 		if err := postfence.LockTx(ctx, tx, event.URI); err != nil {
 			return tap.Outcome{}, err
 		}
@@ -188,6 +202,11 @@ func (store *Store) ingestRecordTx(
 		outcome := tap.Applied()
 		return outcome, insertReceipt(ctx, tx, fingerprint, event.ID, "record", outcome, event.URI, tap.ReasonStaleSource, now)
 	case sourceVersionDuplicate:
+		if store.trackWrites && event.Live && event.Action == "create" {
+			if err := promoteLiveCreate(ctx, tx, event, sourceFingerprint, now); err != nil {
+				return tap.Outcome{}, err
+			}
+		}
 		if err := store.initializeDuplicateGuestVisibility(ctx, tx, event, authority); err != nil {
 			return tap.Outcome{}, err
 		}
@@ -244,7 +263,7 @@ func (store *Store) ingestRecordTx(
 	if state == "permanent_denied" {
 		completedAt = now
 	}
-	if err := installSourceProjectionTx(
+	if err := store.installSourceProjectionTx(
 		ctx, tx, event, sourceFingerprint, orderingStatus, disposition,
 		projectionGeneration, nil, state, dependencyKind,
 		dependencyKey, completedAt, outcome.Reason, now,
@@ -290,18 +309,29 @@ func (store *Store) initializeDuplicateGuestVisibility(ctx context.Context, tx p
 }
 
 func lockSourceVersionTx(ctx context.Context, tx pgx.Tx, event tap.Event) (sourceVersionDecision, error) {
+	// FOR UPDATE cannot lock a first insertion. Serialize that gap across
+	// the stream and the request path as well.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 413))", event.URI.String()); err != nil {
+		return 0, err
+	}
 	var current sourceVersion
+	var live bool
 	err := tx.QueryRow(ctx, `
-		SELECT revision,cid,action,record
+		SELECT revision,cid,action,record,live
 		FROM tap_source_records
 		WHERE uri=$1
 		FOR UPDATE
-	`, event.URI).Scan(&current.revision, &current.cid, &current.action, &current.record)
+	`, event.URI).Scan(&current.revision, &current.cid, &current.action, &current.record, &live)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return selectSourceVersion(nil, sourceVersion{revision: event.Rev}), nil
 	}
 	if err != nil {
 		return 0, fmt.Errorf("read current Tap source: %w", err)
+	}
+	// A snapshot proves presence, but cannot distinguish create from update.
+	// Preserve strict action matching for two live events and for receipt evidence.
+	if (!live || !event.Live) && current.action != "delete" && event.Action != "delete" {
+		current.action = event.Action
 	}
 	var incomingCID *string
 	if event.CID != "" {
@@ -316,7 +346,7 @@ func lockSourceVersionTx(ctx context.Context, tx pgx.Tx, event tap.Event) (sourc
 	}), nil
 }
 
-func installSourceProjectionTx(
+func (store *Store) installSourceProjectionTx(
 	ctx context.Context,
 	tx pgx.Tx,
 	event tap.Event,
@@ -332,6 +362,15 @@ func installSourceProjectionTx(
 	reason tap.ReasonCode,
 	now time.Time,
 ) error {
+	var deliveryID any
+	if event.ID != 0 {
+		deliveryID = event.ID
+	}
+	if store.trackWrites {
+		if err := tx.QueryRow(ctx, "SELECT nextval('pds_source_token')").Scan(&event.ID); err != nil {
+			return err
+		}
+	}
 	validation := sourcevalidation.Validate(event)
 	publication, err := preparePostPublicationTx(ctx, tx, event, validation, orderingStatus, disposition)
 	if err != nil {
@@ -384,6 +423,11 @@ func installSourceProjectionTx(
 		validation.StructuralStatus, validation.SemanticStatus, nullableString(validation.Reason), now); err != nil {
 		return fmt.Errorf("upsert Tap source: %w", err)
 	}
+	if store.trackWrites {
+		if _, err := tx.Exec(ctx, "UPDATE tap_source_records SET delivery_event_id=$2 WHERE uri=$1", event.URI, deliveryID); err != nil {
+			return err
+		}
+	}
 	if err := postpublication.Persist(ctx, tx, event.URI, event.DID, publication); err != nil {
 		return err
 	}
@@ -411,7 +455,7 @@ func installSourceProjectionTx(
 		dependencyKind, dependencyKey, now, nullableString(string(reason)), completedAt); err != nil {
 		return fmt.Errorf("upsert Tap projection job: %w", err)
 	}
-	return resetPostNotificationJob(ctx, tx, event.URI, event.Collection)
+	return resetNotificationJobs(ctx, tx, event.URI, event.Collection)
 }
 
 func markSourceConflictTx(ctx context.Context, tx pgx.Tx, event tap.Event, fingerprint [32]byte, now time.Time) (tap.Outcome, error) {
@@ -430,17 +474,20 @@ func markSourceConflictTx(ctx context.Context, tx pgx.Tx, event tap.Event, finge
 	if sourceResult.RowsAffected() != 1 {
 		return tap.Outcome{}, errors.New("mark uncertain Tap source: source row missing")
 	}
-	jobResult, err := tx.Exec(ctx, `
+	// Block the serving job and any auxiliary notification jobs together.
+	var servingBlocked bool
+	err = tx.QueryRow(ctx, `WITH blocked AS (
 		UPDATE tap_projection_jobs
 		SET state='blocked',dependency_kind='repository_did',dependency_key=$2,
 		    lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
 		    last_reason_code=$3,completed_at=NULL,updated_at=$4
-		WHERE source_uri=$1
-	`, event.URI, event.DID, tap.ReasonSourceOrderUncertain, now)
+		WHERE source_uri=$1 RETURNING projection_kind)
+SELECT EXISTS(SELECT FROM blocked WHERE projection_kind=$5)
+	`, event.URI, event.DID, tap.ReasonSourceOrderUncertain, now, projectionKind(event.Collection)).Scan(&servingBlocked)
 	if err != nil {
 		return tap.Outcome{}, fmt.Errorf("block uncertain Tap projection: %w", err)
 	}
-	if jobResult.RowsAffected() != 1 {
+	if !servingBlocked {
 		return tap.Outcome{}, errors.New("block uncertain Tap projection: projection job missing")
 	}
 	if err := enqueueRepositoryJob(ctx, tx, event.DID, string(RepositoryJobPDSReconcile), now); err != nil {
@@ -450,7 +497,13 @@ func markSourceConflictTx(ctx context.Context, tx pgx.Tx, event tap.Event, finge
 }
 
 func validateRecordEvent(event tap.Event) error {
-	if event.ID == 0 || event.URI == "" || event.DID == "" || event.Collection == "" ||
+	if event.ID == 0 {
+		return errors.New("missing Tap delivery ID")
+	}
+	return validateRecordSource(event)
+}
+func validateRecordSource(event tap.Event) error {
+	if event.URI == "" || event.DID == "" || event.Collection == "" ||
 		event.Rkey == "" {
 		return errors.New("invalid Tap record envelope")
 	}
@@ -543,6 +596,10 @@ func projectionKind(collection syntax.NSID) string {
 }
 
 func insertReceipt(ctx context.Context, tx pgx.Tx, fingerprint [32]byte, eventID uint64, eventType string, outcome tap.Outcome, sourceURI syntax.ATURI, reason tap.ReasonCode, now time.Time) error {
+	// A local observation has no Tap delivery.
+	if eventID == 0 || fingerprint == ([32]byte{}) {
+		return nil
+	}
 	_, err := insertReceiptIfNew(ctx, tx, fingerprint, eventID, eventType, outcome, sourceURI, reason, now)
 	return err
 }
@@ -626,12 +683,14 @@ func (store *Store) ClaimProjectionJobs(ctx context.Context, request ProjectionC
 	// Notification jobs also retry once a minute: a dependency may commit
 	// between the readiness check and registering the blocked job, before its
 	// wake query can see that job. The timer closes that missed-wake window.
+	groupGuard := store.compoundProjectionGuard("tap_projection_jobs.source_uri", "NULL")
 	rows, err := store.pool.Query(ctx, `
 		WITH candidates AS (
 			SELECT id FROM tap_projection_jobs
 			WHERE next_attempt_at <= $1
 			  AND (state='pending' OR (state='processing' AND lease_expires_at <= $1)
 			       OR (state='blocked' AND projection_kind='post_notifications'))
+			  `+groupGuard+`
 			ORDER BY next_attempt_at,id
 			LIMIT $2
 			FOR UPDATE SKIP LOCKED
@@ -676,138 +735,11 @@ func (store *Store) project(ctx context.Context, claim ProjectionClaim, projecto
 		return errors.New("tap projection retry delay must be positive")
 	}
 	now := store.now().UTC().Truncate(time.Microsecond)
+	ctx, settle := observability.BeginWriteSignals(ctx)
 	err := pgx.BeginFunc(ctx, store.pool, func(tx pgx.Tx) error {
-		var fencedActor syntax.DID
-		if store.lifecycleAware {
-			fencedActor = claim.SourceURI.Authority().DID()
-			if fencedActor == "" {
-				return errors.New("tap projection source URI has no DID authority")
-			}
-			// The actor fence must precede the source/job row locks below.
-			// Profile lifecycle transitions take the exclusive owner fence
-			// before updating this same source row; reversing that order would
-			// create a row-lock/advisory-lock deadlock.
-			if _, err := ownerlifecycle.LockOwnerStatesTx(ctx, tx, []syntax.DID{fencedActor}); err != nil {
-				return fmt.Errorf("lock Tap projection actor lifecycle: %w", err)
-			}
-		}
-		if claim.SourceURI.Collection() == "social.craftsky.feed.post" {
-			if err := postfence.LockTx(ctx, tx, claim.SourceURI); err != nil {
-				return err
-			}
-		}
-		source, err := sourceTx(ctx, tx, claim.SourceURI)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && source.SourceEventID != claim.SourceEventID) {
-			return ErrProjectionLeaseLost
-		}
-		if err != nil {
-			return fmt.Errorf("lock Tap projection source: %w", err)
-		}
-		if store.lifecycleAware && source.DID != fencedActor {
-			return errors.New("tap projection source DID does not match URI authority")
-		}
-		var state string
-		var token uuid.UUID
-		var expires time.Time
-		var sourceEventID int64
-		if err := tx.QueryRow(ctx, `
-			SELECT state,lease_token,lease_expires_at,source_event_id
-			FROM tap_projection_jobs WHERE id=$1 FOR UPDATE
-		`, claim.ID).Scan(&state, &token, &expires, &sourceEventID); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrProjectionLeaseLost
-			}
-			return fmt.Errorf("lock Tap projection job: %w", err)
-		}
-		if state != "processing" || token != claim.LeaseToken || !expires.After(now) || sourceEventID != int64(claim.SourceEventID) {
-			return ErrProjectionLeaseLost
-		}
-		outcome, eligibleErr := store.projectionEligibility(ctx, tx, source, now)
-		if eligibleErr != nil {
-			return eligibleErr
-		}
-		if outcome.Kind == "" {
-			source.ProjectionKind = claim.ProjectionKind
-			outcome, err = projector(ctx, tx, source)
-		} else {
-			err = nil
-		}
-		if err != nil || outcome.Kind == tap.OutcomeRetryable {
-			if err != nil {
-				return err
-			}
-			return errors.New("projector returned retryable outcome")
-		}
-		switch outcome.Kind {
-		case tap.OutcomeApplied:
-			result, err := tx.Exec(ctx, `
-				UPDATE tap_projection_jobs
-				SET state='complete',lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
-				    dependency_kind=NULL,dependency_key=NULL,last_reason_code=NULL,
-				    completed_at=$3,updated_at=$3
-				WHERE id=$1 AND lease_token=$2 AND source_event_id=$4
-			`, claim.ID, claim.LeaseToken, now, claim.SourceEventID)
-			if err != nil {
-				return fmt.Errorf("complete Tap projection: %w", err)
-			}
-			if result.RowsAffected() != 1 {
-				return ErrProjectionLeaseLost
-			}
-			if source.Action != "delete" && claim.ProjectionKind != PostNotificationsProjection {
-				switch source.Collection {
-				case "social.craftsky.actor.profile":
-					if err := wakeDependencyTx(ctx, tx, tap.Dependency{Kind: "member_did", Key: source.DID.String()}, now); err != nil {
-						return err
-					}
-				case "social.craftsky.feed.post":
-					if err := wakeDependencyTx(ctx, tx, tap.Dependency{Kind: "subject_uri", Key: source.URI.String()}, now); err != nil {
-						return err
-					}
-				}
-			}
-		case tap.OutcomeBlocked:
-			if outcome.Dependency.Kind == "" || outcome.Dependency.Key == "" {
-				return errors.New("blocked projection omitted dependency")
-			}
-			result, err := tx.Exec(ctx, `
-				UPDATE tap_projection_jobs
-				SET state='blocked',dependency_kind=$3,dependency_key=$4,
-				    lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
-				    next_attempt_at=CASE WHEN projection_kind='post_notifications'
-				        THEN $6::timestamptz + interval '1 minute' ELSE next_attempt_at END,
-				    last_reason_code=$5,updated_at=$6
-				WHERE id=$1 AND lease_token=$2
-			`, claim.ID, claim.LeaseToken, outcome.Dependency.Kind, outcome.Dependency.Key, outcome.Reason, now)
-			if err != nil {
-				return fmt.Errorf("block Tap projection: %w", err)
-			}
-			if result.RowsAffected() != 1 {
-				return ErrProjectionLeaseLost
-			}
-		case tap.OutcomePermanentInvalid:
-			if validQuarantineReason(outcome.Reason) {
-				if err := quarantineSourceTx(ctx, tx, source, outcome.Reason, now); err != nil {
-					return err
-				}
-			}
-			result, err := tx.Exec(ctx, `
-				UPDATE tap_projection_jobs
-				SET state='permanent_denied',dependency_kind=NULL,dependency_key=NULL,
-				    lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
-				    last_reason_code=$3,completed_at=$4,updated_at=$4
-				WHERE id=$1 AND lease_token=$2
-			`, claim.ID, claim.LeaseToken, outcome.Reason, now)
-			if err != nil {
-				return fmt.Errorf("deny Tap projection: %w", err)
-			}
-			if result.RowsAffected() != 1 {
-				return ErrProjectionLeaseLost
-			}
-		default:
-			return errors.New("projector returned invalid outcome")
-		}
-		return nil
+		return store.projectTx(ctx, tx, claim, projector, now, uuid.Nil)
 	})
+	settle(err == nil)
 	if err == nil || errors.Is(err, ErrProjectionLeaseLost) {
 		return err
 	}
@@ -1013,4 +945,159 @@ func nullableString(value string) any {
 		return nil
 	}
 	return value
+}
+
+func (store *Store) projectTx(ctx context.Context, tx pgx.Tx, claim ProjectionClaim, projector Projector, now time.Time, command uuid.UUID) error {
+	var fencedActor syntax.DID
+	if store.lifecycleAware {
+		fencedActor = claim.SourceURI.Authority().DID()
+		if fencedActor == "" {
+			return errors.New("tap projection source URI has no DID authority")
+		}
+		// The actor fence must precede the source/job row locks below.
+		// Profile lifecycle transitions take the exclusive owner fence
+		// before updating this same source row; reversing that order would
+		// create a row-lock/advisory-lock deadlock.
+		if _, err := ownerlifecycle.LockOwnerStatesTx(ctx, tx, []syntax.DID{fencedActor}); err != nil {
+			return fmt.Errorf("lock Tap projection actor lifecycle: %w", err)
+		}
+	}
+	if claim.SourceURI.Collection() == "social.craftsky.feed.post" {
+		if err := postfence.LockTx(ctx, tx, claim.SourceURI); err != nil {
+			return err
+		}
+	}
+	source, err := sourceTx(ctx, tx, claim.SourceURI)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && source.SourceEventID != claim.SourceEventID) {
+		return ErrProjectionLeaseLost
+	}
+	if err != nil {
+		return fmt.Errorf("lock Tap projection source: %w", err)
+	}
+	if store.lifecycleAware && source.DID != fencedActor {
+		return errors.New("tap projection source DID does not match URI authority")
+	}
+	var state string
+	var token uuid.UUID
+	var expires time.Time
+	var sourceEventID int64
+	if err := tx.QueryRow(ctx, `
+			SELECT state,lease_token,lease_expires_at,source_event_id
+			FROM tap_projection_jobs WHERE id=$1 FOR UPDATE
+		`, claim.ID).Scan(&state, &token, &expires, &sourceEventID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrProjectionLeaseLost
+		}
+		return fmt.Errorf("lock Tap projection job: %w", err)
+	}
+	if state != "processing" || token != claim.LeaseToken || !expires.After(now) || sourceEventID != int64(claim.SourceEventID) {
+		return ErrProjectionLeaseLost
+	}
+	if store.trackWrites {
+		// A lease may predate the dispatch. Recheck under the source and job locks.
+		var allowed bool
+		if err := tx.QueryRow(ctx, `SELECT true `+store.compoundProjectionGuard("$1", "$2::uuid"), claim.SourceURI, command).Scan(&allowed); err != nil {
+			return err
+		}
+		if !allowed {
+			return ErrProjectionLeaseLost
+		}
+	}
+	outcome, eligibleErr := store.projectionEligibility(ctx, tx, source, now)
+	if eligibleErr != nil {
+		return eligibleErr
+	}
+	if outcome.Kind == "" {
+		source.Historical = store.trackWrites && !source.Live
+		source.ProjectionKind = claim.ProjectionKind
+		outcome, err = projector(ctx, tx, source)
+	} else {
+		err = nil
+	}
+	if err != nil || outcome.Kind == tap.OutcomeRetryable {
+		if err != nil {
+			return err
+		}
+		return errors.New("projector returned retryable outcome")
+	}
+	switch outcome.Kind {
+	case tap.OutcomeApplied:
+		result, err := tx.Exec(ctx, `
+				UPDATE tap_projection_jobs
+				SET state='complete',lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
+				    dependency_kind=NULL,dependency_key=NULL,last_reason_code=NULL,
+				    completed_at=$3,updated_at=$3
+				WHERE id=$1 AND lease_token=$2 AND source_event_id=$4
+			`, claim.ID, claim.LeaseToken, now, claim.SourceEventID)
+		if err != nil {
+			return fmt.Errorf("complete Tap projection: %w", err)
+		}
+		if result.RowsAffected() != 1 {
+			return ErrProjectionLeaseLost
+		}
+		if store.trackWrites && claim.ProjectionKind == projectionKind(source.Collection) {
+			if err := store.closeSupersededTx(ctx, tx, source.URI, now); err != nil {
+				return err
+			}
+		}
+		if source.Action != "delete" && claim.ProjectionKind != PostNotificationsProjection {
+			switch source.Collection {
+			case "social.craftsky.actor.profile":
+				if err := wakeDependencyTx(ctx, tx, tap.Dependency{Kind: "member_did", Key: source.DID.String()}, now); err != nil {
+					return err
+				}
+			case "social.craftsky.feed.post":
+				if err := wakeDependencyTx(ctx, tx, tap.Dependency{Kind: "subject_uri", Key: source.URI.String()}, now); err != nil {
+					return err
+				}
+			}
+		}
+	case tap.OutcomeBlocked:
+		if outcome.Dependency.Kind == "" || outcome.Dependency.Key == "" {
+			return errors.New("blocked projection omitted dependency")
+		}
+		result, err := tx.Exec(ctx, `
+				UPDATE tap_projection_jobs
+				SET state='blocked',dependency_kind=$3,dependency_key=$4,
+				    lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
+				    next_attempt_at=CASE WHEN projection_kind='post_notifications'
+				        THEN $6::timestamptz + interval '1 minute' ELSE next_attempt_at END,
+				    last_reason_code=$5,updated_at=$6
+				WHERE id=$1 AND lease_token=$2
+			`, claim.ID, claim.LeaseToken, outcome.Dependency.Kind, outcome.Dependency.Key, outcome.Reason, now)
+		if err != nil {
+			return fmt.Errorf("block Tap projection: %w", err)
+		}
+		if result.RowsAffected() != 1 {
+			return ErrProjectionLeaseLost
+		}
+	case tap.OutcomePermanentInvalid:
+		if validQuarantineReason(outcome.Reason) {
+			delivery := source.SourceEventID
+			if store.trackWrites {
+				if err := tx.QueryRow(ctx, "SELECT COALESCE(delivery_event_id,0) FROM tap_source_records WHERE uri=$1", source.URI).Scan(&delivery); err != nil {
+					return err
+				}
+			}
+			if err := quarantineSourceTx(ctx, tx, source, delivery, outcome.Reason, now); err != nil {
+				return err
+			}
+		}
+		result, err := tx.Exec(ctx, `
+				UPDATE tap_projection_jobs
+				SET state='permanent_denied',dependency_kind=NULL,dependency_key=NULL,
+				    lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
+				    last_reason_code=$3,completed_at=$4,updated_at=$4
+				WHERE id=$1 AND lease_token=$2
+			`, claim.ID, claim.LeaseToken, outcome.Reason, now)
+		if err != nil {
+			return fmt.Errorf("deny Tap projection: %w", err)
+		}
+		if result.RowsAffected() != 1 {
+			return ErrProjectionLeaseLost
+		}
+	default:
+		return errors.New("projector returned invalid outcome")
+	}
+	return nil
 }

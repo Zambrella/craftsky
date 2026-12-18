@@ -82,7 +82,7 @@ These are package-specific historical limits and questions. Check later evidence
 - [Project craft schema expansion](catalog/2026-11-20-project-craft-schema.md) (implemented, active): Confirm both release-phase candidates with the simplified composer and equivalent browse outcomes.
 - [Bluesky project cross-posting](catalog/2026-12-11-bluesky-project-cross-posting.md) (implemented, active): Verify real provider consent, the rendered Bluesky card, and assistive technology with the approved test identity (MAN-001 and MAN-002).
 - [Advanced search and regular post craft selection](catalog/2026-12-15-advanced-search.md) (partial, active): Verify transport limits, publication paths, installed links and query cost during implementation and release checks. Track precomputed search fields in #477 and engagement counters in #478.
-- [Index CraftSky writes on PDS acceptance](catalog/2026-12-16-pds-write-indexing.md) (proposed, active): Implement the reviewed contract with test-first evidence after approval. Verify release budgets and worker compatibility before cutover.
+- [Index CraftSky writes on PDS acceptance](catalog/2026-12-16-pds-write-indexing.md) (partial, active): Complete the remaining producer, recovery, ordering, privacy and telemetry scenarios in the execution checklist. Verify release budgets and worker compatibility before cutover.
 
 ## account-isolation
 
@@ -240,7 +240,7 @@ These are package-specific historical limits and questions. Check later evidence
 | Change | Implementation | Archive | Other topics | Summary |
 | --- | --- | --- | --- | --- |
 | [Tap-authoritative command and projection lifecycle](catalog/2026-09-17-unified-pds-record-mutations.md) | implemented | archived | ingestion, idempotency | The recorded redesign unifies public record mutations around PDS authority, durable command identity and Tap-derived projections. |
-| [Index CraftSky writes on PDS acceptance](catalog/2026-12-16-pds-write-indexing.md) | proposed | active | ingestion, idempotency | Proposes immediate shared reads for confirmed writes, Tap observation and bounded reconciliation in one release. |
+| [Index CraftSky writes on PDS acceptance](catalog/2026-12-16-pds-write-indexing.md) | partial | active | ingestion, idempotency | Implements part of the path to immediate shared reads for confirmed writes, Tap observation and bounded reconciliation in one release. |
 
 ## navigation
 

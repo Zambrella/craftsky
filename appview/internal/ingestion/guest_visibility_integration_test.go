@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"social.craftsky/appview/internal/index"
 	"social.craftsky/appview/internal/ingestion"
 	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/tap"
@@ -30,6 +31,9 @@ func TestGuestVisibilityInitializesFromNormalDuplicateDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	dispatcher := index.NewTransactionalDispatcher()
+	dispatcher.Register("app.bsky.actor.profile", index.NewBlueskyProfile(pool))
+	ingestion.NewWriteIndex(store, dispatcher.Project)
 	service := newLifecycleIngestionService(t, store, lifecycles, nil, nil)
 	did := syntax.DID("did:plc:duplicate-visibility")
 	lifecycle, err := lifecycles.EnsureOnboardingOwner(ctx, did)
@@ -74,5 +78,25 @@ func TestGuestVisibilityInitializesFromNormalDuplicateDelivery(t *testing.T) {
 	var jobs int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM tap_repository_jobs WHERE did=$1`, did).Scan(&jobs); err != nil || jobs != 0 {
 		t.Fatalf("duplicate enqueued repository repair: count=%d err=%v", jobs, err)
+	}
+
+	// REG-003. A historical or delayed public copy cannot undo a newer opt-out.
+	prior := ev
+	ev.ID++
+	ev.Live = true
+	ev.Rev = "3m234567abc23"
+	ev.CID = "hidden-cid"
+	ev.Record = json.RawMessage(`{"$type":"app.bsky.actor.profile","labels":{"$type":"com.atproto.label.defs#selfLabels","values":[{"val":"!no-unauthenticated"}]}}`)
+	seedRepairSource(t, service, store, dispatcher, ev)
+	for _, live := range []bool{false, true} {
+		prior.ID += 10
+		prior.Live = live
+		if _, err := service.IngestRecord(ctx, prior); err != nil {
+			t.Fatal(err)
+		}
+		var protected bool
+		if err := pool.QueryRow(ctx, "SELECT guest_visibility_hidden AND guest_visibility_revision=$2 FROM bluesky_profiles WHERE did=$1", did, ev.Rev).Scan(&protected); err != nil || !protected {
+			t.Fatalf("opt-out lost after live=%v: %v", live, err)
+		}
 	}
 }

@@ -13,6 +13,7 @@ import (
 
 	"social.craftsky/appview/internal/auth"
 	"social.craftsky/appview/internal/ownerlifecycle"
+	"social.craftsky/appview/internal/recordjson"
 )
 
 type AppendCommandServiceConfig struct {
@@ -130,6 +131,7 @@ func (service *AppendCommandService) Execute(ctx context.Context, request Append
 	}
 	var result CommandResult
 	err = boundary.WithActiveEffects(ctx, expected, func(operationCtx context.Context, client auth.PDSClient) error {
+		operationCtx = context.WithValue(operationCtx, deferredApplication{}, prepared.ID)
 		protocol, ok := client.(PDSProtocol)
 		if !ok {
 			return ErrDispatchUnavailable
@@ -144,7 +146,7 @@ func (service *AppendCommandService) Execute(ctx context.Context, request Append
 	if err != nil {
 		return CommandResult{}, err
 	}
-	return result, nil
+	return service.store.readyResult(ctx, prepared.ID, result)
 }
 
 func (service *AppendCommandService) executeAlreadyFenced(
@@ -180,6 +182,8 @@ func (service *AppendCommandService) executeAlreadyFenced(
 	if prepared.SelectedURI != request.SelectedURI || prepared.SelectedRkey != request.SelectedRkey {
 		return CommandResult{}, ErrIdempotencyConflict
 	}
+	// Scheduled publication reopens this journal entry after both guards exit.
+	ctx = context.WithValue(ctx, deferredApplication{}, prepared.ID)
 	if prepared.State == CommandAccepted || prepared.State == CommandRejected {
 		return service.store.Result(ctx, prepared.ID)
 	}
@@ -313,6 +317,15 @@ func (service *AppendCommandService) executePrepared(
 				}
 				return service.reject(ctx, command.ID, request, ErrIdempotencyConflict)
 			}
+			if service.store.index != nil && command.State != CommandPrepared {
+				observed, observeErr := transport.observeRecord(ctx, request.Owner, command.SelectedURI)
+				expected, cidErr := recordjson.RecordCID(record)
+				actual, bodyErr := recordjson.RecordCID(observed.Record)
+				if observeErr != nil || cidErr != nil || bodyErr != nil || observed.CID != expected || actual != expected || observed.URI != command.SelectedURI {
+					return service.store.UnresolvedResult(ctx, command)
+				}
+				authoritative = observed
+			}
 			return service.acceptRecord(ctx, command, request, authoritative)
 		case !errors.Is(err, auth.ErrRecordNotFound):
 			return CommandResult{}, errors.Join(ErrDispatchUnavailable, err)
@@ -350,7 +363,7 @@ func (service *AppendCommandService) executePrepared(
 			}
 			return CommandResult{}, err
 		}
-		err = transport.ApplyWrites(ctx, request.Owner, head, []DispatchStep{step})
+		receipt, err := service.store.dispatch(ctx, transport, request.Owner, head, []DispatchStep{step})
 		if errors.Is(err, ErrRepositorySwapConflict) {
 			delay, retry := InvalidSwapRetryDelay(attemptNumber, service.jitter)
 			if !retry {
@@ -380,7 +393,11 @@ func (service *AppendCommandService) executePrepared(
 			}
 			return service.resultWithDiagnosticCause(ctx, command.ID, err)
 		}
-		authoritative, err = transport.GetRecord(ctx, request.Owner, command.SelectedURI)
+		if receipt.Commit.Revision != "" {
+			authoritative = AuthoritativeRecord{URI: step.URI, CID: receipt.Records[0].CID, Record: record, CommitCID: receipt.Commit.CID, Revision: receipt.Commit.Revision}
+		} else {
+			authoritative, err = transport.GetRecord(ctx, request.Owner, command.SelectedURI)
+		}
 		if err != nil {
 			if completeErr := service.store.CompleteDispatch(ctx, attempt.ID, DispatchCompletion{Outcome: CommandAmbiguous, RetryAfterSeconds: 1, ErrorClass: "result_read"}); completeErr != nil {
 				return CommandResult{}, completeErr
@@ -401,7 +418,7 @@ func (service *AppendCommandService) executePrepared(
 		if err := service.store.completeDispatchAndCommand(
 			ctx,
 			attempt.ID,
-			DispatchCompletion{Outcome: CommandAccepted, ResultRecords: authoritative.Record},
+			acceptedDispatch(receipt, authoritative.Record),
 			terminal,
 			func(tx pgx.Tx) error {
 				if request.FinalizeAccepted != nil {
@@ -470,12 +487,20 @@ func (service *AppendCommandService) acceptRecord(
 	if err != nil {
 		return CommandResult{}, err
 	}
-	return service.accept(ctx, command.ID, terminal, func(tx pgx.Tx) error {
+	finalize := func(tx pgx.Tx) error {
 		if request.FinalizeAccepted != nil {
 			return request.FinalizeAccepted(ctx, tx, command, record)
 		}
 		return nil
-	})
+	}
+	if record.ObservationRevision != "" {
+		err = service.store.completeAddressedRecovery(ctx, command, record, terminal, false, finalize)
+		if err != nil && !errors.Is(err, ErrIllegalTransition) {
+			return CommandResult{}, err
+		}
+		return service.store.Result(ctx, command.ID)
+	}
+	return service.accept(ctx, command.ID, terminal, finalize)
 }
 
 func (service *AppendCommandService) accept(ctx context.Context, commandID uuid.UUID, terminal TerminalResult, finalize func(pgx.Tx) error) (CommandResult, error) {

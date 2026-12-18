@@ -175,6 +175,72 @@ func TestRepositoryRepairReconcilesNoopWithStaleProjectionGeneration(t *testing.
 	}
 }
 
+func TestRepositoryRepairVerifiedSnapshotHoldsCompoundUpdate(t *testing.T) {
+	pool := testdb.WithMigratedSchema(t)
+	if _, err := pool.Exec(context.Background(), `
+		CREATE TABLE repair_projection_audit(
+			uri TEXT PRIMARY KEY, owner_did TEXT NOT NULL, action TEXT NOT NULL,
+			applications INTEGER NOT NULL DEFAULT 1
+		)
+	`); err != nil {
+		t.Fatalf("create repair projection audit: %v", err)
+	}
+	ctx := context.Background()
+	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
+	store, _, service := repairIntegrationServiceWithClock(t, pool, nil, func() time.Time { return now })
+	dispatcher := repairIntegrationDispatcher(t)
+	writes := ingestion.NewWriteIndex(store, dispatcher.Project)
+	owner := syntax.DID("did:plc:repair-integration")
+
+	profile := repairFixtureRecord(owner, "social.craftsky.actor.profile", "self", "profile-old")
+	seedRepairSource(t, service, store, dispatcher, profile.event(1, "3aaaaaaaaaaa2", "create"))
+	if _, err := pool.Exec(ctx, `INSERT INTO craftsky_profiles(did,record_cid) VALUES($1,$2)`, owner, profile.cid); err != nil {
+		t.Fatalf("seed membership projection: %v", err)
+	}
+
+	// The signed snapshot proves presence but cannot say create versus update.
+	// The pending PDS plan knows it is an update. Neither side can publish alone.
+	bsky := repairFixtureRecord(owner, "app.bsky.actor.profile", "self", "new")
+	sibling := repairFixtureRecord(owner, profile.collection, "self", "quilting")
+	id := uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO pds_commands(id,owner_did,owner_generation,operation_kind,operation_key,request_fingerprint_version,request_fingerprint,immutable_request,active_plan_version,state)
+ SELECT $1,owner_did,generation,'profile.update',$1,1,$2,'{}',1,'dispatching' FROM owner_lifecycles WHERE owner_did=$3`, id, make([]byte, 32), owner); err != nil {
+		t.Fatal(err)
+	}
+	for n, r := range []repairFixture{bsky, sibling} {
+		if _, err := pool.Exec(ctx, `INSERT INTO pds_command_steps(command_id,plan_version,ordinal,action,repo_did,collection,rkey,record,selected_uri,planned_cid) VALUES($1,1,$2,'update',$3,$4,$5,$6,$7,$8)`, id, n, owner, r.collection, r.rkey, r.record, r.uri, r.cid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repair, err := ingestion.NewRepositoryRepair(ingestion.RepositoryRepairConfig{Store: store, Ingestor: service, Projector: dispatcher.Project})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot := fetchSignedRepairSnapshot(t, owner, "3aaaaaaaaaaa4", []repairFixture{bsky, sibling})
+	_, err = repair.Apply(ctx, snapshot, dispatcher)
+	var published bool
+	if readErr := pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM repair_projection_audit WHERE uri=$1 OR applications>1)`, bsky.uri).Scan(&published); readErr != nil || published || err == nil || !strings.Contains(err.Error(), "not settled") {
+		t.Fatalf("published=%v repair=%v read=%v", published, err, readErr)
+	}
+	// When the response arrives, the matching snapshot must not conflict with
+	// the exact update, and cannot stand in for an actual live observation.
+	if _, err := pool.Exec(ctx, `UPDATE pds_command_steps SET accepted_revision='3aaaaaaaaaaa4',accepted_cid=planned_cid,accepted_at=now(),apply_after=now() WHERE command_id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	var ready bool
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var applyErr error
+		ready, applyErr = writes.Apply(ctx, tx, id)
+		return applyErr
+	}); err != nil || !ready {
+		t.Fatalf("accepted pair after repair ready=%v err=%v", ready, err)
+	}
+	var applied int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pds_command_steps WHERE command_id=$1 AND applied_at IS NOT NULL AND observed_live_at IS NULL`, id).Scan(&applied); err != nil || applied != 2 {
+		t.Fatalf("applied=%d err=%v", applied, err)
+	}
+
+}
 func TestRepositoryRepairVerifiedSnapshotConvergesThroughDurableProjection(t *testing.T) {
 	pool := testdb.WithMigratedSchema(t)
 	if _, err := pool.Exec(context.Background(), `
@@ -189,6 +255,7 @@ func TestRepositoryRepairVerifiedSnapshotConvergesThroughDurableProjection(t *te
 	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 	store, lifecycles, service := repairIntegrationServiceWithClock(t, pool, nil, func() time.Time { return now })
 	dispatcher := repairIntegrationDispatcher(t)
+	ingestion.NewWriteIndex(store, dispatcher.Project)
 	owner := syntax.DID("did:plc:repair-integration")
 
 	profile := repairFixtureRecord(owner, "social.craftsky.actor.profile", "self", "profile-old")
@@ -233,11 +300,17 @@ func TestRepositoryRepairVerifiedSnapshotConvergesThroughDurableProjection(t *te
 
 	// Cross a source page boundary with a changed record, an absence and two
 	// tombstones. A tombstone still fences its URI, but is absent for comparison.
+	var retargeted syntax.ATURI
 	const followCollection = "app.bsky.graph.follow"
 	for i := range ingestion.RepositoryRepairBatchSize + 5 {
 		rkey := syntax.RecordKey(syntax.NewTIDFromInteger(uint64(i + 4000)).String())
 		record := repairFixtureRecord(owner, followCollection, rkey, "unchanged")
-		seedRepairSource(t, service, store, dispatcher, record.event(uint64(i+1000), "3aaaaaaaaaaa2", "create"))
+		original := record.event(uint64(i+1000), "3aaaaaaaaaaa2", "create")
+		if i == ingestion.RepositoryRepairBatchSize+1 {
+			original.Live = true
+			retargeted = record.uri
+		}
+		seedRepairSource(t, service, store, dispatcher, original)
 		switch i - ingestion.RepositoryRepairBatchSize {
 		case 1:
 			// Change the follow target so its record CID changes.
@@ -256,13 +329,23 @@ func TestRepositoryRepairVerifiedSnapshotConvergesThroughDurableProjection(t *te
 	// A newer Tap source must remain authoritative over this older snapshot.
 	defended := repairFixtureRecord(owner, "social.craftsky.feed.post", syntax.RecordKey(syntax.NewTIDFromInteger(5000).String()), "snapshot-old")
 	newer := repairFixtureRecord(owner, defended.collection, defended.rkey, "tap-newer")
-	seedRepairSource(t, service, store, dispatcher, newer.event(900, "3aaaaaaaaaaaz", "create"))
-	if _, err := pool.Exec(ctx, `DELETE FROM repair_projection_audit`); err != nil {
-		t.Fatalf("clear seed audit: %v", err)
-	}
-	records = append(records, defended)
-
+	removed := repairFixtureRecord(owner, defended.collection, syntax.RecordKey(syntax.NewTIDFromInteger(5001).String()), "removed")
+	seedRepairSource(t, service, store, dispatcher, defended.event(898, "3aaaaaaaaaaax", "create"))
+	seedRepairSource(t, service, store, dispatcher, removed.event(899, "3aaaaaaaaaaax", "create"))
+	records = append(records, defended, removed)
 	snapshot := fetchSignedRepairSnapshot(t, owner, "3aaaaaaaaaaay", records)
+	// IT-014: advance live state after the signed snapshot is fetched.
+	for _, event := range []tap.Event{newer.event(900, "3aaaaaaaaaaaz", "update"), removed.event(901, "3aaaaaaaaaaaz", "delete")} {
+		event.Live = true
+		seedRepairSource(t, service, store, dispatcher, event)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM repair_projection_audit`); err != nil {
+		t.Fatal(err)
+	}
+	var receipts int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM tap_ingestion_receipts").Scan(&receipts); err != nil {
+		t.Fatal(err)
+	}
 	snapshotRecords, err := ingestion.DescribeRepositoryRepair(snapshot, nil, dispatcher)
 	if err != nil {
 		t.Fatalf("describe signed snapshot: %v", err)
@@ -313,6 +396,9 @@ func TestRepositoryRepairVerifiedSnapshotConvergesThroughDurableProjection(t *te
 	})
 	if !errors.Is(err, errRepairInterrupted) {
 		t.Fatalf("interrupted repair error = %v", err)
+	}
+	if source, err := store.Source(ctx, retargeted); err != nil || source.Live {
+		t.Fatalf("snapshot replacement inherited live origin: %v", err)
 	}
 	job, err := store.RepositoryJob(ctx, owner, ingestion.RepositoryJobPDSReconcile)
 	if err != nil || job.State != "pending" || projected.Load() != ingestion.RepositoryRepairBatchSize+1 {
@@ -390,6 +476,14 @@ func TestRepositoryRepairVerifiedSnapshotConvergesThroughDurableProjection(t *te
 	defendedSource, err := store.Source(ctx, defended.uri)
 	if err != nil || defendedSource.Revision != "3aaaaaaaaaaaz" || defendedSource.CID != newer.cid {
 		t.Fatalf("newer Tap source overwritten: source=%+v err=%v", defendedSource, err)
+	}
+	tombstone, err := store.Source(ctx, removed.uri)
+	if err != nil || tombstone.Action != "delete" || tombstone.Revision != "3aaaaaaaaaaaz" {
+		t.Fatalf("resurrected removal: %+v %v", tombstone, err)
+	}
+	var after, deliveries int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM tap_ingestion_receipts),count(*) FROM tap_source_records WHERE revision='3aaaaaaaaaaay' AND delivery_event_id IS NOT NULL`).Scan(&after, &deliveries); err != nil || after != receipts || deliveries != 0 {
+		t.Fatalf("repair added %d receipts, %d delivery IDs: %v", after-receipts, deliveries, err)
 	}
 	lifecycle, err := lifecycles.Get(ctx, owner)
 	if err != nil || lifecycle.State != ownerlifecycle.StateActive {

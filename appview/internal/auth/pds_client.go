@@ -106,8 +106,9 @@ type RepositoryHeadMetadataClient interface {
 }
 
 type RepositoryRecordResult struct {
-	URI syntax.ATURI `json:"uri"`
-	CID syntax.CID   `json:"cid"`
+	Type string       `json:"$type,omitempty"`
+	URI  syntax.ATURI `json:"uri"`
+	CID  syntax.CID   `json:"cid"`
 }
 
 // RepositoryWriteReceipt retains the actual response for this write, rather

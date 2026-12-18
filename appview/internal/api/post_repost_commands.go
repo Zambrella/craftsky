@@ -177,7 +177,7 @@ func executeRepostCommand(
 	}
 	sessionID, _ := middleware.GetOAuthSessionID(request.Context())
 	return commands.Execute(request.Context(), pdscommands.SetCommandRequest{
-		Owner: caller, OwnerGeneration: generation, Target: targetDID, SessionID: sessionID,
+		Owner: caller, OwnerGeneration: generation, Target: targetDID, TargetURI: syntax.ATURI(target.URI), SessionID: sessionID,
 		OperationKind: operationKind, OperationKey: operationKey,
 		Collection: syntax.NSID(craftskyRepostNSID), DesiredActive: desiredActive,
 		Intent: intent, SelectedRkey: selectedRkey,

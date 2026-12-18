@@ -151,6 +151,7 @@ func (service *AddressedCommandService) Delete(ctx context.Context, request Addr
 	}
 	var result CommandResult
 	err = boundary.WithActiveEffects(ctx, []ownerlifecycle.ExpectedOwner{{Owner: request.Owner, Generation: request.OwnerGeneration}}, func(operationCtx context.Context, client auth.PDSClient) error {
+		operationCtx = context.WithValue(operationCtx, deferredApplication{}, prepared.ID)
 		protocol, ok := client.(PDSProtocol)
 		if !ok {
 			return ErrDispatchUnavailable
@@ -165,7 +166,7 @@ func (service *AddressedCommandService) Delete(ctx context.Context, request Addr
 	if err != nil {
 		return CommandResult{}, err
 	}
-	return result, nil
+	return service.store.readyResult(ctx, prepared.ID, result)
 }
 
 func (service *AddressedCommandService) Put(ctx context.Context, request AddressedPutCommandRequest) (CommandResult, error) {
@@ -224,6 +225,7 @@ func (service *AddressedCommandService) Put(ctx context.Context, request Address
 	}
 	var result CommandResult
 	err = boundary.WithActiveEffects(ctx, []ownerlifecycle.ExpectedOwner{{Owner: request.Owner, Generation: request.OwnerGeneration}}, func(operationCtx context.Context, client auth.PDSClient) error {
+		operationCtx = context.WithValue(operationCtx, deferredApplication{}, prepared.ID)
 		protocol, ok := client.(PDSProtocol)
 		if !ok {
 			return ErrDispatchUnavailable
@@ -243,7 +245,7 @@ func (service *AddressedCommandService) Put(ctx context.Context, request Address
 	if err != nil {
 		return CommandResult{}, err
 	}
-	return result, nil
+	return service.store.readyResult(ctx, prepared.ID, result)
 }
 
 func validateAddressedPutRequest(request AddressedPutCommandRequest) (syntax.RecordKey, error) {
@@ -297,6 +299,27 @@ func (service *AddressedCommandService) deleteFenced(
 	for attemptNumber := firstAttempt; attemptNumber <= 3; attemptNumber++ {
 		record, err := transport.GetRecord(ctx, request.Owner, request.URI)
 		if errors.Is(err, auth.ErrRecordNotFound) {
+			if service.store.index != nil && command.State != CommandPrepared {
+				return service.store.recoverPlan(ctx, transport, command, request.Owner, "", request.AcceptedAbsent(), nil)
+			}
+			if service.store.index != nil {
+				before, err := transport.LatestCommitMetadata(ctx, request.Owner)
+				if err != nil {
+					return CommandResult{}, errors.Join(ErrDispatchUnavailable, err)
+				}
+				_, err = transport.GetRecord(ctx, request.Owner, request.URI)
+				if err == nil {
+					return CommandResult{}, ErrRepositoryConflict
+				}
+				if !errors.Is(err, auth.ErrRecordNotFound) {
+					return CommandResult{}, errors.Join(ErrDispatchUnavailable, err)
+				}
+				after, err := transport.LatestCommitMetadata(ctx, request.Owner)
+				if err != nil || before != after {
+					return CommandResult{}, errors.Join(ErrDispatchUnavailable, err)
+				}
+				return observedSuccess(request.Owner, request.OwnerGeneration, after.Revision, request.AcceptedAbsent(), AuthoritativeRecord{URI: request.URI}), nil
+			}
 			return service.accept(ctx, command.ID, request.AcceptedAbsent())
 		}
 		if err != nil {
@@ -333,7 +356,7 @@ func (service *AddressedCommandService) deleteFenced(
 			}
 			return CommandResult{}, err
 		}
-		err = transport.ApplyWrites(ctx, request.Owner, head, []DispatchStep{step})
+		receipt, err := service.store.dispatch(ctx, transport, request.Owner, head, []DispatchStep{step})
 		if errors.Is(err, ErrAtomicWritesUnsupported) {
 			err = transport.DeleteRecordWithRepositorySwap(ctx, request.Owner, request.URI, head, request.ExpectedCID)
 		}
@@ -363,10 +386,15 @@ func (service *AddressedCommandService) deleteFenced(
 			return service.store.Result(ctx, command.ID)
 		}
 		terminal := request.AcceptedAbsent()
+		if service.store.index != nil && len(receipt.Records) == 0 {
+			command.State = CommandDispatching
+			command.ActivePlanVersion = attempt.PlanVersion
+			return service.store.recoverPlan(ctx, transport, command, request.Owner, "", terminal, nil)
+		}
 		if err := service.store.CompleteDispatchAndCommand(
 			ctx,
 			attempt.ID,
-			DispatchCompletion{Outcome: CommandAccepted},
+			acceptedDispatch(receipt, nil),
 			terminal,
 		); err != nil {
 			return CommandResult{}, err
@@ -539,7 +567,7 @@ func (service *AddressedCommandService) putFenced(
 			return CommandResult{}, err
 		}
 		var receipt auth.RepositoryWriteReceipt
-		if request.StrictExpectedCID {
+		if request.StrictExpectedCID || (service.store.index != nil && transport.hasWriteReceipts()) {
 			receipt, err = transport.ApplyWritesWithCommit(ctx, request.Owner, head, []DispatchStep{step})
 			if err == nil && (receipt.Commit.CID == "" || receipt.Commit.Revision == "" || len(receipt.Records) != 1 || receipt.Records[0].URI != request.URI || receipt.Records[0].CID == "") {
 				err = auth.ErrCommitMetadataUnavailable
@@ -577,7 +605,7 @@ func (service *AddressedCommandService) putFenced(
 			return service.store.Result(ctx, command.ID)
 		}
 		var authoritative AuthoritativeRecord
-		if request.StrictExpectedCID && receipt.Commit.CID != "" && receipt.Commit.Revision != "" && len(receipt.Records) == 1 && receipt.Records[0].URI == request.URI && receipt.Records[0].CID != "" {
+		if receipt.Commit.CID != "" && receipt.Commit.Revision != "" && len(receipt.Records) == 1 && receipt.Records[0].URI == request.URI && receipt.Records[0].CID != "" {
 			authoritative = AuthoritativeRecord{URI: request.URI, CID: receipt.Records[0].CID, Record: desired, CommitCID: receipt.Commit.CID, Revision: receipt.Commit.Revision}
 		} else {
 			authoritative, err = transport.GetRecord(ctx, request.Owner, request.URI)
@@ -606,7 +634,7 @@ func (service *AddressedCommandService) putFenced(
 		if err := service.store.completeDispatchAndCommand(
 			ctx,
 			attempt.ID,
-			DispatchCompletion{Outcome: CommandAccepted, ResultRecords: authoritative.Record, ResultCommitCID: authoritative.CommitCID, ResultCommitRevision: authoritative.Revision},
+			acceptedDispatch(receipt, authoritative.Record),
 			terminal,
 			func(tx pgx.Tx) error {
 				if request.FinalizeAccepted != nil {

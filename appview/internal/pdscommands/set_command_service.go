@@ -12,7 +12,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"social.craftsky/appview/internal/auth"
+	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
+	"social.craftsky/appview/internal/tap"
 )
 
 type ActivePDSBoundaryFactory func(context.Context, syntax.DID, string) (auth.ActiveEffectPDSBoundary, error)
@@ -41,6 +43,7 @@ type SetCommandRequest struct {
 	Owner            syntax.DID
 	OwnerGeneration  int64
 	Target           syntax.DID
+	TargetURI        syntax.ATURI
 	TargetGeneration int64
 	SessionID        string
 	OperationKind    string
@@ -126,8 +129,10 @@ func (service *SetCommandService) Execute(ctx context.Context, request SetComman
 	if err != nil {
 		return CommandResult{}, errors.Join(ErrDispatchUnavailable, err)
 	}
+	var snapshot setSnapshot
 	var result CommandResult
 	err = boundary.WithActiveEffects(ctx, expected, func(operationCtx context.Context, client auth.PDSClient) error {
+		operationCtx = context.WithValue(operationCtx, deferredApplication{}, prepared.ID)
 		protocol, ok := client.(PDSProtocol)
 		if !ok {
 			return ErrDispatchUnavailable
@@ -136,13 +141,30 @@ func (service *SetCommandService) Execute(ctx context.Context, request SetComman
 		if err != nil {
 			return err
 		}
-		result, err = service.executeFenced(operationCtx, transport, prepared, fingerprint, request)
+		result, err = service.executeFenced(operationCtx, transport, prepared, fingerprint, request, &snapshot)
 		return err
 	})
 	if err != nil {
 		return CommandResult{}, err
 	}
-	return result, nil
+	if snapshot.records != nil {
+		scope := request.Target.String()
+		if request.TargetURI != "" {
+			scope = request.TargetURI.String()
+		}
+		ctx, settle := observability.BeginWriteSignals(ctx)
+		err = service.store.completeCommandWithHook(ctx, prepared.ID, result.TerminalResult, func(tx pgx.Tx) error {
+			return service.store.index.ReconcileSet(ctx, tx, request.Owner, request.OwnerGeneration, request.Collection, scope, snapshot.revision, snapshot.records, func(e tap.Event) bool {
+				return request.Matches(AuthoritativeRecord{URI: e.URI, CID: e.CID, Record: e.Record})
+			})
+		})
+		settle(err == nil)
+		if err != nil && !errors.Is(err, ErrIllegalTransition) {
+			return CommandResult{}, err
+		}
+		return service.store.Result(ctx, prepared.ID)
+	}
+	return service.store.readyResult(ctx, prepared.ID, result)
 }
 
 func isDefinitiveLifecycleError(err error) bool {
@@ -171,7 +193,7 @@ func (service *SetCommandService) executeFenced(
 	transport *PDSTransport,
 	command PreparedCommand,
 	requestFingerprint [32]byte,
-	request SetCommandRequest,
+	request SetCommandRequest, snapshot *setSnapshot,
 ) (CommandResult, error) {
 	var firstAttempt int
 	var err error
@@ -196,7 +218,7 @@ func (service *SetCommandService) executeFenced(
 			return CommandResult{}, errors.Join(ErrDispatchUnavailable, err)
 		}
 		if request.DesiredActive {
-			result, done, err := service.reconcilePresent(ctx, command, request, createdRecord, records)
+			result, done, err := service.reconcilePresent(ctx, transport, head, command, request, createdRecord, records, snapshot)
 			if done || err != nil {
 				return result, err
 			}
@@ -206,7 +228,10 @@ func (service *SetCommandService) executeFenced(
 				return service.reject(ctx, command.ID, request, err)
 			}
 			if len(steps) == 0 {
-				return service.accept(ctx, command.ID, request.AcceptedAbsent())
+				if service.store.index != nil && command.State != CommandPrepared {
+					return service.store.recoverPlan(ctx, transport, command, request.Owner, head, request.AcceptedAbsent(), nil)
+				}
+				return service.acceptSnapshot(ctx, transport, head, request, records, snapshot, command.ID, request.AcceptedAbsent())
 			}
 			if command.State == CommandDispatching {
 				return service.store.UnresolvedResult(ctx, command)
@@ -247,11 +272,11 @@ func (service *SetCommandService) readCollection(
 }
 
 func (service *SetCommandService) reconcilePresent(
-	ctx context.Context,
+	ctx context.Context, transport *PDSTransport, head syntax.CID,
 	command PreparedCommand,
 	request SetCommandRequest,
 	createdRecord json.RawMessage,
-	records []AuthoritativeRecord,
+	records []AuthoritativeRecord, snapshot *setSnapshot,
 ) (CommandResult, bool, error) {
 	for _, record := range records {
 		if record.URI != command.SelectedURI {
@@ -269,7 +294,11 @@ func (service *SetCommandService) reconcilePresent(
 		if err != nil {
 			return CommandResult{}, true, err
 		}
-		result, err := service.accept(ctx, command.ID, terminal)
+		if service.store.index != nil && command.State != CommandPrepared {
+			result, err := service.store.recoverPlan(ctx, transport, command, request.Owner, head, terminal, nil)
+			return result, true, err
+		}
+		result, err := service.acceptSnapshot(ctx, transport, head, request, records, snapshot, command.ID, terminal)
 		return result, true, err
 	}
 	if command.State != CommandPrepared {
@@ -283,7 +312,7 @@ func (service *SetCommandService) reconcilePresent(
 			if err != nil {
 				return CommandResult{}, true, err
 			}
-			result, err := service.accept(ctx, command.ID, terminal)
+			result, err := service.acceptSnapshot(ctx, transport, head, request, records, snapshot, command.ID, terminal)
 			return result, true, err
 		}
 	}
@@ -330,7 +359,7 @@ func (service *SetCommandService) dispatch(
 		}
 		return CommandResult{}, false, err
 	}
-	err = transport.ApplyWrites(ctx, request.Owner, head, steps)
+	receipt, err := service.store.dispatch(ctx, transport, request.Owner, head, steps)
 	if errors.Is(err, ErrAtomicWritesUnsupported) && len(steps) == 1 && steps[0].Action == "delete" {
 		err = transport.DeleteRecordWithRepositorySwap(ctx, request.Owner, steps[0].URI, head, steps[0].ExpectedCID)
 	}
@@ -380,7 +409,13 @@ func (service *SetCommandService) dispatch(
 		return result, false, resultErr
 	}
 	if request.DesiredActive {
-		record, readErr := transport.GetRecord(ctx, request.Owner, command.SelectedURI)
+		var record AuthoritativeRecord
+		var readErr error
+		if len(receipt.Records) > 0 {
+			record = acceptedRecord(receipt, 0, steps[0])
+		} else {
+			record, readErr = transport.GetRecord(ctx, request.Owner, command.SelectedURI)
+		}
 		if readErr != nil {
 			if completeErr := service.store.CompleteDispatch(ctx, attempt.ID, DispatchCompletion{Outcome: CommandAmbiguous, RetryAfterSeconds: 1, ErrorClass: "result_read"}); completeErr != nil {
 				return CommandResult{}, false, completeErr
@@ -395,7 +430,7 @@ func (service *SetCommandService) dispatch(
 		if err := service.store.CompleteDispatchAndCommand(
 			ctx,
 			attempt.ID,
-			DispatchCompletion{Outcome: CommandAccepted, ResultRecords: record.Record},
+			acceptedDispatch(receipt, record.Record),
 			terminal,
 		); err != nil {
 			return CommandResult{}, false, err
@@ -404,10 +439,16 @@ func (service *SetCommandService) dispatch(
 		return result, false, terminalErr
 	}
 	terminal := request.AcceptedAbsent()
+	if service.store.index != nil && len(receipt.Records) == 0 {
+		command.State = CommandDispatching
+		command.ActivePlanVersion = attempt.PlanVersion
+		result, err := service.store.recoverPlan(ctx, transport, command, request.Owner, "", terminal, nil)
+		return result, false, err
+	}
 	if err := service.store.CompleteDispatchAndCommand(
 		ctx,
 		attempt.ID,
-		DispatchCompletion{Outcome: CommandAccepted},
+		acceptedDispatch(receipt, nil),
 		terminal,
 	); err != nil {
 		return CommandResult{}, false, err
@@ -511,4 +552,26 @@ func equalCanonicalJSON(left, right json.RawMessage) (bool, error) {
 		return false, err
 	}
 	return string(leftCanonical) == string(rightCanonical), nil
+}
+
+type setSnapshot struct {
+	revision syntax.TID
+	records  map[syntax.ATURI]tap.Event
+}
+
+func (service *SetCommandService) acceptSnapshot(ctx context.Context, transport *PDSTransport, head syntax.CID, request SetCommandRequest, records []AuthoritativeRecord, snapshot *setSnapshot, id uuid.UUID, result TerminalResult) (CommandResult, error) {
+	if service.store.index == nil {
+		return service.accept(ctx, id, result)
+	}
+	commit, err := transport.LatestCommitMetadata(ctx, request.Owner)
+	if err != nil || commit.CID != head {
+		return CommandResult{}, errors.Join(ErrDispatchUnavailable, err)
+	}
+	snapshot.revision = commit.Revision
+	snapshot.records = make(map[syntax.ATURI]tap.Event, len(records))
+	for _, r := range records {
+		snapshot.records[r.URI] = tap.Event{URI: r.URI, CID: r.CID, Record: r.Record}
+	}
+	// The caller commits the result and the snapshot together after the remote guard exits.
+	return CommandResult{TerminalResult: result}, nil
 }

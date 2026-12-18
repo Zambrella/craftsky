@@ -58,6 +58,12 @@ func (worker *ProjectionWorker) Run(ctx context.Context) error {
 }
 
 func (worker *ProjectionWorker) RunOnce(ctx context.Context) (int, error) {
+	var batchErr error
+	if worker.config.Store.trackWrites {
+		index := WriteIndex{worker.config.Store, worker.config.Projector}
+		// Give accepted and unresolved groups independent capacity on every poll.
+		batchErr = errors.Join(index.recoverOne(ctx), index.recoverLiveGroup(ctx))
+	}
 	claims, err := worker.config.Store.ClaimProjectionJobs(ctx, ProjectionClaimRequest{
 		Worker: worker.config.WorkerID, LeaseToken: uuid.New(),
 		LeaseDuration: worker.config.LeaseDuration, Limit: worker.config.BatchSize,
@@ -67,7 +73,6 @@ func (worker *ProjectionWorker) RunOnce(ctx context.Context) (int, error) {
 		observability.LogDiagnostic(ctx, worker.logger, input)
 		return 0, err
 	}
-	var batchErr error
 	for _, claim := range claims {
 		delay := exponentialBackoff(claim.Attempts, worker.config.BackoffMin, worker.config.BackoffMax)
 		occurrenceCtx := observability.WithDiagnosticOccurrence(ctx)
@@ -106,6 +111,7 @@ func (worker *ProjectionWorker) RunOnce(ctx context.Context) (int, error) {
 }
 
 type RepositoryWorkerConfig struct {
+	Verify                 WriteVerifier
 	Store                  *Store
 	Handler                RepositoryJobHandler
 	WorkerID               string
@@ -248,7 +254,11 @@ func (worker *RepositoryWorker) Run(ctx context.Context) error {
 
 func (worker *RepositoryWorker) RunOnce(ctx context.Context) (int, error) {
 	worker.observeRepositoryHealth(ctx)
+	worker.config.Store.observeWriteQueues(ctx)
 	var batchErr error
+	if worker.config.Verify != nil {
+		batchErr = worker.config.Store.VerifyNextWrite(ctx, worker.config.Verify)
+	}
 	attempted := make([]uuid.UUID, 0, worker.config.BatchSize)
 	for len(attempted) < worker.config.BatchSize {
 		// Execution is sequential. Claim only the next job so queueing behind a

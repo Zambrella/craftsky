@@ -11,6 +11,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/jackc/pgx/v5"
 
+	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/sourcevalidation"
 	"social.craftsky/appview/internal/tap"
@@ -58,10 +59,25 @@ func NewService(config ServiceConfig) (*Service, error) {
 }
 
 func (service *Service) IngestRecord(ctx context.Context, event tap.Event) (tap.Outcome, error) {
+	if err := validateRecordEvent(event); err != nil {
+		return tap.Retryable(tap.ReasonMalformedRecord), err
+	}
+	return service.ingestRecord(ctx, event)
+}
+
+// IngestSnapshotRecord shares the lifecycle fence with live intake. Snapshot
+// evidence never has a stream delivery or live notification semantics.
+func (service *Service) IngestSnapshotRecord(ctx context.Context, event tap.Event) (tap.Outcome, error) {
+	if err := validateRecordSource(event); err != nil {
+		return tap.Retryable(tap.ReasonMalformedRecord), err
+	}
+	event.Live = false
+	event.ID = 0
+	return service.ingestRecord(ctx, event)
+}
+
+func (service *Service) ingestRecord(ctx context.Context, event tap.Event) (tap.Outcome, error) {
 	if event.Collection != "social.craftsky.actor.profile" {
-		if err := validateRecordEvent(event); err != nil {
-			return tap.Retryable(tap.ReasonMalformedRecord), err
-		}
 		_, err := service.lifecycles.EnsureOnboardingOwner(ctx, event.DID)
 		if err != nil {
 			return tap.Retryable(tap.ReasonStorageUnavailable), err
@@ -72,6 +88,7 @@ func (service *Service) IngestRecord(ctx context.Context, event tap.Event) (tap.
 		}
 		now := service.store.now().UTC().Truncate(time.Microsecond)
 		var outcome tap.Outcome
+		ctx, settle := observability.BeginWriteSignals(ctx)
 		err = service.lifecycles.WithOwnerStates(ctx, []syntax.DID{event.DID}, func(
 			ctx context.Context,
 			tx pgx.Tx,
@@ -85,15 +102,16 @@ func (service *Service) IngestRecord(ctx context.Context, event tap.Event) (tap.
 			outcome, ingestErr = service.store.ingestRecordTx(
 				ctx, tx, event, fingerprint, now, &sourceAuthority{Lifecycle: current},
 			)
-			return ingestErr
+			if ingestErr != nil {
+				return ingestErr
+			}
+			return service.store.observeLiveTx(ctx, tx, event, current.Generation, now)
 		})
+		settle(err == nil)
 		if err != nil {
 			return tap.Retryable(tap.ReasonStorageUnavailable), err
 		}
 		return outcome, nil
-	}
-	if err := validateRecordEvent(event); err != nil {
-		return tap.Retryable(tap.ReasonMalformedRecord), err
 	}
 	lifecycle, err := service.lifecycles.EnsureOnboardingOwner(ctx, event.DID)
 	if err != nil {
@@ -110,7 +128,8 @@ func (service *Service) IngestRecord(ctx context.Context, event tap.Event) (tap.
 	target, transition := profileTransition(lifecycle.State, event.Action)
 	if transition {
 		var outcome tap.Outcome
-		_, err := service.lifecycles.TransitionWith(ctx, ownerlifecycle.TransitionRequest{
+		transitionCtx, settle := observability.BeginWriteSignals(ctx)
+		_, err := service.lifecycles.TransitionWith(transitionCtx, ownerlifecycle.TransitionRequest{
 			Owner: event.DID, ExpectedGeneration: lifecycle.Generation,
 			To: target, Reason: profileTransitionReason(event.Action),
 		}, func(ctx context.Context, tx pgx.Tx, before, after ownerlifecycle.Lifecycle) error {
@@ -128,6 +147,7 @@ func (service *Service) IngestRecord(ctx context.Context, event tap.Event) (tap.
 			}
 			return nil
 		})
+		settle(err == nil)
 		if errors.Is(err, errProfileSourceDidNotWin) {
 			// The lifecycle update rolled back. Persist duplicate/stale/uncertain
 			// recognition under the same owner fence without changing authority.
@@ -146,6 +166,7 @@ func (service *Service) IngestRecord(ctx context.Context, event tap.Event) (tap.
 
 func (service *Service) ingestProfileWithoutTransition(ctx context.Context, event tap.Event, rejectWinner bool) (tap.Outcome, error) {
 	var outcome tap.Outcome
+	ctx, settle := observability.BeginWriteSignals(ctx)
 	err := service.lifecycles.WithNonTerminalOwners(ctx, []syntax.DID{event.DID}, func(ctx context.Context, tx pgx.Tx, existing map[syntax.DID]ownerlifecycle.Lifecycle) error {
 		current, exists := existing[event.DID]
 		if !exists || current.State == ownerlifecycle.StateTerminal {
@@ -159,6 +180,7 @@ func (service *Service) ingestProfileWithoutTransition(ctx context.Context, even
 		}
 		return writeErr
 	})
+	settle(err == nil)
 	if errors.Is(err, ownerlifecycle.ErrTerminalOwner) {
 		current, getErr := service.lifecycles.Get(ctx, event.DID)
 		if getErr != nil {
@@ -292,6 +314,9 @@ func (store *Store) ingestProfileTx(
 	if err != nil {
 		return tap.Outcome{}, false, err
 	}
+	if err := store.observeLiveTx(ctx, tx, event, lifecycle.Generation, now); err != nil {
+		return tap.Outcome{}, false, err
+	}
 	switch decision {
 	case sourceVersionStale:
 		outcome := tap.Applied()
@@ -318,7 +343,7 @@ func (store *Store) ingestProfileTx(
 		state = "permanent_denied"
 		completedAt = now
 	}
-	if err := installSourceProjectionTx(
+	if err := store.installSourceProjectionTx(
 		ctx, tx, event, sourceFingerprint, orderingStatus, disposition,
 		projectionGeneration, nil, state, dependencyKind,
 		dependencyKey, completedAt, outcome.Reason, now,

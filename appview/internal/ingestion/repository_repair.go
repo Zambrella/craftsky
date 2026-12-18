@@ -42,6 +42,7 @@ type RepositoryRepairDescription struct {
 }
 
 type RepositoryRepairIngestor interface {
+	IngestSnapshotRecord(context.Context, tap.Event) (tap.Outcome, error)
 	IngestRecord(context.Context, tap.Event) (tap.Outcome, error)
 	ReconcileSource(context.Context, ReconciledSource) (tap.Outcome, error)
 }
@@ -135,6 +136,14 @@ func (repair *RepositoryRepair) Apply(
 			return "", err
 		}
 		if current == nil {
+			if repair.store.trackWrites {
+				_, err := repair.store.pool.Exec(ctx, `UPDATE pds_command_steps s SET verified_at=$1,observed_revision=$4,verification_basis='verified_snapshot'
+ FROM pds_commands c WHERE c.id=s.command_id AND COALESCE(s.activation_generation,c.owner_generation)=$2 AND s.repo_did=$3
+ AND s.accepted_revision COLLATE "C" <= $4 AND s.collection=ANY($5::text[]) AND s.observed_live_at IS NULL AND s.verified_at IS NULL AND s.applied_at IS NOT NULL`, repair.store.now().UTC(), ownerGeneration, verified.did, verified.revision, collections)
+				if err != nil {
+					return "", err
+				}
+			}
 			return verified.revision.String(), nil
 		}
 		if current.Revision > verified.revision {
@@ -184,13 +193,19 @@ func (repair *RepositoryRepair) applySource(
 	}
 
 	event := tap.Event{
-		ID:  deterministicRepairEventID(snapshot, description),
+
 		URI: description.URI, DID: snapshot.did,
 		Collection: description.Collection, Rkey: description.URI.RecordKey(),
 		Rev: snapshot.revision, CID: description.CID,
 		Action: "create", Record: append([]byte(nil), description.Record...),
 	}
-	outcome, err := repair.ingestor.IngestRecord(ctx, event)
+	ingest := repair.ingestor.IngestSnapshotRecord
+	if !repair.store.trackWrites {
+		// Legacy schemas have no independent source token.
+		event.ID = deterministicRepairEventID(snapshot, description)
+		ingest = repair.ingestor.IngestRecord
+	}
+	outcome, err := ingest(ctx, event)
 	if err == nil && outcome.Kind != tap.OutcomeApplied {
 		return fmt.Errorf("repository repair source %s returned %s/%s", description.URI, outcome.Kind, outcome.Reason)
 	}
@@ -292,6 +307,7 @@ func (store *Store) claimProjectionSource(ctx context.Context, uri syntax.ATURI,
 		  AND source.source_event_id=job.source_event_id
 		  AND source.revision COLLATE "C" <= $6
 		  AND job.projection_kind=replace(source.collection,'.','_')
+		  `+store.compoundProjectionGuard("job.source_uri", "NULL")+`
 		  AND (job.state IN ('pending','blocked')
 		       OR (job.state='processing' AND job.lease_expires_at<=$1))
 		RETURNING job.id,job.source_uri,job.projection_kind,job.source_event_id,

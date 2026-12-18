@@ -368,7 +368,7 @@ func newDeps(ctx context.Context, cfg Config, level slog.Level) (
 	moderationCapability := newModerationDependencies(pool, moderationStore, observer, cfg.ModerationExpiryBatchSize)
 	loginCompleteURL := resolveOriginPath(cfg.VerifiedLinkOrigin, "/auth/complete")
 	deletionCompleteURL := resolveOriginPath(cfg.VerifiedLinkOrigin, "/account-deletion/reauth-complete")
-	pdsEffects, err := newPDSEffectDependencies(
+	pdsEffects, err := newPDSEffectDependencies(tapCapability.writeIndex,
 		authCapability, federated, owners, pool, observer, cfg,
 	)
 	if err != nil {

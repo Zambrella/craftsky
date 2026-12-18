@@ -21,6 +21,7 @@ import (
 	"github.com/multiformats/go-multihash"
 
 	"social.craftsky/appview/internal/auth"
+	"social.craftsky/appview/internal/ingestion"
 	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/pdscommands"
@@ -863,11 +864,14 @@ func journaledRecordingGuardedFactory(
 	pool *pgxpool.Pool,
 	lifecycles *ownerlifecycle.Store,
 	pds auth.PDSClient,
-	now func() time.Time,
-) GuardedCommandCoordinatorFactory {
+	now func() time.Time) GuardedCommandCoordinatorFactory {
+	factory, _ := indexedRecordingGuardedFactory(t, pool, lifecycles, pds, now, nil)
+	return factory
+}
+func indexedRecordingGuardedFactory(t *testing.T, pool *pgxpool.Pool, lifecycles *ownerlifecycle.Store, pds auth.PDSClient, now func() time.Time, writeIndex *ingestion.WriteIndex) (GuardedCommandCoordinatorFactory, PublicationCommandLookup) {
 	t.Helper()
 	commandStore, err := pdscommands.NewStore(pdscommands.StoreConfig{
-		Pool: pool, Lifecycles: lifecycles, Now: now,
+		Pool: pool, Lifecycles: lifecycles, Now: now, Index: writeIndex,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -901,7 +905,7 @@ func journaledRecordingGuardedFactory(
 		return &journaledRecordingGuardedCoordinator{
 			executor: executor, append: appendService, client: pds,
 		}, nil
-	}
+	}, appendService.LookupCommand
 }
 
 func (coordinator *journaledRecordingGuardedCoordinator) WithGuardedCommands(
@@ -1134,7 +1138,7 @@ func (*recordingScheduledPDS) DeleteRecord(context.Context, syntax.DID, string, 
 	return errors.New("unexpected DeleteRecord")
 }
 func (p *recordingScheduledPDS) LatestCommit(context.Context, syntax.DID) (syntax.CID, error) {
-	return "bafyreicommit", nil
+	return "bafyreif7dhriwzuzrl3gsrxjo3mzxt5jdls7yo3jwoashfx74og6n3ck4m", nil
 }
 func (p *recordingScheduledPDS) ListRecords(
 	context.Context,

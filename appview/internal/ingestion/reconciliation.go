@@ -105,10 +105,13 @@ func (service *Service) ReconcileSource(ctx context.Context, reconciled Reconcil
 	}
 	event := tap.Event{
 		URI: expected.URI, DID: expected.DID, Collection: expected.Collection, Rkey: expected.Rkey,
-		ID: expected.SourceEventID, Rev: reconciled.Revision, Live: expected.Live,
+		ID: expected.SourceEventID, Rev: reconciled.Revision, Live: expected.Live && expected.Revision == reconciled.Revision && expected.CID == reconciled.CID,
 	}
 	if reconciled.Present {
 		event.Action = "update"
+		if event.Live {
+			event.Action = expected.Action
+		}
 		event.CID = reconciled.CID
 		event.Record = append(json.RawMessage(nil), reconciled.Record...)
 	} else {
@@ -272,11 +275,11 @@ func (store *Store) reconcileSourceTx(
 		    ordering_status=$8,projection_disposition=$9,
 		    projection_generation=$10,effect_operation_id=$11,updated_at=$12,
 		    validation_version=1,structural_validation_status=$13,
-		    semantic_validation_status=$14,validation_reason=$15
+		    semantic_validation_status=$14,validation_reason=$15,live=$16
 		WHERE uri=$1
 	`, event.URI, fingerprint[:], event.Rev, cid, event.Action, record, recordBytes,
 		orderingStatus, disposition, projectionGeneration, nil, now,
-		validation.StructuralStatus, validation.SemanticStatus, nullableString(validation.Reason))
+		validation.StructuralStatus, validation.SemanticStatus, nullableString(validation.Reason), event.Live)
 	if err != nil {
 		return tap.Outcome{}, fmt.Errorf("install reconciled Tap source: %w", err)
 	}
@@ -289,21 +292,29 @@ func (store *Store) reconcileSourceTx(
 	if err := restrictPostPublicationTx(ctx, tx, event, validation, orderingStatus, disposition, now); err != nil {
 		return tap.Outcome{}, err
 	}
+	// A replacement is a new projection source, even when a snapshot
+	// repairs the same revision. Keep the old token only as the lease fence.
+	token := event.ID
+	if store.trackWrites {
+		if err := tx.QueryRow(ctx, `UPDATE tap_source_records SET delivery_event_id=NULL,source_event_id=nextval('pds_source_token') WHERE uri=$1 RETURNING source_event_id`, event.URI).Scan(&token); err != nil {
+			return tap.Outcome{}, err
+		}
+	}
 	jobResult, err := tx.Exec(ctx, `
 		UPDATE tap_projection_jobs
-		SET state=$2,dependency_kind=$3,dependency_key=$4,attempts=0,
+		SET source_event_id=$10,state=$2,dependency_kind=$3,dependency_key=$4,attempts=0,
 		    next_attempt_at=$5,lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
 		    last_reason_code=$6,completed_at=$7,updated_at=$5
 		WHERE source_uri=$1 AND source_event_id=$8 AND projection_kind=$9
 	`, event.URI, state, dependencyKind, dependencyKey, now,
-		nullableString(string(outcome.Reason)), completedAt, event.ID, projectionKind(event.Collection))
+		nullableString(string(outcome.Reason)), completedAt, event.ID, projectionKind(event.Collection), token)
 	if err != nil {
 		return tap.Outcome{}, fmt.Errorf("wake reconciled Tap projection: %w", err)
 	}
 	if jobResult.RowsAffected() != 1 {
 		return tap.Outcome{}, ErrReconciliationSourceChanged
 	}
-	if err := resetPostNotificationJob(ctx, tx, event.URI, event.Collection); err != nil {
+	if err := resetNotificationJobs(ctx, tx, event.URI, event.Collection); err != nil {
 		return tap.Outcome{}, err
 	}
 	return outcome, nil

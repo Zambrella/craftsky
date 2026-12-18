@@ -415,3 +415,42 @@ func adaptTerminalInventoryMigrationForPostgreSQL14(name string, sql []byte) []b
 	}
 	return sql
 }
+
+func TestTerminalPDSObservationDrainBudget(t *testing.T) {
+	pool := testdb.WithMigratedSchema(t)
+	ctx := t.Context()
+	for _, entry := range []TerminalDIDEntry{
+		deleteDID("pds_commands", "owner_did", "owner", "id"),
+		deleteDID("pds_command_steps", "repo_did", "repository", "command_id", "plan_version", "ordinal"),
+	} {
+		t.Run(entry.Table, func(t *testing.T) {
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			_, err = tx.Exec(ctx, `
+INSERT INTO owner_lifecycles(owner_did,state,generation,auth_epoch,transition_reason,transitioned_at,created_at,updated_at) VALUES('did:plc:alice','active',1,1,'test',now(),now(),now());
+INSERT INTO pds_commands(id,owner_did,owner_generation,operation_kind,operation_key,request_fingerprint_version,request_fingerprint,immutable_request)
+VALUES(gen_random_uuid(),'did:plc:alice',1,'profile.update',gen_random_uuid(),1,repeat('a',32)::bytea,'{}');
+INSERT INTO pds_command_steps(command_id,plan_version,ordinal,action,repo_did,collection,rkey,selected_uri)
+SELECT id,1,0,'delete',owner_did,'app.bsky.actor.link','self','at://did:plc:alice/app.bsky.actor.link/self' FROM pds_commands;
+INSERT INTO pds_live_observations SELECT id,1,0,i::text,'',now() FROM pds_commands CROSS JOIN generate_series(1,3) i;`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parents, err := lockTerminalCascadeParentsTx(ctx, tx, entry, "did:plc:alice", 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n, err := drainTerminalCascadeBatchTx(ctx, tx, entry, "did:plc:alice", parents, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var left int
+			if err := tx.QueryRow(ctx, "SELECT count(*) FROM pds_live_observations").Scan(&left); err != nil || n != 1 || left != 2 {
+				t.Fatalf("drained %d remaining %d: %v", n, left, err)
+			}
+		})
+	}
+}

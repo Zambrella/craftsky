@@ -3,6 +3,10 @@ package ingestion
 import (
 	"context"
 	"fmt"
+	"time"
+
+	"social.craftsky/appview/internal/postpublication"
+	"social.craftsky/appview/internal/tap"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/jackc/pgx/v5"
@@ -13,7 +17,11 @@ const PostNotificationsProjection = "post_notifications"
 // Source updates/deletes invalidate old notification leases and dependencies.
 // Copy the serving job's authority decision rather than bypassing lifecycle or
 // uncertain-source ordering gates for auxiliary work.
-func resetPostNotificationJob(ctx context.Context, tx pgx.Tx, uri syntax.ATURI, collection syntax.NSID) error {
+func resetNotificationJobs(ctx context.Context, tx pgx.Tx, uri syntax.ATURI, collection syntax.NSID) error {
+	if collection == "app.bsky.graph.follow" || collection == "social.craftsky.feed.like" || collection == "social.craftsky.feed.repost" {
+		_, err := tx.Exec(ctx, "DELETE FROM tap_projection_jobs WHERE source_uri=$1 AND projection_kind=$2", uri, LiveSetProjection)
+		return err
+	}
 	if collection != "social.craftsky.feed.post" {
 		return nil
 	}
@@ -47,4 +55,30 @@ func EnqueuePostNotifications(ctx context.Context, tx pgx.Tx, source SourceRecor
 		return fmt.Errorf("enqueue post notifications: %w", err)
 	}
 	return nil
+}
+
+const LiveSetProjection = "set_live_activation"
+
+// Only the first exact live create can turn a historical source into live
+// work. The caller has locked the URI and compared revision, CID and content.
+func promoteLiveCreate(ctx context.Context, tx pgx.Tx, e tap.Event, fingerprint [32]byte, now time.Time) error {
+	switch e.Collection {
+	case "social.craftsky.feed.post", "social.craftsky.feed.like", "social.craftsky.feed.repost", "app.bsky.graph.follow":
+	default:
+		return nil
+	}
+	tag, err := tx.Exec(ctx, `UPDATE tap_source_records SET live=true,action='create',source_fingerprint=$2 WHERE uri=$1 AND NOT live AND ordering_status='authoritative' AND structural_validation_status='valid' AND semantic_validation_status='valid'`, e.URI, fingerprint[:])
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	if e.Collection == "social.craftsky.feed.post" {
+		return postpublication.SeedAcceptedCreate(ctx, tx, e.URI, e.Record)
+	}
+	// Pending primary work will see live=true itself. A previously completed
+	// aggregate needs only the missed activation, never another count change.
+	_, err = tx.Exec(ctx, `INSERT INTO tap_projection_jobs(source_uri,projection_kind,source_event_id,state,next_attempt_at,created_at,updated_at)
+ SELECT source_uri,$2,source_event_id,'pending',$3,$3,$3 FROM tap_projection_jobs
+ WHERE source_uri=$1 AND projection_kind=$4 AND state='complete'
+ ON CONFLICT(source_uri,projection_kind) DO NOTHING`, e.URI, LiveSetProjection, now, projectionKind(e.Collection))
+	return err
 }

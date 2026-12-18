@@ -129,6 +129,7 @@ var terminalDIDInventory = []TerminalDIDEntry{
 	deleteDID("owner_effect_attempts", "owner_did", "owner", "operation_id"),
 	retainDID("owner_lifecycles", "owner_did", "owner", "irreversible terminal visibility tombstone", "owner_did"),
 	retainDID("owner_purge_components", "owner_did", "owner", "fixed terminal purge completion ledger", "owner_did", "owner_generation", "component", "did_role"),
+	deleteDID("pds_verification_leases", "repo_did", "repository", "repo_did"),
 	deleteDID("pds_command_steps", "repo_did", "repository", "command_id", "plan_version", "ordinal"),
 	deleteDID("pds_command_tombstones", "owner_did", "owner", "owner_did", "operation_kind", "scoped_key_hash"),
 	deleteDID("pds_commands", "expected_owner_did", "expected_owner", "id"),

@@ -107,6 +107,16 @@ func TestImageSafetyReplayUsesCurrentSourceAndDeleteCannotResurrect(t *testing.T
 	if err != nil {
 		t.Fatalf("restart ingestion store: %v", err)
 	}
+	// REG-003. An older clear source and duplicate held delivery must
+	// neither publish the new image nor trigger another scan.
+	for _, replay := range []tap.Event{imageReplayEvent(70, uri, "3aaaaaaaaaaa3", "record-b", firstBlob, "update"), event} {
+		replay.Live = true
+		if _, err := restarted.IngestRecord(ctx, replay); err != nil {
+			t.Fatal(err)
+		}
+		assertImageReplayServing(t, pool, uri, "record-b", false)
+		assertImageReplayCounts(t, pool, 2, 1)
+	}
 	if err := restarted.WakeDependency(ctx, tap.Dependency{Kind: "image_subject_uri", Key: uri.String()}); err != nil {
 		t.Fatalf("wake blocked source after restart: %v", err)
 	}

@@ -22,6 +22,7 @@ import (
 
 // tapDependencies is the complete durable ingestion pipeline.
 type tapDependencies struct {
+	writeIndex               *ingestion.WriteIndex
 	profileProjector         auth.BlueskyProfileProjector
 	craftskyProfileProjector auth.CraftskyProfileProjector
 	projectionWorker         *ingestion.ProjectionWorker
@@ -53,6 +54,7 @@ func newTapDependencies(
 	logger *slog.Logger,
 	store *ingestion.Store,
 ) (*tapDependencies, error) {
+	store.SetWriteObserver(observer)
 	snapshotFetcher, err := ingestion.NewDiskRepositorySnapshotFetcher(
 		federated.authoritativeDirectory,
 		federated.pdsRepositoryRepair,
@@ -126,7 +128,12 @@ func newTapDependencies(
 	if err != nil {
 		return nil, fmt.Errorf("repository repair: %w", err)
 	}
+	verifier, err := ingestion.NewRepositorySnapshotFetcher(federated.authoritativeDirectory, federated.pdsJSON)
+	if err != nil {
+		return nil, err
+	}
 	repositoryWorker, err := ingestion.NewRepositoryWorker(ingestion.RepositoryWorkerConfig{
+		Verify:   verifier.VerifyRecord,
 		Store:    store,
 		Handler:  newTapRepositoryJobHandler(repositoryTracker, snapshotFetcher, dispatcher, repair, observer),
 		WorkerID: "appview-tap-repository", PollInterval: cfg.TapRepositoryPollInterval,
@@ -159,6 +166,7 @@ func newTapDependencies(
 	})
 	profileHandler := index.NewImageSafetyBlueskyProfile(pool, imageSafetyProjectionKey(cfg.ImageSafety))
 	return &tapDependencies{
+		writeIndex: ingestion.NewWriteIndex(store, dispatcher.Project),
 		profileProjector: oauthBlueskyProfileProjection{
 			handler: profileHandler,
 		},

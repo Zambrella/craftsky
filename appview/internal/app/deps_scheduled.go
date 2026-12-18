@@ -91,6 +91,7 @@ func newScheduledPublicationDependencies(
 		return nil, errors.New("scheduled publication subscription access is unavailable")
 	}
 	processor, err := scheduledposts.NewPublicationProcessor(scheduledposts.PublicationProcessorOptions{
+		LookupCommand: pdsEffects.append.LookupCommand,
 		CheckPlusAccess: func(ctx context.Context, did syntax.DID) (bool, error) {
 			state, err := access.SelfAccess(ctx, did, time.Now())
 			return state.AllowsPlus(), err

@@ -211,3 +211,113 @@ func TestTapLagOnlyMetric(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteIndexTelemetry(t *testing.T) {
+	recorder := NewInMemoryMetricRecorder()
+	o := &Observer{metricRecorder: recorder}
+	_, finish := o.StartWriteIndex(t.Context(), "project")
+	finish("ready")
+	_, finish = o.StartWriteIndex(t.Context(), "did:plc:canary")
+	finish("secret-canary")
+	calls := recorder.Calls()
+	raw, err := json.Marshal(calls)
+	if err != nil || len(calls) != 4 || calls[0].Attributes["stage"] != "project" || calls[0].Attributes["result"] != "ready" || strings.Contains(string(raw), "canary") {
+		t.Fatalf("unexpected serialized metrics %s %v", raw, err)
+	}
+}
+
+func TestWriteIndexQueueMetrics(t *testing.T) {
+	r := NewInMemoryMetricRecorder()
+	o := &Observer{metricRecorder: r}
+	o.WriteIndexQueue(t.Context(), "application", 2, 3*time.Second)
+	o.WriteIndexQueue(t.Context(), "observation", 5, time.Hour)
+	calls := r.Calls()
+	if len(calls) != 4 || calls[0].Value != 2 || calls[1].Value != 3 || calls[2].Value != 5 || calls[3].Value != 3600 || calls[0].Attributes["queue"] == calls[2].Attributes["queue"] {
+		t.Fatalf("queue gauges %+v", calls)
+	}
+}
+
+func TestWriteIndexArrivalOrder(t *testing.T) {
+	base := time.Unix(100, 0)
+	for _, tc := range []struct {
+		accepted, live time.Time
+		order          string
+		seconds        float64
+	}{
+		{base.Add(7 * time.Second), base.Add(2 * time.Second), "tap_first", 5},
+		{base.Add(2 * time.Second), base.Add(7 * time.Second), "acceptance_first", 5},
+		{base, base, "same_time", 0},
+		{time.Time{}, base, "unknown", -1},
+		{base, time.Time{}, "unknown", -1},
+	} {
+		r := NewInMemoryMetricRecorder()
+		o := &Observer{metricRecorder: r}
+		o.WriteArrival(t.Context(), tc.accepted, tc.live)
+		calls := r.Calls()
+		if len(calls) == 0 || calls[0].Attributes["order"] != tc.order || (tc.seconds < 0 && len(calls) != 1) || (tc.seconds >= 0 && (len(calls) != 2 || calls[1].Value != tc.seconds)) {
+			t.Errorf("%s got %+v", tc.order, calls)
+		}
+	}
+}
+
+func TestWriteIndexSerializedSignalGates(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		metrics, tracing bool
+		sample           float64
+	}{
+		{"both", true, true, 1}, {"zero sampling", true, true, 0}, {"metrics only", true, false, 0}, {"traces only", false, true, 1}, {"disabled", false, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			transport := &sentry.MockTransport{}
+			o := New(Config{Env: "test", SentryDSN: "https://public@example.invalid/1", SentryTransport: transport, MetricsEnabled: tc.metrics, TracingEnabled: tc.tracing, TracesSampleRate: tc.sample})
+			ctx := WithPrivateDiagnosticContext(t.Context(), "did:plc:protectedowner", "private-schedule")
+			ctx, finish := o.StartWriteIndex(ctx, "apply")
+			_, end := o.StartWriteIndex(ctx, "project")
+			end("success")
+			_, bad := o.StartWriteIndex(ctx, "https://private.example/raw?token=secret-token")
+			bad("private-payload")
+			finish("ready")
+			o.WriteArrival(ctx, time.Unix(7, 0), time.Unix(2, 0))
+			o.WriteIndexQueue(ctx, "observation", 3, time.Second)
+			if !o.Flush(2 * time.Second) {
+				t.Fatal("flush failed")
+			}
+			events := transport.Events()
+			names := sentryMetricNames(events)
+			for _, name := range []string{writeCount, writeDuration, arrivalCount, arrivalGap, writePending, writeAge} {
+				if slices.Contains(names, name) != tc.metrics {
+					t.Errorf("missing or unexpected metric %s in %v", name, names)
+				}
+			}
+			traces := 0
+			for _, event := range events {
+				if event.Transaction != "" {
+					traces++
+					if event.Transaction != "pds.index.apply" || len(event.Spans) != 2 || event.Spans[0].Op != "pds.index.project" || event.Spans[0].Data["result"] != "success" {
+						t.Errorf("missing projection span on %q: %v", event.Transaction, event.Spans)
+					}
+				}
+			}
+			if (traces == 1) != (tc.tracing && tc.sample == 1) || traces > 1 {
+				t.Errorf("transactions=%d", traces)
+			}
+			raw, err := json.Marshal(events)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, canary := range []string{"protectedowner", "private-schedule", "private.example", "secret-token", "private-payload"} {
+				if strings.Contains(string(raw), canary) {
+					t.Errorf("serialized protected value %s", canary)
+				}
+			}
+			if tc.metrics {
+				for _, label := range []string{"tap_first", "observation", "ready", "project"} {
+					if !strings.Contains(string(raw), label) {
+						t.Errorf("missing %s", label)
+					}
+				}
+			}
+		})
+	}
+}

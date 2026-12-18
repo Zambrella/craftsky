@@ -298,7 +298,7 @@ func (p *httpEditPDS) ApplyWritesWithCommit(_ context.Context, _ syntax.DID, hea
 	p.record = raw
 	p.recordCID = httpEditRecordCID(p.t, raw)
 	p.commit = auth.RepositoryCommit{CID: httpEditRecordCID(p.t, json.RawMessage(`{"head":2}`)), Revision: "3aaaaaaaaaaa3"}
-	return auth.RepositoryWriteReceipt{Commit: p.commit, Records: []auth.RepositoryRecordResult{{URI: p.uri, CID: p.recordCID}}}, nil
+	return auth.RepositoryWriteReceipt{Commit: p.commit, Records: []auth.RepositoryRecordResult{{Type: "com.atproto.repo.applyWrites#updateResult", URI: p.uri, CID: p.recordCID}}}, nil
 }
 func httpEditRecordCID(t *testing.T, raw json.RawMessage) syntax.CID {
 	t.Helper()

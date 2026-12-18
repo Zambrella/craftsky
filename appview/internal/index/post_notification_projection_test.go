@@ -5,17 +5,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"social.craftsky/appview/internal/imagesafety"
 	"social.craftsky/appview/internal/index"
 	"social.craftsky/appview/internal/ingestion"
 	"social.craftsky/appview/internal/notifications"
+	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/tap"
 	"social.craftsky/appview/internal/testdb"
 )
@@ -307,4 +310,92 @@ func TestPostNotificationAvailableRecipientDoesNotWaitForUnrelatedMissingSubject
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM notification_events WHERE category='reply' AND recipient_did='did:plc:recipient'`, 1)
 	f.assertCount(`SELECT count(*) FROM notification_events WHERE category='mention'`, 1)
+}
+
+func TestWriteIndexHistoricalPostThenLive(t *testing.T) {
+	for name, extra := range map[string]string{"reply": replyExtra(notificationTarget), "mention": mentionExtra("did:plc:recipient")} {
+		t.Run(name, func(t *testing.T) {
+			f := newNotificationPipeline(t)
+			ingestion.NewWriteIndex(f.store, f.dispatcher.Project)
+			f.ingest(notificationEvent(1, "did:plc:recipient", "3aaaaaaaaaaa2", ""))
+			f.drain()
+			ev := notificationEvent(2, "did:plc:actor", "3aaaaaaaaaaa3", extra)
+			for i := range 3 {
+				ev.ID = uint64(i + 2)
+				ev.Live = i > 0
+				f.ingest(ev)
+				f.drain()
+				f.assertCount("SELECT count(*) FROM notification_events", min(i, 1))
+			}
+		})
+	}
+}
+
+func TestWriteIndexRepairedCreateRedelivery(t *testing.T) {
+	t.Run("eligible", func(t *testing.T) { testRepairedCreate(t, false) })
+	t.Run("deleted publication stays silent", func(t *testing.T) { testRepairedCreate(t, true) })
+}
+func testRepairedCreate(t *testing.T, deleted bool) {
+	ctx := t.Context()
+	f := newNotificationPipeline(t)
+	ingestion.NewWriteIndex(f.store, f.dispatcher.Project)
+	fence, err := ownerlifecycle.NewFencer(f.pool, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners, err := ownerlifecycle.NewStore(f.pool, fence, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := ingestion.NewService(ingestion.ServiceConfig{Store: f.store, Lifecycles: owners, ProfileParticipant: func(context.Context, pgx.Tx, ownerlifecycle.Lifecycle, ownerlifecycle.Lifecycle) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	install := uuid.New()
+	f.exec(`INSERT INTO push_installations(id,device_id,platform,fcm_token) VALUES($1,'repair','ios','test-token')`, install)
+	f.exec(`INSERT INTO push_account_subscriptions(id,installation_id,account_did,routing_id) VALUES($1,$2,'did:plc:recipient',$3)`, uuid.New(), install, uuid.New())
+	f.ingest(notificationEvent(1, "did:plc:recipient", "3aaaaaaaaaaa2", ""))
+	ev := notificationEvent(2, "did:plc:actor", "3aaaaaaaaaaa3", mentionExtra("did:plc:recipient"))
+	ev.Record = []byte(strings.Replace(string(ev.Record), "2026-05-04T12:00:00Z", time.Now().UTC().Format(time.RFC3339), 1))
+	prior := ev
+	prior.Live = false
+	want := 1
+	if deleted {
+		prior.Action, prior.Record, prior.CID = "delete", nil, ""
+		want = 0
+	} else {
+		prior.Rev = "3aaaaaaaaaaa3"
+	}
+	f.ingest(prior)
+	f.drain()
+	old, err := f.store.Source(ctx, ev.URI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev.Rev = "3aaaaaaaaaaa3"
+	if _, err := svc.ReconcileSource(ctx, ingestion.ReconciledSource{URI: ev.URI, DID: ev.DID, ExpectedEventID: old.SourceEventID, ExpectedFingerprint: old.SourceFingerprint, Revision: ev.Rev, CID: ev.CID, Record: ev.Record, Present: true}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		ev.ID++
+		if _, err := svc.IngestRecord(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current, err := f.store.Source(ctx, ev.URI)
+	if err != nil || current.OrderingStatus != "authoritative" || current.Action != "create" {
+		t.Fatalf("redelivery ordering=%s action=%s err=%v", current.OrderingStatus, current.Action, err)
+	}
+	f.drain()
+	f.assertCount("SELECT count(*) FROM tap_repository_jobs WHERE job_kind='pds_reconcile'", 0)
+	f.assertCount("SELECT count(*) FROM notification_events", want)
+	f.assertCount("SELECT count(*) FROM push_deliveries WHERE status='pending'", want)
+	// A genuinely different live action at this revision still requires repair.
+	ev.ID++
+	ev.Action = "update"
+	if _, err := svc.IngestRecord(ctx, ev); err != nil {
+		t.Fatal(err)
+	}
+	f.assertCount("SELECT count(*) FROM tap_source_records WHERE ordering_status='uncertain'", 1)
+	f.assertCount("SELECT count(*) FROM tap_repository_jobs WHERE job_kind='pds_reconcile'", 1)
 }

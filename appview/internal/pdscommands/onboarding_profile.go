@@ -161,7 +161,7 @@ func (service *OnboardingProfileService) putFenced(
 		if err != nil {
 			return "", err
 		}
-		err = transport.ApplyWrites(ctx, owner, head, []DispatchStep{step})
+		receipt, err := service.store.dispatch(ctx, transport, owner, head, []DispatchStep{step})
 		if errors.Is(err, ErrRepositorySwapConflict) {
 			if completeErr := service.store.CompleteDispatch(ctx, attempt.ID, DispatchCompletion{
 				Outcome: DispatchInvalidSwap, ErrorClass: "invalid_swap",
@@ -199,11 +199,11 @@ func (service *OnboardingProfileService) putFenced(
 			return "", errors.Join(ErrOnboardingProfileUnresolved, err)
 		}
 		matching, err := equalCanonicalJSON(created.Record, onboardingProfileBody)
-		if err != nil || !matching {
+		if err != nil || !matching || (len(receipt.Records) > 0 && receipt.Records[0].CID != created.CID) {
 			return "", ErrOnboardingProfileUnresolved
 		}
 		if err := service.store.CompleteDispatchAndCommand(ctx, attempt.ID,
-			DispatchCompletion{Outcome: CommandAccepted},
+			acceptedDispatch(receipt, created.Record),
 			TerminalResult{State: CommandAccepted, HTTPStatus: http.StatusOK},
 		); err != nil {
 			return "", err

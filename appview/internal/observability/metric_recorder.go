@@ -28,6 +28,9 @@ type MetricCall struct {
 }
 
 type MetricRecorder interface {
+	WriteArrival(context.Context, time.Time, time.Time)
+	WriteIndexQueue(context.Context, string, int64, time.Duration)
+	WriteIndex(context.Context, string, string, time.Duration)
 	HTTPRequestStarted(ctx context.Context, method, routePattern string)
 	HTTPRequestEnded(ctx context.Context, method, routePattern string)
 	HTTPRequestFinished(ctx context.Context, method, routePattern string, status int, duration time.Duration, responseBytes int)

@@ -179,10 +179,13 @@ func persistQuarantineTx(
 	`, fingerprint[:], event.ID, eventType, event.Reason, evidence, replayEnvelope, len(evidence), now); err != nil {
 		return fmt.Errorf("persist quarantined Tap event: %w", err)
 	}
+	if event.ID == 0 {
+		return nil
+	}
 	return insertReceipt(ctx, tx, fingerprint, event.ID, "quarantine", outcome, "", event.Reason, now)
 }
 
-func quarantineSourceTx(ctx context.Context, tx pgx.Tx, source SourceRecord, reason tap.ReasonCode, now time.Time) error {
+func quarantineSourceTx(ctx context.Context, tx pgx.Tx, source SourceRecord, delivery uint64, reason tap.ReasonCode, now time.Time) error {
 	envelope, err := json.Marshal(quarantinedSourceEnvelope{
 		Source: &quarantinedSourceIdentity{
 			URI:               source.URI.String(),
@@ -193,7 +196,7 @@ func quarantineSourceTx(ctx context.Context, tx pgx.Tx, source SourceRecord, rea
 	if err != nil {
 		return fmt.Errorf("encode quarantined source: %w", err)
 	}
-	event := tap.InvalidEvent{ID: source.SourceEventID, Type: "record", Reason: reason, Envelope: envelope}
+	event := tap.InvalidEvent{ID: delivery, Type: "record", Reason: reason, Envelope: envelope}
 	fingerprint := quarantineFingerprint(event)
 	evidence, err := boundedQuarantineEnvelope(envelope)
 	if err != nil {

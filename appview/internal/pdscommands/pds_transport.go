@@ -10,6 +10,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/ipfs/go-cid"
 
 	"social.craftsky/appview/internal/auth"
 	"social.craftsky/appview/internal/recordjson"
@@ -66,7 +67,8 @@ func (transport *PDSTransport) LatestCommitMetadata(ctx context.Context, repo sy
 	if err != nil {
 		return auth.RepositoryCommit{}, err
 	}
-	if commit.CID == "" || commit.Revision == "" {
+	_, cidErr := cid.Decode(commit.CID.String())
+	if _, revErr := syntax.ParseTID(commit.Revision.String()); cidErr != nil || revErr != nil {
 		return auth.RepositoryCommit{}, auth.ErrCommitMetadataUnavailable
 	}
 	return commit, nil
@@ -112,7 +114,35 @@ func (transport *PDSTransport) ApplyWritesWithCommit(ctx context.Context, repo s
 		return auth.RepositoryWriteReceipt{}, err
 	}
 	receipt, err := client.ApplyWritesWithCommit(ctx, repo, head, writes)
-	return receipt, translateProtocolError(err)
+	if err != nil {
+		return auth.RepositoryWriteReceipt{}, translateProtocolError(err)
+	}
+	_, cidErr := cid.Decode(receipt.Commit.CID.String())
+	if _, parseErr := syntax.ParseTID(receipt.Commit.Revision.String()); parseErr != nil || cidErr != nil || len(receipt.Records) != len(steps) || len(steps) == 0 {
+		return auth.RepositoryWriteReceipt{}, auth.ErrCommitMetadataUnavailable
+	}
+	for i, step := range steps {
+		result := &receipt.Records[i]
+		if step.Action != "delete" {
+			expected, err := recordjson.RecordCID(step.Body)
+			if err != nil || expected != result.CID {
+				return auth.RepositoryWriteReceipt{}, auth.ErrCommitMetadataUnavailable
+			}
+		}
+		if step.URI.Authority().DID() != repo || result.Type != "com.atproto.repo.applyWrites#"+step.Action+"Result" {
+			return auth.RepositoryWriteReceipt{}, auth.ErrCommitMetadataUnavailable
+		}
+		// A deleteResult has no record CID or URI. Its ordinal binds it to the frozen step.
+		if step.Action == "delete" {
+			if result.URI == "" {
+				result.URI = step.URI
+			}
+		}
+		if result.URI != step.URI || (result.CID == "") != (step.Action == "delete") {
+			return auth.RepositoryWriteReceipt{}, auth.ErrCommitMetadataUnavailable
+		}
+	}
+	return receipt, nil
 }
 
 func (transport *PDSTransport) ListRecords(
@@ -210,4 +240,19 @@ func translateProtocolError(err error) error {
 	default:
 		return err
 	}
+}
+
+func (store *Store) dispatch(ctx context.Context, transport *PDSTransport, owner syntax.DID, head syntax.CID, steps []DispatchStep) (auth.RepositoryWriteReceipt, error) {
+	if store.index != nil && transport.hasWriteReceipts() {
+		return transport.ApplyWritesWithCommit(ctx, owner, head, steps)
+	}
+	return auth.RepositoryWriteReceipt{}, transport.ApplyWrites(ctx, owner, head, steps)
+}
+
+func acceptedDispatch(receipt auth.RepositoryWriteReceipt, records json.RawMessage) DispatchCompletion {
+	return DispatchCompletion{Outcome: CommandAccepted, ResultRecords: records, Records: receipt.Records, ResultCommitRevision: receipt.Commit.Revision, ResultCommitCID: receipt.Commit.CID}
+}
+
+func acceptedRecord(receipt auth.RepositoryWriteReceipt, ordinal int, step DispatchStep) AuthoritativeRecord {
+	return AuthoritativeRecord{URI: step.URI, CID: receipt.Records[ordinal].CID, Record: step.Body, CommitCID: receipt.Commit.CID, Revision: receipt.Commit.Revision}
 }
