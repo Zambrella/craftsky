@@ -29,6 +29,7 @@ import 'package:craftsky_app/theme/craftsky_context_menu.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:craftsky_app/theme/form_factor.dart';
 import 'package:craftsky_app/theme/yarn_refresh_scroll_view.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -160,9 +161,11 @@ Future<GoRouter> _pumpThreadRoute(
   WidgetTester tester, {
   required FakePostRepository repository,
   required RecordingMessenger messenger,
+  bool openDirectly = false,
 }) async {
+  const postLocation = '/posts/did%3Aplc%3Aalice/root';
   final router = GoRouter(
-    initialLocation: '/feed',
+    initialLocation: openDirectly ? postLocation : '/feed',
     routes: [
       GoRoute(
         path: '/feed',
@@ -200,12 +203,54 @@ Future<GoRouter> _pumpThreadRoute(
       ),
     ),
   );
-  unawaited(router.push<void>('/posts/did:plc:alice/root'));
+  if (!openDirectly) unawaited(router.push<void>(postLocation));
   await tester.pumpAndSettle();
   return router;
 }
 
 void main() {
+  for (final openDirectly in [true, false]) {
+    testWidgets('Back returns to the feed (direct link: $openDirectly)', (
+      tester,
+    ) async {
+      final router = await _pumpThreadRoute(
+        tester,
+        repository: FakePostRepository(
+          onCommentSection: (did, rkey, {cursor, sort, focus, limit}) async =>
+              _section('thread root'),
+        ),
+        messenger: RecordingMessenger(),
+        openDirectly: openDirectly,
+      );
+
+      expect(find.text('thread root'), findsOneWidget);
+      expect(router.canPop(), !openDirectly);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Feed destination'), findsOneWidget);
+    });
+  }
+
+  testWidgets('Android system Back from a direct link opens the feed', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await _pumpThreadRoute(
+      tester,
+      repository: FakePostRepository(
+        onCommentSection: (did, rkey, {cursor, sort, focus, limit}) async =>
+            _section('thread root'),
+      ),
+      messenger: RecordingMessenger(),
+      openDirectly: true,
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Feed destination'), findsOneWidget);
+  });
+
   testWidgets('guest detail hides the standalone comment prompt', (
     tester,
   ) async {

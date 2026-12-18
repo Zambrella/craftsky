@@ -41,6 +41,7 @@ import 'package:craftsky_app/theme/form_factor.dart';
 import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
 import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:craftsky_app/theme/yarn_refresh_scroll_view.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -167,8 +168,14 @@ class _PostThreadPageState extends ConsumerState<PostThreadPage> {
           ref.read(toggleRepostPostProvider.notifier).reset();
         }
       });
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.postThreadTitle)),
+    final backToFeed = ModalRoute.canPopOf(context) == false;
+    final scaffold = Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.postThreadTitle),
+        leading: backToFeed
+            ? BackButton(onPressed: () => const FeedRoute().go(context))
+            : null,
+      ),
       body: isPermanentError
           ? _ThreadError(
               error: destinationError,
@@ -279,6 +286,18 @@ class _PostThreadPageState extends ConsumerState<PostThreadPage> {
           ),
         _ => null,
       },
+    );
+    if (!backToFeed ||
+        kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android) {
+      return scaffold;
+    }
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) const FeedRoute().go(context);
+      },
+      child: scaffold,
     );
   }
 

@@ -32,6 +32,11 @@ test('a guest can browse public project history without authoring controls', asy
 	).toHaveCount(0);
 	await newerUpdate.click();
 	await expect(page).toHaveURL('/posts/did%3Aplc%3Aalice/newer');
+	const back = page.getByRole('link', { name: 'Back', exact: true });
+	await back.click();
+	await expect(page).toHaveURL('/posts/did%3Aplc%3Aalice/first');
+	await back.click();
+	await expect(page).toHaveURL('/feed');
 });
 
 test('profile bio links open mentions, tags and external confirmation', async ({
