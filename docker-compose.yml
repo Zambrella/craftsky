@@ -90,44 +90,28 @@ services:
       # Widening this requires a matching indexer on the appview side,
       # otherwise events hit index.NotImplemented{} and Tap retries forever.
       TAP_COLLECTION_FILTERS: "social.craftsky.actor.profile,social.craftsky.feed.post,social.craftsky.feed.like,social.craftsky.feed.repost,social.craftsky.business.profile,social.craftsky.business.event,app.bsky.actor.profile,app.bsky.actor.link,app.bsky.graph.follow,app.bsky.graph.block"
-      # Auto-discover any repo with a Craftsky profile record. Once a
-      # user onboards (InitializeProfile writes social.craftsky.actor.profile
-      # via the OAuth callback) the firehose event triggers Tap to add the
-      # repo to its watch list and backfill existing records. The static
-      # tap-bootstrap below still seeds a handful of known dev DIDs for a
-      # fast first-boot path but is now redundant for real users.
-      TAP_SIGNAL_COLLECTION: "social.craftsky.actor.profile"
+      # Only tap-bootstrap registers the initial repositories. Collection
+      # discovery would enumerate the whole network even with replay disabled.
       TAP_LOG_LEVEL: info
     volumes:
-      - tapdata:/data
+      - tap_allowlist_v1:/data
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:2480/health || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-  # tap-bootstrap is now mostly redundant: TAP_SIGNAL_COLLECTION on the
-  # tap service auto-discovers any repo that writes a Craftsky profile
-  # record. We keep it as a backfill helper for repos that wrote their
-  # profile record BEFORE signal-collection was configured — Tap only
-  # discovers on live firehose events, so pre-existing records don't get
-  # ingested until the user writes again. POSTing a new DID to /repos/add
-  # tracks and initially syncs it; posting an already-active DID is a no-op.
-  # Use `cli tap reconcile DID` when an active repo needs PDS reconciliation.
-  #
-  # Add dev DIDs here as needed; real users don't need an entry.
+  # Keep the old unrestricted Tap volume separate. Bump the volume version
+  # when removing DIDs because Tap persists previously tracked repositories.
   tap-bootstrap:
     image: curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777
     depends_on:
       tap:
         condition: service_healthy
     restart: "no"
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        curl -fsS -X POST http://tap:2480/repos/add \
-          -H "Content-Type: application/json" \
-          -d '{"dids":["did:plc:jt3cxdyrhjhrkpwzdvonheax"]}'
+    volumes:
+      - ./dev/tap-repos.json:/tap-repos.json:ro
+    command: ["-fsS", "-H", "Content-Type: application/json", "--data-binary", "@/tap-repos.json", "http://tap:2480/repos/add"]
 
   appview:
     build:
@@ -161,6 +145,7 @@ services:
         required: false
     environment:
       APPVIEW_ENV: dev
+      DEV_TAP_REPOS: /tap-repos.json
       WEB_APP_ORIGIN: ${WEB_APP_ORIGIN:-https://app.craftsky.social}
       DATABASE_URL: postgres://craftsky:dev@postgres:5432/craftsky_dev?sslmode=disable
       TAP_WS_URL: ws://tap:2480/channel
@@ -186,9 +171,10 @@ services:
       # linked worktrees stable alternate ports so their stacks can coexist.
       - "${CRAFTSKY_APPVIEW_PUBLISH_HOST:-127.0.0.1}:${CRAFTSKY_APPVIEW_PORT:-18080}:8080"
     volumes:
+      - ./dev/tap-repos.json:/tap-repos.json:ro
       - ./appview/devmedia:/app/devmedia:ro
 
 volumes:
   pgdata:
-  tapdata:
+  tap_allowlist_v1:
   miniodata:

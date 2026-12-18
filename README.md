@@ -41,6 +41,10 @@ just tap-status
 
 Compose starts PostgreSQL, MinIO, migrations, Tap, and AppView, including their bootstrap services. `just ping` checks database connectivity. `just tap-status` reports the firehose connection and may initially report no events while Tap connects. These checks do not prove every feature is working.
 
+Local Tap tracks the DIDs in [dev/tap-repos.json](dev/tap-repos.json). The first seven belong to CraftSky, dougtodd.dev, blossomsandwich, almitamade, CraftSky Mod1, and CraftSky Tester1 and Tester2. The remaining 20 were selected on 18 December 2026 by CraftSky post count in the preceding 90 days, with the most recent post breaking ties. The list stays fixed between runs.
+
+Add a DID before testing another account. Local AppView skips automatic tracking and repository repair for unlisted accounts, even after sign-in. When removing a DID, also bump both references to `tap_allowlist_v1` in the Compose file to start with fresh Tap storage. After editing the list, run `./scripts/compose-dev up -d --force-recreate tap tap-bootstrap appview` to reload it. Existing PostgreSQL records and queued jobs remain. Production discovery is unchanged.
+
 The startup output prints the local AppView and storage addresses. AppView uses `http://localhost:18080` in the primary checkout; linked worktrees get isolated services and alternate ports. Services bind to loopback by default. See the [AppView guide](appview/README.md) for configuration, OAuth, tests, and protected remote-device access.
 
 To run the client, install [FVM](https://fvm.app) and the platform tools for your target. From the repository root:
