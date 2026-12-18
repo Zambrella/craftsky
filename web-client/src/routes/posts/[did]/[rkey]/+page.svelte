@@ -37,8 +37,11 @@
 				initialPost={publicPostForDisplay(data.post)}
 			/>{/key}{:else}
 		<p class="breadcrumb">
+			<a href="/feed">← Back to feed</a>
+		</p>
+		<p class="breadcrumb">
 			<a href={profilePath(data.post.author.did)}>
-				← More from {authorName(data.post.author)}
+				More from {authorName(data.post.author)}
 			</a>
 		</p>
 		<MemberPost value={publicPostForDisplay(data.post)} {api} detail />
