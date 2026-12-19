@@ -1,6 +1,7 @@
 package pdscommands
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -224,7 +225,9 @@ func (service *CompoundCommandService) putFenced(
 		unchanged := make([]bool, len(request.Records))
 		allMatch := true
 		for index, record := range request.Records {
-			if record.ReadOnly {
+			// A snapshot-dependent builder can retain a source unchanged,
+			// including a missing record or a link it decided not to delete.
+			if record.ReadOnly || (request.BuildRecords != nil && bytes.Equal(desired[index], current[index].Record)) {
 				unchanged[index] = true
 				desired[index] = current[index].Record
 				continue

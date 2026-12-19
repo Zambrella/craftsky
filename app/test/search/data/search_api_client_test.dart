@@ -455,6 +455,7 @@ void main() {
             },
           ],
         }),
+        queryParameters: {'includeAdvanced': 'true'},
       );
 
       final page = await SearchApiClient(dio).listRecentSearches();
