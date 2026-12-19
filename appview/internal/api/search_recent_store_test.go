@@ -283,3 +283,36 @@ func TestAdvancedRecentKeywordOrder(t *testing.T) {
 		t.Fatalf("restoring search should match independent words: %v, %v", searchURIs(rows), err)
 	}
 }
+
+type mixedRecentHistory struct{}
+
+func (mixedRecentHistory) ListRecentSearches(context.Context, string) ([]api.RecentSearchRow, error) {
+	return []api.RecentSearchRow{
+		{Type: "advanced", NormalizedPayload: json.RawMessage(`{"v":1,"media":"images"}`)},
+		{Type: "query", NormalizedPayload: json.RawMessage(`{"q":"wool"}`)},
+	}, nil
+}
+
+func TestRecentHistoryRequiresAdvancedOptIn(t *testing.T) {
+	handler := api.ListRecentSearchesHandler(mixedRecentHistory{}, testlog.Discard())
+	for _, query := range []string{"", "?includeAdvanced=false", "?includeAdvanced=true"} {
+		r := httptest.NewRequest(http.MethodGet, "/v1/search/recent"+query, nil)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r.WithContext(middleware.WithDID(r.Context(), "did:plc:alice")))
+		var page api.RecentSearchPageResponse
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil {
+			t.Fatal(w.Body.String())
+		}
+		var types []string
+		for _, item := range page.Items {
+			types = append(types, item.Type)
+		}
+		want := []string{"query"}
+		if query == "?includeAdvanced=true" {
+			want = []string{"advanced", "query"}
+		}
+		if !slices.Equal(types, want) {
+			t.Errorf("%s got %v, want %v", query, types, want)
+		}
+	}
+}

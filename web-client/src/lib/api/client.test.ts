@@ -598,3 +598,11 @@ it('keeps video finalisation alive beyond ordinary request deadlines but bounded
 		vi.useRealTimers();
 	}
 });
+
+it('opts into advanced recent searches', async () => {
+	const { api, request } = setup({ items: [] });
+	await api.search.recent();
+	expect(request().url).toBe(
+		'/api/appview/v1/search/recent?includeAdvanced=true'
+	);
+});

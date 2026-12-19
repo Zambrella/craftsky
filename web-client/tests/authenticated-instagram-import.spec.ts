@@ -153,16 +153,17 @@ test('verified users review locally, see durable duplicate status and can reuse 
 					})
 				: route.fulfill({ json: { items: published ? [published] : [] } })
 	);
-	await page.route('**/api/appview/v1/profiles/me', async (route) => {
-		const response = await route.fetch();
-		await route.fulfill({
-			response,
-			json: {
-				...(await response.json()),
-				crafts: ['social.craftsky.feed.defs#knitting']
-			}
-		});
-	});
+	// The final feed navigation can request this profile during teardown.
+	// Read the fixture once while the request context is still active.
+	const profile = await page.request.get('/api/appview/v1/profiles/me');
+	await expect(profile).toBeOK();
+	const maker = {
+		...(await profile.json()),
+		crafts: ['social.craftsky.feed.defs#knitting']
+	};
+	await page.route('**/api/appview/v1/profiles/me', (route) =>
+		route.fulfill({ json: maker })
+	);
 	await page.route('**/api/appview/v1/posts', async (route) => {
 		if (route.request().method() !== 'POST') return route.continue();
 		createBody = route.request().postDataJSON();

@@ -172,14 +172,16 @@ func TestCompoundPutReconcilesBothRecordsAfterLostResponse(t *testing.T) {
 
 func TestCompoundPutDispatchesOnlyChangedRecords(t *testing.T) {
 	for _, tc := range []struct {
-		name            string
-		displayName     string
-		crafts          string
-		missingCraftsky bool
-		readOnlySource  bool
-		loseResponse    bool
-		wantWrites      []string
+		name              string
+		displayName       string
+		crafts            string
+		missingCraftsky   bool
+		readOnlySource    bool
+		legacyIndependent bool
+		loseResponse      bool
+		wantWrites        []string
 	}{
+		{name: "legacy save preserves missing source and existing link", legacyIndependent: true, crafts: `["quilting"]`, wantWrites: []string{"social.craftsky.actor.profile"}},
 		{name: "independent profile without Bluesky", readOnlySource: true, crafts: `["sewing","quilting"]`, wantWrites: []string{"social.craftsky.actor.profile"}},
 		{name: "crafts only", displayName: "Before", crafts: ` ["sewing", "embroidery"] `, wantWrites: []string{"social.craftsky.actor.profile"}},
 		{name: "bluesky only", displayName: "After", crafts: `["sewing"]`, wantWrites: []string{"app.bsky.actor.profile"}},
@@ -253,6 +255,16 @@ func TestCompoundPutDispatchesOnlyChangedRecords(t *testing.T) {
 				}
 				desiredBsky = nil
 			}
+			if tc.legacyIndependent {
+				delete(pds.records, bskyURI)
+				desiredBsky = nil
+				linkURI := syntax.ATURI("at://" + owner.String() + "/app.bsky.actor.link/3m5abc2345672")
+				pds.records[linkURI] = setCommandRecord{cid: "bafy-link", value: map[string]any{"$type": "app.bsky.actor.link", "url": "https://example.com/"}}
+				request.Records = append(request.Records, CompoundPutRecordRequest{URI: linkURI, Delete: true})
+				request.BuildRecords = func(current []AuthoritativeRecord) ([]json.RawMessage, error) {
+					return []json.RawMessage{current[0].Record, desiredCraftsky, current[2].Record}, nil
+				}
+			}
 			result, err := service.Put(ctx, request)
 			if err != nil {
 				t.Fatal(err)
@@ -266,10 +278,13 @@ func TestCompoundPutDispatchesOnlyChangedRecords(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if result.State != CommandAccepted || len(accepted) != 2 || accepted[0].URI != bskyURI || accepted[1].URI != craftskyURI {
+			if result.State != CommandAccepted || len(accepted) != len(request.Records) || accepted[0].URI != bskyURI || accepted[1].URI != craftskyURI {
 				t.Fatalf("result=%+v accepted records=%+v", result, accepted)
 			}
-			if !compoundRecordsMatch(accepted, []json.RawMessage{desiredBsky, desiredCraftsky}) {
+			if tc.legacyIndependent && accepted[2].CID != "bafy-link" {
+				t.Fatal("existing link changed")
+			}
+			if !compoundRecordsMatch(accepted[:2], []json.RawMessage{desiredBsky, desiredCraftsky}) {
 				t.Fatal("accepted records do not match desired profile")
 			}
 			if len(pds.lastWrites) != len(tc.wantWrites) {

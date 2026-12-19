@@ -571,7 +571,10 @@ export class CraftskyAPI {
 				craftTypes,
 				limit
 			}),
-		recent: () => this.transport.page<T.RecentSearch>('/v1/search/recent'),
+		recent: () =>
+			this.transport.page<T.RecentSearch>('/v1/search/recent', {
+				includeAdvanced: true
+			}),
 		saveRecent: (request: T.SaveRecentSearch) =>
 			this.transport.request<T.RecentSearch>('POST', '/v1/search/recent', {
 				body: request
