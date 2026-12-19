@@ -836,7 +836,7 @@ for (const tier of ['Plus', 'Business']) {
 		});
 		await expect(
 			card.getByRole('button', { name: `View ${tier} details` })
-		).toBeVisible();
+		).toBeEnabled();
 		await card.click({ position: { x: 28, y: 28 } });
 		await expect(
 			page.getByRole('dialog', { name: /CraftSky (Plus|Business)$/ })
@@ -875,6 +875,7 @@ test('plan card action supports keyboard activation and a disabled catalog stays
 	);
 	await page.reload();
 	const action = card.getByRole('button', { name: 'View Plus details' });
+	await expect(action).toBeEnabled();
 	await action.focus();
 	await action.press('Enter');
 	await expect(
