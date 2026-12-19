@@ -20,6 +20,7 @@ void main() {
         'message': 'missing session',
         'requestId': 'req_auth',
       }),
+      queryParameters: {'includeAdvanced': 'true'},
     );
 
     await expectLater(

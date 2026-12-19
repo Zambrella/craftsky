@@ -1093,3 +1093,69 @@ func TestPutIndependentProfileOnlyTargetsCraftSky(t *testing.T) {
 		t.Fatalf("unexpected save response: %d %s", response.Code, response.Body)
 	}
 }
+
+func TestLegacyProfileSaveRespectsStoredMode(t *testing.T) {
+	for _, tc := range []struct{ name, mode, body, want string }{
+		{"onboarding", "false", `{"displayName":"Maker","crafts":[]}`, "Maker"},
+		{"independent links", "false", `{"displayName":"Maker","links":[{"url":"https://example.com/","rkey":"3m5abc2345672","createdAt":"2026-10-27T12:00:00Z"}],"removedLinks":[{"uri":"at://did:plc:me/app.bsky.actor.link/3m5abc2345673","cid":"bafkreie3w2xq7u6rs5szu6vllsq5xh7y7uv3f6blql6uz4ep6txv6m4o6a"}]}`, "Maker"},
+		{"remove inline link", "false", `{"displayName":"Maker","links":[],"removedLinks":[{"uri":"at://did:plc:me/social.craftsky.actor.profile/3m5abc2345672","cid":"bafkreie3w2xq7u6rs5szu6vllsq5xh7y7uv3f6blql6uz4ep6txv6m4o6a"}]}`, "Maker"},
+		{"one-way sync", "true", `{"displayName":"Stale","links":[],"crafts":["quilting"]}`, "Blue"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			commands := &fakeCompoundProfileCommands{}
+			commands.put = func(req pdscommands.CompoundPutCommandRequest) (pdscommands.CommandResult, error) {
+				if req.BuildRecords == nil {
+					t.Fatal("legacy save must check the stable snapshot")
+				}
+				current := make([]pdscommands.AuthoritativeRecord, len(req.Records))
+				for i, record := range req.Records {
+					current[i].URI = record.URI
+				}
+				if tc.name == "remove inline link" && len(current) != 2 {
+					t.Fatal("inline removal became a PDS target")
+				}
+				if tc.name != "onboarding" {
+					current[0].CID = "blue"
+					current[0].Record = json.RawMessage(`{"$type":"app.bsky.actor.profile","displayName":"Blue"}`)
+				}
+				current[1].CID = "old"
+				current[1].Record = json.RawMessage(`{"$type":"social.craftsky.actor.profile","crafts":[],"syncBluesky":` + tc.mode + `,"extra":"keep"}`)
+				if len(current) > 3 {
+					current[3].CID = "existing"
+					current[3].Record = json.RawMessage(`{"$type":"app.bsky.actor.link","url":"https://example.com/"}`)
+				}
+				desired, err := req.BuildRecords(current)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for i, record := range current {
+					if i != 1 && !bytes.Equal(desired[i], record.Record) {
+						t.Fatalf("changed %s", record.URI)
+					}
+				}
+				if tc.name == "one-way sync" && !bytes.Contains(desired[1], []byte(`"crafts":["quilting"]`)) {
+					t.Fatal("lost crafts")
+				}
+				if !bytes.Contains(desired[1], []byte(`"extra":"keep"`)) {
+					t.Fatal("lost unknown field")
+				}
+				current[1].Record = desired[1]
+				current[1].CID = "bafkreie3w2xq7u6rs5szu6vllsq5xh7y7uv3f6blql6uz4ep6txv6m4o6a"
+				terminal, err := req.Accepted(current)
+				return pdscommands.CommandResult{TerminalResult: terminal}, err
+			}
+			handler := newPutHandler(t, &fakeStore{}, &fakePDSForPut{}, fakeResolver{handleFor: "alice.example"}, commands)
+			r := httptest.NewRequest(http.MethodPut, "/v1/profiles/me", strings.NewReader(tc.body))
+			r.Header.Set("Idempotency-Key", "018f4d5c-7a61-7d40-a1a2-aaaaaaaaaaad")
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r.WithContext(middleware.WithDID(r.Context(), "did:plc:me")))
+			var saved api.ProfileResponse
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &saved) != nil || saved.SyncBluesky == nil || *saved.SyncBluesky != (tc.mode == "true") || saved.DisplayName == nil || *saved.DisplayName != tc.want || (tc.name == "independent links" && len(saved.Links) != 1) {
+				t.Fatalf("save: %d %s", w.Code, w.Body)
+			}
+			if tc.name == "independent links" && (len(saved.EditableLinks) != 1 || saved.EditableLinks[0].URI.RecordKey() != "3m5abc2345672" || saved.Links[0].URI.RecordKey() != "self") {
+				t.Fatal("legacy editor key or public URI lost")
+			}
+		})
+	}
+}

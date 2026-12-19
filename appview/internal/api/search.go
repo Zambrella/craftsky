@@ -529,8 +529,13 @@ func ListRecentSearchesHandler(store recentSearchLister, logger *slog.Logger) ht
 			envelope.WriteError(w, http.StatusInternalServerError, "recent_searches_unavailable", "recent searches unavailable", middleware.GetRunID(r.Context()), nil)
 			return
 		}
+		// Older clients decode a closed enum and reject the entire page on an unknown type.
+		includeAdvanced := r.URL.Query().Get("includeAdvanced") == "true"
 		items := make([]RecentSearchResponse, 0, len(rows))
 		for _, row := range rows {
+			if row.Type == "advanced" && !includeAdvanced {
+				continue
+			}
 			item, err := BuildRecentSearchResponse(row)
 			if err != nil {
 				observability.ReportRequestFailure(r.Context(), err, "api.ListRecentSearchesHandler", "handler")

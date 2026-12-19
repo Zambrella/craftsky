@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
+const recentSearches =
+	/\/api\/appview\/v1\/search\/recent\?includeAdvanced=true$/;
 const account = {
 	id: '0c10030a-6208-43c2-8048-d3edcc609271',
 	did: 'did:plc:alice',
@@ -128,7 +130,7 @@ test('search discovery shows only the 10 newest recent searches', async ({
 			updatedAt: new Date(Date.UTC(2026, 0, order)).toISOString()
 		};
 	});
-	await page.route('**/api/appview/v1/search/recent', (route) =>
+	await page.route(recentSearches, (route) =>
 		route.fulfill({ json: { items } })
 	);
 	await page.route('**/api/appview/v1/search/recent/recent-12', (route) =>
@@ -156,7 +158,7 @@ test('autocomplete matches native grouping, counts, result limits and discovery 
 	page
 }) => {
 	let request!: URL;
-	await page.route('**/api/appview/v1/search/recent', (route) =>
+	await page.route(recentSearches, (route) =>
 		route.fulfill({
 			json: {
 				items: [
@@ -396,7 +398,7 @@ test('recent profile searches and autocomplete retain the hydrated business icon
 		accountType: 'business',
 		customisation: { colour: 'orchid', profileBackground: 'animated-flow' }
 	};
-	await page.route('**/api/appview/v1/search/recent', (route) =>
+	await page.route(recentSearches, (route) =>
 		route.fulfill({
 			json: {
 				items: [
