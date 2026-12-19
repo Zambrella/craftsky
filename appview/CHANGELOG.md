@@ -1,5 +1,22 @@
 # AppView Changelog
 
+## 1.11.0 - 2026-12-19
+
+- feat(search): add advanced search filters
+- feat(search): preserve keyword phrases and improve relevance
+- fix(search): preserve phrase and synonym boundaries
+- feat(search): use independent keyword matching
+- fix(appview): avoid migration 147 collision with standalone feedback
+- fix(composer): explain image upload timeouts
+- chore(toolchain): upgrade stable runtimes and dependencies
+- feat(profile): add independent Bluesky profile sync options
+- feat(profile): add Bluesky profile sync options
+- feat(tap): constrain local repository tracking
+- fix(languages): default untagged posts to English
+- test(lexicon): update actor profile contract fields
+- test(appview): update fixtures for profile sync migrations
+- fix: preserve profile sync and search history compatibility for older clients
+
 ## 1.10.6 - 2026-12-16
 
 - Limit console test contention during AppView Docker builds (#482)
