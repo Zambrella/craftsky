@@ -339,7 +339,7 @@ func assertRepositoryJobCount(t *testing.T, pool interface {
 }, did syntax.DID, want int) {
 	t.Helper()
 	var count int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM tap_repository_jobs WHERE did=$1`, did).Scan(&count); err != nil || count != want {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM index_repository_jobs WHERE did=$1`, did).Scan(&count); err != nil || count != want {
 		t.Fatalf("repository jobs=%d want=%d err=%v", count, want, err)
 	}
 }

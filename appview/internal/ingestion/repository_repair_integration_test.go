@@ -63,7 +63,7 @@ func TestRepositoryRepairRevalidatesUnchangedHistoricalSource(t *testing.T) {
 	}
 	seedRepairSource(t, service, store, dispatcher, follow.event(2, "3aaaaaaaaaaa2", "create"))
 	if _, err := pool.Exec(ctx, `
-		UPDATE tap_source_records
+		UPDATE index_source_records
 		SET structural_validation_status='pending', semantic_validation_status='pending'
 		WHERE uri=$1
 	`, follow.uri); err != nil {
@@ -128,14 +128,14 @@ func TestRepositoryRepairReconcilesNoopWithStaleProjectionGeneration(t *testing.
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-		UPDATE tap_source_records
+		UPDATE index_source_records
 		SET projection_generation=$2-1,projection_disposition='blocked_departed'
 		WHERE uri=$1
 	`, profile.uri, lifecycle.Generation); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-		UPDATE tap_projection_jobs
+		UPDATE index_projection_jobs
 		SET state='blocked',dependency_kind='repository_did',dependency_key=$2,
 		    lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
 		    last_reason_code='source_order_uncertain',completed_at=NULL
@@ -153,7 +153,7 @@ func TestRepositoryRepairReconcilesNoopWithStaleProjectionGeneration(t *testing.
 	if err := store.EnqueueRepositoryJob(ctx, owner, ingestion.RepositoryJobPDSReconcile); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM tap_repository_jobs WHERE did=$1 AND job_kind='tap_add_repo'`, owner); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM index_repository_jobs WHERE did=$1 AND job_kind='tap_add_repo'`, owner); err != nil {
 		t.Fatal(err)
 	}
 	claim := claimRepairRepositoryJob(t, store)
@@ -371,7 +371,7 @@ func TestRepositoryRepairVerifiedSnapshotConvergesThroughDurableProjection(t *te
 		}
 	}
 	// This journey exercises snapshot repair, not the independently queued Tap registration.
-	if _, err := pool.Exec(ctx, `DELETE FROM tap_repository_jobs WHERE did=$1 AND job_kind='tap_add_repo'`, owner); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM index_repository_jobs WHERE did=$1 AND job_kind='tap_add_repo'`, owner); err != nil {
 		t.Fatalf("remove unrelated Tap registration job: %v", err)
 	}
 	if err := store.EnqueueRepositoryJob(ctx, owner, ingestion.RepositoryJobPDSReconcile); err != nil {
@@ -482,7 +482,7 @@ func TestRepositoryRepairVerifiedSnapshotConvergesThroughDurableProjection(t *te
 		t.Fatalf("resurrected removal: %+v %v", tombstone, err)
 	}
 	var after, deliveries int
-	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM tap_ingestion_receipts),count(*) FROM tap_source_records WHERE revision='3aaaaaaaaaaay' AND delivery_event_id IS NOT NULL`).Scan(&after, &deliveries); err != nil || after != receipts || deliveries != 0 {
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM tap_ingestion_receipts),count(*) FROM index_source_records WHERE revision='3aaaaaaaaaaay' AND delivery_event_id IS NOT NULL`).Scan(&after, &deliveries); err != nil || after != receipts || deliveries != 0 {
 		t.Fatalf("repair added %d receipts, %d delivery IDs: %v", after-receipts, deliveries, err)
 	}
 	lifecycle, err := lifecycles.Get(ctx, owner)

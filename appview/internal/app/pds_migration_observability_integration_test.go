@@ -220,7 +220,7 @@ func TestPDSMigrationProductionPathsAreCrossSinkSecretFree(t *testing.T) {
 	}
 	worker, err := ingestion.NewRepositoryWorker(ingestion.RepositoryWorkerConfig{
 		Store:    ingestionStore,
-		Handler:  newTapRepositoryJobHandler(phase10RepositoryTracker{}, fetcher, dispatcher, repair, observer),
+		Handler:  newIndexRepositoryJobHandler(phase10RepositoryTracker{}, fetcher, dispatcher, repair, observer),
 		WorkerID: "phase21-cross-sink", PollInterval: time.Second, LeaseDuration: time.Minute,
 		BatchSize: 1, BackoffMin: time.Second, BackoffMax: time.Minute,
 		Logger: logger, Observer: observer,

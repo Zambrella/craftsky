@@ -245,34 +245,34 @@ type Config struct {
 	ImageSafetyBackoffMax                 time.Duration
 	ImageSafetyAlertAge                   time.Duration
 
-	TapWSURL                      string
-	TapAckTimeout                 time.Duration
-	TapAckSafetyMargin            time.Duration
-	TapReconnectMax               time.Duration
-	TapProjectionPollInterval     time.Duration
-	TapProjectionLeaseDuration    time.Duration
-	TapProjectionBatchSize        int
-	TapProjectionBackoffMin       time.Duration
-	TapProjectionBackoffMax       time.Duration
-	TapRepositoryPollInterval     time.Duration
-	TapRepositoryLeaseDuration    time.Duration
-	TapRepositoryBatchSize        int
-	TapRepositoryBackoffMin       time.Duration
-	TapRepositoryBackoffMax       time.Duration
-	TapRepositoryAlertAge         time.Duration
-	TapRepositoryAlertAttempts    int
-	TapQuarantinePollInterval     time.Duration
-	TapQuarantineLeaseDuration    time.Duration
-	TapQuarantineOperationTimeout time.Duration
-	TapQuarantineBatchSize        int
-	PushEnabled                   bool
-	FirebaseProjectID             string
-	PushBatchSize                 int
-	PushConcurrency               int
-	PushPollInterval              time.Duration
-	PushLeaseDuration             time.Duration
-	PushSendTimeout               time.Duration
-	PushFinalizationMargin        time.Duration
+	TapWSURL                        string
+	TapAckTimeout                   time.Duration
+	TapAckSafetyMargin              time.Duration
+	TapReconnectMax                 time.Duration
+	IndexProjectionPollInterval     time.Duration
+	IndexProjectionLeaseDuration    time.Duration
+	IndexProjectionBatchSize        int
+	IndexProjectionBackoffMin       time.Duration
+	IndexProjectionBackoffMax       time.Duration
+	IndexRepositoryPollInterval     time.Duration
+	IndexRepositoryLeaseDuration    time.Duration
+	IndexRepositoryBatchSize        int
+	IndexRepositoryBackoffMin       time.Duration
+	IndexRepositoryBackoffMax       time.Duration
+	IndexRepositoryAlertAge         time.Duration
+	IndexRepositoryAlertAttempts    int
+	IndexQuarantinePollInterval     time.Duration
+	IndexQuarantineLeaseDuration    time.Duration
+	IndexQuarantineOperationTimeout time.Duration
+	IndexQuarantineBatchSize        int
+	PushEnabled                     bool
+	FirebaseProjectID               string
+	PushBatchSize                   int
+	PushConcurrency                 int
+	PushPollInterval                time.Duration
+	PushLeaseDuration               time.Duration
+	PushSendTimeout                 time.Duration
+	PushFinalizationMargin          time.Duration
 
 	// Owner effect boundaries. The object backend currently has no proven
 	// finite server-side settlement bound, so cleanup retains exact-key
@@ -434,52 +434,52 @@ func LoadConfig(env Env, envFilePath string) (Config, error) {
 	if _, removed := os.LookupEnv("TAP_MAX_RETRIES"); removed {
 		return Config{}, fmt.Errorf("TAP_MAX_RETRIES has been removed; retryable events are never dropped")
 	}
-	if cfg.TapProjectionPollInterval, err = boundedPositiveDurationEnv("TAP_PROJECTION_POLL_INTERVAL", 250*time.Millisecond, maxTapWorkerPollInterval); err != nil {
+	if cfg.IndexProjectionPollInterval, err = boundedPositiveDurationEnv("TAP_PROJECTION_POLL_INTERVAL", 250*time.Millisecond, maxTapWorkerPollInterval); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapProjectionLeaseDuration, err = boundedPositiveDurationEnv("TAP_PROJECTION_LEASE_DURATION", 30*time.Second, maxTapWorkerLeaseDuration); err != nil {
+	if cfg.IndexProjectionLeaseDuration, err = boundedPositiveDurationEnv("TAP_PROJECTION_LEASE_DURATION", 30*time.Second, maxTapWorkerLeaseDuration); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapProjectionBatchSize, err = boundedIntEnv("TAP_PROJECTION_BATCH_SIZE", 32, 1, 1000); err != nil {
+	if cfg.IndexProjectionBatchSize, err = boundedIntEnv("TAP_PROJECTION_BATCH_SIZE", 32, 1, 1000); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapProjectionBackoffMin, err = boundedPositiveDurationEnv("TAP_PROJECTION_BACKOFF_MIN", time.Second, maxTapWorkerBackoff); err != nil {
+	if cfg.IndexProjectionBackoffMin, err = boundedPositiveDurationEnv("TAP_PROJECTION_BACKOFF_MIN", time.Second, maxTapWorkerBackoff); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapProjectionBackoffMax, err = boundedPositiveDurationEnv("TAP_PROJECTION_BACKOFF_MAX", 5*time.Minute, maxTapWorkerBackoff); err != nil {
+	if cfg.IndexProjectionBackoffMax, err = boundedPositiveDurationEnv("TAP_PROJECTION_BACKOFF_MAX", 5*time.Minute, maxTapWorkerBackoff); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapRepositoryPollInterval, err = boundedPositiveDurationEnv("TAP_REPOSITORY_POLL_INTERVAL", time.Second, maxTapWorkerPollInterval); err != nil {
+	if cfg.IndexRepositoryPollInterval, err = boundedPositiveDurationEnv("TAP_REPOSITORY_POLL_INTERVAL", time.Second, maxTapWorkerPollInterval); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapRepositoryLeaseDuration, err = boundedPositiveDurationEnv("TAP_REPOSITORY_LEASE_DURATION", 3*time.Minute, maxTapWorkerLeaseDuration); err != nil {
+	if cfg.IndexRepositoryLeaseDuration, err = boundedPositiveDurationEnv("TAP_REPOSITORY_LEASE_DURATION", 3*time.Minute, maxTapWorkerLeaseDuration); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapRepositoryBatchSize, err = boundedIntEnv("TAP_REPOSITORY_BATCH_SIZE", 8, 1, 1000); err != nil {
+	if cfg.IndexRepositoryBatchSize, err = boundedIntEnv("TAP_REPOSITORY_BATCH_SIZE", 8, 1, 1000); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapRepositoryBackoffMin, err = boundedPositiveDurationEnv("TAP_REPOSITORY_BACKOFF_MIN", 2*time.Second, maxTapWorkerBackoff); err != nil {
+	if cfg.IndexRepositoryBackoffMin, err = boundedPositiveDurationEnv("TAP_REPOSITORY_BACKOFF_MIN", 2*time.Second, maxTapWorkerBackoff); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapRepositoryBackoffMax, err = boundedPositiveDurationEnv("TAP_REPOSITORY_BACKOFF_MAX", 5*time.Minute, maxTapWorkerBackoff); err != nil {
+	if cfg.IndexRepositoryBackoffMax, err = boundedPositiveDurationEnv("TAP_REPOSITORY_BACKOFF_MAX", 5*time.Minute, maxTapWorkerBackoff); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapRepositoryAlertAge, err = boundedPositiveDurationEnv("TAP_REPOSITORY_ALERT_AGE", 15*time.Minute, maxTapWorkerBackoff); err != nil {
+	if cfg.IndexRepositoryAlertAge, err = boundedPositiveDurationEnv("TAP_REPOSITORY_ALERT_AGE", 15*time.Minute, maxTapWorkerBackoff); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapRepositoryAlertAttempts, err = boundedIntEnv("TAP_REPOSITORY_ALERT_ATTEMPTS", 5, 1, 100); err != nil {
+	if cfg.IndexRepositoryAlertAttempts, err = boundedIntEnv("TAP_REPOSITORY_ALERT_ATTEMPTS", 5, 1, 100); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapQuarantinePollInterval, err = boundedPositiveDurationEnv("TAP_QUARANTINE_POLL_INTERVAL", time.Second, maxTapWorkerPollInterval); err != nil {
+	if cfg.IndexQuarantinePollInterval, err = boundedPositiveDurationEnv("TAP_QUARANTINE_POLL_INTERVAL", time.Second, maxTapWorkerPollInterval); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapQuarantineLeaseDuration, err = boundedPositiveDurationEnv("TAP_QUARANTINE_LEASE_DURATION", 30*time.Second, maxTapWorkerLeaseDuration); err != nil {
+	if cfg.IndexQuarantineLeaseDuration, err = boundedPositiveDurationEnv("TAP_QUARANTINE_LEASE_DURATION", 30*time.Second, maxTapWorkerLeaseDuration); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapQuarantineOperationTimeout, err = boundedPositiveDurationEnv("TAP_QUARANTINE_OPERATION_TIMEOUT", 10*time.Second, maxTapAckTimeout); err != nil {
+	if cfg.IndexQuarantineOperationTimeout, err = boundedPositiveDurationEnv("TAP_QUARANTINE_OPERATION_TIMEOUT", 10*time.Second, maxTapAckTimeout); err != nil {
 		return Config{}, err
 	}
-	if cfg.TapQuarantineBatchSize, err = boundedIntEnv("TAP_QUARANTINE_BATCH_SIZE", 8, 1, 1000); err != nil {
+	if cfg.IndexQuarantineBatchSize, err = boundedIntEnv("TAP_QUARANTINE_BATCH_SIZE", 8, 1, 1000); err != nil {
 		return Config{}, err
 	}
 
@@ -1221,19 +1221,19 @@ func (cfg Config) Validate() error {
 		return fmt.Errorf("APPVIEW_REPLICA_COUNT must be 1 until a shared HTTP admission boundary is configured and verified")
 	case cfg.CraftskySessionInactivity > cfg.OAuthSessionAbsoluteLifetime:
 		return fmt.Errorf("CRAFTSKY_SESSION_INACTIVITY must not exceed OAUTH_SESSION_ABSOLUTE_LIFETIME")
-	case cfg.TapProjectionLeaseDuration <= cfg.TapProjectionPollInterval:
+	case cfg.IndexProjectionLeaseDuration <= cfg.IndexProjectionPollInterval:
 		return fmt.Errorf("TAP_PROJECTION_LEASE_DURATION must exceed TAP_PROJECTION_POLL_INTERVAL")
-	case cfg.TapProjectionBackoffMax < cfg.TapProjectionBackoffMin:
+	case cfg.IndexProjectionBackoffMax < cfg.IndexProjectionBackoffMin:
 		return fmt.Errorf("TAP_PROJECTION_BACKOFF_MAX must not be shorter than TAP_PROJECTION_BACKOFF_MIN")
-	case cfg.TapRepositoryLeaseDuration <= cfg.TapRepositoryPollInterval:
+	case cfg.IndexRepositoryLeaseDuration <= cfg.IndexRepositoryPollInterval:
 		return fmt.Errorf("TAP_REPOSITORY_LEASE_DURATION must exceed TAP_REPOSITORY_POLL_INTERVAL")
-	case cfg.TapRepositoryBackoffMax < cfg.TapRepositoryBackoffMin:
+	case cfg.IndexRepositoryBackoffMax < cfg.IndexRepositoryBackoffMin:
 		return fmt.Errorf("TAP_REPOSITORY_BACKOFF_MAX must not be shorter than TAP_REPOSITORY_BACKOFF_MIN")
-	case cfg.TapRepositoryLeaseDuration <= cfg.FederatedHTTP.PDSJSON.TotalTimeout+5*time.Second:
+	case cfg.IndexRepositoryLeaseDuration <= cfg.FederatedHTTP.PDSJSON.TotalTimeout+5*time.Second:
 		return fmt.Errorf("TAP_REPOSITORY_LEASE_DURATION must exceed FEDERATED_PDS_JSON_TIMEOUT plus a 5s finalization margin")
-	case cfg.TapQuarantineLeaseDuration <= cfg.TapQuarantinePollInterval:
+	case cfg.IndexQuarantineLeaseDuration <= cfg.IndexQuarantinePollInterval:
 		return fmt.Errorf("TAP_QUARANTINE_LEASE_DURATION must exceed TAP_QUARANTINE_POLL_INTERVAL")
-	case cfg.TapQuarantineOperationTimeout >= cfg.TapQuarantineLeaseDuration:
+	case cfg.IndexQuarantineOperationTimeout >= cfg.IndexQuarantineLeaseDuration:
 		return fmt.Errorf("TAP_QUARANTINE_OPERATION_TIMEOUT must be shorter than TAP_QUARANTINE_LEASE_DURATION")
 	case cfg.ImageSafetyLeaseDuration <= cfg.ImageSafetyPollInterval:
 		return fmt.Errorf("IMAGE_SAFETY_LEASE_DURATION must exceed IMAGE_SAFETY_POLL_INTERVAL")

@@ -34,8 +34,11 @@ func TestProjectionActorFencePrecedesSourceRowLock(t *testing.T) {
 	if _, err := pool.Exec(ctx, string(renameMigration)); err != nil {
 		t.Fatalf("apply Tap projection generation migration: %v", err)
 	}
+	if _, err := pool.Exec(t.Context(), testdb.SharedIndexFixtureDDL); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, `
-		ALTER TABLE tap_source_records
+		ALTER TABLE index_source_records
 			ADD COLUMN validation_version INTEGER NOT NULL DEFAULT 1,
 			ADD COLUMN structural_validation_status TEXT NOT NULL DEFAULT 'pending',
 			ADD COLUMN semantic_validation_status TEXT NOT NULL DEFAULT 'pending',
@@ -65,7 +68,7 @@ func TestProjectionActorFencePrecedesSourceRowLock(t *testing.T) {
 		t.Fatalf("seed lifecycle authority: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1
+		UPDATE index_source_records SET projection_generation=1 WHERE uri=$1
 	`, uri); err != nil {
 		t.Fatalf("bind source lifecycle generation: %v", err)
 	}
@@ -81,7 +84,7 @@ func TestProjectionActorFencePrecedesSourceRowLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rowBlocker.Exec(ctx, `SELECT 1 FROM tap_source_records WHERE uri=$1 FOR UPDATE`, uri); err != nil {
+	if _, err := rowBlocker.Exec(ctx, `SELECT 1 FROM index_source_records WHERE uri=$1 FOR UPDATE`, uri); err != nil {
 		t.Fatal(err)
 	}
 

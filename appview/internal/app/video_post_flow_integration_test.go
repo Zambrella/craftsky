@@ -131,6 +131,9 @@ func TestVideoPostCreateTapReadConvergence(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(t.Context(), testdb.SharedIndexFixtureDDL); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(context.Background(), `INSERT INTO craftsky_profiles (did, record_cid) VALUES ($1, 'profile-cid')`, owner); err != nil {
 		t.Fatalf("seed Craftsky profile: %v", err)
 	}

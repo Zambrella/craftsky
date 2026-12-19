@@ -149,7 +149,7 @@ func (s *PostStore) listTimelineObserved(
 			 AND source.kind = r.kind
 			 AND source.actor_did = r.actor_did
 			 AND source.scope_key = r.scope_key
-			JOIN tap_source_records tsr ON tsr.uri = r.representative_source_uri
+			JOIN index_source_records tsr ON tsr.uri = r.representative_source_uri
 			JOIN eligible_authors a ON a.did = r.actor_did
 			JOIN craftsky_posts p ON p.uri = r.subject_uri
 			JOIN craftsky_profiles subject_cp ON subject_cp.did = p.did

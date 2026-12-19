@@ -279,7 +279,7 @@ func TestPublicPagesEnforceGuestVisibilityWithoutRepair(t *testing.T) {
 				}
 			}
 			var repairs int
-			if err := pool.QueryRow(ctx, `SELECT count(*) FROM tap_repository_jobs WHERE did='did:plc:alice'`).Scan(&repairs); err != nil || repairs != 0 {
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM index_repository_jobs WHERE did='did:plc:alice'`).Scan(&repairs); err != nil || repairs != 0 {
 				t.Fatalf("guest reads caused repair: %d %v", repairs, err)
 			}
 		})

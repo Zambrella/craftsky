@@ -487,7 +487,7 @@ func seedSearchSet(t *testing.T, pool *pgxpool.Pool, kind, actor, scope string, 
 	uri := "at://" + actor + "/" + collection + "/test"
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
- INSERT INTO tap_source_records(uri,did,collection,rkey,source_event_id,source_fingerprint,revision,cid,action,record,record_bytes,live,ordering_status,projection_disposition,structural_validation_status,semantic_validation_status,observed_at,updated_at)
+ INSERT INTO index_source_records(uri,did,collection,rkey,source_event_id,source_fingerprint,revision,cid,action,record,record_bytes,live,ordering_status,projection_disposition,structural_validation_status,semantic_validation_status,observed_at,updated_at)
  VALUES($1,$2,$3,'test',900001,decode(repeat('00',32),'hex'),'3aaaaaaaaaaa2','set-cid','create','{}'::json,2,true,'authoritative','eligible','valid','valid',now(),now())`, uri, actor, collection); err != nil {
 		t.Fatal(err)
 	}

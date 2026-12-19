@@ -105,7 +105,7 @@ func TestTerminalOwnerIsInvisibleAndIneffectiveBeforePhysicalPurge(t *testing.T)
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO tap_source_records(
+		INSERT INTO index_source_records(
 			uri,did,collection,rkey,source_event_id,source_fingerprint,revision,cid,
 			action,record,record_bytes,live,ordering_status,projection_disposition,
 			structural_validation_status,semantic_validation_status,observed_at,updated_at
@@ -242,7 +242,7 @@ func TestTerminalOwnerIsInvisibleAndIneffectiveBeforePhysicalPurge(t *testing.T)
 	if err := pool.QueryRow(ctx, `
 		SELECT (SELECT count(*) FROM craftsky_profiles WHERE did=$1)
 		     + (SELECT count(*) FROM craftsky_posts WHERE did=$1)
-		     + (SELECT count(*) FROM tap_source_records WHERE did=$1)
+		     + (SELECT count(*) FROM index_source_records WHERE did=$1)
 		     + (SELECT count(*) FROM pds_set_sources WHERE actor_did=$1 OR subject_did=$1)
 		     + (SELECT count(*) FROM pds_set_aggregates WHERE actor_did=$1 OR subject_did=$1)
 		     + (SELECT count(*) FROM actor_mutes WHERE subject_did=$1)
@@ -414,7 +414,7 @@ func TestTerminalOwnerIsInvisibleAndIneffectiveBeforePhysicalPurge(t *testing.T)
 		     + (SELECT count(*) FROM bluesky_profiles WHERE did=$1)
 		     + (SELECT count(*) FROM atproto_identity_cache WHERE did=$1)
 		     + (SELECT count(*) FROM craftsky_posts WHERE did=$1)
-		     + (SELECT count(*) FROM tap_source_records WHERE did=$1)
+		     + (SELECT count(*) FROM index_source_records WHERE did=$1)
 		     + (SELECT count(*) FROM pds_set_sources WHERE actor_did=$1 OR subject_did=$1)
 		     + (SELECT count(*) FROM pds_set_aggregates WHERE actor_did=$1 OR subject_did=$1)
 		     + (SELECT count(*) FROM actor_mutes WHERE owner_did=$1 OR subject_did=$1)
@@ -429,7 +429,7 @@ func TestTerminalOwnerIsInvisibleAndIneffectiveBeforePhysicalPurge(t *testing.T)
 			"bluesky_profiles":       `SELECT count(*) FROM bluesky_profiles WHERE did=$1`,
 			"atproto_identity_cache": `SELECT count(*) FROM atproto_identity_cache WHERE did=$1`,
 			"craftsky_posts":         `SELECT count(*) FROM craftsky_posts WHERE did=$1`,
-			"tap_source_records":     `SELECT count(*) FROM tap_source_records WHERE did=$1`,
+			"index_source_records":   `SELECT count(*) FROM index_source_records WHERE did=$1`,
 			"pds_set_sources":        `SELECT count(*) FROM pds_set_sources WHERE actor_did=$1 OR subject_did=$1`,
 			"pds_set_aggregates":     `SELECT count(*) FROM pds_set_aggregates WHERE actor_did=$1 OR subject_did=$1`,
 			"actor_mutes":            `SELECT count(*) FROM actor_mutes WHERE owner_did=$1 OR subject_did=$1`,

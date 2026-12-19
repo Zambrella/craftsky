@@ -45,7 +45,7 @@ func TestPostEditBeforeInitialProjectionNotifiesOriginalAndAddedRecipients(t *te
 	if _, err := f.store.IngestRecord(context.Background(), edited); err != nil {
 		t.Fatal(err)
 	}
-	f.exec(`UPDATE tap_projection_jobs SET state='pending',completed_at=NULL WHERE projection_kind='post_notifications'`)
+	f.exec(`UPDATE index_projection_jobs SET state='pending',completed_at=NULL WHERE projection_kind='post_notifications'`)
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM notification_events`, 2)
 }
@@ -315,7 +315,7 @@ func TestPostEditRemovingMentionKeepsOriginalReply(t *testing.T) {
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM notification_events WHERE category='reply' AND state='active'`, 1)
 	f.assertCount(`SELECT count(*) FROM post_publication_mentions`, 1)
-	f.exec(`UPDATE tap_projection_jobs SET state='pending',completed_at=NULL WHERE projection_kind='post_notifications'`)
+	f.exec(`UPDATE index_projection_jobs SET state='pending',completed_at=NULL WHERE projection_kind='post_notifications'`)
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM notification_events`, 1)
 }

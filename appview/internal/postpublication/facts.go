@@ -69,7 +69,7 @@ func Prepare(ctx context.Context, tx pgx.Tx, event Source) (*Facts, error) {
 	var old json.RawMessage
 	var oldLive bool
 	var oldAction, structural, semantic string
-	err := tx.QueryRow(ctx, `SELECT record,live,action,structural_validation_status,semantic_validation_status FROM tap_source_records WHERE uri=$1`, event.URI).Scan(&old, &oldLive, &oldAction, &structural, &semantic)
+	err := tx.QueryRow(ctx, `SELECT record,live,action,structural_validation_status,semantic_validation_status FROM index_source_records WHERE uri=$1`, event.URI).Scan(&old, &oldLive, &oldAction, &structural, &semantic)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}

@@ -84,7 +84,7 @@ func (store *Store) ReplayEnvelope(
 			var currentFingerprint []byte
 			err := tx.QueryRow(ctx, `
 				SELECT source_event_id,source_fingerprint
-				FROM tap_source_records
+				FROM index_source_records
 				WHERE uri=$1
 				FOR UPDATE
 			`, uri).Scan(&currentID, &currentFingerprint)
@@ -98,7 +98,7 @@ func (store *Store) ReplayEnvelope(
 				return nil
 			}
 			if _, err := tx.Exec(ctx, `
-				UPDATE tap_projection_jobs
+				UPDATE index_projection_jobs
 				SET state='pending',attempts=0,next_attempt_at=$3,
 				    dependency_kind=NULL,dependency_key=NULL,last_reason_code=NULL,
 				    lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
@@ -160,21 +160,21 @@ func persistQuarantineTx(
 		eventType = "unsupported"
 	}
 	if _, err := tx.Exec(ctx, `
-			INSERT INTO tap_quarantined_events(
+			INSERT INTO index_quarantined_events(
 				event_fingerprint,tap_event_id,event_type,reason_code,envelope,replay_envelope,
 				envelope_bytes,occurrence_count,replay_state,first_seen_at,last_seen_at
 			) VALUES($1,$2,$3,$4,$5,$6,$7,1,'quarantined',$8,$8)
 			ON CONFLICT(event_fingerprint) DO UPDATE SET
-				occurrence_count=tap_quarantined_events.occurrence_count+1,
+				occurrence_count=index_quarantined_events.occurrence_count+1,
 				last_seen_at=EXCLUDED.last_seen_at,
-				replay_envelope=COALESCE(tap_quarantined_events.replay_envelope,EXCLUDED.replay_envelope),
+				replay_envelope=COALESCE(index_quarantined_events.replay_envelope,EXCLUDED.replay_envelope),
 				replay_state=CASE
-					WHEN tap_quarantined_events.replay_state='resolved' THEN 'quarantined'
-					ELSE tap_quarantined_events.replay_state
+					WHEN index_quarantined_events.replay_state='resolved' THEN 'quarantined'
+					ELSE index_quarantined_events.replay_state
 				END,
 				resolved_at=CASE
-					WHEN tap_quarantined_events.replay_state='resolved' THEN NULL
-					ELSE tap_quarantined_events.resolved_at
+					WHEN index_quarantined_events.replay_state='resolved' THEN NULL
+					ELSE index_quarantined_events.resolved_at
 				END
 	`, fingerprint[:], event.ID, eventType, event.Reason, evidence, replayEnvelope, len(evidence), now); err != nil {
 		return fmt.Errorf("persist quarantined Tap event: %w", err)
@@ -269,7 +269,7 @@ func (store *Store) ListQuarantine(ctx context.Context, limit int) ([]Quarantine
 	rows, err := store.pool.Query(ctx, `
 		SELECT event_fingerprint,tap_event_id,event_type,reason_code,envelope,
 		       occurrence_count,replay_state,first_seen_at,last_seen_at,resolved_at
-		FROM tap_quarantined_events
+		FROM index_quarantined_events
 		ORDER BY last_seen_at DESC,event_fingerprint
 		LIMIT $1
 	`, limit)
@@ -306,7 +306,7 @@ func (store *Store) RequestQuarantineReplay(ctx context.Context, fingerprint [32
 	}
 	now := store.now().UTC().Truncate(time.Microsecond)
 	result, err := store.pool.Exec(ctx, `
-		UPDATE tap_quarantined_events
+		UPDATE index_quarantined_events
 		SET replay_state='pending',lease_owner=NULL,lease_token=NULL,
 		    lease_expires_at=NULL,resolved_at=NULL,last_seen_at=GREATEST(last_seen_at,$2)
 		WHERE event_fingerprint=$1 AND replay_state <> 'processing'
@@ -331,7 +331,7 @@ func (store *Store) ClaimQuarantine(ctx context.Context, request QuarantineClaim
 	rows, err := store.pool.Query(ctx, `
 		WITH candidates AS (
 			SELECT event_fingerprint
-			FROM tap_quarantined_events
+			FROM index_quarantined_events
 			WHERE replay_envelope IS NOT NULL
 			  AND (replay_state='pending'
 			   OR (replay_state='processing' AND lease_expires_at <= $1))
@@ -339,7 +339,7 @@ func (store *Store) ClaimQuarantine(ctx context.Context, request QuarantineClaim
 			LIMIT $2
 			FOR UPDATE SKIP LOCKED
 		)
-		UPDATE tap_quarantined_events AS event
+		UPDATE index_quarantined_events AS event
 		SET replay_state='processing',lease_owner=$3,lease_token=$4,
 		    lease_expires_at=$5,last_seen_at=GREATEST(event.last_seen_at,$1)
 		FROM candidates
@@ -394,7 +394,7 @@ func (store *Store) ReplayQuarantine(ctx context.Context, claim QuarantineClaim,
 	}
 	now := store.now().UTC().Truncate(time.Microsecond)
 	result, err := store.pool.Exec(ctx, `
-		UPDATE tap_quarantined_events
+		UPDATE index_quarantined_events
 		SET replay_state='resolved',lease_owner=NULL,lease_token=NULL,
 		    lease_expires_at=NULL,resolved_at=$3,last_seen_at=GREATEST(last_seen_at,$3)
 		WHERE event_fingerprint=$1 AND replay_state='processing'
@@ -412,7 +412,7 @@ func (store *Store) ReplayQuarantine(ctx context.Context, claim QuarantineClaim,
 func (store *Store) rescheduleQuarantine(ctx context.Context, claim QuarantineClaim) error {
 	now := store.now().UTC().Truncate(time.Microsecond)
 	result, err := store.pool.Exec(ctx, `
-		UPDATE tap_quarantined_events
+		UPDATE index_quarantined_events
 		SET replay_state='pending',lease_owner=NULL,lease_token=NULL,
 		    lease_expires_at=NULL,last_seen_at=GREATEST(last_seen_at,$3)
 		WHERE event_fingerprint=$1 AND replay_state='processing'

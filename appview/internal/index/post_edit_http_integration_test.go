@@ -168,7 +168,7 @@ func testPostEditHTTPCommandAndProjectionConverge(t *testing.T, indexed bool, pr
 	}
 	if !indexed {
 		var count int
-		if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM tap_source_records`).Scan(&count); err != nil || count != 0 {
+		if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM index_source_records`).Scan(&count); err != nil || count != 0 {
 			t.Fatalf("seed waits for/mutates Tap: %d %v", count, err)
 		}
 	}

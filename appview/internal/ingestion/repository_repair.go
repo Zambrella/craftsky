@@ -262,7 +262,7 @@ func (sources *repositoryRepairSources) readPage(ctx context.Context) ([]SourceR
 	rows, err := sources.store.pool.Query(ctx, `
 		SELECT uri,collection,source_event_id,source_fingerprint,revision,cid,action,
 		       ordering_status,projection_generation,structural_validation_status,semantic_validation_status
-		FROM tap_source_records
+		FROM index_source_records
 		WHERE did=$1 AND collection=ANY($2) AND uri COLLATE "C">$3
 		ORDER BY uri COLLATE "C" LIMIT $4
 	`, sources.did, sources.collections, sources.after, RepositoryRepairBatchSize)
@@ -299,10 +299,10 @@ func (store *Store) claimProjectionSource(ctx context.Context, uri syntax.ATURI,
 	now := store.now().UTC().Truncate(time.Microsecond)
 	claim := ProjectionClaim{ProjectionJob: ProjectionJob{LeaseOwner: "repository-repair", LeaseToken: uuid.New(), LeaseExpiresAt: now.Add(time.Minute)}}
 	err := store.pool.QueryRow(ctx, `
-		UPDATE tap_projection_jobs AS job
+		UPDATE index_projection_jobs AS job
 		SET state='processing',attempts=job.attempts+1,dependency_kind=NULL,dependency_key=NULL,
 		    lease_owner=$2,lease_token=$3,lease_expires_at=$4,updated_at=$1
-		FROM tap_source_records AS source
+		FROM index_source_records AS source
 		WHERE job.source_uri=$5 AND source.uri=job.source_uri
 		  AND source.source_event_id=job.source_event_id
 		  AND source.revision COLLATE "C" <= $6
@@ -321,8 +321,8 @@ func (store *Store) claimProjectionSource(ctx context.Context, uri syntax.ATURI,
 		var currentRevision syntax.TID
 		if readErr := store.pool.QueryRow(ctx, `
 			SELECT job.state,source.revision
-			FROM tap_projection_jobs AS job
-			JOIN tap_source_records AS source ON source.uri=job.source_uri
+			FROM index_projection_jobs AS job
+			JOIN index_source_records AS source ON source.uri=job.source_uri
 			WHERE job.source_uri=$1 AND job.projection_kind=replace(source.collection,'.','_')
 		`, uri).Scan(&state, &currentRevision); readErr != nil {
 			return ProjectionClaim{}, false, fmt.Errorf("read repository repair projection %s: %w", uri, readErr)

@@ -42,7 +42,7 @@ var terminalCascadePolicies = map[string]string{
 	"push_account_subscriptions":        "drain",
 	"saved_post_folders":                "dependency",
 	"scheduled_posts":                   "dependency",
-	"tap_source_records":                "drain",
+	"index_source_records":              "drain",
 }
 
 // lockTerminalCascadeParentsTx locks the exact parent rows a purge batch may
@@ -283,25 +283,25 @@ func terminalCascadeDrainSQL(entry TerminalDIDEntry) []string {
 			SET reconciliation_job_id=NULL
 			FROM target WHERE child.moderation_output_id=target.moderation_output_id
 		`}
-	case "tap_source_records":
+	case "index_source_records":
 		return []string{
 			`
 			WITH target AS (
 				SELECT child.id
-				FROM tap_projection_jobs AS child
-				JOIN tap_source_records AS parent ON parent.uri=child.source_uri
+				FROM index_projection_jobs AS child
+				JOIN index_source_records AS parent ON parent.uri=child.source_uri
 				WHERE parent.did=$1
 				  AND parent.ctid=ANY($3::tid[])
 				ORDER BY child.id LIMIT $2 FOR UPDATE OF child NOWAIT
 			)
-			DELETE FROM tap_projection_jobs AS child USING target
+			DELETE FROM index_projection_jobs AS child USING target
 			WHERE child.id=target.id
 			`,
 			`
 			WITH target AS (
 				SELECT child.source_uri
 				FROM pds_set_sources AS child
-				JOIN tap_source_records AS parent ON parent.uri=child.source_uri
+				JOIN index_source_records AS parent ON parent.uri=child.source_uri
 				WHERE parent.did=$1
 				  AND parent.ctid=ANY($3::tid[])
 				ORDER BY child.source_uri LIMIT $2 FOR UPDATE OF child NOWAIT

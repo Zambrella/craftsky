@@ -109,7 +109,7 @@ func (store *Store) claimRepositoryJobs(ctx context.Context, request RepositoryC
 	reconcileExpires := now.Add(reconcileLease).Truncate(time.Microsecond)
 	rows, err := store.pool.Query(ctx, `
 		WITH candidates AS (
-			SELECT id FROM tap_repository_jobs
+			SELECT id FROM index_repository_jobs
 			WHERE next_attempt_at <= $1
 			  AND (state='pending' OR (state='processing' AND lease_expires_at <= $1))
 			  AND id <> ALL(COALESCE($7::uuid[], '{}'::uuid[]))
@@ -117,7 +117,7 @@ func (store *Store) claimRepositoryJobs(ctx context.Context, request RepositoryC
 			LIMIT $2
 			FOR UPDATE SKIP LOCKED
 		)
-		UPDATE tap_repository_jobs AS job
+		UPDATE index_repository_jobs AS job
 		SET state='processing',attempts=job.attempts+1,
 		    lease_owner=$3,lease_token=$4,
 		    lease_expires_at=CASE WHEN job.job_kind='pds_reconcile' THEN $6::timestamptz ELSE $5::timestamptz END,
@@ -178,7 +178,7 @@ func (store *Store) runRepositoryJob(ctx context.Context, claim RepositoryClaim,
 		return reason, errors.Join(handlerErr)
 	}
 	result, err := store.pool.Exec(ctx, `
-		UPDATE tap_repository_jobs
+		UPDATE index_repository_jobs
 		SET state='complete',lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
 		    last_reason_code=NULL,authoritative_revision=$3,
 		    last_successful_at=$4,updated_at=$4
@@ -196,7 +196,7 @@ func (store *Store) runRepositoryJob(ctx context.Context, claim RepositoryClaim,
 func (store *Store) rescheduleRepositoryJob(ctx context.Context, claim RepositoryClaim, next time.Time, reason string) error {
 	now := store.now().UTC().Truncate(time.Microsecond)
 	result, err := store.pool.Exec(ctx, `
-		UPDATE tap_repository_jobs
+		UPDATE index_repository_jobs
 		SET state='pending',next_attempt_at=$3,
 		    lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
 		    last_reason_code=$4,updated_at=$5
@@ -219,7 +219,7 @@ func (store *Store) RepositoryJob(ctx context.Context, did syntax.DID, kind Repo
 		SELECT id,did,job_kind,state,attempts,next_attempt_at,
 		       lease_owner,lease_token,lease_expires_at,last_reason_code,
 		       authoritative_revision,last_successful_at
-		FROM tap_repository_jobs WHERE did=$1 AND job_kind=$2
+		FROM index_repository_jobs WHERE did=$1 AND job_kind=$2
 	`, did, kind))
 }
 
@@ -234,7 +234,7 @@ func (store *Store) RepositoryBacklogHealth(ctx context.Context) (RepositoryBack
 		SELECT count(*),
 		       COALESCE(EXTRACT(EPOCH FROM ($1-MIN(created_at))),0),
 		       COALESCE(MAX(attempts),0)
-		FROM tap_repository_jobs
+		FROM index_repository_jobs
 		WHERE state IN ('pending','processing')
 	`, now).Scan(&health.Pending, &oldestSeconds, &health.MaxAttempts)
 	if err != nil {

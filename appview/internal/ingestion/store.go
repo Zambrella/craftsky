@@ -318,7 +318,7 @@ func lockSourceVersionTx(ctx context.Context, tx pgx.Tx, event tap.Event) (sourc
 	var live bool
 	err := tx.QueryRow(ctx, `
 		SELECT revision,cid,action,record,live
-		FROM tap_source_records
+		FROM index_source_records
 		WHERE uri=$1
 		FOR UPDATE
 	`, event.URI).Scan(&current.revision, &current.cid, &current.action, &current.record, &live)
@@ -395,7 +395,7 @@ func (store *Store) installSourceProjectionTx(
 		cid = event.CID
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO tap_source_records(
+		INSERT INTO index_source_records(
 			uri,did,collection,rkey,source_event_id,source_fingerprint,
 			revision,cid,action,record,record_bytes,live,ordering_status,
 			projection_disposition,projection_generation,effect_operation_id,
@@ -424,7 +424,7 @@ func (store *Store) installSourceProjectionTx(
 		return fmt.Errorf("upsert Tap source: %w", err)
 	}
 	if store.trackWrites {
-		if _, err := tx.Exec(ctx, "UPDATE tap_source_records SET delivery_event_id=$2 WHERE uri=$1", event.URI, deliveryID); err != nil {
+		if _, err := tx.Exec(ctx, "UPDATE index_source_records SET delivery_event_id=$2 WHERE uri=$1", event.URI, deliveryID); err != nil {
 			return err
 		}
 	}
@@ -438,7 +438,7 @@ func (store *Store) installSourceProjectionTx(
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO tap_projection_jobs(
+		INSERT INTO index_projection_jobs(
 			source_uri,projection_kind,source_event_id,state,
 			dependency_kind,dependency_key,next_attempt_at,last_reason_code,
 			completed_at,created_at,updated_at
@@ -464,7 +464,7 @@ func markSourceConflictTx(ctx context.Context, tx pgx.Tx, event tap.Event, finge
 		tap.Dependency{Kind: "repository_did", Key: event.DID.String()},
 	)
 	sourceResult, err := tx.Exec(ctx, `
-		UPDATE tap_source_records
+		UPDATE index_source_records
 		SET ordering_status='uncertain',projection_disposition='pending',updated_at=$2
 		WHERE uri=$1
 	`, event.URI, now)
@@ -477,7 +477,7 @@ func markSourceConflictTx(ctx context.Context, tx pgx.Tx, event tap.Event, finge
 	// Block the serving job and any auxiliary notification jobs together.
 	var servingBlocked bool
 	err = tx.QueryRow(ctx, `WITH blocked AS (
-		UPDATE tap_projection_jobs
+		UPDATE index_projection_jobs
 		SET state='blocked',dependency_kind='repository_did',dependency_key=$2,
 		    lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
 		    last_reason_code=$3,completed_at=NULL,updated_at=$4
@@ -644,7 +644,7 @@ func readCurrentJobOutcome(ctx context.Context, tx pgx.Tx, uri syntax.ATURI) (ta
 	var reason *tap.ReasonCode
 	if err := tx.QueryRow(ctx, `
 		SELECT state,dependency_kind,dependency_key,last_reason_code
-		FROM tap_projection_jobs job JOIN tap_source_records source ON source.uri=job.source_uri
+		FROM index_projection_jobs job JOIN index_source_records source ON source.uri=job.source_uri
 		WHERE job.source_uri=$1 AND job.projection_kind=replace(source.collection,'.','_')
 	`, uri).Scan(&state, &kind, &key, &reason); err != nil {
 		return tap.Outcome{}, fmt.Errorf("read current projection job: %w", err)
@@ -683,10 +683,10 @@ func (store *Store) ClaimProjectionJobs(ctx context.Context, request ProjectionC
 	// Notification jobs also retry once a minute: a dependency may commit
 	// between the readiness check and registering the blocked job, before its
 	// wake query can see that job. The timer closes that missed-wake window.
-	groupGuard := store.compoundProjectionGuard("tap_projection_jobs.source_uri", "NULL")
+	groupGuard := store.compoundProjectionGuard("index_projection_jobs.source_uri", "NULL")
 	rows, err := store.pool.Query(ctx, `
 		WITH candidates AS (
-			SELECT id FROM tap_projection_jobs
+			SELECT id FROM index_projection_jobs
 			WHERE next_attempt_at <= $1
 			  AND (state='pending' OR (state='processing' AND lease_expires_at <= $1)
 			       OR (state='blocked' AND projection_kind='post_notifications'))
@@ -695,7 +695,7 @@ func (store *Store) ClaimProjectionJobs(ctx context.Context, request ProjectionC
 			LIMIT $2
 			FOR UPDATE SKIP LOCKED
 		)
-		UPDATE tap_projection_jobs AS job
+		UPDATE index_projection_jobs AS job
 		SET state='processing',attempts=job.attempts+1,
 		    dependency_kind=NULL,dependency_key=NULL,
 		    lease_owner=$3,lease_token=$4,lease_expires_at=$5,updated_at=$1
@@ -750,7 +750,7 @@ func (store *Store) project(ctx context.Context, claim ProjectionClaim, projecto
 func (store *Store) rescheduleProjection(ctx context.Context, claim ProjectionClaim, next time.Time, reason tap.ReasonCode) error {
 	now := store.now().UTC().Truncate(time.Microsecond)
 	result, err := store.pool.Exec(ctx, `
-		UPDATE tap_projection_jobs
+		UPDATE index_projection_jobs
 		SET state='pending',dependency_kind=NULL,dependency_key=NULL,
 		    next_attempt_at=$3,lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
 		    last_reason_code=$4,updated_at=$5
@@ -818,7 +818,7 @@ func (store *Store) WakeDependency(ctx context.Context, dependency tap.Dependenc
 
 func wakeDependencyTx(ctx context.Context, tx pgx.Tx, dependency tap.Dependency, now time.Time) error {
 	_, err := tx.Exec(ctx, `
-		UPDATE tap_projection_jobs
+		UPDATE index_projection_jobs
 		SET state='pending',dependency_kind=NULL,dependency_key=NULL,
 		    next_attempt_at=$3,last_reason_code=NULL,updated_at=$3
 		WHERE state='blocked' AND dependency_kind=$1 AND dependency_key=$2
@@ -843,7 +843,7 @@ const sourceSelect = `
 	       projection_generation,effect_operation_id,projection_version,
 	       validation_version,structural_validation_status,semantic_validation_status,
 	       validation_reason,observed_at,updated_at
-	FROM tap_source_records`
+	FROM index_source_records`
 
 type rowScanner interface{ Scan(...any) error }
 
@@ -888,7 +888,7 @@ func (store *Store) ProjectionJob(ctx context.Context, uri syntax.ATURI) (Projec
 		SELECT id,source_uri,projection_kind,source_event_id,state,
 		       dependency_kind,dependency_key,attempts,lease_owner,
 		       lease_token::text,lease_expires_at
-		FROM tap_projection_jobs WHERE source_uri=$1 AND projection_kind <> 'post_notifications'
+		FROM index_projection_jobs WHERE source_uri=$1 AND projection_kind <> 'post_notifications'
 	`, uri).Scan(&job.ID, &job.SourceURI, &job.ProjectionKind, &sourceEventID, &job.State,
 		&kind, &key, &job.Attempts, &owner, &token, &expires); err != nil {
 		return ProjectionJob{}, err
@@ -920,7 +920,7 @@ func upsertRepositoryJob(ctx context.Context, tx pgx.Tx, did syntax.DID, kind st
 	// Automatic enqueues leave a scheduled budget retry in place. An active
 	// claim can still be superseded on a source change or operator request.
 	_, err := tx.Exec(ctx, `
-		INSERT INTO tap_repository_jobs AS job(id,did,job_kind,state,next_attempt_at,created_at,updated_at)
+		INSERT INTO index_repository_jobs AS job(id,did,job_kind,state,next_attempt_at,created_at,updated_at)
 		VALUES($1,$2,$3,'pending',$4,$4,$4)
 		ON CONFLICT(did,job_kind) DO UPDATE SET
 			state='pending',next_attempt_at=EXCLUDED.next_attempt_at,
@@ -983,7 +983,7 @@ func (store *Store) projectTx(ctx context.Context, tx pgx.Tx, claim ProjectionCl
 	var sourceEventID int64
 	if err := tx.QueryRow(ctx, `
 			SELECT state,lease_token,lease_expires_at,source_event_id
-			FROM tap_projection_jobs WHERE id=$1 FOR UPDATE
+			FROM index_projection_jobs WHERE id=$1 FOR UPDATE
 		`, claim.ID).Scan(&state, &token, &expires, &sourceEventID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrProjectionLeaseLost
@@ -1023,7 +1023,7 @@ func (store *Store) projectTx(ctx context.Context, tx pgx.Tx, claim ProjectionCl
 	switch outcome.Kind {
 	case tap.OutcomeApplied:
 		result, err := tx.Exec(ctx, `
-				UPDATE tap_projection_jobs
+				UPDATE index_projection_jobs
 				SET state='complete',lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
 				    dependency_kind=NULL,dependency_key=NULL,last_reason_code=NULL,
 				    completed_at=$3,updated_at=$3
@@ -1057,7 +1057,7 @@ func (store *Store) projectTx(ctx context.Context, tx pgx.Tx, claim ProjectionCl
 			return errors.New("blocked projection omitted dependency")
 		}
 		result, err := tx.Exec(ctx, `
-				UPDATE tap_projection_jobs
+				UPDATE index_projection_jobs
 				SET state='blocked',dependency_kind=$3,dependency_key=$4,
 				    lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
 				    next_attempt_at=CASE WHEN projection_kind='post_notifications'
@@ -1075,7 +1075,7 @@ func (store *Store) projectTx(ctx context.Context, tx pgx.Tx, claim ProjectionCl
 		if validQuarantineReason(outcome.Reason) {
 			delivery := source.SourceEventID
 			if store.trackWrites {
-				if err := tx.QueryRow(ctx, "SELECT COALESCE(delivery_event_id,0) FROM tap_source_records WHERE uri=$1", source.URI).Scan(&delivery); err != nil {
+				if err := tx.QueryRow(ctx, "SELECT COALESCE(delivery_event_id,0) FROM index_source_records WHERE uri=$1", source.URI).Scan(&delivery); err != nil {
 					return err
 				}
 			}
@@ -1084,7 +1084,7 @@ func (store *Store) projectTx(ctx context.Context, tx pgx.Tx, claim ProjectionCl
 			}
 		}
 		result, err := tx.Exec(ctx, `
-				UPDATE tap_projection_jobs
+				UPDATE index_projection_jobs
 				SET state='permanent_denied',dependency_kind=NULL,dependency_key=NULL,
 				    lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
 				    last_reason_code=$3,completed_at=$4,updated_at=$4

@@ -314,7 +314,7 @@ func resetDemoSeed(ctx context.Context, tx pgx.Tx, seed string) (int64, error) {
 		DELETE FROM pds_set_aggregates AS aggregate
 		WHERE EXISTS (
 			SELECT 1 FROM pds_set_sources fact
-			JOIN tap_source_records source ON source.uri=fact.source_uri
+			JOIN index_source_records source ON source.uri=fact.source_uri
 			WHERE fact.kind=aggregate.kind AND fact.actor_did=aggregate.actor_did
 			  AND fact.scope_key=aggregate.scope_key AND source.rkey LIKE $1
 		)
@@ -322,7 +322,7 @@ func resetDemoSeed(ctx context.Context, tx pgx.Tx, seed string) (int64, error) {
 		return 0, fmt.Errorf("reset demo set aggregates: %w", err)
 	}
 	for _, q := range []string{
-		`DELETE FROM tap_source_records WHERE rkey LIKE $1 AND collection IN ('app.bsky.graph.follow','social.craftsky.feed.like','social.craftsky.feed.repost')`,
+		`DELETE FROM index_source_records WHERE rkey LIKE $1 AND collection IN ('app.bsky.graph.follow','social.craftsky.feed.like','social.craftsky.feed.repost')`,
 		`DELETE FROM craftsky_posts WHERE rkey LIKE $1`,
 	} {
 		tag, err := tx.Exec(ctx, q, rkeyPattern)
@@ -612,7 +612,7 @@ func upsertDemoSetSource(ctx context.Context, tx pgx.Tx, uri, did, collection, r
 	cid := fakeCID("demo-set", uri)
 	fingerprint := sha256.Sum256(record)
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO tap_source_records(
+		INSERT INTO index_source_records(
 			uri,did,collection,rkey,source_event_id,source_fingerprint,revision,cid,
 			action,record,record_bytes,live,ordering_status,projection_disposition,observed_at,updated_at
 		) VALUES($1,$2,$3,$4,1,$5,'3aaaaaaaaaaa2',$6,'create',$7,$8,false,'authoritative','eligible',$9,$9)

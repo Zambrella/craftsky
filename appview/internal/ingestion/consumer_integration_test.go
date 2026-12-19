@@ -52,7 +52,7 @@ func (ingestor *quarantineCommitObserver) Quarantine(ctx context.Context, event 
 	var replayEnvelope []byte
 	if err := ingestor.pool.QueryRow(ctx, `
 		SELECT replay_envelope
-		FROM tap_quarantined_events
+		FROM index_quarantined_events
 		WHERE tap_event_id=$1
 	`, event.ID).Scan(&replayEnvelope); err != nil {
 		return tap.Retryable(tap.ReasonStorageUnavailable), fmt.Errorf("observe committed quarantine: %w", err)
@@ -155,10 +155,10 @@ func TestCommitBeforeAckDisconnectRedeliveryIsIdempotent(t *testing.T) {
 		t.Fatalf("ingestion calls=%d, want committed attempt plus redelivery", ingestor.calls.Load())
 	}
 	var sources, jobs, receipts int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM tap_source_records`).Scan(&sources); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM index_source_records`).Scan(&sources); err != nil {
 		t.Fatalf("count sources: %v", err)
 	}
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM tap_projection_jobs`).Scan(&jobs); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM index_projection_jobs`).Scan(&jobs); err != nil {
 		t.Fatalf("count projection jobs: %v", err)
 	}
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM tap_ingestion_receipts`).Scan(&receipts); err != nil {
@@ -304,7 +304,7 @@ func TestWriteIndexConcurrentBackfillBeforeLive(t *testing.T) {
 				return false
 			}
 			var durable bool
-			if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM tap_ingestion_receipts r JOIN tap_source_records s ON s.uri=r.source_uri JOIN tap_projection_jobs j ON j.source_uri=s.uri AND j.source_event_id=s.source_event_id WHERE r.tap_event_id=$1 AND s.delivery_event_id=$1 AND j.state='pending')`, ack.ID).Scan(&durable); err != nil || !durable {
+			if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM tap_ingestion_receipts r JOIN index_source_records s ON s.uri=r.source_uri JOIN index_projection_jobs j ON j.source_uri=s.uri AND j.source_event_id=s.source_event_id WHERE r.tap_event_id=$1 AND s.delivery_event_id=$1 AND j.state='pending')`, ack.ID).Scan(&durable); err != nil || !durable {
 				t.Errorf("ACK %d before durable handoff: %v", number, err)
 				return false
 			}

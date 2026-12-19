@@ -154,8 +154,8 @@ var terminalDIDInventory = []TerminalDIDEntry{
 	deleteDID("scheduled_posts", "owner_did", "owner", "id"),
 	retainDID("safety_incident_subjects", "owner_did", "owner", "restricted incident linkage remains subject to safety retention and legal holds", "incident_id", "subject_uri", "image_slot"),
 	retainDID("safety_operators", "did", "operator", "operator identity and audit linkage are retained independently of consumer membership; terminal DIDs are denied by operator authentication", "did"),
-	deleteDID("tap_repository_jobs", "did", "owner", "id"),
-	deleteDID("tap_source_records", "did", "owner", "uri"),
+	deleteDID("index_repository_jobs", "did", "owner", "id"),
+	deleteDID("index_source_records", "did", "owner", "uri"),
 }
 
 // TerminalDIDInventory returns the complete immutable-by-convention schema

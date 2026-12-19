@@ -1429,6 +1429,9 @@ func newEffectExecutorStore(t *testing.T) (*pgxpool.Pool, *ownerlifecycle.Store,
 			t.Fatalf("apply %s: %v", path, err)
 		}
 	}
+	if _, err := pool.Exec(t.Context(), testdb.SharedIndexFixtureDDL); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Date(2026, 8, 14, 19, 0, 0, 0, time.UTC)
 	fencer, err := ownerlifecycle.NewFencer(pool, time.Second)
 	if err != nil {

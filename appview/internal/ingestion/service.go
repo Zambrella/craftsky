@@ -387,7 +387,7 @@ func (service *Service) ingestTerminalDeniedProfile(
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-			UPDATE tap_source_records
+			UPDATE index_source_records
 			SET projection_disposition='denied_terminal',
 			    projection_generation=$2,
 			    updated_at=$3
@@ -396,7 +396,7 @@ func (service *Service) ingestTerminalDeniedProfile(
 			return fmt.Errorf("deny terminal profile source: %w", err)
 		}
 		if _, err := tx.Exec(ctx, `
-			UPDATE tap_projection_jobs
+			UPDATE index_projection_jobs
 			SET state='permanent_denied',dependency_kind=NULL,dependency_key=NULL,
 			    lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
 			    last_reason_code=$2,completed_at=COALESCE(completed_at,$3),updated_at=$3

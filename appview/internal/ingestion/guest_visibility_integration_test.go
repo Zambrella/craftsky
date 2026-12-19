@@ -57,7 +57,7 @@ func TestGuestVisibilityInitializesFromNormalDuplicateDelivery(t *testing.T) {
 		}
 	}
 	ingest()
-	if _, err := pool.Exec(ctx, `UPDATE tap_projection_jobs SET state='complete',completed_at=now() WHERE source_uri=$1`, ev.URI); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE index_projection_jobs SET state='complete',completed_at=now() WHERE source_uri=$1`, ev.URI); err != nil {
 		t.Fatal(err)
 	}
 	ev.ID++
@@ -76,7 +76,7 @@ func TestGuestVisibilityInitializesFromNormalDuplicateDelivery(t *testing.T) {
 		t.Fatalf("duplicate scheduled completed projection: %+v %v", job, err)
 	}
 	var jobs int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM tap_repository_jobs WHERE did=$1`, did).Scan(&jobs); err != nil || jobs != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM index_repository_jobs WHERE did=$1`, did).Scan(&jobs); err != nil || jobs != 0 {
 		t.Fatalf("duplicate enqueued repository repair: count=%d err=%v", jobs, err)
 	}
 

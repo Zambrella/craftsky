@@ -55,7 +55,7 @@ func TestTargetedRescanStartsOneNewGenerationAndBlocksCurrentSubjects(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(context.Background(), string(migration)); err != nil {
+	if _, err := pool.Exec(context.Background(), string(migration)+testdb.SharedProjectionFixtureDDL); err != nil {
 		t.Fatalf("apply image safety migration: %v", err)
 	}
 
@@ -63,11 +63,11 @@ func TestTargetedRescanStartsOneNewGenerationAndBlocksCurrentSubjects(t *testing
 	resultID := uuid.MustParse("40000000-0000-4000-8000-000000000001")
 	const subjectURI = "at://did:plc:rescan/social.craftsky.feed.post/one"
 	const profileURI = "at://did:plc:rescan/app.bsky.actor.profile/self"
-	if _, err := pool.Exec(ctx, `INSERT INTO tap_source_records(uri) VALUES($1)`, subjectURI); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO index_source_records(uri) VALUES($1)`, subjectURI); err != nil {
 		t.Fatalf("seed source: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO tap_projection_jobs(source_uri,projection_kind,source_event_id,state,completed_at)
+		INSERT INTO index_projection_jobs(source_uri,projection_kind,source_event_id,state,completed_at)
 		VALUES($1,'record',1,'complete',now())
 	`, subjectURI); err != nil {
 		t.Fatalf("seed projection: %v", err)
@@ -92,7 +92,7 @@ func TestTargetedRescanStartsOneNewGenerationAndBlocksCurrentSubjects(t *testing
 	`, subjectURI, resultID); err != nil {
 		t.Fatalf("seed requirement: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO tap_source_records(uri) VALUES($1)`, profileURI); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO index_source_records(uri) VALUES($1)`, profileURI); err != nil {
 		t.Fatalf("seed profile source: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -109,7 +109,7 @@ func TestTargetedRescanStartsOneNewGenerationAndBlocksCurrentSubjects(t *testing
 		t.Fatalf("seed profile candidate: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO tap_projection_jobs(source_uri,projection_kind,source_event_id,state,completed_at)
+		INSERT INTO index_projection_jobs(source_uri,projection_kind,source_event_id,state,completed_at)
 		VALUES($1,'record',2,'complete',now())
 	`, profileURI); err != nil {
 		t.Fatalf("seed profile projection: %v", err)
@@ -139,7 +139,7 @@ func TestTargetedRescanStartsOneNewGenerationAndBlocksCurrentSubjects(t *testing
 		JOIN image_subject_requirements requirement ON requirement.scan_result_id=result.id
 		JOIN image_subject_states subject ON subject.subject_uri=requirement.subject_uri
 		JOIN image_scan_jobs job ON job.scan_result_id=result.id
-		JOIN tap_projection_jobs projection ON projection.source_uri=requirement.subject_uri
+		JOIN index_projection_jobs projection ON projection.source_uri=requirement.subject_uri
 		WHERE result.id=$1
 	`, resultID).Scan(
 		&resultState, &version, &subjectState, &scanJobState, &jobVersion,
@@ -161,7 +161,7 @@ func TestTargetedRescanStartsOneNewGenerationAndBlocksCurrentSubjects(t *testing
 	if err := pool.QueryRow(ctx, `
 		SELECT profile.avatar_cid,projection.state,projection.dependency_key
 		FROM bluesky_profiles profile
-		JOIN tap_projection_jobs projection
+		JOIN index_projection_jobs projection
 		  ON projection.source_uri='at://' || profile.did || '/app.bsky.actor.profile/self'
 		WHERE profile.did='did:plc:rescan'
 	`).Scan(&avatarCID, &profileProjectionState, &profileDependency); err != nil {

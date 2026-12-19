@@ -39,7 +39,7 @@ CREATE TABLE atproto_identity_cache (
 CREATE UNIQUE INDEX atproto_identity_cache_valid_handle_lower_unique
     ON atproto_identity_cache (handle_lower)
     WHERE handle_lower <> 'handle.invalid';
-CREATE TABLE tap_source_records (
+CREATE TABLE index_source_records (
     uri TEXT PRIMARY KEY, did TEXT NOT NULL, collection TEXT NOT NULL, rkey TEXT NOT NULL,
     source_event_id BIGINT NOT NULL, source_fingerprint BYTEA NOT NULL, revision TEXT NOT NULL,
     cid TEXT, action TEXT NOT NULL, record JSON, record_bytes INTEGER NOT NULL,
@@ -47,7 +47,7 @@ CREATE TABLE tap_source_records (
     observed_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE pds_set_sources (
-    source_uri TEXT PRIMARY KEY REFERENCES tap_source_records(uri) ON DELETE CASCADE,
+    source_uri TEXT PRIMARY KEY REFERENCES index_source_records(uri) ON DELETE CASCADE,
     kind TEXT NOT NULL, actor_did TEXT NOT NULL, scope_key TEXT NOT NULL,
     subject_did TEXT, subject_uri TEXT, subject_cid TEXT,
     activity_at TIMESTAMPTZ NOT NULL, eligible BOOLEAN NOT NULL,

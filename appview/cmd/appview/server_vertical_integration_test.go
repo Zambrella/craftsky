@@ -95,7 +95,7 @@ func TestNewServer_MigratedPostgresVerticalSlices(t *testing.T) {
 	followRecord := json.RawMessage(`{"$type":"app.bsky.graph.follow","subject":"did:plc:verticalauthor","createdAt":"2026-09-17T10:00:00Z"}`)
 	followURI := "at://did:plc:verticalviewer/app.bsky.graph.follow/vertical-follow"
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO tap_source_records(
+		INSERT INTO index_source_records(
 			uri,did,collection,rkey,source_event_id,source_fingerprint,
 			revision,cid,action,record,record_bytes,live,ordering_status,
 			projection_disposition

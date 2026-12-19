@@ -1831,7 +1831,7 @@ func TestDispatcherProcessBatchAlertsOnStaleEligibleModerationWork(t *testing.T)
 func dispatcherPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := testdb.WithSchema(t, `
-		CREATE TABLE tap_source_records(uri TEXT PRIMARY KEY);
+		CREATE TABLE index_source_records(uri TEXT PRIMARY KEY);
  CREATE TABLE bluesky_profiles(did TEXT PRIMARY KEY,display_name TEXT,avatar_cid TEXT,record_cid TEXT);
 CREATE VIEW effective_profiles AS SELECT * FROM bluesky_profiles;
 		CREATE TABLE craftsky_posts(uri TEXT PRIMARY KEY,did TEXT NOT NULL DEFAULT 'did:plc:viewer',text TEXT NOT NULL DEFAULT '',reply_root_uri TEXT,reply_parent_uri TEXT,quote_uri TEXT);

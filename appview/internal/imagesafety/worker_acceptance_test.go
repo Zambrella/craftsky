@@ -40,7 +40,7 @@ func TestWorkerSurvivesRetryRestartExhaustionAndManualRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(context.Background(), string(migration)); err != nil {
+	if _, err := pool.Exec(context.Background(), string(migration)+testdb.SharedProjectionFixtureDDL); err != nil {
 		t.Fatalf("apply image safety migration: %v", err)
 	}
 
@@ -55,9 +55,9 @@ func TestWorkerSurvivesRetryRestartExhaustionAndManualRetry(t *testing.T) {
 			sql  string
 			args []any
 		}{
-			{`INSERT INTO tap_source_records(uri) VALUES($1)`, []any{subjectURI}},
+			{`INSERT INTO index_source_records(uri) VALUES($1)`, []any{subjectURI}},
 			{`
-		INSERT INTO tap_projection_jobs(
+		INSERT INTO index_projection_jobs(
 			source_uri,projection_kind,source_event_id,state,dependency_kind,dependency_key
 		) VALUES($1,'record',1,'blocked','image_subject_uri',$1)`, []any{subjectURI}},
 			{`
@@ -160,7 +160,7 @@ func TestWorkerSurvivesRetryRestartExhaustionAndManualRetry(t *testing.T) {
 		SELECT result.state,projection.state,
 		       (SELECT count(*) FROM image_scan_jobs WHERE scan_result_id=result.id)
 		FROM image_scan_results result
-		JOIN tap_projection_jobs projection ON projection.source_uri=$2
+		JOIN index_projection_jobs projection ON projection.source_uri=$2
 		WHERE result.id=$1
 	`, resultID, subjectURI).Scan(&resultState, &projectionState, &jobs); err != nil {
 		t.Fatal(err)

@@ -54,8 +54,8 @@ func TestPrimaryFeedPaginationQueriesAvoidFullHotTableScans(t *testing.T) {
 		assertPlanHasIndexedAccess(t, plan, "craftsky_posts")
 		assertPlanHasIndexedAccess(t, plan, "pds_set_aggregates")
 		assertPlanHasIndexedAccess(t, plan, "pds_set_sources")
-		assertPlanHasIndexedAccess(t, plan, "tap_source_records")
-		assertNoSequentialScan(t, plan, "craftsky_posts", "pds_set_aggregates", "pds_set_sources", "tap_source_records")
+		assertPlanHasIndexedAccess(t, plan, "index_source_records")
+		assertNoSequentialScan(t, plan, "craftsky_posts", "pds_set_aggregates", "pds_set_sources", "index_source_records")
 	})
 
 	t.Run("notifications", func(t *testing.T) {
@@ -96,7 +96,7 @@ func seedFeedQueryPlanCardinality(t *testing.T, pool *pgxpool.Pool) {
 		       '2026-09-17T00:00:00Z', '2026-09-17T00:00:00Z', '2026-09-17T00:00:00Z'
 		FROM craftsky_profiles;
 
-		INSERT INTO tap_source_records(
+		INSERT INTO index_source_records(
 			uri,did,collection,rkey,source_event_id,source_fingerprint,revision,cid,
 			action,record,record_bytes,live,ordering_status,projection_disposition,
 			structural_validation_status,semantic_validation_status,observed_at,updated_at
@@ -147,7 +147,7 @@ func seedFeedQueryPlanCardinality(t *testing.T, pool *pgxpool.Pool) {
 		INSERT INTO image_subject_states(subject_uri,subject_kind,source_cid,visibility_state)
 		SELECT uri,'post',cid,'clear' FROM craftsky_posts;
 
-		INSERT INTO tap_source_records(
+		INSERT INTO index_source_records(
 			uri,did,collection,rkey,source_event_id,source_fingerprint,revision,cid,
 			action,record,record_bytes,live,ordering_status,projection_disposition,
 			structural_validation_status,semantic_validation_status,observed_at,updated_at
@@ -206,7 +206,7 @@ func seedFeedQueryPlanCardinality(t *testing.T, pool *pgxpool.Pool) {
 		ANALYZE craftsky_profiles;
 		ANALYZE owner_lifecycles;
 		ANALYZE craftsky_posts;
-		ANALYZE tap_source_records;
+		ANALYZE index_source_records;
 		ANALYZE pds_set_sources;
 		ANALYZE pds_set_aggregates;
 		ANALYZE notification_events;

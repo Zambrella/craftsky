@@ -536,10 +536,20 @@ func terminalPurgeDependencyBlockedTx(
  UNION ALL SELECT 1 FROM chat_push_deliveries WHERE owner_did=$1)`
 	case "chat_notifications":
 		query = `SELECT EXISTS(SELECT 1 FROM chat_push_deliveries WHERE owner_did=$1)`
-	case "tap_source_records":
-		// Publication facts own a bounded mention fanout. Their component must
-		// drain it first; deleting the source cannot bypass that row budget.
-		query = `SELECT EXISTS(SELECT 1 FROM post_publication_state WHERE owner_did=$1)`
+	case "index_source_records":
+		// A source can cascade to publication mentions or a representative
+		// set source. Let the dependent components drain first in any claim order.
+		query = `SELECT EXISTS(
+			SELECT 1 FROM post_publication_state WHERE owner_did=$1
+			UNION ALL SELECT 1 FROM pds_set_aggregates WHERE actor_did=$1
+		)`
+	case "pds_set_sources":
+		// Aggregates reference their representative source even when the
+		// source component is claimed independently of the index record.
+		query = `SELECT EXISTS(
+			SELECT 1 FROM pds_set_aggregates WHERE actor_did=$1
+			UNION ALL SELECT 1 FROM pds_set_aggregates WHERE subject_did=$1
+		)`
 	case "account_deletion_operations":
 		query = `SELECT EXISTS(SELECT 1 FROM account_deletion_safety_tombstones WHERE owner_did=$1)`
 	case "craftsky_profiles":

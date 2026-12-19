@@ -735,7 +735,7 @@ func newScheduledPostStoreTestPool(t *testing.T) *pgxpool.Pool {
 		}
 		ddl += string(migration)
 	}
-	return testdb.WithSchema(t, ddl)
+	return testdb.WithSchema(t, ddl+testdb.SharedIndexFixtureDDL)
 }
 
 func newScheduledTestOwnerFencer(t *testing.T, pool *pgxpool.Pool) *ownerlifecycle.Fencer {

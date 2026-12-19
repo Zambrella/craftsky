@@ -215,7 +215,7 @@ func TestSameDIDPDSMigrationConvergesAndPreservesAccount(t *testing.T) {
 			}
 			recorder := observability.NewInMemoryMetricRecorder()
 			observer := observability.New(observability.Config{MetricRecorder: recorder})
-			handler := newTapRepositoryJobHandler(phase10RepositoryTracker{}, fetcher, dispatcher, repair, observer)
+			handler := newIndexRepositoryJobHandler(phase10RepositoryTracker{}, fetcher, dispatcher, repair, observer)
 			if err := store.RunRepositoryJob(ctx, claims[0], handler); err != nil {
 				t.Fatalf("run migration repair worker: %v", err)
 			}

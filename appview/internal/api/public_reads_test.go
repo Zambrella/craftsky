@@ -487,7 +487,7 @@ func TestPublicReadCompositionNeverRepairsUnknownProfiles(t *testing.T) {
 	if after := snapshot(); after != before {
 		t.Fatal("public read composition changed legacy profiles")
 	}
-	for _, table := range []string{"tap_repository_jobs", "tap_projection_jobs"} {
+	for _, table := range []string{"index_repository_jobs", "index_projection_jobs"} {
 		var jobs int
 		if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&jobs); err != nil || jobs != 0 {
 			t.Fatalf("%s jobs=%d err=%v", table, jobs, err)

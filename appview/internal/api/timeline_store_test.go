@@ -41,7 +41,7 @@ func setRepostTimes(t *testing.T, pool *pgxpool.Pool, uri string, activityAt, in
 	}{
 		{`UPDATE pds_set_sources SET activity_at=$2 WHERE source_uri=$1`, activityAt},
 		{`UPDATE pds_set_aggregates SET activated_at=$2 WHERE kind='repost' AND representative_source_uri=$1`, activityAt},
-		{`UPDATE tap_source_records SET updated_at=$2 WHERE uri=$1`, indexedAt},
+		{`UPDATE index_source_records SET updated_at=$2 WHERE uri=$1`, indexedAt},
 	}
 	for _, update := range updates {
 		if _, err := pool.Exec(context.Background(), update.statement, uri, update.value); err != nil {

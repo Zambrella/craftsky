@@ -199,7 +199,7 @@ func TestConflictingSameTapIDCommitsUncertaintyAndRepositoryReconciliation(t *te
 	}
 	var repositories int
 	if err := pool.QueryRow(ctx, `
-		SELECT count(*) FROM tap_repository_jobs
+		SELECT count(*) FROM index_repository_jobs
 		WHERE did=$1 AND job_kind='pds_reconcile' AND state='pending'
 	`, actor).Scan(&repositories); err != nil || repositories != 1 {
 		t.Fatalf("repository reconciliation jobs=%d err=%v", repositories, err)
@@ -227,7 +227,7 @@ func TestConflictingSameTapIDDoesNotAckWithoutItsProjectionJob(t *testing.T) {
 	if _, err := store.IngestRecord(ctx, first); err != nil {
 		t.Fatalf("ingest first source: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM tap_projection_jobs WHERE source_uri=$1`, uri); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM index_projection_jobs WHERE source_uri=$1`, uri); err != nil {
 		t.Fatalf("remove projection job fixture: %v", err)
 	}
 	conflict := first
@@ -272,7 +272,7 @@ func TestPermanentProjectionDefectIsQuarantinedInTheJobTransaction(t *testing.T)
 	}
 	var quarantined int
 	if err := pool.QueryRow(ctx, `
-		SELECT count(*) FROM tap_quarantined_events
+		SELECT count(*) FROM index_quarantined_events
 		WHERE tap_event_id=50 AND reason_code='malformed_record'
 	`).Scan(&quarantined); err != nil || quarantined != 1 {
 		t.Fatalf("quarantine rows=%d err=%v", quarantined, err)
@@ -320,7 +320,7 @@ func TestMaximumSizedSourcePermanentProjectionQuarantineCommits(t *testing.T) {
 	var diagnosticEnvelope, replayEnvelope []byte
 	if err := pool.QueryRow(ctx, `
 		SELECT envelope,replay_envelope
-		FROM tap_quarantined_events
+		FROM index_quarantined_events
 		WHERE tap_event_id=53 AND reason_code='malformed_record'
 	`).Scan(&diagnosticEnvelope, &replayEnvelope); err != nil {
 		t.Fatalf("read maximum source quarantine: %v", err)
@@ -401,7 +401,7 @@ func TestJSONBExpandedSourcePermanentProjectionQuarantineCommits(t *testing.T) {
 	var replayEnvelope []byte
 	if err := pool.QueryRow(ctx, `
 		SELECT replay_envelope
-		FROM tap_quarantined_events
+		FROM index_quarantined_events
 		WHERE tap_event_id=54 AND reason_code='malformed_record'
 	`).Scan(&replayEnvelope); err != nil {
 		t.Fatalf("read JSONB-expanded source quarantine: %v", err)
@@ -479,7 +479,7 @@ func TestMalformedInteractionIsPersistedBeforeProjectionClassification(t *testin
 	}
 	var quarantined int
 	if err := pool.QueryRow(ctx, `
-		SELECT count(*) FROM tap_quarantined_events
+		SELECT count(*) FROM index_quarantined_events
 		WHERE tap_event_id=51 AND reason_code='malformed_record'
 	`).Scan(&quarantined); err != nil || quarantined != 1 {
 		t.Fatalf("quarantine rows=%d err=%v", quarantined, err)
@@ -518,7 +518,7 @@ func TestSourceLimitUsesWireBytesRatherThanExpandedJSONBText(t *testing.T) {
 
 func applyTapDurabilityMigration(t *testing.T, pool interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-}) {
+}, extra ...string) {
 	t.Helper()
 	for _, path := range []string{
 		"000045_tap_ingestion_durability.up.sql",
@@ -535,8 +535,14 @@ func applyTapDurabilityMigration(t *testing.T, pool interface {
 			t.Fatalf("apply Tap durability migration %s: %v", path, err)
 		}
 	}
+	if err := testdb.ApplyMigrations(t.Context(), pool, extra...); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), testdb.SharedIndexFixtureDDL); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(context.Background(), `
-		ALTER TABLE tap_source_records
+		ALTER TABLE index_source_records
 			ADD COLUMN validation_version INTEGER NOT NULL DEFAULT 1,
 			ADD COLUMN structural_validation_status TEXT NOT NULL DEFAULT 'pending',
 			ADD COLUMN semantic_validation_status TEXT NOT NULL DEFAULT 'pending',

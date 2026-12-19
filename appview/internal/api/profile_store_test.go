@@ -46,7 +46,7 @@ CREATE TABLE bluesky_profiles (
 CREATE TABLE bluesky_profile_links (uri TEXT PRIMARY KEY,did TEXT NOT NULL,cid TEXT NOT NULL,record JSONB NOT NULL,indexed_at TIMESTAMPTZ DEFAULT now());
 CREATE VIEW effective_profiles AS SELECT *, NULL::jsonb AS sync_bluesky, record_cid AS bluesky_cid FROM bluesky_profiles;
 CREATE TABLE image_subject_states (source_cid TEXT,subject_uri TEXT PRIMARY KEY,visibility_state TEXT NOT NULL);
-CREATE TABLE tap_source_records (
+CREATE TABLE index_source_records (
     uri        TEXT PRIMARY KEY,
     rkey       TEXT        NOT NULL,
     cid        TEXT,

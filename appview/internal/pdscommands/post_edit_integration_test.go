@@ -572,7 +572,7 @@ func TestPostEditSourceBeforeAcknowledgementPreservesDeclaration(t *testing.T) {
 		if _, err := source.IngestRecord(ctx, event); err != nil {
 			t.Fatal(err)
 		}
-		if err := service.store.pool.QueryRow(ctx, `SELECT record->>'editedAt' FROM tap_source_records WHERE uri=$1`, request.URI).Scan(&observedSource); err != nil {
+		if err := service.store.pool.QueryRow(ctx, `SELECT record->>'editedAt' FROM index_source_records WHERE uri=$1`, request.URI).Scan(&observedSource); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -603,7 +603,7 @@ func TestPostEditSourceBeforeAcknowledgementPreservesDeclaration(t *testing.T) {
 	if _, err := source.IngestRecord(ctx, event); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.store.pool.QueryRow(ctx, `SELECT record->>'editedAt' FROM tap_source_records WHERE uri=$1`, request.URI).Scan(&observedSource); err != nil {
+	if err := service.store.pool.QueryRow(ctx, `SELECT record->>'editedAt' FROM index_source_records WHERE uri=$1`, request.URI).Scan(&observedSource); err != nil {
 		t.Fatal(err)
 	}
 	if observedSource != now.Format(time.RFC3339Nano) {

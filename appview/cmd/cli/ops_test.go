@@ -25,7 +25,7 @@ func TestOpsStatusCommandFormatsAggregateSnapshot(t *testing.T) {
 				t.Fatal("missing operation deadline")
 			}
 			return opsReport{Snapshot: ops.Snapshot{CollectedAt: time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC), RetryThreshold: 5,
-				Queues: []ops.Queue{{Name: "tapRepository", Pending: 2, Due: 1, RepeatedAttempts: 1, States: map[string]int64{"pending": 2}}}}, Health: opsHealth{Status: "unavailable", DB: "unknown"}}, nil
+				Queues: []ops.Queue{{Name: "indexRepository", Pending: 2, Due: 1, RepeatedAttempts: 1, States: map[string]int64{"pending": 2}}}}, Health: opsHealth{Status: "unavailable", DB: "unknown"}}, nil
 		})
 		args := []string{"status", "--url", "http://127.0.0.1:8080"}
 		if jsonOutput {
@@ -44,7 +44,7 @@ func TestOpsStatusCommandFormatsAggregateSnapshot(t *testing.T) {
 			if report.Queues[0].Pending != 2 || report.Health.Status != "unavailable" {
 				t.Fatalf("report=%+v", report)
 			}
-		} else if !strings.Contains(output.String(), "tapRepository") || !strings.Contains(output.String(), "ATTEMPTS >= 5") || !strings.Contains(output.String(), "unavailable") {
+		} else if !strings.Contains(output.String(), "indexRepository") || !strings.Contains(output.String(), "ATTEMPTS >= 5") || !strings.Contains(output.String(), "unavailable") {
 			t.Fatalf("text=%s", output.String())
 		}
 	}

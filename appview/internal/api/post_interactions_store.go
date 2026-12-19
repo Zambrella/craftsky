@@ -34,7 +34,7 @@ func (s *PostStore) findActiveInteraction(ctx context.Context, kind, did, subjec
 		 AND source.kind=aggregate.kind
 		 AND source.actor_did=aggregate.actor_did
 		 AND source.scope_key=aggregate.scope_key
-		JOIN tap_source_records source_record ON source_record.uri=aggregate.representative_source_uri
+		JOIN index_source_records source_record ON source_record.uri=aggregate.representative_source_uri
 		WHERE aggregate.kind=$1
 		  AND aggregate.actor_did=$2
 		  AND aggregate.subject_uri=$3

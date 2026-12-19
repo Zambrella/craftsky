@@ -52,14 +52,14 @@ func TestProfileSourceWinnerAndLifecycleTransitionCommitAtomically(t *testing.T)
 		t.Fatalf("failed activation error=%v", err)
 	}
 	assertLifecycleState(t, lifecycles, owner, ownerlifecycle.StateDeparted)
-	assertNoTapSource(t, pool, profile.URI)
+	assertNoIndexSource(t, pool, profile.URI)
 
 	service := newLifecycleIngestionService(t, store, lifecycles, nil, nil)
 	if outcome, err := service.IngestRecord(context.Background(), profile); err != nil || outcome.Kind != tap.OutcomeApplied {
 		t.Fatalf("activate profile outcome=%+v err=%v", outcome, err)
 	}
 	assertLifecycleState(t, lifecycles, owner, ownerlifecycle.StateActive)
-	assertTapSourceAction(t, store, profile.URI, "create")
+	assertIndexSourceAction(t, store, profile.URI, "create")
 	assertRepositoryJobCount(t, pool, owner, 1)
 
 	staleWhileActive := profile
@@ -114,13 +114,13 @@ func TestProfileSourceWinnerAndLifecycleTransitionCommitAtomically(t *testing.T)
 		t.Fatalf("failed departure error=%v", err)
 	}
 	assertLifecycleState(t, lifecycles, owner, ownerlifecycle.StateActive)
-	assertTapSourceAction(t, store, profile.URI, "update")
+	assertIndexSourceAction(t, store, profile.URI, "update")
 
 	if outcome, err := service.IngestRecord(context.Background(), deleted); err != nil || outcome.Kind != tap.OutcomeApplied {
 		t.Fatalf("depart profile outcome=%+v err=%v", outcome, err)
 	}
 	assertLifecycleState(t, lifecycles, owner, ownerlifecycle.StateDeparted)
-	assertTapSourceAction(t, store, profile.URI, "delete")
+	assertIndexSourceAction(t, store, profile.URI, "delete")
 
 	// A same-token conflict while departed is classified under the owner fence.
 	// It cannot commit the attempted activation before authoritative PDS
@@ -145,7 +145,7 @@ func TestProfileSourceWinnerAndLifecycleTransitionCommitAtomically(t *testing.T)
 		t.Fatalf("stale profile replay outcome=%+v err=%v", outcome, err)
 	}
 	assertLifecycleState(t, lifecycles, owner, ownerlifecycle.StateDeparted)
-	assertTapSourceAction(t, store, profile.URI, "delete")
+	assertIndexSourceAction(t, store, profile.URI, "delete")
 
 	// Tap's event ID belongs to Tap's local database and can restart from one
 	// when that store is rebuilt. The repository revision remains authoritative
@@ -159,7 +159,7 @@ func TestProfileSourceWinnerAndLifecycleTransitionCommitAtomically(t *testing.T)
 		t.Fatalf("profile recreation after Tap reset outcome=%+v err=%v", outcome, err)
 	}
 	assertLifecycleState(t, lifecycles, owner, ownerlifecycle.StateActive)
-	assertTapSourceAction(t, store, profile.URI, "create")
+	assertIndexSourceAction(t, store, profile.URI, "create")
 
 	// Re-delivery after a Tap reset has a different database-local event ID
 	// and therefore a different receipt fingerprint. The durable repository
@@ -170,7 +170,7 @@ func TestProfileSourceWinnerAndLifecycleTransitionCommitAtomically(t *testing.T)
 		t.Fatalf("profile replay after Tap reset outcome=%+v err=%v", outcome, err)
 	}
 	assertLifecycleState(t, lifecycles, owner, ownerlifecycle.StateActive)
-	assertTapSourceAction(t, store, profile.URI, "create")
+	assertIndexSourceAction(t, store, profile.URI, "create")
 
 	// Conversely, a larger database-local Tap ID cannot let an older repository
 	// revision replace the current profile after the reset.
@@ -180,7 +180,7 @@ func TestProfileSourceWinnerAndLifecycleTransitionCommitAtomically(t *testing.T)
 		t.Fatalf("old delete after Tap reset outcome=%+v err=%v", outcome, err)
 	}
 	assertLifecycleState(t, lifecycles, owner, ownerlifecycle.StateActive)
-	assertTapSourceAction(t, store, profile.URI, "create")
+	assertIndexSourceAction(t, store, profile.URI, "create")
 
 	invalidRevision := deleted
 	invalidRevision.ID = 101
@@ -189,7 +189,7 @@ func TestProfileSourceWinnerAndLifecycleTransitionCommitAtomically(t *testing.T)
 		t.Fatalf("invalid revision outcome=%+v err=%v", outcome, err)
 	}
 	assertLifecycleState(t, lifecycles, owner, ownerlifecycle.StateActive)
-	assertTapSourceAction(t, store, profile.URI, "create")
+	assertIndexSourceAction(t, store, profile.URI, "create")
 
 	conflictingBody := recreatedAfterTapReset
 	conflictingBody.ID = 102
@@ -241,7 +241,7 @@ func TestInvalidProfileSourceDoesNotActivateMembership(t *testing.T) {
 		t.Fatalf("ingest invalid profile outcome=%+v err=%v", outcome, err)
 	}
 	assertLifecycleState(t, lifecycles, owner, ownerlifecycle.StateDeparted)
-	assertTapSourceAction(t, store, event.URI, "create")
+	assertIndexSourceAction(t, store, event.URI, "create")
 	source, err := store.Source(context.Background(), event.URI)
 	if err != nil {
 		t.Fatalf("read invalid profile source: %v", err)
@@ -309,7 +309,7 @@ func TestForeignClientRecordIsNotGatedByHistoricalEffectAttempt(t *testing.T) {
 	if err != nil || outcome.Kind != tap.OutcomeApplied {
 		t.Fatalf("foreign-client record outcome=%+v err=%v", outcome, err)
 	}
-	assertTapSourceAction(t, store, uri, "create")
+	assertIndexSourceAction(t, store, uri, "create")
 }
 
 func TestTapDeletedIdentityIsOnlyARefreshHint(t *testing.T) {
@@ -407,8 +407,11 @@ func lifecycleIngestionPool(t *testing.T) *pgxpool.Pool {
 			t.Fatalf("apply migration %s: %v", path, err)
 		}
 	}
+	if _, err := pool.Exec(t.Context(), testdb.SharedIndexFixtureDDL); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(context.Background(), `
-		ALTER TABLE tap_source_records
+		ALTER TABLE index_source_records
 			ADD COLUMN validation_version INTEGER NOT NULL DEFAULT 1,
 			ADD COLUMN structural_validation_status TEXT NOT NULL DEFAULT 'pending',
 			ADD COLUMN semantic_validation_status TEXT NOT NULL DEFAULT 'pending',
@@ -430,15 +433,15 @@ func assertLifecycleState(t *testing.T, store *ownerlifecycle.Store, owner synta
 	}
 }
 
-func assertNoTapSource(t *testing.T, pool *pgxpool.Pool, uri syntax.ATURI) {
+func assertNoIndexSource(t *testing.T, pool *pgxpool.Pool, uri syntax.ATURI) {
 	t.Helper()
 	var count int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM tap_source_records WHERE uri=$1`, uri).Scan(&count); err != nil || count != 0 {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM index_source_records WHERE uri=$1`, uri).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("Tap source count=%d err=%v", count, err)
 	}
 }
 
-func assertTapSourceAction(t *testing.T, store *ingestion.Store, uri syntax.ATURI, action string) {
+func assertIndexSourceAction(t *testing.T, store *ingestion.Store, uri syntax.ATURI, action string) {
 	t.Helper()
 	source, err := store.Source(context.Background(), uri)
 	if err != nil {

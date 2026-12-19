@@ -88,8 +88,8 @@ func TestUnifiedPDSRecordMutationsMigrationCreatesOwnershipBaseline(t *testing.T
 		"semantic_validation_status",
 		"validation_reason",
 	} {
-		if !columnExists(t, pool, "tap_source_records", column) {
-			t.Errorf("tap_source_records column %s missing", column)
+		if !columnExists(t, pool, "index_source_records", column) {
+			t.Errorf("index_source_records column %s missing", column)
 		}
 	}
 }
@@ -101,7 +101,7 @@ func TestUnifiedPDSRecordMutationsRetiresPhysicalSetTables(t *testing.T) {
 			t.Errorf("legacy physical set table %s remains in the current schema", table)
 		}
 	}
-	for _, table := range []string{"tap_source_records", "pds_set_sources", "pds_set_aggregates"} {
+	for _, table := range []string{"index_source_records", "pds_set_sources", "pds_set_aggregates"} {
 		if !tableExists(t, pool, table) {
 			t.Errorf("authoritative source/aggregate table %s is missing", table)
 		}
@@ -120,7 +120,7 @@ func TestUnifiedPDSRecordMutationsMigrationBoundsSetSourceIneligibilityData(t *t
 	ctx := context.Background()
 	const sourceURI = "at://did:plc:unifiedfacts/app.bsky.graph.follow/one"
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO tap_source_records(
+		INSERT INTO index_source_records(
 			uri,did,collection,rkey,source_event_id,source_fingerprint,
 			revision,cid,action,record,record_bytes,live,ordering_status,
 			projection_disposition
@@ -167,8 +167,8 @@ func TestUnifiedPDSRecordMutationsMigrationKeepsRawSourceStateOutOfSetTables(t *
 		"semantic_validation_status",
 		"validation_reason",
 	} {
-		if !columnExists(t, pool, "tap_source_records", column) {
-			t.Errorf("tap_source_records does not own raw source column %s", column)
+		if !columnExists(t, pool, "index_source_records", column) {
+			t.Errorf("index_source_records does not own raw source column %s", column)
 		}
 		for _, table := range []string{"pds_set_sources", "pds_set_aggregates"} {
 			if columnExists(t, pool, table, column) {
@@ -319,7 +319,7 @@ func TestUnifiedPDSRecordMutationsMigrationSeparatesCommandPersistenceBoundaries
 func TestUnifiedPDSRecordMutationsMigrationUpDownUp(t *testing.T) {
 	pool := testdb.WithMigratedSchema(t)
 	ctx := context.Background()
-	if err := testdb.ApplyMigrations(ctx, pool, "000155_pds_write_indexing.down.sql", "000146_bluesky_cross_post_receipts.down.sql"); err != nil {
+	if err := testdb.ApplyMigrations(ctx, pool, "000156_shared_index_tables.down.sql", "000155_pds_write_indexing.down.sql", "000146_bluesky_cross_post_receipts.down.sql"); err != nil {
 		t.Fatalf("roll back the receipt dependency: %v", err)
 	}
 	legacyDown, err := testdb.ReadMigration("000075_retire_legacy_set_projections.down.sql")
@@ -378,7 +378,7 @@ func TestUnifiedPDSRecordMutationsMigrationUpDownUp(t *testing.T) {
 			t.Errorf("reapplied migration 75 retained %s", table)
 		}
 	}
-	if err := testdb.ApplyMigrations(ctx, pool, "000146_bluesky_cross_post_receipts.up.sql", "000155_pds_write_indexing.up.sql"); err != nil {
+	if err := testdb.ApplyMigrations(ctx, pool, "000146_bluesky_cross_post_receipts.up.sql", "000155_pds_write_indexing.up.sql", "000156_shared_index_tables.up.sql"); err != nil {
 		t.Fatalf("restore the receipt dependency: %v", err)
 	}
 }

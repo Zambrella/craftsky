@@ -113,7 +113,7 @@ func TestStoreCaptureReadsLogicalFollowAggregates(t *testing.T) {
 			('did:plc:alice', 'alice-cid'),
 			('did:plc:bob', 'bob-cid'),
 			('did:plc:carol', 'carol-cid');
-		INSERT INTO tap_source_records(
+		INSERT INTO index_source_records(
 			uri,did,collection,rkey,source_event_id,source_fingerprint,
 			revision,cid,action,record,record_bytes,live,ordering_status,
 			projection_disposition

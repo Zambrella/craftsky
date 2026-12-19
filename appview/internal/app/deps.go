@@ -107,23 +107,23 @@ type Deps struct {
 	// only where a mutable handle selects a durable/security-sensitive target.
 	AuthoritativeHandleResolver api.HandleResolver
 
-	Consumer             tap.Consumer
-	TapProjectionWorker  *ingestion.ProjectionWorker
-	TapRepositoryWorker  *ingestion.RepositoryWorker
-	TapQuarantineWorker  *ingestion.QuarantineReplayWorker
-	ImageSafetyWorker    *imagesafety.Worker
-	ImageSafetyStore     *imagesafety.WorkerStore
-	SafetyIncidents      *safetyincident.Store
-	SafetyIntake         *safetyintake.Store
-	SafetyEvidence       *safetyincident.EvidenceService
-	SafetyHolds          *safetyincident.HoldService
-	SafetyWorkflows      *safetyincident.WorkflowService
-	SafetyCSEA           *safetyincident.CSEAWorkflow
-	SafetyRetention      *retention.Worker
-	SafetyEmail          *safetyalerts.Worker
-	PushDispatcher       *push.Dispatcher
-	FollowerGrowthStore  *followergrowth.Store
-	FollowerGrowthWorker *followergrowth.Worker
+	Consumer              tap.Consumer
+	IndexProjectionWorker *ingestion.ProjectionWorker
+	IndexRepositoryWorker *ingestion.RepositoryWorker
+	IndexQuarantineWorker *ingestion.QuarantineReplayWorker
+	ImageSafetyWorker     *imagesafety.Worker
+	ImageSafetyStore      *imagesafety.WorkerStore
+	SafetyIncidents       *safetyincident.Store
+	SafetyIntake          *safetyintake.Store
+	SafetyEvidence        *safetyincident.EvidenceService
+	SafetyHolds           *safetyincident.HoldService
+	SafetyWorkflows       *safetyincident.WorkflowService
+	SafetyCSEA            *safetyincident.CSEAWorkflow
+	SafetyRetention       *retention.Worker
+	SafetyEmail           *safetyalerts.Worker
+	PushDispatcher        *push.Dispatcher
+	FollowerGrowthStore   *followergrowth.Store
+	FollowerGrowthWorker  *followergrowth.Worker
 
 	// Instagram migration is private AppView data. Verification can remain
 	// disabled while the membership/store dependencies continue to expose
@@ -447,9 +447,9 @@ func newDeps(ctx context.Context, cfg Config, level slog.Level) (
 		DeletionCompleteURL:         deletionCompleteURL.String(),
 		HandleResolver:              identities.cached,
 		AuthoritativeHandleResolver: identities.authoritative,
-		TapProjectionWorker:         tapCapability.projectionWorker,
-		TapRepositoryWorker:         tapCapability.repositoryWorker,
-		TapQuarantineWorker:         tapCapability.quarantineWorker,
+		IndexProjectionWorker:       tapCapability.projectionWorker,
+		IndexRepositoryWorker:       tapCapability.repositoryWorker,
+		IndexQuarantineWorker:       tapCapability.quarantineWorker,
 		ImageSafetyWorker:           imageSafetyCapability.worker,
 		ImageSafetyStore:            imageSafetyCapability.store,
 		SafetyIncidents:             imageSafetyCapability.incidents,

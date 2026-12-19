@@ -49,12 +49,12 @@ func (store *Store) RepositoryReconciliationSources(ctx context.Context, did syn
 			ordering_status='uncertain'
 			OR EXISTS (
 				SELECT 1
-				FROM tap_projection_jobs AS job
-				WHERE job.source_uri=tap_source_records.uri
-				  AND job.source_event_id=tap_source_records.source_event_id
+				FROM index_projection_jobs AS job
+				WHERE job.source_uri=index_source_records.uri
+				  AND job.source_event_id=index_source_records.source_event_id
 				  AND job.state='blocked'
 				  AND job.dependency_kind='repository_did'
-				  AND job.dependency_key=tap_source_records.did
+				  AND job.dependency_key=index_source_records.did
 			)
 		)
 		ORDER BY uri
@@ -270,7 +270,7 @@ func (store *Store) reconcileSourceTx(
 		recordBytes = len(event.Record)
 	}
 	sourceResult, err := tx.Exec(ctx, `
-		UPDATE tap_source_records
+		UPDATE index_source_records
 		SET source_fingerprint=$2,revision=$3,cid=$4,action=$5,record=$6,record_bytes=$7,
 		    ordering_status=$8,projection_disposition=$9,
 		    projection_generation=$10,effect_operation_id=$11,updated_at=$12,
@@ -296,12 +296,12 @@ func (store *Store) reconcileSourceTx(
 	// repairs the same revision. Keep the old token only as the lease fence.
 	token := event.ID
 	if store.trackWrites {
-		if err := tx.QueryRow(ctx, `UPDATE tap_source_records SET delivery_event_id=NULL,source_event_id=nextval('pds_source_token') WHERE uri=$1 RETURNING source_event_id`, event.URI).Scan(&token); err != nil {
+		if err := tx.QueryRow(ctx, `UPDATE index_source_records SET delivery_event_id=NULL,source_event_id=nextval('pds_source_token') WHERE uri=$1 RETURNING source_event_id`, event.URI).Scan(&token); err != nil {
 			return tap.Outcome{}, err
 		}
 	}
 	jobResult, err := tx.Exec(ctx, `
-		UPDATE tap_projection_jobs
+		UPDATE index_projection_jobs
 		SET source_event_id=$10,state=$2,dependency_kind=$3,dependency_key=$4,attempts=0,
 		    next_attempt_at=$5,lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,
 		    last_reason_code=$6,completed_at=$7,updated_at=$5

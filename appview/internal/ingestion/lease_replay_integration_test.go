@@ -50,7 +50,7 @@ func TestTombstoneRedeliveryAndExpiredProjectionLeaseAreIdempotent(t *testing.T)
 	if _, err := store.IngestRecord(ctx, create); err != nil {
 		t.Fatalf("redeliver stale create: %v", err)
 	}
-	assertTapSourceAction(t, store, uri, "delete")
+	assertIndexSourceAction(t, store, uri, "delete")
 
 	firstToken := uuid.New()
 	first, err := store.ClaimProjectionJobs(ctx, ingestion.ProjectionClaimRequest{
@@ -88,7 +88,7 @@ func TestTombstoneRedeliveryAndExpiredProjectionLeaseAreIdempotent(t *testing.T)
 		t.Fatalf("completed job=%+v err=%v", job, err)
 	}
 	var sources, receipts int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM tap_source_records WHERE uri=$1`, uri).Scan(&sources); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM index_source_records WHERE uri=$1`, uri).Scan(&sources); err != nil {
 		t.Fatalf("count sources: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM tap_ingestion_receipts WHERE source_uri=$1`, uri).Scan(&receipts); err != nil {

@@ -49,7 +49,7 @@ func (s *Store) VerifyNextWrite(ctx context.Context, verify WriteVerifier) error
  WHERE s.accepted_at IS NOT NULL AND s.verify_after <= $1 AND s.observed_live_at IS NULL AND s.verified_at IS NULL
  AND NOT EXISTS (SELECT 1 FROM pds_verification_leases v WHERE v.repo_did=s.repo_did AND v.expires_at>$1)
  AND NOT EXISTS (
- SELECT 1 FROM tap_repository_jobs j WHERE j.did=s.repo_did AND j.job_kind='pds_reconcile'
+ SELECT 1 FROM index_repository_jobs j WHERE j.did=s.repo_did AND j.job_kind='pds_reconcile'
  AND j.state IN ('pending','processing'))
  ORDER BY s.verify_after,s.command_id,s.ordinal LIMIT 1 FOR UPDATE OF s SKIP LOCKED),
  reserved AS (
@@ -111,7 +111,7 @@ func (s *Store) VerifyNextWrite(ctx context.Context, verify WriteVerifier) error
 		}
 		// A changed record requires verified reconciliation. Preserve active
 		// claims and pending retry schedules, including repository budget limits.
-		_, err = tx.Exec(ctx, `INSERT INTO tap_repository_jobs AS job(id,did,job_kind,state,next_attempt_at,created_at,updated_at)
+		_, err = tx.Exec(ctx, `INSERT INTO index_repository_jobs AS job(id,did,job_kind,state,next_attempt_at,created_at,updated_at)
  VALUES($1,$2,'pds_reconcile','pending',$3,$3,$3)
  ON CONFLICT(did,job_kind) DO UPDATE SET state='pending',attempts=0,next_attempt_at=$3,created_at=$3,updated_at=$3,last_successful_at=NULL,last_reason_code=NULL
  WHERE job.state='complete'`, uuid.New(), uri.Authority().DID(), now)

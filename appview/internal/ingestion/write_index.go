@@ -180,10 +180,10 @@ func (w *WriteIndex) projectGroup(ctx context.Context, tx pgx.Tx, id uuid.UUID, 
 		claim.SourceURI = e.URI
 		claim.ProjectionKind = projectionKind(e.Collection)
 		claim.LeaseToken = uuid.New()
-		err = tx.QueryRow(ctx, `UPDATE tap_projection_jobs j SET state='processing',attempts=j.attempts+1,
+		err = tx.QueryRow(ctx, `UPDATE index_projection_jobs j SET state='processing',attempts=j.attempts+1,
  source_event_id=r.source_event_id,completed_at=NULL,dependency_kind=NULL,dependency_key=NULL,
  lease_owner='pds-application',lease_token=$3,lease_expires_at=$4,updated_at=$5
- FROM tap_source_records r
+ FROM index_source_records r
  WHERE j.source_uri=$1 AND j.projection_kind=$2 AND r.uri=j.source_uri AND r.ordering_status='authoritative'
  AND (j.state='pending' OR (j.state='processing' AND j.lease_expires_at <= $5) OR j.source_event_id<>r.source_event_id)
  RETURNING j.id,j.source_event_id`, e.URI, claim.ProjectionKind, claim.LeaseToken, now.Add(time.Minute), now).Scan(&claim.ID, &claim.SourceEventID)
@@ -205,7 +205,7 @@ func (w *WriteIndex) projectGroup(ctx context.Context, tx pgx.Tx, id uuid.UUID, 
  AND (COALESCE(r.projection_generation=$3,false) OR (r.projection_generation IS NULL AND $4))
  AND r.revision COLLATE "C">=$5,
  j.state='permanent_denied' AND j.source_event_id=r.source_event_id
- FROM tap_projection_jobs j JOIN tap_source_records r ON r.uri=j.source_uri
+ FROM index_projection_jobs j JOIN index_source_records r ON r.uri=j.source_uri
  WHERE j.source_uri=$1 AND j.projection_kind=$2`, e.URI, claim.ProjectionKind, generation, isIndependentBusinessCollection(e.Collection), e.Rev).Scan(&done, &permanent); err != nil {
 			if claimed {
 				finish("error")
@@ -366,7 +366,7 @@ func (s *Store) compoundProjectionGuard(uri, exempt string) string {
  AND NOT EXISTS (
  SELECT 1 FROM pds_command_steps s
  JOIN pds_commands c ON c.id=s.command_id AND c.active_plan_version=s.plan_version
- JOIN tap_source_records current ON current.uri=s.selected_uri
+ JOIN index_source_records current ON current.uri=s.selected_uri
  WHERE s.selected_uri=` + uri + ` AND c.id IS DISTINCT FROM ` + exempt + `
  AND ((s.accepted_at IS NOT NULL AND s.applied_at IS NULL AND s.verification_basis IS DISTINCT FROM 'owner_changed') OR
       (c.state IN ('dispatching','ambiguous') AND s.applied_at IS NULL
@@ -413,7 +413,7 @@ func (s *Store) observeWriteQueues(ctx context.Context) {
 func (store *Store) closeSupersededTx(ctx context.Context, tx pgx.Tx, uri syntax.ATURI, now time.Time) error {
 	rows, err := tx.Query(ctx, `UPDATE pds_command_steps s SET verified_at=$2,observed_revision=r.revision,verification_basis='superseded'
  FROM pds_commands c JOIN owner_lifecycles l ON c.owner_did=l.owner_did AND l.state='active'
- JOIN tap_source_records r ON r.did=l.owner_did AND r.uri=$1 AND r.ordering_status='authoritative'
+ JOIN index_source_records r ON r.did=l.owner_did AND r.uri=$1 AND r.ordering_status='authoritative'
  AND (r.projection_generation IS NULL OR r.projection_generation=l.generation)
  WHERE s.command_id=c.id AND s.selected_uri=$1 AND s.repo_did=l.owner_did
  AND COALESCE(s.activation_generation,c.owner_generation)=l.generation
@@ -454,7 +454,7 @@ func (w *WriteIndex) ReconcileSet(ctx context.Context, tx pgx.Tx, owner syntax.D
 	}
 	// The aggregate may still refer to an earlier version even when Tap
 	// has already replaced its source with a pending tombstone or retarget.
-	rows, err := tx.Query(ctx, `SELECT r.uri FROM tap_source_records r
+	rows, err := tx.Query(ctx, `SELECT r.uri FROM index_source_records r
  LEFT JOIN pds_set_sources f ON f.source_uri=r.uri
  WHERE r.did=$1 AND r.collection=$2 AND
  (f.scope_key=$3 OR r.record->>'subject'=$3 OR r.record->'subject'->>'uri'=$3)`, owner, collection, scope)
@@ -532,14 +532,14 @@ func (w *WriteIndex) recoverLiveGroup(ctx context.Context) error {
 		err := tx.QueryRow(ctx, `SELECT c.id,c.active_plan_version,c.owner_did,c.owner_generation,o.revision
  FROM pds_commands c JOIN pds_live_observations o ON o.command_id=c.id AND o.plan_version=c.active_plan_version
  JOIN pds_command_steps s USING(command_id,plan_version,ordinal)
- JOIN tap_source_records r ON r.uri=s.selected_uri AND r.revision=o.revision
- JOIN tap_projection_jobs j ON j.source_uri=r.uri AND j.projection_kind=replace(r.collection,'.','_')
+ JOIN index_source_records r ON r.uri=s.selected_uri AND r.revision=o.revision
+ JOIN index_projection_jobs j ON j.source_uri=r.uri AND j.projection_kind=replace(r.collection,'.','_')
  JOIN owner_lifecycles l ON l.owner_did=c.owner_did AND l.generation=c.owner_generation AND l.state='active'
  WHERE c.state IN ('dispatching','ambiguous') AND s.applied_at IS NULL AND j.next_attempt_at <= $1
  AND (j.state='pending' OR (j.state='processing' AND j.lease_expires_at <= $1))
  AND EXISTS(SELECT FROM pds_command_steps b WHERE b.command_id=c.id AND b.plan_version=c.active_plan_version AND b.ordinal<>s.ordinal)
  AND NOT EXISTS(SELECT FROM pds_command_steps b
- LEFT JOIN tap_source_records a ON a.uri=b.selected_uri
+ LEFT JOIN index_source_records a ON a.uri=b.selected_uri
  LEFT JOIN pds_live_observations v ON v.command_id=b.command_id AND v.plan_version=b.plan_version AND v.ordinal=b.ordinal AND v.revision=o.revision
  WHERE b.command_id=c.id AND b.plan_version=c.active_plan_version AND
  (a.uri IS NULL OR a.projection_generation IS DISTINCT FROM c.owner_generation OR a.ordering_status<>'authoritative' OR a.revision<o.revision COLLATE "C" OR (a.revision=o.revision AND v.command_id IS NULL)))
@@ -581,8 +581,8 @@ func (w *WriteIndex) recoverLiveGroup(ctx context.Context) error {
 			// The group savepoint rolled back. Defer all its candidate members
 			// together so a blocked sibling cannot monopolise the next poll.
 			projectionErr = err
-			_, err = tx.Exec(ctx, `UPDATE tap_projection_jobs j SET next_attempt_at=GREATEST(j.next_attempt_at,$3)
- FROM pds_command_steps s JOIN tap_source_records r ON r.uri=s.selected_uri
+			_, err = tx.Exec(ctx, `UPDATE index_projection_jobs j SET next_attempt_at=GREATEST(j.next_attempt_at,$3)
+ FROM pds_command_steps s JOIN index_source_records r ON r.uri=s.selected_uri
  WHERE s.command_id=$1 AND s.plan_version=$2 AND r.revision=$4 AND j.source_uri=r.uri
  AND j.projection_kind=replace(r.collection,'.','_')
  AND (j.state='pending' OR (j.state='processing' AND j.lease_expires_at <= $5))`, id, version, now.Add(5*time.Second), revision, now)

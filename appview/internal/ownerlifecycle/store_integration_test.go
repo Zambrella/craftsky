@@ -1154,6 +1154,9 @@ func applyOwnerLifecycleTestMigrations(t *testing.T, pool *pgxpool.Pool) {
 			t.Fatalf("apply lifecycle test migration: %v", err)
 		}
 	}
+	if _, err := pool.Exec(t.Context(), testdb.SharedIndexFixtureDDL); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func assertLifecycle(t *testing.T, row Lifecycle, state State, generation, authEpoch int64) {

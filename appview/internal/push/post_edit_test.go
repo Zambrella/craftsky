@@ -94,13 +94,13 @@ func TestPostEditInvalidCurrentSourceCannotDispatchOriginalPush(t *testing.T) {
 				var query string
 				switch kind {
 				case "semanticInvalid":
-					query = `UPDATE tap_source_records SET semantic_validation_status='invalid' WHERE uri=$1`
+					query = `UPDATE index_source_records SET semantic_validation_status='invalid' WHERE uri=$1`
 				case "uncertain":
-					query = `UPDATE tap_source_records SET ordering_status='uncertain' WHERE uri=$1`
+					query = `UPDATE index_source_records SET ordering_status='uncertain' WHERE uri=$1`
 				case "deleted":
-					query = `UPDATE tap_source_records SET action='delete',record=NULL,record_bytes=0 WHERE uri=$1`
+					query = `UPDATE index_source_records SET action='delete',record=NULL,record_bytes=0 WHERE uri=$1`
 				case "missing":
-					query = `DELETE FROM tap_source_records WHERE uri=$1`
+					query = `DELETE FROM index_source_records WHERE uri=$1`
 				}
 				if _, err := pool.Exec(ctx, query, event.URI); err != nil {
 					t.Fatal(err)
@@ -108,7 +108,7 @@ func TestPostEditInvalidCurrentSourceCannotDispatchOriginalPush(t *testing.T) {
 			}
 			if kind == "malformed" {
 				var structural, semantic string
-				if err := pool.QueryRow(ctx, `SELECT structural_validation_status,semantic_validation_status FROM tap_source_records WHERE uri=$1`, event.URI).Scan(&structural, &semantic); err != nil {
+				if err := pool.QueryRow(ctx, `SELECT structural_validation_status,semantic_validation_status FROM index_source_records WHERE uri=$1`, event.URI).Scan(&structural, &semantic); err != nil {
 					t.Fatal(err)
 				}
 				if structural != "invalid" || semantic != "invalid" {

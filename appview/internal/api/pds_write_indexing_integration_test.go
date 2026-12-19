@@ -312,7 +312,7 @@ func testIndexedPost(t *testing.T, scenario string) {
 				t.Fatalf("receipt lost outstanding application: %v", err)
 			}
 			// A historical completion belongs to another source token.
-			if _, err := pool.Exec(ctx, `UPDATE tap_projection_jobs SET state='complete', completed_at=$2,source_event_id=source_event_id+900 WHERE source_uri=$1`, uri, now); err != nil {
+			if _, err := pool.Exec(ctx, `UPDATE index_projection_jobs SET state='complete', completed_at=$2,source_event_id=source_event_id+900 WHERE source_uri=$1`, uri, now); err != nil {
 				t.Fatal(err)
 			}
 
@@ -475,7 +475,7 @@ func testIndexedPost(t *testing.T, scenario string) {
 	}
 	var independent bool
 	if err := pool.QueryRow(ctx, `SELECT local.delivery_event_id IS NULL AND follow.delivery_event_id=1 AND local.source_event_id<>follow.source_event_id
- FROM tap_source_records local CROSS JOIN tap_source_records follow WHERE local.uri=$1 AND follow.did='did:plc:bob'`, pds.createdURI).Scan(&independent); err != nil || !independent {
+ FROM index_source_records local CROSS JOIN index_source_records follow WHERE local.uri=$1 AND follow.did='did:plc:bob'`, pds.createdURI).Scan(&independent); err != nil || !independent {
 		t.Fatalf("delivery identity %v %v", independent, err)
 	}
 	var n int
@@ -627,7 +627,7 @@ func testIndexedPost(t *testing.T, scenario string) {
 		}
 		// Replay the deferred job independently of duplicate stream deliveries.
 		for range 2 {
-			if _, err := pool.Exec(ctx, "UPDATE tap_projection_jobs SET state='pending',completed_at=NULL WHERE source_uri=$1 AND projection_kind='post_notifications'", uri); err != nil {
+			if _, err := pool.Exec(ctx, "UPDATE index_projection_jobs SET state='pending',completed_at=NULL WHERE source_uri=$1 AND projection_kind='post_notifications'", uri); err != nil {
 				t.Fatal(err)
 			}
 			claims, err := store.ClaimProjectionJobs(ctx, ingestion.ProjectionClaimRequest{Worker: "redelivery", LeaseToken: uuid.New(), LeaseDuration: time.Minute, Limit: 10})
@@ -718,7 +718,7 @@ func testIndexedPost(t *testing.T, scenario string) {
 		if _, err := pool.Exec(ctx, "INSERT INTO pds_verification_leases VALUES('did:plc:bob',$1,$2)", uuid.New(), now.Add(2*time.Hour)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `INSERT INTO tap_repository_jobs(id,did,job_kind,state) VALUES($1,'did:plc:bob','pds_reconcile','pending')`, uuid.New()); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO index_repository_jobs(id,did,job_kind,state) VALUES($1,'did:plc:bob','pds_reconcile','pending')`, uuid.New()); err != nil {
 			t.Fatal(err)
 		}
 		calls := 0
@@ -784,7 +784,7 @@ func testIndexedPost(t *testing.T, scenario string) {
 			t.Fatal(err)
 		}
 		var retained bool
-		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM tap_source_records WHERE uri=$1) AND EXISTS(SELECT 1 FROM pds_command_tombstones WHERE owner_did=$2) AND NOT EXISTS(SELECT 1 FROM pds_live_observations)`, echo.URI, owner).Scan(&retained); err != nil || !retained {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM index_source_records WHERE uri=$1) AND EXISTS(SELECT 1 FROM pds_command_tombstones WHERE owner_did=$2) AND NOT EXISTS(SELECT 1 FROM pds_live_observations)`, echo.URI, owner).Scan(&retained); err != nil || !retained {
 			t.Fatalf("compaction lost state %v", err)
 		}
 		return
@@ -1101,7 +1101,7 @@ func runIndexedProfile(t *testing.T, pool *pgxpool.Pool, owner syntax.DID, scena
 				t.Fatal(err)
 			}
 			if scenario == "expired" && n == 1 {
-				tag, err := pool.Exec(t.Context(), `UPDATE tap_projection_jobs SET state='processing',attempts=attempts+1,lease_owner='abandoned',lease_token=$1,lease_expires_at=$2 WHERE state='pending'`, uuid.New(), now.Add(time.Minute))
+				tag, err := pool.Exec(t.Context(), `UPDATE index_projection_jobs SET state='processing',attempts=attempts+1,lease_owner='abandoned',lease_token=$1,lease_expires_at=$2 WHERE state='pending'`, uuid.New(), now.Add(time.Minute))
 				if err != nil || tag.RowsAffected() != 2 {
 					t.Fatalf("abandoned leases %d %v", tag.RowsAffected(), err)
 				}
@@ -1109,7 +1109,7 @@ func runIndexedProfile(t *testing.T, pool *pgxpool.Pool, owner syntax.DID, scena
 					t.Fatal(err)
 				}
 				var held int
-				if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM tap_projection_jobs WHERE lease_owner='abandoned'").Scan(&held); err != nil || held != 2 {
+				if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM index_projection_jobs WHERE lease_owner='abandoned'").Scan(&held); err != nil || held != 2 {
 					t.Fatalf("live leases stolen: %d %v", held, err)
 				}
 				now = now.Add(time.Minute)
@@ -1148,7 +1148,7 @@ func runIndexedProfile(t *testing.T, pool *pgxpool.Pool, owner syntax.DID, scena
 		}
 		if scenario == "blockedPair" {
 			var waiting int
-			if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM tap_projection_jobs j JOIN tap_source_records r ON r.uri=j.source_uri WHERE r.did=$1 AND j.state='pending' AND j.next_attempt_at>$2`, owner, now).Scan(&waiting); err != nil || waiting != 2 {
+			if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM index_projection_jobs j JOIN index_source_records r ON r.uri=j.source_uri WHERE r.did=$1 AND j.state='pending' AND j.next_attempt_at>$2`, owner, now).Scan(&waiting); err != nil || waiting != 2 {
 				t.Fatalf("deferred members=%d err=%v", waiting, err)
 			}
 			return
@@ -1436,7 +1436,7 @@ func testIndexedSet(t *testing.T, scenario string) {
 		t.Fatalf("status=%d body=%q applyCalls=%d writes=%+v", response.Code, response.Body.String(), pds.applyCalls, pds.lastWrites)
 	}
 	var applied int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM pds_command_steps s JOIN tap_source_records r ON r.uri=s.selected_uri
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM pds_command_steps s JOIN index_source_records r ON r.uri=s.selected_uri
  WHERE s.applied_at IS NOT NULL AND r.action='delete' AND r.cid IS NULL AND r.delivery_event_id IS NULL`).Scan(&applied); err != nil || applied != 2 {
 		t.Fatalf("applied %d deletes %v", applied, err)
 	}
@@ -1462,7 +1462,7 @@ func testIndexedSet(t *testing.T, scenario string) {
 		}
 	}
 	var repairs int
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM tap_repository_jobs WHERE did=$1 AND job_kind='pds_reconcile' AND state='pending'", owner).Scan(&repairs); err != nil || repairs != 1 || calls != 1 {
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM index_repository_jobs WHERE did=$1 AND job_kind='pds_reconcile' AND state='pending'", owner).Scan(&repairs); err != nil || repairs != 1 || calls != 1 {
 		t.Fatalf("same-owner checks=%d repairs=%d error=%v", calls, repairs, err)
 	}
 	t.Run("restart retains tombstones and permits a newer recreation", func(t *testing.T) {

@@ -120,3 +120,16 @@ func applyUpMigrationsWithTimeout(ctx context.Context, executor MigrationExecuto
 	}
 	return nil
 }
+
+// SharedIndexFixtureDDL brings fixtures based on migration 45 up to the
+// current table names when they omit the full purge ledger and index schema.
+const SharedIndexFixtureDDL = SharedProjectionFixtureDDL + `
+ALTER TABLE tap_repository_jobs RENAME TO index_repository_jobs;
+ALTER TABLE tap_quarantined_events RENAME TO index_quarantined_events;
+`
+
+// SharedProjectionFixtureDDL is the subset used by image safety fixtures.
+const SharedProjectionFixtureDDL = `
+ALTER TABLE tap_source_records RENAME TO index_source_records;
+ALTER TABLE tap_projection_jobs RENAME TO index_projection_jobs;
+`

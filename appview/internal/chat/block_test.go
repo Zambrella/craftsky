@@ -36,7 +36,7 @@ func TestEitherDirectionBlockPreservesReadAndPreventsEffects(t *testing.T) {
 			if reverse {
 				actor, subject = subject, actor
 			}
-			if _, err := store.pool.Exec(t.Context(), `INSERT INTO tap_source_records(uri,did,collection,rkey,source_event_id,source_fingerprint,revision,cid,action,record,record_bytes,live,ordering_status,projection_disposition,structural_validation_status,semantic_validation_status) VALUES('at://synthetic/block/test',$1,'app.bsky.graph.block','test',1,decode(repeat('00',32),'hex'),'rev','cid','create','{}'::json,2,false,'authoritative','eligible','valid','valid')`, actor); err != nil {
+			if _, err := store.pool.Exec(t.Context(), `INSERT INTO index_source_records(uri,did,collection,rkey,source_event_id,source_fingerprint,revision,cid,action,record,record_bytes,live,ordering_status,projection_disposition,structural_validation_status,semantic_validation_status) VALUES('at://synthetic/block/test',$1,'app.bsky.graph.block','test',1,decode(repeat('00',32),'hex'),'rev','cid','create','{}'::json,2,false,'authoritative','eligible','valid','valid')`, actor); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := store.pool.Exec(t.Context(), `INSERT INTO pds_set_sources(source_uri,kind,actor_did,scope_key,subject_did,activity_at,eligible) VALUES('at://synthetic/block/test','block',$1,$2,$2,now(),true)`, actor, subject); err != nil {

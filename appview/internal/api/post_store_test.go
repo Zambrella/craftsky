@@ -180,7 +180,7 @@ CREATE TABLE craftsky_post_mentions (
     indexed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (post_uri, mentioned_did)
 );
-CREATE TABLE tap_source_records (
+CREATE TABLE index_source_records (
     uri        TEXT PRIMARY KEY,
     did        TEXT NOT NULL,
     collection TEXT NOT NULL,
@@ -324,7 +324,7 @@ func seedInteraction(t *testing.T, pool *pgxpool.Pool, table, did, rkey, subject
 	if !deleted {
 		activityAt := time.Date(2026, 5, 10, 11, 0, 0, 0, time.UTC)
 		if _, err := pool.Exec(context.Background(), `
-			INSERT INTO tap_source_records(uri,did,collection,rkey,cid,updated_at)
+			INSERT INTO index_source_records(uri,did,collection,rkey,cid,updated_at)
 			VALUES($1,$2,'social.craftsky.feed.' || $3,$4,'bafy' || $4,$5)
 		`, uri, did, table, rkey, activityAt); err != nil {
 			t.Fatalf("seed logical %s tap source: %v", table, err)

@@ -18,7 +18,7 @@ func CatchUpDevelopment(ctx context.Context, pool *pgxpool.Pool, config Config) 
 	var count int64
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
-   UPDATE tap_projection_jobs projection
+   UPDATE index_projection_jobs projection
    SET state='pending',dependency_kind=NULL,dependency_key=NULL,
        attempts=0,next_attempt_at=now(),completed_at=NULL,last_reason_code=NULL,updated_at=now()
    WHERE (

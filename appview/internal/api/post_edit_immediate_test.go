@@ -52,7 +52,7 @@ func TestEditPostSavesBeforeTapIngestion(t *testing.T) {
 		t.Fatalf("unprojected edit exposed as public: %s", response.Body.String())
 	}
 	var count int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM tap_source_records`).Scan(&count); err != nil || count != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM index_source_records`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("test requires no Tap source: count=%d err=%v", count, err)
 	}
 }
@@ -81,7 +81,7 @@ func TestPostEditSeedLoadsAuthoritativeRecordBeforeTap(t *testing.T) {
 		t.Fatalf("incorrect authoritative prefill: reads=%d snapshot=%+v", reads, snapshot)
 	}
 	var count int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM tap_source_records`).Scan(&count); err != nil || count != 0 {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM index_source_records`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("loader mutated Tap state: %d %v", count, err)
 	}
 }
