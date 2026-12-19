@@ -1,5 +1,29 @@
 # Web Client Changelog
 
+## 1.20.0 - 2026-12-19
+
+- fix(web): use Worker-compatible redirect handling for service status
+- test(web): isolate browsing and authoring flows from live status notices
+- feat: add private in-app feedback and standalone child safety reporting
+- fix(dev): use the pinned Flutter SDK for app-run recipes
+- feat: offer in-app safety reports and UserInput from the Feedback menu
+- style: use shared CraftSky dialogs and fields for safety reports
+- feat(search): add advanced search filters
+- feat(search): preserve keyword phrases and improve relevance
+- feat(search): use independent keyword matching
+- fix(composer): explain image upload timeouts
+- Fix project pattern link validation on web and mobile
+- chore(toolchain): upgrade stable runtimes and dependencies
+- fix(search): restore post actions and remove deleted results
+- test(web): expect uncropped video previews
+- feat(profile): add independent Bluesky profile sync options
+- feat(profile): add Bluesky profile sync options
+- fix(languages): default untagged posts to English
+- fix(posts): route back navigation to the feed
+- fix: preserve profile sync and search history compatibility for older clients
+- test(web): wait for billing reconciliation before activating plan cards
+- test(web): read Instagram import profile fixture before browser teardown
+
 ## 1.18.0 - 2026-12-14
 
 - feat(chat): add replies, reactions, and richer messaging
