@@ -1,5 +1,24 @@
 # App Changelog
 
+## 1.20.0+31 - 2026-12-19
+
+- feat(search): add advanced search filters
+- feat(search): preserve keyword phrases and improve relevance
+- feat(search): use independent keyword matching
+- fix(composer): explain image upload timeouts
+- test(flutter): account for composer craft selection and advanced search results
+- Fix project pattern link validation on web and mobile
+- chore(flutter): upgrade to the stable channel
+- chore(app): upgrade Flutter stable dependencies
+- test(flutter): verify video alt limits independently of Bluesky schema
+- fix(search): restore post actions and remove deleted results
+- feat(profile): add independent Bluesky profile sync options
+- fix(auth): keep sign-in buttons visible with keyboard open
+- feat(profile): add Bluesky profile sync options
+- fix(languages): default untagged posts to English
+- fix(posts): route back navigation to the feed
+- fix: preserve profile sync and search history compatibility for older clients
+
 ## 1.19.0+30 - 2026-12-16
 
 - feat: add private in-app feedback and standalone child safety reporting
