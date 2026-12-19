@@ -45,6 +45,9 @@ final class OnboardingFlowState {
     required this.identity,
     required Set<String> selectedCraftIds,
     required List<String> unknownCraftIds,
+    this.choiceMade = false,
+    this.sync = false,
+    this.scratch = false,
     this.saving = false,
     this.uploadingAvatar = false,
     this.avatarUploadFailed = false,
@@ -60,6 +63,8 @@ final class OnboardingFlowState {
     return OnboardingFlowState(
       step: OnboardingStep.profile,
       baseline: profile,
+      sync: profile.mirrorsBluesky,
+      choiceMade: profile.syncBluesky != null,
       identity: OnboardingIdentityDraft(
         displayName: profile.displayName ?? '',
         pronouns: profile.pronouns ?? '',
@@ -78,6 +83,10 @@ final class OnboardingFlowState {
   final OnboardingIdentityDraft identity;
   final Set<String> selectedCraftIds;
   final List<String> unknownCraftIds;
+  final bool choiceMade;
+  final bool sync;
+  final bool scratch;
+  bool get needsChoice => !choiceMade && baseline.blueskyCid != null;
   final bool saving;
   final bool uploadingAvatar;
   final bool avatarUploadFailed;
@@ -90,6 +99,7 @@ final class OnboardingFlowState {
   bool get linksDirty => !listEquals(identity.links, baseline.editingLinks);
 
   bool get identityDirty =>
+      choiceMade && sync != baseline.syncBluesky ||
       identity.displayName != (baseline.displayName ?? '') ||
       identity.pronouns != (baseline.pronouns ?? '') ||
       identity.bio != (baseline.description ?? '') ||
@@ -107,6 +117,9 @@ final class OnboardingFlowState {
     OnboardingIdentityDraft? identity,
     Set<String>? selectedCraftIds,
     List<String>? unknownCraftIds,
+    bool? choiceMade,
+    bool? sync,
+    bool? scratch,
     bool? saving,
     bool? uploadingAvatar,
     bool? avatarUploadFailed,
@@ -121,6 +134,9 @@ final class OnboardingFlowState {
     identity: identity ?? this.identity,
     selectedCraftIds: selectedCraftIds ?? this.selectedCraftIds,
     unknownCraftIds: unknownCraftIds ?? this.unknownCraftIds,
+    sync: sync ?? this.sync,
+    scratch: scratch ?? this.scratch,
+    choiceMade: choiceMade ?? this.choiceMade,
     saving: saving ?? this.saving,
     uploadingAvatar: uploadingAvatar ?? this.uploadingAvatar,
     avatarUploadFailed: avatarUploadFailed ?? this.avatarUploadFailed,

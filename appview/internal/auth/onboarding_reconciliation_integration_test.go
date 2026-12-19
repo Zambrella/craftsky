@@ -363,7 +363,7 @@ func TestOAuthMissingProfileReconciliationNeverRepeatsUncertainWrite(t *testing.
 	}
 	f.pds.writeErr = nil
 	err = f.owners.WithExistingAuth(context.Background(), f.owner, func(ctx context.Context, _ ownerlifecycle.Lifecycle) error {
-		_, err := f.writer.commands.PutProfile(ctx, f.pds, f.owner, recovered.Attempt.OwnerGeneration, map[string]any{"$type": "social.craftsky.actor.profile", "crafts": []string{}})
+		_, err := f.writer.commands.PutProfile(ctx, f.pds, f.owner, recovered.Attempt.OwnerGeneration, map[string]any{"$type": "social.craftsky.actor.profile", "crafts": []string{}, "syncBluesky": false})
 		return err
 	})
 	if !errors.Is(err, pdscommands.ErrOnboardingProfileUnresolved) || f.pds.applyCalls != 1 {

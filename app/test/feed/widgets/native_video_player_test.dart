@@ -260,6 +260,11 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         expect(controller.value.position, beforeEnd);
 
+        platform.position = duration;
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(controller.value.isCompleted, isFalse);
+        expect(find.byIcon(Icons.replay), findsNothing);
+
         final pendingPosition = Completer<Duration>();
         final positionRequested = Completer<void>();
         platform.onPosition = () {

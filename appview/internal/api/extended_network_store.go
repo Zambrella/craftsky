@@ -137,8 +137,8 @@ func extendedNetworkQuery() string {
         FROM eligible_authors a
         JOIN craftsky_posts p ON p.did = a.did
         LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-        LEFT JOIN bluesky_profiles bp ON bp.did = p.did
-        LEFT JOIN bluesky_profiles fb ON fb.did = a.followed_by_did
+        LEFT JOIN effective_profiles bp ON bp.did = p.did
+        LEFT JOIN effective_profiles fb ON fb.did = a.followed_by_did
         WHERE EXISTS (SELECT 1 FROM eligible_authors)
           AND p.reply_root_uri IS NULL AND p.reply_parent_uri IS NULL
           AND p.external_import_source IS DISTINCT FROM 'instagram'

@@ -7300,6 +7300,36 @@ abstract class AppLocalizations {
   /// **'Set up your CraftSky profile'**
   String get onboardingTitle;
 
+  /// No description provided for @profileSyncTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep in sync with Bluesky'**
+  String get profileSyncTitle;
+
+  /// No description provided for @profileSyncEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Your name, pronouns, bio, images and links come from Bluesky. Turn this off to edit them here.'**
+  String get profileSyncEnabled;
+
+  /// No description provided for @profileSyncDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning this on replaces your CraftSky details when you save.'**
+  String get profileSyncDisabled;
+
+  /// No description provided for @onboardingSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get onboardingSaving;
+
+  /// No description provided for @onboardingFinishing.
+  ///
+  /// In en, this message translates to:
+  /// **'Finishing…'**
+  String get onboardingFinishing;
+
   /// No description provided for @onboardingNext.
   ///
   /// In en, this message translates to:

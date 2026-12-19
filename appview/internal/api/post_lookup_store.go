@@ -17,7 +17,7 @@ func (s *PostStore) ReadPostByURI(ctx context.Context, uri string) (*PostRow, er
 		SELECT ` + postSelectColumns + `
 		FROM craftsky_posts p
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE p.uri = $1
 		` + postReadPredicate(ctx) + `
 	`
@@ -48,7 +48,7 @@ func (s *PostStore) ReadEligiblePostsByURI(ctx context.Context, viewer syntax.DI
 		FROM craftsky_posts p
 		JOIN craftsky_profiles member ON member.did = p.did
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE p.uri = ANY($1::text[])
 		  AND NOT ` + postAuthorBlockedPredicate("p", "$2") + `
 		  AND NOT ` + postReplyAuthorBlockedPredicate("p") + `
@@ -165,7 +165,7 @@ func (s *PostStore) ReadOne(ctx context.Context, did, rkey string) (*PostRow, er
 		SELECT ` + postSelectColumns + `
 		FROM craftsky_posts p
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE p.did = $1 AND p.rkey = $2
 		` + postReadPredicate(ctx) + `
 	`
@@ -191,7 +191,7 @@ func (s *PostStore) ReadOneForViewer(ctx context.Context, did, rkey, viewerDID s
 		SELECT ` + postSelectColumns + `
 		FROM craftsky_posts p
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE p.did = $1 AND p.rkey = $2
 		  AND NOT appview_owner_is_terminal(p.did)
 	`
@@ -205,14 +205,14 @@ func (s *PostStore) ReadOneForViewer(ctx context.Context, did, rkey, viewerDID s
 	return row, nil
 }
 
-// ReadAuthor returns the bluesky_profiles display fields for did.
+// ReadAuthor returns the effective_profiles display fields for did.
 // Returns (&PostAuthorRow{nil, nil}, nil) — not an error — when the
-// user has no bluesky_profiles row yet. The post-create path uses this
+// user has no effective_profiles row yet. The post-create path uses this
 // to hydrate authors whose row hasn't been indexed yet.
 func (s *PostStore) ReadAuthor(ctx context.Context, did string) (*PostAuthorRow, error) {
 	const q = `
 		SELECT display_name, avatar_cid, avatar_mime
-		FROM bluesky_profiles
+		FROM effective_profiles
 		WHERE did = $1 AND NOT appview_owner_is_terminal(did)
 	`
 	out := &PostAuthorRow{}

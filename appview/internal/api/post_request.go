@@ -172,6 +172,7 @@ func DecodePostCreate(body io.Reader) (PostCreateRequest, error) {
 	if err := rejectClientProjectUpdate(out.Project); err != nil {
 		return PostCreateRequest{}, err
 	}
+	out.Langs = languages.PostTagsOrEnglish(out.Langs)
 	return out, nil
 }
 

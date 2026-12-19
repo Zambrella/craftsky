@@ -2,7 +2,7 @@ import 'support/test_app.dart';
 
 void main() {
   testApp(
-    'OAuth, onboarding bio, rotate photo, two-image post, '
+    'OAuth, independent CraftSky bio, rotate photo, two-image post, '
     'like, edit and delete',
     (
       modules,

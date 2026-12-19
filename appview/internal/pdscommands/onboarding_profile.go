@@ -53,24 +53,30 @@ func (service *OnboardingProfileService) PutProfile(
 		return "", errors.Join(ErrMalformedCommand, err)
 	}
 	matches, err := equalCanonicalJSON(body, onboardingProfileBody)
+	if err == nil && !matches {
+		matches, err = equalCanonicalJSON(body, json.RawMessage(`{"$type":"social.craftsky.actor.profile","crafts":[],"syncBluesky":false}`))
+	}
 	if err != nil || !matches {
 		return "", ErrMalformedCommand
 	}
 	var cid syntax.CID
 	err = service.lifecycles.WithOnboardingEffect(ctx, owner, generation, func(effectCtx context.Context) error {
 		var writeErr error
-		cid, writeErr = service.putFenced(effectCtx, protocol, owner, generation)
+		cid, writeErr = service.putFenced(effectCtx, protocol, owner, generation, body)
 		return writeErr
 	})
 	return cid, err
 }
 
 func (service *OnboardingProfileService) putFenced(
-	ctx context.Context, client PDSProtocol, owner syntax.DID, generation int64,
+	ctx context.Context, client PDSProtocol, owner syntax.DID, generation int64, body json.RawMessage,
 ) (syntax.CID, error) {
 	uri := syntax.ATURI("at://" + owner.String() + "/social.craftsky.actor.profile/self")
 	key := uuid.NewSHA1(uuid.NameSpaceOID, []byte(fmt.Sprintf("%s:%s:%d", onboardingProfileKind, owner, generation)))
 	intent := json.RawMessage(`{"collection":"social.craftsky.actor.profile","rkey":"self"}`)
+	if same, _ := equalCanonicalJSON(body, onboardingProfileBody); !same {
+		intent = json.RawMessage(`{"collection":"social.craftsky.actor.profile","rkey":"self","syncBluesky":false}`)
+	}
 	fingerprint, err := RequestFingerprint(RequestFingerprintInput{
 		AlgorithmVersion: 1, Owner: owner, OperationKind: onboardingProfileKind,
 		Intent: intent, Conditions: json.RawMessage(fmt.Sprintf(`{"ownerGeneration":%d}`, generation)),
@@ -106,7 +112,7 @@ func (service *OnboardingProfileService) putFenced(
 	for attemptNumber := firstAttempt; attemptNumber <= 3; attemptNumber++ {
 		record, readErr := transport.GetRecord(ctx, owner, uri)
 		if readErr == nil {
-			matching, err := equalCanonicalJSON(record.Record, onboardingProfileBody)
+			matching, err := equalCanonicalJSON(record.Record, body)
 			if err != nil {
 				return "", err
 			}
@@ -146,7 +152,7 @@ func (service *OnboardingProfileService) putFenced(
 		if err != nil {
 			return "", errors.Join(ErrDispatchUnavailable, err)
 		}
-		step := DispatchStep{Action: "create", URI: uri, Body: onboardingProfileBody}
+		step := DispatchStep{Action: "create", URI: uri, Body: body}
 		dispatchFingerprint, err := DispatchFingerprint(DispatchFingerprintInput{
 			AlgorithmVersion: 1, RequestFingerprint: fingerprint, RepositoryHead: head, Steps: []DispatchStep{step},
 		})
@@ -198,7 +204,7 @@ func (service *OnboardingProfileService) putFenced(
 		if err != nil {
 			return "", errors.Join(ErrOnboardingProfileUnresolved, err)
 		}
-		matching, err := equalCanonicalJSON(created.Record, onboardingProfileBody)
+		matching, err := equalCanonicalJSON(created.Record, body)
 		if err != nil || !matching || (len(receipt.Records) > 0 && receipt.Records[0].CID != created.CID) {
 			return "", ErrOnboardingProfileUnresolved
 		}

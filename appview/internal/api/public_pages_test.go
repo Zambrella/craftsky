@@ -83,8 +83,13 @@ CREATE TABLE moderation_account_standings(owner_did TEXT PRIMARY KEY,effective_s
 
 func TestPublicPageStoreVisibilityAndPagination(t *testing.T) {
 	ctx := context.Background()
-	pool := projectPostStoreTestPool(t, publicPageDDL)
-	if err := testdb.ApplyMigrations(ctx, pool, "000118_profile_guest_visibility.up.sql"); err != nil {
+	// Replace the post fixture view with the real profile migrations below.
+	pool := projectPostStoreTestPool(t, publicPageDDL+`DROP VIEW effective_profiles;`)
+	if err := testdb.ApplyMigrations(ctx, pool,
+		"000118_profile_guest_visibility.up.sql",
+		"000153_independent_profiles.up.sql",
+		"000154_sync_profile_pronouns.up.sql",
+	); err != nil {
 		t.Fatal(err)
 	}
 	exec := func(q string, args ...any) {

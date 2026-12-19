@@ -27,7 +27,10 @@ export class LiveAPI {
 				.poll(
 					async () => {
 						last = await this.read<Profile>('/v1/profiles/me');
-						return last.value?.description === bio;
+						return (
+							last.value?.syncBluesky === false &&
+							last.value.description === bio
+						);
 					},
 					{ timeout: 60_000, intervals: [500, 1000] }
 				)
@@ -37,6 +40,7 @@ export class LiveAPI {
 				'Live bio verification: ' +
 					JSON.stringify({
 						status: last?.status,
+						independent: last?.value?.syncBluesky === false,
 						hasDescription: typeof last?.value?.description === 'string',
 						matches: last?.value?.description === bio
 					})

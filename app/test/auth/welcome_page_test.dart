@@ -530,6 +530,26 @@ void main() {
       final initialBounds = tester.getRect(card);
       expect(initialBounds.top, greaterThanOrEqualTo(0));
       expect(initialBounds.bottom, lessThanOrEqualTo(700));
+      final handle = find.byType(TextField);
+      final signIn = find.widgetWithText(ChunkyButton, 'Sign in');
+      await tester.ensureVisible(handle);
+      await tester.tap(handle);
+      await tester.pumpAndSettle();
+      for (final inset in [200.0, 340.0]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: inset);
+        await tester.pumpAndSettle();
+        final viewport = tester.getRect(find.byType(SingleChildScrollView));
+        expect(tester.getRect(handle).top, greaterThanOrEqualTo(viewport.top));
+        expect(
+          tester.getRect(signIn).bottom,
+          lessThanOrEqualTo(viewport.bottom),
+        );
+        expect(signIn.hitTestable(), findsOneWidget);
+      }
+      FocusManager.instance.primaryFocus?.unfocus();
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Join CraftSky'));
       final titleTop = tester.getTopLeft(find.text('Join CraftSky')).dy;
       await tester.drag(
         find.byType(SingleChildScrollView).first,
@@ -560,6 +580,7 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -576,6 +597,20 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
+    final handle = find.byType(TextField);
+    final signIn = find.widgetWithText(ChunkyButton, 'Sign in');
+    await tester.ensureVisible(handle);
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 285);
+    await tester.pumpAndSettle();
+    expect(handle.hitTestable(), findsOneWidget);
+    expect(signIn.hitTestable(), findsOneWidget);
+    expect(tester.getRect(signIn).bottom, lessThanOrEqualTo(283));
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('legal-links')));
     expect(find.byKey(const Key('legal-links')), findsOneWidget);
     expect(tester.takeException(), isNull);

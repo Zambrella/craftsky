@@ -26,9 +26,12 @@ var ErrProfileNotFound = errors.New("profile: not found")
 var ErrProfileCountsUnavailable = errors.New("profile: counts unavailable")
 
 // ProfileRow is the joined read view of craftsky_profiles and
-// bluesky_profiles for a single DID. Nullable bluesky fields are pointers
+// effective_profiles for a single DID. Nullable bluesky fields are pointers
 // so "present but empty string" and "absent entirely" are distinguishable.
 type ProfileRow struct {
+	SyncBluesky *bool
+	BlueskyCID  string
+
 	Links                 []profilelinks.View
 	EditableLinks         []profilelinks.View
 	DID                   string
@@ -288,7 +291,7 @@ func (s *ProfileStore) Read(ctx context.Context, profileDID string, viewerDID st
 			END AS blocked_by,
 			bp.display_name, bp.description, bp.pronouns,
 			bp.avatar_cid, bp.avatar_mime,
-			bp.banner_cid, bp.banner_mime,
+			bp.banner_cid, bp.banner_mime, (bp.sync_bluesky)::boolean,coalesce(bp.bluesky_cid,''),
 			CASE
 				WHEN EXISTS (
 					SELECT 1
@@ -314,7 +317,7 @@ func (s *ProfileStore) Read(ctx context.Context, profileDID string, viewerDID st
 				ELSE NULL
 			END AS moderation_warning_kind
 		FROM craftsky_profiles cp
-		LEFT JOIN bluesky_profiles bp ON bp.did = cp.did
+		LEFT JOIN effective_profiles bp ON bp.did = cp.did
 		WHERE cp.did = $1
 		` + profileVisibleModerationPredicate + `
 	`
@@ -342,7 +345,7 @@ func (s *ProfileStore) Read(ctx context.Context, profileDID string, viewerDID st
 		&out.Muted, &out.Blocking, &out.BlockedBy,
 		&out.DisplayName, &out.Description, &out.Pronouns,
 		&out.AvatarCID, &out.AvatarMime,
-		&out.BannerCID, &out.BannerMime,
+		&out.BannerCID, &out.BannerMime, &out.SyncBluesky, &out.BlueskyCID,
 		&out.ModerationWarningKind,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -353,6 +356,9 @@ func (s *ProfileStore) Read(ctx context.Context, profileDID string, viewerDID st
 			return nil, fmt.Errorf("%w: %w", ErrProfileCountsUnavailable, err)
 		}
 		return nil, fmt.Errorf("profile read %s: %w", profileDID, err)
+	}
+	if viewerDID != profileDID {
+		out.BlueskyCID = ""
 	}
 	out.FollowerCount = &followerCount
 	out.FollowingCount = &followingCount
@@ -431,7 +437,7 @@ func (s *ProfileStore) ListMutualFollowers(ctx context.Context, viewerDID string
 		JOIN pds_set_aggregates mutual_follow
 		  ON mutual_follow.actor_did = viewer_follow.subject_did
 		 AND mutual_follow.kind = 'follow'
-		LEFT JOIN bluesky_profiles bp ON bp.did = viewer_follow.subject_did
+		LEFT JOIN effective_profiles bp ON bp.did = viewer_follow.subject_did
 		JOIN craftsky_profiles cp ON cp.did = viewer_follow.subject_did
 		WHERE viewer_follow.kind = 'follow'
 		  AND viewer_follow.actor_did = $1
@@ -553,7 +559,7 @@ func (s *ProfileStore) listFollowAccounts(ctx context.Context, kind string, did 
 			f.representative_source_uri
 		FROM pds_set_aggregates f
 		` + queryConfig.craftskyJoin + `
-		LEFT JOIN bluesky_profiles bp ON bp.did = ` + queryConfig.accountExpr + `
+		LEFT JOIN effective_profiles bp ON bp.did = ` + queryConfig.accountExpr + `
 		LEFT JOIN craftsky_profiles cp ON cp.did = ` + queryConfig.accountExpr + `
 		WHERE ` + eligibleWhere + `
 		  AND ($3::timestamptz IS NULL OR (f.activated_at, f.representative_source_uri) < ($3::timestamptz, $4::text))

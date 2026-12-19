@@ -37,7 +37,7 @@ func (s *PostStore) ListByAuthorWithLanguages(
 		SELECT ` + postSelectColumns + `
 		FROM craftsky_posts p
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE p.did = $1
 		  AND p.is_project = false
 		  AND p.reply_root_uri IS NULL
@@ -108,7 +108,7 @@ func (s *PostStore) ListProjectsByAuthorWithLanguages(
 		FROM craftsky_current_projects current_project
 		JOIN craftsky_posts p ON p.uri = current_project.uri
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE current_project.did = $1
 		` + postReadPredicate(ctx) + `
 		` + languageVisibilityPredicate("p", "$5", "$6") + `
@@ -174,7 +174,7 @@ func (s *PostStore) ListCommentsByAuthorWithLanguages(
 		SELECT ` + postSelectColumns + `
 		FROM craftsky_posts p
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE p.did = $1
 		  AND p.reply_root_uri IS NOT NULL
 		  AND p.reply_parent_uri IS NOT NULL
@@ -244,7 +244,7 @@ func (s *PostStore) ListRepostsByAuthorWithLanguages(
 		FROM pds_set_aggregates repost
 		JOIN craftsky_posts p ON p.uri = repost.subject_uri
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE repost.kind = 'repost'
 		  AND repost.actor_did = $1
 		  ` + postReadPredicate(ctx) + `

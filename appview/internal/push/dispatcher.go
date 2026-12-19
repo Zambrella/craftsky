@@ -272,7 +272,7 @@ func (d *Dispatcher) claimOne(
 		JOIN notification_events n ON n.id=d.notification_id
 		JOIN push_account_subscriptions s ON s.id=d.account_subscription_id
 		JOIN push_installations i ON i.id=s.installation_id
-		LEFT JOIN bluesky_profiles b ON b.did=n.actor_did
+		LEFT JOIN effective_profiles b ON b.did=n.actor_did
 		LEFT JOIN craftsky_posts target ON target.uri = CASE WHEN n.category='quote' THEN n.quoted_uri ELSE n.subject_uri END
 		WHERE d.status IN ('pending','retry')
 		  AND d.next_attempt_at<=$1

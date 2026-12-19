@@ -179,8 +179,8 @@ func (s *PostStore) listTimelineObserved(
 		FROM feed
 		JOIN craftsky_posts p ON p.uri = feed.post_uri
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
-		LEFT JOIN bluesky_profiles rbp ON rbp.did = feed.repost_did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles rbp ON rbp.did = feed.repost_did
 		WHERE ($3::timestamptz IS NULL
 		       OR (feed.activity_at, feed.item_key) < ($3::timestamptz, $4::text))
 		ORDER BY feed.activity_at DESC, feed.item_key DESC

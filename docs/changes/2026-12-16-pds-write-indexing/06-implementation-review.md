@@ -85,7 +85,7 @@ IR-019 · FR-001, FR-008, IT-021. A profile save can include a member already ch
 
 ## Eighth pass · full AppView suite
 
-- IR-020 · IT-025, FR-008. The persistence boundary test still expects the original step columns. The migration 73 round-trip test must unwind migration 153 before removing its parent and restore dependencies in order.
+- IR-020 · IT-025, FR-008. The persistence boundary test still expects the original step columns. The migration 73 round-trip test must unwind migration 155 before removing its parent and restore dependencies in order.
 - IR-021 · IT-015, IT-025, FR-005. The terminal inventory lacks verification leases. Command steps now have an unbounded child relation. Both direct step deletion and deletion through a command must first drain observations under the existing row limit.
 
 ## Ninth pass · recorded observation bound

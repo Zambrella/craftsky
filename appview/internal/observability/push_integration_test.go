@@ -61,6 +61,7 @@ func (permissivePushLifecycleFence) WithActiveOwners(
 func TestPushPrivacySentinelsAcrossRegistrationEnqueueDispatchAndTelemetry(t *testing.T) {
 	pool := testdb.WithSchema(t, `
 		CREATE TABLE bluesky_profiles(did TEXT PRIMARY KEY,display_name TEXT,avatar_cid TEXT);
+CREATE VIEW effective_profiles AS SELECT * FROM bluesky_profiles;
 		CREATE TABLE craftsky_posts(
 			uri TEXT PRIMARY KEY,did TEXT,text TEXT,
 			reply_root_uri TEXT,reply_parent_uri TEXT,quote_uri TEXT

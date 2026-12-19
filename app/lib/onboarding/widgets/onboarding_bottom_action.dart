@@ -54,7 +54,25 @@ class OnboardingBottomAction extends StatelessWidget {
               label: label,
               onPressed: state.canSubmit ? onPressed : null,
               child: state.busy
-                  ? const StitchProgressIndicator(size: 20)
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Builder(
+                          builder: (context) => StitchProgressIndicator(
+                            size: 18,
+                            color: DefaultTextStyle.of(context).style.color,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            state.kind == OnboardingActionKind.finish
+                                ? l10n.onboardingFinishing
+                                : l10n.onboardingSaving,
+                          ),
+                        ),
+                      ],
+                    )
                   : Text(label),
             ),
           ),

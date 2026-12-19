@@ -191,15 +191,14 @@ func TestTimelineLanguageVisibilityFiltersBeforePaginationAndKeepsOwnPosts(t *te
 	if err != nil {
 		t.Fatalf("second filtered page: %v", err)
 	}
-	if got, want := timelineURIs(second), []string{ownFrench}; !slices.Equal(got, want) {
+	if got, want := timelineURIs(second), []string{untagged, ownFrench}; !slices.Equal(got, want) {
 		t.Fatalf("second filtered page = %v, want %v", got, want)
 	}
 	if next != "" {
 		t.Fatalf("terminal cursor = %q", next)
 	}
-	if slices.Contains(timelineURIs(first), french) ||
-		slices.Contains(timelineURIs(first), untagged) {
-		t.Fatal("filtered page leaked mismatched or untagged content")
+	if slices.Contains(timelineURIs(first), french) {
+		t.Fatal("filtered page leaked mismatched content")
 	}
 
 	showAll, _, err := store.ListTimelineWithLanguages(

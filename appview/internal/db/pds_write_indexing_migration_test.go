@@ -11,7 +11,7 @@ func TestPDSWriteIndexingMigration(t *testing.T) {
 	ctx := t.Context()
 	migration := func(direction string) {
 		t.Helper()
-		raw, err := testdb.ReadMigration("000153_pds_write_indexing." + direction + ".sql")
+		raw, err := testdb.ReadMigration("000155_pds_write_indexing." + direction + ".sql")
 		if err != nil {
 			t.Fatal(err)
 		}

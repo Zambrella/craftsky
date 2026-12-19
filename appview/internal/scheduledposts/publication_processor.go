@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"social.craftsky/appview/internal/languages"
 	craftskylex "social.craftsky/appview/internal/lexicon/craftsky"
 	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
@@ -724,9 +725,7 @@ func publicationRecord(payload Payload, blobs []map[string]any, createdAt time.T
 	if len(payload.Crafts) > 0 {
 		record["crafts"] = payload.Crafts
 	}
-	if len(payload.Langs) > 0 {
-		record["langs"] = payload.Langs
-	}
+	record["langs"] = languages.PostTagsOrEnglish(payload.Langs)
 	if payload.ProjectUpdateSource != nil && (payload.Kind != PostKindProject || len(payload.Project) == 0) {
 		return nil, ErrPolicyInvalid
 	}

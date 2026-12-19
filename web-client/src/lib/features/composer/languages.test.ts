@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
 	addLanguage,
+	composerLanguages,
 	languageChoices,
 	languageName,
 	removeLanguage
 } from './languages';
 describe('post language picker', () => {
+	it('defaults untagged edits, drafts and schedules to English', () => {
+		expect(composerLanguages(undefined)).toEqual(['en']);
+		expect(composerLanguages([])).toEqual(['en']);
+		expect(composerLanguages(['cy', 'fr'])).toEqual(['cy', 'fr']);
+	});
 	it('searches names and codes without offering selected languages', () => {
 		expect(languageChoices('  FRENCH ', ['en'])).toEqual([['fr', 'French']]);
 		expect(languageChoices('en', ['en']).some(([tag]) => tag === 'en')).toBe(

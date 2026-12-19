@@ -12,6 +12,7 @@ import (
 	"github.com/ipfs/go-cid"
 	"golang.org/x/text/language"
 
+	"social.craftsky/appview/internal/languages"
 	craftskylex "social.craftsky/appview/internal/lexicon/craftsky"
 	"social.craftsky/appview/internal/relationships"
 	"social.craftsky/appview/internal/video"
@@ -331,10 +332,7 @@ func BuildPostResponse(row *PostRow, handle syntax.Handle, playbackBuilders ...P
 	if tags == nil {
 		tags = []string{}
 	}
-	langs := row.Langs
-	if langs == nil {
-		langs = []string{}
-	}
+	langs := languages.PostTagsOrEnglish(row.Langs)
 	resp := &PostResponse{
 		URI:            row.URI,
 		CID:            row.CID,

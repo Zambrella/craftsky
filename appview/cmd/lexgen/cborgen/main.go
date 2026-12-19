@@ -28,7 +28,7 @@ func main() {
 	if err := gen.WriteMapEncodersToFile(
 		"internal/lexicon/craftsky/cbor_gen.go",
 		"craftsky",
-		craftsky.ActorProfile{},
+		craftsky.ActorProfile{}, craftsky.ActorProfile_Link{},
 		craftsky.BusinessDefs_Action{},
 		craftsky.BusinessDefs_AspectRatio{},
 		craftsky.BusinessDefs_Image{},

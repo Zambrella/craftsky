@@ -64,6 +64,7 @@ CREATE TABLE bluesky_profiles (
     record_cid   TEXT        NOT NULL,
     indexed_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE VIEW effective_profiles AS SELECT * FROM bluesky_profiles;
 CREATE TABLE craftsky_posts (
     uri              TEXT        NOT NULL PRIMARY KEY,
     did              TEXT        NOT NULL,
@@ -898,8 +899,8 @@ func TestPostStore_ListByAuthorAppliesLanguageVisibilityBeforePagination(t *test
 	if got, want := postRowURIs(rows), []string{english, multilingual}; !slices.Equal(got, want) || cursor == "" {
 		t.Fatalf("rows = %v cursor=%q, want %v and cursor", got, cursor, want)
 	}
-	if slices.Contains(postRowURIs(rows), french) || slices.Contains(postRowURIs(rows), untagged) {
-		t.Fatal("profile posts leaked mismatched or untagged content")
+	if slices.Contains(postRowURIs(rows), french) {
+		t.Fatal("profile posts leaked mismatched content")
 	}
 
 	ownRows, _, err := store.ListByAuthorWithLanguages(

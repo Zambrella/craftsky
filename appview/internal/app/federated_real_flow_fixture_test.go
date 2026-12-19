@@ -44,6 +44,7 @@ const (
 
 const realFlowAuthSchemaDDL = `
 	CREATE TABLE craftsky_profiles (
+ identity_record JSONB NOT NULL DEFAULT '{}',
 		did TEXT PRIMARY KEY,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 	);

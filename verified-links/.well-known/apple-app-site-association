@@ -7,6 +7,10 @@
         ],
         "components": [
           {
+            "/": "/",
+            "comment": "CraftSky home"
+          },
+          {
             "/": "/auth/complete",
             "comment": "CraftSky OAuth handoff completion"
           },

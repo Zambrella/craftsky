@@ -23,6 +23,7 @@ func TestTimelineLanguageEligibilityUsesExactTagsRepostSubjectsAndQuoteOuters(t 
 	repost := seedInteraction(t, pool, "repost", "did:plc:alice", "repost-french", frenchSubject, false)
 	englishOuter := seedQuotePost(t, pool, "did:plc:alice", "english-outer", "English outer", frenchSubject, "bafyfrench", base.Add(3*time.Minute))
 	frenchOuter := seedQuotePost(t, pool, "did:plc:alice", "french-outer", "French outer", englishOuter, "bafyenglish", base.Add(2*time.Minute))
+	untagged := seedPost(t, pool, "did:plc:alice", "legacy", "No tags", base)
 	baseFrench := seedPost(t, pool, "did:plc:alice", "base-fr", "Base French", base.Add(time.Minute))
 	regionalFrench := seedPost(t, pool, "did:plc:alice", "regional-fr", "Regional French", base)
 
@@ -47,6 +48,9 @@ func TestTimelineLanguageEligibilityUsesExactTagsRepostSubjectsAndQuoteOuters(t 
 		t.Fatalf("ListTimelineWithLanguages: %v", err)
 	}
 	got := timelineURIs(items)
+	if slices.Contains(got, untagged) {
+		t.Fatalf("French filter included untagged post: %v", got)
+	}
 	if !slices.Contains(got, baseFrench) {
 		t.Fatalf("exact base tag post missing from %v", got)
 	}
@@ -72,6 +76,9 @@ func TestTimelineLanguageEligibilityUsesExactTagsRepostSubjectsAndQuoteOuters(t 
 	englishItems, _, err := store.ListTimelineWithLanguages(ctx, "did:plc:viewer", []string{"en"}, 20, "")
 	if err != nil {
 		t.Fatalf("English ListTimelineWithLanguages: %v", err)
+	}
+	if !slices.Contains(timelineURIs(englishItems), untagged) {
+		t.Fatalf("English filter hid untagged post: %v", timelineURIs(englishItems))
 	}
 	if !slices.Contains(timelineURIs(englishItems), englishOuter) {
 		t.Fatalf("eligible English outer quote missing: %v", timelineURIs(englishItems))

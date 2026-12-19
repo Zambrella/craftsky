@@ -1290,3 +1290,13 @@ func TestIT007ScheduledFinalizationFailureRetainsStageAndCause(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicationRecordDefaultsUntaggedScheduleToEnglish(t *testing.T) {
+	record, err := publicationRecord(Payload{Kind: PostKindStandard, Text: "legacy"}, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tags, ok := record["langs"].([]string); !ok || len(tags) != 1 || tags[0] != "en" {
+		t.Fatalf("langs = %v", record["langs"])
+	}
+}

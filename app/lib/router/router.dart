@@ -150,6 +150,7 @@ Raw<GoRouter> goRouter(Ref ref) {
     refreshListenable: refresh,
     redirect: (context, state) {
       final loc = state.matchedLocation;
+      if (loc == '/') return null; // The root alias redirects to the feed.
       // Public safety help remains reachable during onboarding and restriction.
       if (loc == RouteLocations.safety) return null;
       const unauthenticatedRoutes = [
@@ -208,7 +209,17 @@ Raw<GoRouter> goRouter(Ref ref) {
           return null;
       }
     },
-    routes: $appRoutes,
+    routes: [
+      GoRoute(
+        path: '/',
+        redirect: (_, state) => Uri(
+          path: RouteLocations.feed,
+          query: state.uri.hasQuery ? state.uri.query : null,
+          fragment: state.uri.hasFragment ? state.uri.fragment : null,
+        ).toString(),
+      ),
+      ...$appRoutes,
+    ],
     errorBuilder: (context, state) =>
         ErrorScreen(error: state.error ?? 'Unknown routing error'),
   );

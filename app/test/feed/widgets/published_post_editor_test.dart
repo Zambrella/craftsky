@@ -568,7 +568,7 @@ void main() {
     },
   );
   for (final project in [false, true]) {
-    testWidgets('UT-002 published editor clears the final language '
+    testWidgets('UT-002 published editor keeps the final language '
         '(project=$project)', (tester) async {
       final seed = _seed(project: project);
       PostEditChanges? saved;
@@ -600,9 +600,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('English'));
       await tester.pumpAndSettle();
-      expect(find.text('English'), findsNothing);
+      expect(find.text('English'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       await _save(tester);
-      expect(saved!.toMap(), {'langs': <String>[]});
+      expect(saved!.toMap(), isEmpty);
     });
   }
 
@@ -610,7 +612,7 @@ void main() {
     for (final omitted in [false, true]) {
       for (final revert in [false, true]) {
         testWidgets(
-          'UT-002 optional published language assignment and reversion '
+          'UT-002 published language addition and reversion '
           '(project=$project, omitted=$omitted, revert=$revert)',
           (tester) async {
             final base = _seed(project: project);
@@ -651,14 +653,14 @@ void main() {
             await tester.pumpAndSettle();
             await tester.tap(find.text('Add language'));
             await tester.pumpAndSettle();
-            await tester.enterText(find.byType(TextField).last, 'English');
+            await tester.enterText(find.byType(TextField).last, 'French');
             await tester.pump();
-            await tester.tap(find.text('English').last);
+            await tester.tap(find.text('French').last);
             await tester.pumpAndSettle();
             if (revert) {
               await tester.tap(control);
               await tester.pumpAndSettle();
-              await tester.tap(find.text('English'));
+              await tester.tap(find.text('French'));
               await tester.pumpAndSettle();
             }
             await _save(tester);
@@ -668,7 +670,7 @@ void main() {
               revert
                   ? isEmpty
                   : {
-                      'langs': ['en'],
+                      'langs': ['en', 'fr'],
                     },
             );
           },
@@ -679,7 +681,7 @@ void main() {
 
   for (final project in [false, true]) {
     for (final omitted in [false, true]) {
-      testWidgets('AT-002 absent and empty published languages stay unselected '
+      testWidgets('AT-002 untagged edits default to English '
           '(project=$project, omitted=$omitted)', (tester) async {
         final semantics = tester.ensureSemantics();
         final base = _seed(project: project);
@@ -717,7 +719,7 @@ void main() {
         try {
           expect(
             tester.getSemantics(find.bySemanticsLabel('Post languages')).value,
-            isEmpty,
+            'English',
           );
         } finally {
           semantics.dispose();

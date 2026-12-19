@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -132,10 +133,17 @@ func newTapDependencies(
 	if err != nil {
 		return nil, err
 	}
+	handler := newTapRepositoryJobHandler(repositoryTracker, snapshotFetcher, dispatcher, repair, observer)
+	if path := os.Getenv("DEV_TAP_REPOS"); cfg.Env == EnvDev && path != "" {
+		handler, err = devRepositoryHandler(path, handler)
+		if err != nil {
+			return nil, fmt.Errorf("dev Tap allowlist: %w", err)
+		}
+	}
 	repositoryWorker, err := ingestion.NewRepositoryWorker(ingestion.RepositoryWorkerConfig{
 		Verify:   verifier.VerifyRecord,
 		Store:    store,
-		Handler:  newTapRepositoryJobHandler(repositoryTracker, snapshotFetcher, dispatcher, repair, observer),
+		Handler:  handler,
 		WorkerID: "appview-tap-repository", PollInterval: cfg.TapRepositoryPollInterval,
 		LeaseDuration: cfg.TapRepositoryLeaseDuration, BatchSize: cfg.TapRepositoryBatchSize,
 		ReconcileLeaseDuration: max(cfg.TapRepositoryLeaseDuration, ingestion.RepositorySnapshotTimeout+time.Minute),

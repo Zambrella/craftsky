@@ -17,6 +17,10 @@ import (
 
 // ProfilePutRequest is the decoded request body for PUT /v1/profiles/me.
 type ProfilePutRequest struct {
+	CraftsOnly  bool   `json:"craftsOnly,omitempty"`
+	SyncBluesky *bool  `json:"syncBluesky,omitempty"`
+	BlueskyCID  string `json:"blueskyCid,omitempty"`
+
 	Links        *[]ProfileLinkInput      `json:"links,omitempty"`
 	RemovedLinks []profilelinks.StrongRef `json:"removedLinks,omitempty"`
 	DisplayName  *string                  `json:"displayName,omitempty"`
@@ -74,6 +78,7 @@ func DecodeProfilePut(body io.Reader) (ProfilePutRequest, error) {
 		}
 	}
 	allowed := map[string]struct{}{
+		"craftsOnly": {}, "syncBluesky": {}, "blueskyCid": {},
 		"displayName":  {},
 		"description":  {},
 		"pronouns":     {},
@@ -97,13 +102,17 @@ func DecodeProfilePut(body io.Reader) (ProfilePutRequest, error) {
 	}
 
 	type scalarProfilePutRequest struct {
+		CraftsOnly  bool   `json:"craftsOnly,omitempty"`
+		SyncBluesky *bool  `json:"syncBluesky,omitempty"`
+		BlueskyCID  string `json:"blueskyCid,omitempty"`
+
 		DisplayName *string  `json:"displayName,omitempty"`
 		Description *string  `json:"description,omitempty"`
 		Pronouns    *string  `json:"pronouns,omitempty"`
 		Crafts      []string `json:"crafts,omitempty"`
 	}
 	scalarMap := map[string]json.RawMessage{}
-	for _, k := range []string{"displayName", "description", "pronouns", "crafts"} {
+	for _, k := range []string{"craftsOnly", "syncBluesky", "blueskyCid", "displayName", "description", "pronouns", "crafts"} {
 		if v, ok := rawMap[k]; ok {
 			scalarMap[k] = v
 		}
@@ -124,7 +133,7 @@ func DecodeProfilePut(body io.Reader) (ProfilePutRequest, error) {
 			Fields: map[string]string{"_": err.Error()},
 		}
 	}
-	out := ProfilePutRequest{
+	out := ProfilePutRequest{CraftsOnly: scalars.CraftsOnly, SyncBluesky: scalars.SyncBluesky, BlueskyCID: scalars.BlueskyCID,
 		DisplayName: scalars.DisplayName,
 		Description: scalars.Description,
 		Pronouns:    scalars.Pronouns,
@@ -193,6 +202,9 @@ const duplicateProfileLink = "duplicate link"
 func ValidateProfilePutWithLimits(req ProfilePutRequest, limits MediaLimits) error {
 	limits = normalizeMediaLimits(limits)
 	fields := map[string]string{}
+	if req.CraftsOnly && req.SyncBluesky == nil {
+		fields["syncBluesky"] = "requires the current profile mode"
+	}
 	if len(req.RemovedLinks) > 10 || (len(req.RemovedLinks) > 0 && req.Links == nil) {
 		fields["removedLinks"] = "requires a profile links update and at most ten removed links"
 	}
@@ -201,8 +213,13 @@ func ValidateProfilePutWithLimits(req ProfilePutRequest, limits MediaLimits) err
 			fields["links"] = "maximum of 10 links"
 		}
 		seen := map[string]bool{}
+		keys := map[syntax.RecordKey]bool{}
 		for i, link := range *req.Links {
 			prefix := fmt.Sprintf("links[%d]", i)
+			if keys[link.Rkey] {
+				fields[prefix+".rkey"] = "duplicate link key"
+			}
+			keys[link.Rkey] = true
 			normalized, err := profilelinks.Normalize(link.URL)
 			if err != nil || normalized != link.URL {
 				fields[prefix+".url"] = "must be a normalized HTTPS URL without a URL shortener"

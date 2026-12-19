@@ -225,6 +225,27 @@ Future<void> _pumpRouter(
 }
 
 void main() {
+  testWidgets('the website root opens the feed for a guest', (tester) async {
+    final container = ProviderContainer.test(
+      retry: (_, _) => null,
+      overrides: [
+        testGuestBrowsingOverride,
+        authSessionProvider.overrideWith(SignedOutAuthSession.new),
+      ],
+    );
+    await _pumpRouter(tester, container, initialLocation: '/');
+    final router = container.read(goRouterProvider);
+    expect(router.routeInformationProvider.value.uri.path, RouteLocations.feed);
+
+    router.go(RouteLocations.search);
+    await tester.pumpAndSettle();
+    await router.routeInformationProvider.didPushRouteInformation(
+      RouteInformation(uri: Uri.parse('https://app.craftsky.social/')),
+    );
+    await tester.pumpAndSettle();
+    expect(router.routeInformationProvider.value.uri.path, RouteLocations.feed);
+  });
+
   // IT-004 / FR-010 / AC-014, AC-022: actual route parser and account gate.
   for (final state in [
     'uninitialized',

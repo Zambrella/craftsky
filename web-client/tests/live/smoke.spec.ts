@@ -7,6 +7,7 @@ import {
 } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { LiveAPI } from './api';
+import { saveIndependentBio } from './onboarding';
 import type { Post } from '../../src/lib/api/types';
 const fixtures = ['01-coral.png', '02-teal.png'].map((name) =>
 	fileURLToPath(
@@ -56,12 +57,7 @@ async function signIn(page: Page) {
 }
 
 async function onboarding(page: Page, bio: string) {
-	await page.getByRole('textbox', { name: /^Bio/ }).fill(bio);
-	await page.getByRole('button', { name: 'Save & next', exact: true }).click();
-	await expect(page.getByRole('progressbar')).toHaveAttribute(
-		'aria-valuenow',
-		'2'
-	);
+	await saveIndependentBio(page, bio);
 	const next = page.getByRole('button', { name: 'Next', exact: true });
 	try {
 		await next.click();
@@ -215,7 +211,7 @@ test.afterEach(async ({}, info) => {
 	}
 });
 
-test('OAuth, onboarding bio, rotate photo, two-image post, like, edit and delete (Patrol parity)', async ({
+test('OAuth, independent CraftSky bio, rotate photo, two-image post, like, edit and delete (Patrol parity)', async ({
 	page,
 	context
 }) => {
@@ -232,7 +228,8 @@ test('OAuth, onboarding bio, rotate photo, two-image post, like, edit and delete
 	const account = session.accounts.find((item) => item.id === session.active)!;
 	expect(account.did).toBe(process.env.E2E_DID);
 	const api = new LiveAPI(page, account.id, account.did);
-	await test.step('Fresh AppView bio verification', () => api.bio(bio));
+	await test.step('Fresh AppView independent bio verification', () =>
+		api.bio(bio));
 	let post: Post | undefined,
 		attemptedPublish = false;
 	cleanupThisRun = async () => {

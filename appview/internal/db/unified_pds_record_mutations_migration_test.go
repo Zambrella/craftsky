@@ -319,7 +319,7 @@ func TestUnifiedPDSRecordMutationsMigrationSeparatesCommandPersistenceBoundaries
 func TestUnifiedPDSRecordMutationsMigrationUpDownUp(t *testing.T) {
 	pool := testdb.WithMigratedSchema(t)
 	ctx := context.Background()
-	if err := testdb.ApplyMigrations(ctx, pool, "000153_pds_write_indexing.down.sql", "000146_bluesky_cross_post_receipts.down.sql"); err != nil {
+	if err := testdb.ApplyMigrations(ctx, pool, "000155_pds_write_indexing.down.sql", "000146_bluesky_cross_post_receipts.down.sql"); err != nil {
 		t.Fatalf("roll back the receipt dependency: %v", err)
 	}
 	legacyDown, err := testdb.ReadMigration("000075_retire_legacy_set_projections.down.sql")
@@ -378,7 +378,7 @@ func TestUnifiedPDSRecordMutationsMigrationUpDownUp(t *testing.T) {
 			t.Errorf("reapplied migration 75 retained %s", table)
 		}
 	}
-	if err := testdb.ApplyMigrations(ctx, pool, "000146_bluesky_cross_post_receipts.up.sql", "000153_pds_write_indexing.up.sql"); err != nil {
+	if err := testdb.ApplyMigrations(ctx, pool, "000146_bluesky_cross_post_receipts.up.sql", "000155_pds_write_indexing.up.sql"); err != nil {
 		t.Fatalf("restore the receipt dependency: %v", err)
 	}
 }

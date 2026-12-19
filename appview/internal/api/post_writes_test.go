@@ -174,6 +174,9 @@ func TestCreatePost_HappyPath(t *testing.T) {
 	}
 
 	body, _ := pds.lastCreateRec.(map[string]any)
+	if !reflect.DeepEqual(body["langs"], []string{"en"}) || !reflect.DeepEqual(resp.Langs, []string{"en"}) {
+		t.Fatalf("missing language should default to English: record=%v response=%v", body["langs"], resp.Langs)
+	}
 	if body["$type"] != "social.craftsky.feed.post" {
 		t.Errorf("missing/wrong $type: %v", body["$type"])
 	}

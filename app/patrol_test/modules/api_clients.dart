@@ -19,8 +19,8 @@ final class ApiClients {
   Future<void> verifyBio(String bio) async {
     await _until(() async {
       final profile = await ProfileApiClient(_dio).getMyProfile();
-      return profile.description == bio;
-    }, 'The onboarding bio was not persisted.');
+      return profile.syncBluesky == false && profile.description == bio;
+    }, 'The independent CraftSky bio was not persisted.');
   }
 
   Future<Post> findPublishedPost(String text) async {

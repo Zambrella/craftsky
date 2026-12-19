@@ -72,7 +72,7 @@ type profileReader interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-func readProfileLinks(ctx context.Context, db profileReader, owner syntax.DID, viewer string) ([]profilelinks.View, []profilelinks.View, error) {
+func readBlueskyLinks(ctx context.Context, db profileReader, owner syntax.DID, viewer string) ([]profilelinks.View, []profilelinks.View, error) {
 	rows, err := db.Query(ctx, `
   SELECT link.uri,link.cid,link.record,
  NOT EXISTS(SELECT 1 FROM image_subject_states state WHERE state.subject_uri=link.uri AND state.visibility_state<>'clear') AS image_clear,

@@ -24,7 +24,7 @@ func (s *ProfileStore) ListRecentMembers(ctx context.Context, viewer syntax.DID)
  FROM craftsky_profiles cp
  JOIN account_onboarding_completions completion ON completion.account_did=cp.did
  LEFT JOIN atproto_identity_cache ic ON ic.did=cp.did
- LEFT JOIN bluesky_profiles bp ON bp.did=cp.did
+ LEFT JOIN effective_profiles bp ON bp.did=cp.did
  WHERE appview_owner_is_active(cp.did)
  AND cp.did <> $1
  AND NOT EXISTS (

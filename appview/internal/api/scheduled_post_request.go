@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"social.craftsky/appview/internal/languages"
 	craftskylex "social.craftsky/appview/internal/lexicon/craftsky"
 	"social.craftsky/appview/internal/scheduledposts"
 )
@@ -49,7 +50,7 @@ type scheduledPostPayloadRequest struct {
 func (payload scheduledPostPayloadRequest) canonical() scheduledposts.Payload {
 	return scheduledposts.Payload{
 		Kind: payload.Kind, Text: payload.Text, Sponsored: payload.Sponsored, Facets: payload.Facets,
-		Langs: payload.Langs, Crafts: payload.Crafts, Project: payload.Project, Media: payload.Media,
+		Langs: languages.PostTagsOrEnglish(payload.Langs), Crafts: payload.Crafts, Project: payload.Project, Media: payload.Media,
 		External: payload.External, ProjectUpdateSource: payload.ProjectUpdateSource,
 	}
 }

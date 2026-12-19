@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { rememberProfileSave } from './saved-profile';
 	import { notify } from './toasts.svelte';
 	import {
 		clearFieldError,
@@ -26,12 +27,15 @@
 	import { prepareImage } from '../composer/media';
 	import { Work } from './work.svelte';
 	import Status from './Status.svelte';
+	import OnboardingActionLabel from './OnboardingActionLabel.svelte';
 	import { primaryCrafts } from '../composer/project-options';
 	import { craftKey } from './craft-feeds';
 	import { craftIconMask } from './craft-icons';
 	import Icon from '../shell/Icon.svelte';
 	import Avatar from '#lib/Avatar.svelte';
-	import { profileStyle, safeLink } from './model';
+	import ProfileLinkIcon from './ProfileLinkIcon.svelte';
+	import { confirmExternalLink } from './prompt';
+	import { profileStyle, safeLink, texture } from './model';
 	import { contextMenu } from './context-menu';
 	import { label } from '#lib/public.ts';
 	import { InputError } from '#lib/user-facing-error.ts';
@@ -76,7 +80,23 @@
 	let lastLinkTimestampUs = 0n;
 	let linkClockId: bigint | undefined;
 	let avatarURL = $state('');
-	let savedLinks = '';
+	let syncBluesky = $state(false);
+	let choosing = $state(false);
+	let scratch = $state(false);
+	function chooseSource(importing: boolean) {
+		choosing = false;
+		scratch = !importing;
+		syncBluesky = importing;
+		if (scratch) {
+			displayName = '';
+			pronouns = '';
+			description = '';
+			links = [];
+			avatar = null;
+			avatarURL = '';
+		}
+		dirty = true;
+	}
 	let dead = false;
 	const craftOrder = [
 		'sewing',
@@ -154,12 +174,17 @@
 			() => api.profiles.me(),
 			(profile) => {
 				original = profile;
+				syncBluesky = profile.syncBluesky ?? !!profile.blueskyCid;
+				choosing =
+					scope === 'identity' &&
+					profile.syncBluesky === undefined &&
+					!!profile.blueskyCid;
 				displayName = profile.displayName || '';
 				description = profile.description || '';
 				pronouns = profile.pronouns || '';
 				crafts = profile.crafts;
 				links = (profile.editableLinks || profile.links || []).map((link) => ({
-					rkey: link.uri.split('/').pop()!,
+					rkey: link.rkey ?? link.uri.split('/').pop()!,
 					cid: link.cid,
 					url: link.url,
 					title: link.title,
@@ -167,7 +192,6 @@
 					icon: link.iconBlob
 				}));
 				avatarURL = profile.avatar || '';
-				savedLinks = JSON.stringify(links);
 			},
 			undefined,
 			'social.ProfileEditor.profiles.me'
@@ -258,7 +282,8 @@
 	function linkIcon(link: ProfileLinkInput) {
 		const stored = (original?.editableLinks || original?.links || []).find(
 			(value) =>
-				value.uri.split('/').pop() === link.rkey && value.url === link.url
+				(value.rkey ?? value.uri.split('/').pop()) === link.rkey &&
+				value.url === link.url
 		);
 		return safeLink(stored?.icon || '');
 	}
@@ -361,7 +386,7 @@
 		onBusyChange(work.busy || !!work.retry || imageBusy);
 	});
 	function save() {
-		if (!original || work.busy || work.retry || imageBusy) return;
+		if (!original || choosing || work.busy || work.retry || imageBusy) return;
 		if (!dirty && onSaved) {
 			onSaved();
 			return;
@@ -369,7 +394,7 @@
 		if (
 			!validateText(displayName, 64) ||
 			!validateText(description, 256) ||
-			!validateText(pronouns, 20)
+			(!syncBluesky && !validateText(pronouns, 20))
 		) {
 			let first: HTMLElement | undefined;
 			for (const [value, limit, label, message] of [
@@ -405,24 +430,22 @@
 		const base = original,
 			key = newOperationKey(),
 			owner = { accountId: session.id, did: session.did };
-		const values: ProfileUpdate = {
-			displayName: displayName.trim(),
-			description,
-			pronouns: pronouns.trim(),
-			crafts: [...crafts],
-			links: structuredClone($state.snapshot(links)),
-			removedLinks: (base.editableLinks || base.links || [])
-				.filter(
-					(link) =>
-						!links.some((value) => value.rkey === link.uri.split('/').pop())
-				)
-				.map(({ uri, cid }) => ({ uri, cid }))
-		};
-		if (JSON.stringify(links) === savedLinks) {
-			delete values.links;
-			delete values.removedLinks;
-		}
-		const a = avatar;
+		const values: ProfileUpdate =
+			scope === 'crafts'
+				? { craftsOnly: true, syncBluesky, crafts: [...crafts] }
+				: {
+						syncBluesky,
+						blueskyCid: scratch ? undefined : base.blueskyCid,
+						displayName: displayName.trim(),
+						description,
+						pronouns: syncBluesky ? undefined : pronouns.trim(),
+						crafts: [...crafts],
+						links: syncBluesky
+							? undefined
+							: structuredClone($state.snapshot(links)),
+						...(scratch ? { banner: null } : {})
+					};
+		const a = syncBluesky ? undefined : avatar;
 		if (avatarField) clearFieldError(avatarField);
 		let frozen: ProfileUpdate | undefined;
 		void work.run(
@@ -470,16 +493,23 @@
 					return;
 				}
 				dirty = false;
+				if (scope === 'all')
+					rememberProfileSave(
+						api,
+						$state.snapshot(base),
+						saved,
+						a !== undefined
+					);
 				original = saved;
 				links = (saved.editableLinks || saved.links || []).map((link) => ({
-					rkey: link.uri.split('/').pop()!,
+					rkey: link.rkey ?? link.uri.split('/').pop()!,
 					cid: link.cid,
 					url: link.url,
 					title: link.title,
 					createdAt: link.createdAt || new Date().toISOString(),
 					icon: link.iconBlob
 				}));
-				savedLinks = JSON.stringify(links);
+
 				avatar = undefined;
 				window.dispatchEvent(
 					new CustomEvent('craftsky-profile-updated', { detail: owner })
@@ -535,8 +565,23 @@
 			? 'Add a name, pronouns, bio, and photo so other crafters can recognize you.'
 			: 'Choose up to ten crafts. You can change these later.'}
 	</p>{/if}
-<Status {work} />
-{#if original}<form
+<Status {work} showLoading={!original || scope === 'all'} />
+{#if choosing}
+	<div class="stack">
+		<h2>Use your Bluesky profile?</h2>
+		<div class="profile-sources">
+			<button onclick={() => chooseSource(true)}>
+				<span class="bluesky-mark" aria-hidden="true"></span>
+				Import from Bluesky
+			</button>
+			<button onclick={() => chooseSource(false)}>
+				<Icon name="drafts" size={36} />
+				Start from scratch
+			</button>
+		</div>
+		<p>You can choose whether to keep imported details in sync with Bluesky.</p>
+	</div>
+{:else if original}<form
 		id={editorId + '-profile-form'}
 		class="profile-form stack"
 		class:onboarding-form={scope !== 'all'}
@@ -547,116 +592,188 @@
 		}}
 	>
 		<div inert={work.busy || !!work.retry} class="stack">
-			{#if scope !== 'crafts'}<div
-					class="form-grid profile-images"
-					class:onboarding-images={scope === 'identity'}
-				>
-					{#each ['avatar'] as kind}<div
-							class="stack"
-							class:avatar-field={kind === 'avatar'}
-							data-field="avatar.size"
-							bind:this={avatarField}
-						>
-							{#if kind === 'avatar'}<div
-									class="avatar-picker"
-									style={profileStyle(original.customisation)}
-								>
-									<Avatar
-										author={{
-											did: original.did,
-											handle: original.handle,
-											displayName: displayName || undefined,
-											avatar: avatarURL || undefined
-										}}
-										large
-									/><label
-										class="camera-picker"
-										class:onboarding-avatar={scope === 'identity'}
-										title="Change profile picture"
+			{#if scope !== 'crafts'}
+				{#if !scratch && (original.blueskyCid || original.syncBluesky)}
+					<div class="sync-settings">
+						<label class="sync-choice">
+							Keep in sync with Bluesky
+							<input
+								type="checkbox"
+								role="switch"
+								aria-describedby={editorId + '-sync-description'}
+								bind:checked={syncBluesky}
+								disabled={imageBusy}
+								onchange={() => (dirty = true)}
+							/>
+						</label>
+						<p id={editorId + '-sync-description'}>
+							{syncBluesky
+								? 'Your name, pronouns, bio, images and links come from Bluesky. Turn this off to edit them here.'
+								: 'Turning this on replaces your CraftSky details when you save.'}
+						</p>
+					</div>
+				{/if}
+				{#if syncBluesky}
+					{@const preview = original.blueskyPreview ?? original}
+					<section
+						class="profile-preview"
+						aria-label="CraftSky profile preview"
+						style={profileStyle(original.customisation)}
+					>
+						<div class="profile-band">
+							{#if texture(original.customisation)}
+								<span style:mask-image={texture(original.customisation)}></span>
+							{/if}
+						</div>
+						<div class="profile-identity">
+							<Avatar author={preview} large />
+							<h2>{preview.displayName || '@' + original.handle}</h2>
+							{#if preview.pronouns}<p class="pronouns">
+									{preview.pronouns}
+								</p>{/if}
+							{#if preview.displayName}<p class="handle">
+									@{original.handle}
+								</p>{/if}
+						</div>
+						{#if preview.description}<p class="preview-bio">
+								{preview.description}
+							</p>{/if}
+						{#if preview.links?.length}
+							<ul class="profile-links">
+								{#each preview.links as link}
+									{#if safeLink(link.url)}
+										<li>
+											<a
+												href={safeLink(link.url)}
+												target="_blank"
+												rel="ugc nofollow noopener noreferrer"
+												onclick={confirmExternalLink}
+											>
+												<ProfileLinkIcon url={link.icon} />{link.title ||
+													new URL(link.url).hostname}<Icon
+													name="external"
+													size={16}
+												/>
+											</a>
+										</li>
+									{/if}
+								{/each}
+							</ul>
+						{/if}
+					</section>
+				{:else}
+					<div
+						class="form-grid profile-images"
+						class:onboarding-images={scope === 'identity'}
+					>
+						{#each ['avatar'] as kind}<div
+								class="stack"
+								class:avatar-field={kind === 'avatar'}
+								data-field="avatar.size"
+								bind:this={avatarField}
+							>
+								{#if kind === 'avatar'}<div
+										class="avatar-picker"
+										style={profileStyle(original.customisation)}
 									>
-										<Icon name="camera" size={18} /><span
-											class="visually-hidden"
+										<Avatar
+											author={{
+												did: original.did,
+												handle: original.handle,
+												displayName: displayName || undefined,
+												avatar: avatarURL || undefined
+											}}
+											large
+										/><label
+											class="camera-picker"
+											class:onboarding-avatar={scope === 'identity'}
+											title="Change profile picture"
 										>
-											Profile picture
-										</span><input
-											type="file"
-											accept="image/jpeg,image/png,image/webp"
-											onchange={(event) => choose(event, 'avatar')}
-										/>
-									</label>
-								</div>
-								{#if scope === 'identity'}<label class="change-avatar">
-										Change avatar<input
-											type="file"
-											accept="image/jpeg,image/png,image/webp"
-											onchange={(event) => choose(event, 'avatar')}
-										/>
-									</label>{/if}
-								{#if scope === 'all' && avatarURL && !imageDrafts.avatar}<button
-										class="remove-avatar"
-										type="button"
-										onclick={() => {
+											<Icon name="camera" size={18} /><span
+												class="visually-hidden"
+											>
+												Profile picture
+											</span><input
+												type="file"
+												accept="image/jpeg,image/png,image/webp"
+												onchange={(event) => choose(event, 'avatar')}
+											/>
+										</label>
+									</div>
+									{#if scope === 'identity'}<label class="change-avatar">
+											Change avatar<input
+												type="file"
+												accept="image/jpeg,image/png,image/webp"
+												onchange={(event) => choose(event, 'avatar')}
+											/>
+										</label>{/if}
+									{#if scope === 'all' && avatarURL && !imageDrafts.avatar}<button
+											class="remove-avatar"
+											type="button"
+											onclick={() => {
+												clearFieldError(avatarField);
+												avatar = null;
+												avatarURL = '';
+												dirty = true;
+											}}
+										>
+											Remove picture
+										</button>{/if}{/if}
+								{#if imageDrafts[kind]}<MediaEditor
+										describe={false}
+										allowReorder={false}
+										onBusyChange={(busy) => imageState(kind, busy)}
+										onEditingChange={(editing) =>
+											imageState(kind + '-editing', editing)}
+										media={imageDrafts[kind]!}
+										index={0}
+										count={1}
+										onchange={(value) => edited(kind, value)}
+										onremove={() => {
 											clearFieldError(avatarField);
-											avatar = null;
-											avatarURL = '';
+											imageDrafts = { ...imageDrafts, [kind]: undefined };
+											if (kind === 'avatar') {
+												avatar = null;
+												avatarURL = '';
+											}
 											dirty = true;
 										}}
-									>
-										Remove picture
-									</button>{/if}{/if}
-							{#if imageDrafts[kind]}<MediaEditor
-									describe={false}
-									allowReorder={false}
-									onBusyChange={(busy) => imageState(kind, busy)}
-									onEditingChange={(editing) =>
-										imageState(kind + '-editing', editing)}
-									media={imageDrafts[kind]!}
-									index={0}
-									count={1}
-									onchange={(value) => edited(kind, value)}
-									onremove={() => {
-										clearFieldError(avatarField);
-										imageDrafts = { ...imageDrafts, [kind]: undefined };
-										if (kind === 'avatar') {
-											avatar = null;
-											avatarURL = '';
-										}
-										dirty = true;
-									}}
-									onmove={() => {}}
-								/>{/if}
-						</div>{/each}
-				</div>
-				{#if scope === 'identity'}<p class="signed-in">
-						Signed in as @{session.handle}
-					</p>{/if}
-				<label>
-					Display name<input
-						name="displayName"
-						bind:value={displayName}
-						maxlength="640"
-					/><span class="field-count" aria-hidden="true">
-						{textLength(displayName)}/64
-					</span>
-				</label><label>
-					Pronouns<input
-						name="pronouns"
-						bind:value={pronouns}
-						maxlength="200"
-					/><span class="field-count" aria-hidden="true">
-						{textLength(pronouns)}/20
-					</span>
-				</label><label>
-					Bio<textarea
-						spellcheck="true"
-						name="description"
-						bind:value={description}
-						maxlength="2560"
-						rows="5"></textarea><span class="field-count" aria-hidden="true">
-						{textLength(description)}/256
-					</span>
-				</label>
-			{/if}{#if scope !== 'crafts'}<fieldset class="stack profile-links-editor">
+										onmove={() => {}}
+									/>{/if}
+							</div>{/each}
+					</div>
+					{#if scope === 'identity'}<p class="signed-in">
+							Signed in as @{session.handle}
+						</p>{/if}
+					<label>
+						Display name<input
+							name="displayName"
+							bind:value={displayName}
+							maxlength="640"
+						/><span class="field-count" aria-hidden="true">
+							{textLength(displayName)}/64
+						</span>
+					</label><label>
+						Pronouns<input
+							name="pronouns"
+							bind:value={pronouns}
+							maxlength="200"
+						/><span class="field-count" aria-hidden="true">
+							{textLength(pronouns)}/20
+						</span>
+					</label><label>
+						Bio<textarea
+							spellcheck="true"
+							name="description"
+							bind:value={description}
+							maxlength="2560"
+							rows="5"></textarea><span class="field-count" aria-hidden="true">
+							{textLength(description)}/256
+						</span>
+					</label>
+				{/if}{/if}{#if scope !== 'crafts' && !syncBluesky}<fieldset
+					class="stack profile-links-editor"
+				>
 					<legend>Links</legend>
 					<p class="links-helper">Add up to 10 links</p>
 					{#each links as link, i (link.rkey)}<div
@@ -851,18 +968,24 @@
 				</fieldset>{/if}
 			{#if imageBusy}<p role="status">
 					Apply or cancel your image edits before continuing.
-				</p>{/if}{#if scope !== 'all'}<div class="onboarding-action">
-					<button
-						class="button"
-						disabled={work.busy ||
-							!!work.retry ||
-							imageBusy ||
-							(!dirty && !onSaved)}
-					>
-						{work.busy ? 'Saving…' : dirty ? 'Save & next' : 'Next'}
-					</button>
-				</div>{/if}
+				</p>{/if}
 		</div>
+		{#if scope !== 'all'}<div class="onboarding-action">
+				<button
+					class="button"
+					aria-busy={work.busy}
+					disabled={work.busy ||
+						!!work.retry ||
+						imageBusy ||
+						(!dirty && !onSaved)}
+				>
+					<OnboardingActionLabel
+						busy={work.busy}
+						label={dirty ? 'Save & next' : 'Next'}
+						pending="Saving…"
+					/>
+				</button>
+			</div>{/if}
 	</form>{/if}
 
 <dialog
@@ -913,6 +1036,93 @@
 </dialog>
 
 <style>
+	.profile-sources {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 16px;
+	}
+	.bluesky-mark {
+		width: 36px;
+		height: 36px;
+		background: var(--primary);
+		mask: url('/atmosphere/bluesky.svg') center / contain no-repeat;
+	}
+	.profile-sources button {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 12px;
+		padding: 24px 10px;
+		background: var(--surface);
+		border: 1.5px solid var(--ink);
+		border-radius: 16px;
+		box-shadow: 3px 3px var(--shadow);
+		color: var(--ink);
+		font: inherit;
+		font-weight: 600;
+		text-align: center;
+		text-wrap: balance;
+		overflow-wrap: anywhere;
+		cursor: pointer;
+	}
+	.profile-sources button:hover,
+	.profile-sources button:focus-visible {
+		background: var(--butter);
+		transform: translate(-1px, -1px);
+		box-shadow: 4px 4px var(--shadow);
+	}
+	.profile-sources button:active {
+		transform: translate(2px, 2px);
+		box-shadow: 1px 1px var(--shadow);
+	}
+
+	.profile-form .sync-choice {
+		flex-direction: row;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		cursor: pointer;
+	}
+	.profile-form .sync-choice input {
+		flex: none;
+		margin: 0;
+	}
+	.sync-settings p {
+		margin-top: 4px;
+		color: var(--ink-2);
+	}
+	.profile-preview {
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		border: 1.5px solid var(--ink);
+		border-radius: 16px;
+		background: var(--paper);
+		padding-bottom: 20px;
+	}
+	.profile-preview .profile-band {
+		height: 88px;
+	}
+	.profile-band span {
+		display: block;
+		height: 100%;
+		background: var(--profile-texture-tint);
+		opacity: 0.18;
+	}
+	.profile-identity h2 {
+		margin-top: 12px;
+		font-size: 26px;
+		line-height: 1.15;
+		letter-spacing: -0.02em;
+	}
+	.preview-bio,
+	.profile-preview .profile-links {
+		margin: 14px 18px 0;
+	}
+	.preview-bio {
+		white-space: pre-wrap;
+		font-size: 16px;
+	}
 	.onboarding-crafts > legend,
 	.onboarding-crafts > .crafts-helper {
 		display: none;

@@ -57,6 +57,7 @@
 		value={post}
 		{api}
 		{did}
+		onRemove={() => (posts = posts.filter((item) => item.uri !== post.uri))}
 	/>{:else}{#if !work.busy && !work.error}<EmptyState
 			title={'#' + tag}
 			detail="No posts found for this hashtag."

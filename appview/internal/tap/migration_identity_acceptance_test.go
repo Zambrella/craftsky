@@ -20,6 +20,11 @@ func TestDevTapSkipsStaleCursorWhileProductionReplays(t *testing.T) {
 		t.Fatal("local Tap must skip a stale firehose cursor on restart")
 	}
 
+	if strings.Contains(configuration, "TAP_SIGNAL_COLLECTION:") || strings.Contains(configuration, "TAP_FULL_NETWORK:") ||
+		!strings.Contains(configuration, "@/tap-repos.json") || !strings.Contains(configuration, "DEV_TAP_REPOS: /tap-repos.json") {
+		t.Fatal("local Tap must use the shared repository allowlist without network discovery")
+	}
+
 	production, err := os.ReadFile("../../../render.yaml")
 	if err != nil {
 		t.Fatalf("read render.yaml: %v", err)

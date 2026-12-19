@@ -80,6 +80,9 @@ class ProfileApiClient {
     String? description,
     List<String>? crafts,
     List<ProfileLink>? links,
+    bool craftsOnly = false,
+    bool? syncBluesky,
+    String? blueskyCid,
     List<ProfileLink>? removedLinks,
     UploadedBlob? avatar,
     bool clearAvatar = false,
@@ -88,12 +91,15 @@ class ProfileApiClient {
   }) => unwrapPdsMutationApi(() async {
     _requireCanonicalOperationKey(operationKey);
     final body = <String, dynamic>{
+      if (craftsOnly) 'craftsOnly': true,
+      'syncBluesky': ?syncBluesky,
+      'blueskyCid': ?blueskyCid,
       'displayName': ?displayName,
       'pronouns': ?pronouns,
       'description': ?description,
       'crafts': ?crafts,
       if (links != null) 'links': links.map((link) => link.toInput()).toList(),
-      if (removedLinks != null)
+      if (syncBluesky == null && removedLinks != null)
         'removedLinks': removedLinks
             .map((link) => {'uri': link.uri, 'cid': link.cid})
             .toList(),

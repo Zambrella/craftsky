@@ -312,10 +312,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
         _initialText = content.text;
         _controller.text = content.text;
         _controller.hydrateProjectLinks(content.projectLinkFacets);
-        if (content.languages.isNotEmpty) {
-          _languages = PostLanguageSelection.fromValues(content.languages);
-          _initialLanguages = List.of(content.languages);
-        }
+        _languages = PostLanguageSelection.fromValues(content.languages);
         _sponsored = content.sponsored;
         _crafts = content.crafts;
       }
@@ -349,8 +346,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       _sponsored = edit.seed.editable['sponsored']! as bool;
       final languages = (edit.seed.editable['langs'] as List? ?? const [])
           .cast<String>();
-      _languages = PostLanguageSelection.forPublishedEdit(languages);
-      _initialLanguages = List.of(languages);
+      _languages = PostLanguageSelection.fromValues(languages);
       _publishedImages = hydratePublishedPostImages(edit.seed);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -367,9 +363,7 @@ class _PostComposerSheetState extends ConsumerState<PostComposerSheet>
       _controller.hydrateProjectLinks(_facetMaps(scheduled.payload['facets']));
       final langs = (scheduled.payload['langs'] as List<dynamic>? ?? const [])
           .cast<String>();
-      if (langs.isNotEmpty) {
-        _languages = PostLanguageSelection.fromValues(langs);
-      }
+      _languages = PostLanguageSelection.fromValues(langs);
       _sponsored = scheduled.payload['sponsored'] == true;
       _crafts = _facetMaps(scheduled.payload['crafts']) ?? const [];
       if (scheduled.status == ScheduledPostStatus.needsAttention) {

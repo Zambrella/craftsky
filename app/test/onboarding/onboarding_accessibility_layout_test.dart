@@ -13,6 +13,7 @@ import 'package:craftsky_app/onboarding/providers/onboarding_flow_provider.dart'
 import 'package:craftsky_app/onboarding/widgets/onboarding_bottom_action.dart';
 import 'package:craftsky_app/profile/models/profile.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
+import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,38 +47,43 @@ final class _Flow extends OnboardingFlow {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  testWidgets('AT-014 busy primary action preserves purpose and state', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.lightThemeData,
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: OnboardingBottomAction(
-            state: const OnboardingActionState(
-              kind: OnboardingActionKind.saveAndNext,
-              canSubmit: false,
-              canGoBack: false,
-              busy: true,
+  for (final finishing in [false, true]) {
+    testWidgets('AT-014 busy action preserves purpose (finish: $finishing)', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightThemeData,
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: OnboardingBottomAction(
+              state: OnboardingActionState(
+                kind: finishing
+                    ? OnboardingActionKind.finish
+                    : OnboardingActionKind.saveAndNext,
+                canSubmit: false,
+                canGoBack: false,
+                busy: true,
+              ),
+              onPressed: () {},
             ),
-            onPressed: () {},
           ),
         ),
-      ),
-    );
+      );
 
-    final action = tester.getSemantics(
-      find.byKey(const Key('onboarding-primary-action-semantics')),
-    );
-    expect(action.label, 'Save & next');
-    expect(action.value, 'Loading');
-    expect(action.flagsCollection.isEnabled, Tristate.isFalse);
-    semantics.dispose();
-  });
-
+      final action = tester.getSemantics(
+        find.byKey(const Key('onboarding-primary-action-semantics')),
+      );
+      expect(action.label, finishing ? 'Finish' : 'Save & next');
+      expect(find.text(finishing ? 'Finishing…' : 'Saving…'), findsOneWidget);
+      expect(find.byType(StitchProgressIndicator), findsOneWidget);
+      expect(action.value, 'Loading');
+      expect(action.flagsCollection.isEnabled, Tristate.isFalse);
+      semantics.dispose();
+    });
+  }
   testWidgets('AT-014 compact large-text layout keeps actions operable', (
     tester,
   ) async {

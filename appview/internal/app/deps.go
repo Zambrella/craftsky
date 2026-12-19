@@ -637,7 +637,7 @@ func newTransactionalIndexerDispatcher(
 	transactional := index.NewTransactionalDispatcher()
 	blueskyIdx := index.NewBlueskyProfile(pool)
 	var profileLink index.TransactionalIndexer = index.NewBlueskyProfileLink()
-	profile := index.NewTransactionalCraftskyProfile(pool, logger, actorDeletion)
+	var profile index.TransactionalIndexer = index.NewTransactionalCraftskyProfile(pool, logger, actorDeletion)
 	var post index.TransactionalIndexer = index.NewCraftskyPostWithVideoPolicy(pool, logger, videoEnabled, lifecycle)
 	like := index.NewCraftskyLike(pool, logger, lifecycle)
 	repost := index.NewCraftskyRepost(pool, logger, lifecycle)
@@ -646,6 +646,7 @@ func newTransactionalIndexerDispatcher(
 	var businessProfile index.TransactionalIndexer = index.NewCraftskyBusinessProfile()
 	var businessEvent index.TransactionalIndexer = index.NewCraftskyBusinessEvent()
 	if imageScanKey.ScannerID != "" && imageScanKey.PolicyVersion != "" && imageScanKey.CorpusVersion != "" {
+		profile = index.NewImageSafetyCraftskyProfile(profile, imageScanKey)
 		blueskyIdx = index.NewImageSafetyBlueskyProfile(pool, imageScanKey)
 		profileLink = index.NewImageSafetyBlueskyProfileLink(profileLink, imageScanKey)
 		post = index.NewImageSafetyCraftskyPost(post, imageScanKey)

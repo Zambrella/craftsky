@@ -47,6 +47,20 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   final GlobalKey _authErrorKey = GlobalKey();
 
   final _handleController = TextEditingController();
+  final GlobalKey _signInFormKey = GlobalKey();
+  bool _handleFocused = false;
+  double? _lastViewportHeight;
+
+  void _revealSignInForm() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final formContext = _signInFormKey.currentContext;
+      if (!_handleFocused || formContext == null) return;
+      Scrollable.ensureVisible(
+        formContext,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
 
   @override
   void dispose() {
@@ -142,22 +156,35 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         SizedBox(height: spacing.sp5),
         _OrDivider(label: l10n.welcomeOr),
         SizedBox(height: spacing.sp5),
-        HandleTypeaheadField(
-          key: keys.auth.handle,
-          hintText: 'your-handle.bsky.social',
-          controller: _handleController,
-          enabled: !busy,
-          onSubmitted: (_) => _signIn(),
-        ),
-        SizedBox(height: spacing.sp4),
-        ChunkyButton(
-          key: keys.auth.signIn,
-          variant: ChunkyButtonVariant.secondary,
-          onPressed: busy ? null : _signIn,
-          child: ActionProgress(
-            isLoading: busy && _pendingAction == _WelcomeAction.signIn,
-            child: Text(l10n.welcomeSignInAction),
-          ),
+        Column(
+          key: _signInFormKey,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Focus(
+              canRequestFocus: false,
+              onFocusChange: (focused) {
+                _handleFocused = focused;
+                if (focused) _revealSignInForm();
+              },
+              child: HandleTypeaheadField(
+                key: keys.auth.handle,
+                hintText: 'your-handle.bsky.social',
+                controller: _handleController,
+                enabled: !busy,
+                onSubmitted: (_) => _signIn(),
+              ),
+            ),
+            SizedBox(height: spacing.sp4),
+            ChunkyButton(
+              key: keys.auth.signIn,
+              variant: ChunkyButtonVariant.secondary,
+              onPressed: busy ? null : _signIn,
+              child: ActionProgress(
+                isLoading: busy && _pendingAction == _WelcomeAction.signIn,
+                child: Text(l10n.welcomeSignInAction),
+              ),
+            ),
+          ],
         ),
         if (_pendingAction == _WelcomeAction.signIn && errorNotice != null)
           errorNotice,
@@ -186,6 +213,15 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
           bottom: !widget.embedded,
           child: LayoutBuilder(
             builder: (context, constraints) {
+              final previousHeight = _lastViewportHeight;
+              _lastViewportHeight = constraints.maxHeight;
+              // The keyboard can shrink the Scaffold or dialog across
+              // several frames after the handle first gains focus.
+              if (_handleFocused &&
+                  previousHeight != null &&
+                  constraints.maxHeight < previousHeight) {
+                _revealSignInForm();
+              }
               final contentPadding = EdgeInsets.symmetric(
                 horizontal: constraints.maxWidth < 420
                     ? spacing.sp4

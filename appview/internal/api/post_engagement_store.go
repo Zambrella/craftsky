@@ -433,7 +433,7 @@ func (s *PostStore) QuoteViewRows(ctx context.Context, refs []ResponseStrongRef)
 		SELECT ` + postSelectColumns + `
 		FROM craftsky_posts p
 		LEFT JOIN craftsky_project_posts pp ON pp.uri = p.uri
-		LEFT JOIN bluesky_profiles bp ON bp.did = p.did
+		LEFT JOIN effective_profiles bp ON bp.did = p.did
 		WHERE p.uri = ANY($1::text[])
 		` + postReadPredicate(ctx) + `
 	`

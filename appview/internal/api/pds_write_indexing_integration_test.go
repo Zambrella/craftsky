@@ -283,7 +283,7 @@ func testIndexedPost(t *testing.T, scenario string) {
 		if first.Code != 202 || strings.TrimSpace(first.Body.String()) != `{"status":"ambiguous"}` || first.Header().Get("Retry-After") != "1" {
 			t.Fatalf("pending %d %s", first.Code, first.Body)
 		}
-		down, err := testdb.ReadMigration("000153_pds_write_indexing.down.sql")
+		down, err := testdb.ReadMigration("000155_pds_write_indexing.down.sql")
 		if err != nil {
 			t.Fatal(err)
 		}
