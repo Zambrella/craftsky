@@ -40,7 +40,10 @@ class App extends ConsumerStatefulWidget {
   ConsumerState<App> createState() => _AppState();
 }
 
-class _AppState extends ConsumerState<App> {
+class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
+  String? _pendingHome;
+  bool _routerReady = false;
+
   ProviderSubscription<AsyncValue<ActiveAccountInitialization?>>?
   _coldStartAccountInitialization;
   bool _coldStartComplete = false;
@@ -50,12 +53,32 @@ class _AppState extends ConsumerState<App> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final subscription = ref.listenManual(
       activeAccountInitializationProvider,
       _onAccountInitializationChanged,
     );
     _coldStartAccountInitialization = subscription;
     _onAccountInitializationChanged(null, subscription.read());
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation information) async {
+    final home = websiteHomeLocation(information.uri);
+    if (home == null) return false;
+    // The temporary MaterialApp would otherwise push another loading page.
+    if (_routerReady) {
+      ref.read(goRouterProvider).go(home);
+    } else {
+      _pendingHome = home;
+    }
+    return true;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   void _onAccountInitializationChanged(
@@ -103,6 +126,12 @@ class _AppState extends ConsumerState<App> {
       AsyncError() => true,
       _ => false,
     };
+    _routerReady = depsAsync is AsyncData && initializationResolved;
+    if (_routerReady && _pendingHome != null) {
+      // Set the first location before MaterialApp.router mounts.
+      ref.read(goRouterProvider).go(_pendingHome!);
+      _pendingHome = null;
+    }
     ref.watch(serviceStatusControllerProvider);
     if (initializationResolved ||
         ref.read(serviceStatusControllerProvider.notifier).blockingActive) {
