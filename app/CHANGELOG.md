@@ -1,5 +1,11 @@
 # App Changelog
 
+## 1.20.1+32 - 2026-12-20
+
+- fix(web): stage verified Worker builds for Wrangler preview uploads
+- fix(app): open external website root links on Home during startup and resume
+- fix(android): recover stalled video replay without rebuilding on every replay
+
 ## 1.20.0+31 - 2026-12-19
 
 - feat(search): add advanced search filters
