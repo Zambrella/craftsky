@@ -15,6 +15,7 @@
 	} = $props();
 	let handle = $state(''),
 		busy = $state(false),
+		resume = $state(false),
 		ready = $state(false);
 	let failure = $state<{ action: AuthAction; message: string }>();
 	let errorNotice = $state<HTMLParagraphElement>();
@@ -23,7 +24,10 @@
 		ready = true;
 	});
 	async function start(kind: AuthAction) {
+		if (busy) return;
 		busy = true;
+		resume = false;
+		let navigating = false;
 		failure = undefined;
 		const input = signInForm.querySelector('input');
 		if (input) clearFieldError(input);
@@ -35,6 +39,10 @@
 			});
 			const result = await response.json();
 			if (!response.ok) {
+				if (result.error === 'confirmation_pending') {
+					resume = true;
+					return;
+				}
 				if (
 					kind === 'login' &&
 					(response.status === 400 || response.status === 422) &&
@@ -52,13 +60,15 @@
 				return;
 			}
 			window.location.assign(result.authUrl);
+			// Navigation is asynchronous. A second start would replace the intent cookie.
+			navigating = true;
 		} catch {
 			failure = {
 				action: kind,
 				message: 'Could not connect. Please try again.'
 			};
 		} finally {
-			busy = false;
+			if (!navigating) busy = false;
 			if (failure) {
 				await tick();
 				errorNotice?.scrollIntoView({ block: 'nearest' });
@@ -66,6 +76,12 @@
 		}
 	}
 </script>
+
+<svelte:window
+	onpageshow={(event) => {
+		if (event.persisted) busy = false;
+	}}
+/>
 
 {#snippet authError(action: AuthAction)}
 	{#if failure?.action === action}
@@ -81,13 +97,18 @@
 		<p class="welcome-subtitle">
 			Share what you make. Find people who make what you love.
 		</p>
-		{#if page.url.searchParams.get('error')}<p role="status" class="notice">
-				{page.url.searchParams.get('error') === 'confirmation_pending'
+		{#if resume || page.url.searchParams.get('error')}<p
+				role="status"
+				class="notice"
+			>
+				{resume || page.url.searchParams.get('error') === 'confirmation_pending'
 					? 'Your sign-in is saved. Retry confirmation to finish.'
 					: 'Sign-in could not be completed. You can try again.'}
 			</p>{/if}
-		{#if page.url.searchParams.get('error') === 'confirmation_pending'}<p>
-				<a class="button" href="/auth/browser/confirm">Retry confirmation</a>
+		{#if resume || page.url.searchParams.get('error') === 'confirmation_pending'}<p>
+				<a class="button" href="/auth/browser/confirm" data-sveltekit-reload>
+					Retry confirmation
+				</a>
 			</p>{/if}
 		<button
 			class="button register"

@@ -183,6 +183,12 @@ longer registers a production custom `craftsky://` scheme. The accepted routes a
 - `https://app.craftsky.social/posts/<did>/<rkey>` for shared posts and projects.
 - `https://app.craftsky.social/profiles/<did>` for shared profiles.
 
+On iOS 17.4 and later, verified sign-in uses `ASWebAuthenticationSession`
+with an HTTPS callback restricted to `app.craftsky.social/auth/complete`.
+The native callback enters the same Flutter route as a Universal Link. Older
+iOS releases and Android use the external browser. Browser-only sign-ins
+continue to use `/auth/browser/complete`.
+
 Smoke tests (synthetic values should open the app and then fail closed):
 
 ```bash
@@ -203,7 +209,9 @@ Publishing the domain-association files is a release gate:
   signing certificate. The release fingerprint is not stored in this repo and
   must not be replaced with a debug-keystore fingerprint.
 - `https://app.craftsky.social/.well-known/apple-app-site-association` must
-  authorize application ID `B6YZZCUZWS.social.craftsky.app` for exactly
+  include `B6YZZCUZWS.social.craftsky.app` in `webcredentials.apps` for the
+  HTTPS authentication session. Publish this before the iOS release and verify
+  Apple's cached copy. The same app's Universal Links cover `/`, `/search/advanced`,
   `/auth/complete`, `/account-deletion/reauth-complete`, `/posts/*` and
   `/profiles/*`. The Apple App ID
   and release provisioning profile must also enable Associated Domains.

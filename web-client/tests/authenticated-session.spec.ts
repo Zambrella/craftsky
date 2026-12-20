@@ -156,32 +156,38 @@ test('browser sign-in crosses the fake provider and persists HttpOnly pending be
 	page,
 	context
 }) => {
-	const pendingResponse = page.waitForResponse(
-		(response) => new URL(response.url()).pathname === '/auth/browser/complete'
-	);
+	await configure({ pauseConfirmation: true });
 	const callbackPaths: string[] = [];
 	page.on('request', (request) => {
 		const url = new URL(request.url());
 		if (url.pathname.includes('complete')) callbackPaths.push(url.pathname);
 	});
 
-	await signIn(page);
+	// WebKit omits Set-Cookie on redirect responses. Inspect what the browser
+	// actually persisted while AppView is holding the confirmation response.
+	const login = signIn(page);
+	try {
+		await expect
+			.poll(async () => (await authState()).events.at(-1)?.stage)
+			.toBe('confirm');
+		const pending = await context.cookies();
+		expect(
+			pending.find((cookie) => cookie.name === 'craftsky_pending')
+		).toMatchObject({
+			httpOnly: true,
+			sameSite: 'Lax'
+		});
+		expect(
+			pending.some((cookie) => cookie.name.startsWith('craftsky_account_'))
+		).toBe(false);
+	} finally {
+		await configure({ pauseConfirmation: false });
+		await login;
+	}
 	await expect(page).toHaveURL(/\/feed$/);
 	await expect(
 		page.getByRole('heading', { name: 'Home', exact: true })
 	).toBeVisible();
-	const response = await pendingResponse;
-	const setCookies = (await response.headersArray())
-		.filter((header) => header.name.toLowerCase() === 'set-cookie')
-		.map((header) => header.value);
-	const pendingCookie = setCookies.find((value) =>
-		value.startsWith('craftsky_pending=')
-	);
-	expect(pendingCookie).toContain('HttpOnly');
-	expect(pendingCookie).toContain('SameSite=Lax');
-	expect(
-		setCookies.some((value) => value.startsWith('craftsky_account_'))
-	).toBe(false);
 	expect(callbackPaths).toContain('/auth/browser/complete');
 	expect(callbackPaths).not.toContain('/auth/complete');
 	const cookies = await context.cookies(),
@@ -229,6 +235,26 @@ test('a temporary confirmation outage retains pending state and retries without 
 	expect(stages.filter((stage) => stage === 'confirm')).toHaveLength(2);
 	expect(stages.filter((stage) => stage === 'exchange')).toHaveLength(1);
 	expect(stages.filter((stage) => stage === 'provider')).toHaveLength(1);
+});
+
+test('reopening sign-in recovers an interrupted confirmation for the same handle', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await configure({ confirmFailures: 1 });
+	await signIn(page);
+	await expect(page).toHaveURL(/confirmation_pending/);
+	await page.goto('/sign-in');
+	await page.getByLabel('Your Atmosphere Handle').fill('alice.test');
+	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await page.getByRole('link', { name: 'Retry confirmation' }).click();
+	await expect(page).toHaveURL(/\/feed$/);
+	expect((await accounts(page)).accounts.map((account) => account.did)).toEqual(
+		[alice.did]
+	);
+	expect(
+		(await authState()).events.filter((event) => event.stage === 'provider')
+	).toHaveLength(1);
 });
 
 test('two browser accounts switch independently and isolate API401 while preserving cookies on503', async ({

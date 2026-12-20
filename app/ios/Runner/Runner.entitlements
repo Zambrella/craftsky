@@ -5,6 +5,7 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:app.craftsky.social</string>
+		<string>webcredentials:app.craftsky.social</string>
 	</array>
 	<key>aps-environment</key>
 	<string>development</string>
