@@ -15,11 +15,13 @@ import 'package:craftsky_app/feed/providers/post_repository_provider.dart';
 import 'package:craftsky_app/home/pages/home_page.dart';
 import 'package:craftsky_app/initialization_error_screen.dart';
 import 'package:craftsky_app/initialization_loading_screen.dart';
+import 'package:craftsky_app/safety/safety_guide_page.dart';
 import 'package:craftsky_app/service_status/providers/service_status_controller.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/shared/messaging/scaffold_messenger_impl.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
+import 'package:flutter/services.dart' show JSONMethodCodec, MethodCall;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -204,61 +206,106 @@ void main() {
       },
     );
 
-    testWidgets('cold start keeps splash until signed-in routing is ready', (
-      tester,
-    ) async {
-      final auth = Completer<AuthState>();
-      var initializationResolutions = 0;
-      final storage = _RegistryStorage()
-        ..value = SessionRegistry.empty().upsertAndActivate(
-          token: 'token',
-          did: 'did:plc:test',
-          handle: 'test.test',
-        );
+    for (final delivery in ['normal', 'initial URL', 'during loading']) {
+      testWidgets(
+        'cold start keeps splash until signed-in routing is ready ($delivery)',
+        (
+          tester,
+        ) async {
+          const url = 'https://app.craftsky.social/';
+          if (delivery == 'initial URL') {
+            tester.platformDispatcher.defaultRouteNameTestValue = url;
+            addTearDown(
+              tester.platformDispatcher.clearDefaultRouteNameTestValue,
+            );
+          }
+          Future<void> sendLink(String location) async {
+            await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+              'flutter/navigation',
+              const JSONMethodCodec().encodeMethodCall(
+                MethodCall('pushRouteInformation', {'location': location}),
+              ),
+              (_) {},
+            );
+            await tester.pump();
+          }
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            serviceStatusRepositoryProvider.overrideWithValue(
-              const NormalServiceStatusRepository(),
-            ),
-            appDependenciesProvider.overrideWith((ref) async => stubDeps()),
-            activeAccountInitializationProvider.overrideWith(
-              (ref) => completedActiveAccountInitialization(),
-            ),
-            authSessionProvider.overrideWith(
-              () => _DelayedAuthSession(auth.future),
-            ),
-            testDefaultHomeFeedPreferencesOverride,
-            secureSessionRegistryStorageProvider.overrideWithValue(storage),
-            postRepositoryProvider.overrideWithValue(
-              FakePostRepository(
-                onListTimeline: ({cursor, limit}) async =>
-                    const TimelinePage(items: []),
+          final auth = Completer<AuthState>();
+          var initializationResolutions = 0;
+          final storage = _RegistryStorage()
+            ..value = SessionRegistry.empty().upsertAndActivate(
+              token: 'token',
+              did: 'did:plc:test',
+              handle: 'test.test',
+            );
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                serviceStatusRepositoryProvider.overrideWithValue(
+                  const NormalServiceStatusRepository(),
+                ),
+                appDependenciesProvider.overrideWith((ref) async => stubDeps()),
+                activeAccountInitializationProvider.overrideWith(
+                  (ref) => completedActiveAccountInitialization(),
+                ),
+                authSessionProvider.overrideWith(
+                  () => _DelayedAuthSession(auth.future),
+                ),
+                testDefaultHomeFeedPreferencesOverride,
+                secureSessionRegistryStorageProvider.overrideWithValue(storage),
+                postRepositoryProvider.overrideWithValue(
+                  FakePostRepository(
+                    onListTimeline: ({cursor, limit}) async =>
+                        const TimelinePage(items: []),
+                  ),
+                ),
+              ],
+              child: App(
+                onInitializationResolved: () => initializationResolutions++,
               ),
             ),
-          ],
-          child: App(
-            onInitializationResolved: () => initializationResolutions++,
-          ),
-        ),
+          );
+          await tester.pump();
+          await tester.pump();
+
+          expect(find.byType(InitializationLoadingScreen), findsOneWidget);
+          expect(find.byType(WelcomePage), findsNothing);
+          expect(initializationResolutions, 0);
+
+          if (delivery == 'during loading') {
+            await sendLink('$url?source=following');
+            await tester.pump(const Duration(milliseconds: 50));
+            expect(
+              find.byType(InitializationLoadingScreen, skipOffstage: false),
+              findsOneWidget,
+            );
+          }
+          auth.complete(SignedIn(did: 'did:plc:test', handle: 'test.test'));
+          await tester.pump();
+          expect(find.byType(WelcomePage), findsNothing);
+          await tester.pumpAndSettle();
+
+          expect(find.byType(WelcomePage), findsNothing);
+          expect(find.byType(FeedPage), findsOneWidget);
+          expect(initializationResolutions, 1);
+          final home = tester.widget<HomePage>(find.byType(HomePage));
+          expect(
+            home.source,
+            delivery == 'during loading' ? 'following' : null,
+          );
+          if (delivery == 'initial URL') {
+            await sendLink('${url}safety');
+            await tester.pumpAndSettle();
+            expect(find.byType(SafetyGuidePage), findsOneWidget);
+            await sendLink(url);
+            await tester.pumpAndSettle();
+            expect(find.byType(SafetyGuidePage), findsNothing);
+            expect(find.byType(FeedPage), findsOneWidget);
+          }
+        },
       );
-      await tester.pump();
-      await tester.pump();
-
-      expect(find.byType(InitializationLoadingScreen), findsOneWidget);
-      expect(find.byType(WelcomePage), findsNothing);
-      expect(initializationResolutions, 0);
-
-      auth.complete(SignedIn(did: 'did:plc:test', handle: 'test.test'));
-      await tester.pump();
-      expect(find.byType(WelcomePage), findsNothing);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(WelcomePage), findsNothing);
-      expect(find.byType(FeedPage), findsOneWidget);
-      expect(initializationResolutions, 1);
-    });
+    }
 
     testWidgets(
       'cold-start account failure logs safely and opens account recovery',

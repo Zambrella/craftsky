@@ -233,7 +233,11 @@ void main() {
         authSessionProvider.overrideWith(SignedOutAuthSession.new),
       ],
     );
-    await _pumpRouter(tester, container, initialLocation: '/');
+    await _pumpRouter(
+      tester,
+      container,
+      initialLocation: 'https://app.craftsky.social/',
+    );
     final router = container.read(goRouterProvider);
     expect(router.routeInformationProvider.value.uri.path, RouteLocations.feed);
 
@@ -244,6 +248,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(router.routeInformationProvider.value.uri.path, RouteLocations.feed);
+    expect(find.byType(HomePage), findsOneWidget);
   });
 
   // IT-004 / FR-010 / AC-014, AC-022: actual route parser and account gate.
@@ -728,6 +733,14 @@ void main() {
         ),
         findsOneWidget,
       );
+      await router.routeInformationProvider.didPushRouteInformation(
+        RouteInformation(uri: Uri.parse('https://app.craftsky.social/')),
+      );
+      await tester.pumpAndSettle();
+      expect(router.state.matchedLocation, RouteLocations.home);
+      expect(find.byType(HomePage), findsOneWidget);
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
+
       router.go('/projects?craft=knitting');
       await tester.pumpAndSettle();
       expect(
