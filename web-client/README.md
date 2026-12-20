@@ -429,7 +429,8 @@ The Node preview and Worker fixtures run separately. Use `npm run preview`
 for Node. The Worker tests pass `--config wrangler.preview.json` to Wrangler
 and override the AppView origin with a local fixture. To check the upload
 bundle locally after `npm run build`, run
-`npx wrangler versions upload --config wrangler.preview.json --dry-run`.
+`python3 ../scripts/web-client-deploy dry-run` from `web-client/`.
+This uses the same temporary Worker directory as the preview upload.
 The dry run makes no release or traffic changes.
 
 The authoritative workflow is [Web client: preview, then release](../docs/operations/releases.md#web-client-preview-then-release).

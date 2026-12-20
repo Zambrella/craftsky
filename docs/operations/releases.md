@@ -112,7 +112,13 @@ Wrangler's login or an operator-supplied token. Never commit credentials.
 The SvelteKit adapter reads the same target through `web-client/cloudflare.config.ts`.
 The preview script explicitly selects `wrangler.preview.json` and checks the
 generated Worker manifest, bundle and assets under `.cloudflare/output/v1/`
-before uploading. Keep promotion in the dashboard. Running `cf deploy` directly
+before uploading. Wrangler rejects uploads from a Cloudflare Build Output
+project, so the script copies the checked Worker into a temporary directory,
+compares every file's SHA-256 with the original, and adjusts only the entry
+and asset paths in the temporary config. `just web-client-check` runs a
+Wrangler dry run there before the release push. To repeat it against an
+existing build, run `python3 scripts/web-client-deploy dry-run` from the repo root.
+Keep promotion in the dashboard. Running `cf deploy` directly
 would bypass the tagged preview workflow.
 
 The first Worker creation required `wrangler deploy`, because Cloudflare rejects

@@ -72,6 +72,29 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual(run.call_count, 2)
             self.assertEqual(run.call_args_list[-1].args[0], ["just", "web-client-check"])
 
+    def test_staging_rejects_changed_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            artifact = self.build_worker(root)
+            files = deploy.artifact_hashes(artifact)
+            (artifact / "bundle/index.js").write_text("changed")
+            with self.assertRaisesRegex(ValueError, "differs from checked build"):
+                deploy.stage_worker(root / "stage", json.loads(deploy.CONFIG.read_text()), artifact, files)
+
+    def test_dry_run_only_invokes_local_wrangler_check(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.object(deploy, "CLIENT", Path(temporary)), \
+                patch.object(deploy.subprocess, "run") as run, \
+                patch("sys.argv", ["web-client-deploy", "dry-run"]):
+            self.build_worker(deploy.CLIENT)
+            self.assertEqual(deploy.main(), 0)
+            run.assert_called_once()
+            command = run.call_args.args[0]
+            self.assertIn("--dry-run", command)
+            self.assertNotIn("--preview-alias", command)
+            self.assertNotEqual(run.call_args.kwargs["cwd"], deploy.CLIENT)
+            self.assertFalse((deploy.CLIENT / ".deployments").exists())
+
     def test_upload_records_exact_version_and_never_deploys(self):
         with tempfile.TemporaryDirectory() as temporary:
             client = Path(temporary)
@@ -84,6 +107,17 @@ class PreviewTests(unittest.TestCase):
             def run(command, **kwargs):
                 commands.append(command)
                 if "upload" in command:
+                    stage = kwargs["cwd"]
+                    config = Path(command[command.index("--config") + 1])
+                    self.assertEqual(config.parent, stage)
+                    self.assertNotEqual(stage, client)
+                    self.assertFalse((stage / ".cloudflare/output").exists())
+                    expected = json.loads(deploy.CONFIG.read_text())
+                    expected["main"] = "worker/bundle/index.js"
+                    expected["assets"]["directory"] = "worker/assets"
+                    self.assertEqual(json.loads(config.read_text()), expected)
+                    self.assertEqual(deploy.artifact_hashes(stage / "worker"),
+                                     deploy.artifact_hashes(client / deploy.OUTPUT))
                     Path(kwargs["env"]["WRANGLER_OUTPUT_FILE_PATH"]).write_text(json.dumps({
                         "type": "version-upload", "worker_name": deploy.WORKER,
                         "version_id": "version-123", "preview_url": "https://version.example.workers.dev",
@@ -97,7 +131,8 @@ class PreviewTests(unittest.TestCase):
                 self.assertEqual(deploy.main(), 0)
             upload = commands[-1]
             self.assertEqual(upload[2:4], ["versions", "upload"])
-            self.assertEqual(upload[upload.index("--config") + 1], str(deploy.CONFIG))
+            self.assertFalse(Path(upload[upload.index("--config") + 1]).exists())
+            self.assertNotIn("--dry-run", upload)
             self.assertIn("--preview-alias", upload)
             self.assertEqual(upload[upload.index("--tag") + 1], "web-v1.2.3")
             self.assertNotIn("deploy", upload)

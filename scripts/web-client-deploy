@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -132,11 +133,36 @@ def checked_artifact(config: dict) -> Path:
     return artifact
 
 
+def artifact_hashes(root: Path) -> dict[str, str]:
+    files = {}
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            raise ValueError("unexpected symlink in Worker build")
+        if path.is_file():
+            files[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return files
+
+
+def stage_worker(stage: Path, config: dict, artifact: Path, files: dict[str, str]) -> Path:
+    # Wrangler rejects versions upload in a Cloudflare Build Output project.
+    # Give it a standalone Worker with only the two build paths rebased.
+    worker = stage / "worker"
+    shutil.copytree(artifact, worker, symlinks=True)
+    if artifact_hashes(worker) != files:
+        raise ValueError("staged Worker differs from checked build")
+    staged = {**config, "main": "worker/bundle/index.js",
+              "assets": {**config["assets"], "directory": "worker/assets"}}
+    path = stage / "wrangler.json"
+    path.write_text(json.dumps(staged))
+    return path
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     preview = sub.add_parser("preview", help="check, build and upload without releasing")
     preview.add_argument("tag", help="pushed annotated web-vX.Y.Z tag at HEAD on clean main")
+    sub.add_parser("dry-run", help="check the existing build locally without uploading")
     check = sub.add_parser("verify", help="read-only smoke check after upload or dashboard promotion")
     check.add_argument("origin")
     args = parser.parse_args()
@@ -147,9 +173,19 @@ def main() -> int:
     config = json.loads(CONFIG.read_text())
     if config["name"] != WORKER or config["account_id"] != ACCOUNT:
         raise ValueError("unexpected Cloudflare web-client target")
+    wrangler = ["node", str(CLIENT / "node_modules/wrangler/bin/wrangler.js")]
+    if args.command == "dry-run":
+        artifact = checked_artifact(config)
+        with tempfile.TemporaryDirectory(prefix="craftsky-web-client-") as temporary:
+            stage = Path(temporary)
+            staged = stage_worker(stage, config, artifact, artifact_hashes(artifact))
+            subprocess.run([*wrangler, "versions", "upload", "--config", str(staged),
+                            "--name", WORKER, "--dry-run"], cwd=stage, check=True,
+                           env={**os.environ, "WRANGLER_SEND_METRICS": "false"})
+        return 0
+
     commit = release_commit(args.tag)
     expected_release = f"craftsky-web@{args.tag.removeprefix('web-v')}+{commit[:12]}"
-    wrangler = ["node", str(CLIENT / "node_modules/wrangler/bin/wrangler.js")]
     common = ["--config", str(CONFIG), "--name", WORKER]
     env = {**os.environ, "CLOUDFLARE_ACCOUNT_ID": ACCOUNT, "WRANGLER_SEND_METRICS": "false",
            "SENTRY_RELEASE": expected_release}
@@ -162,18 +198,20 @@ def main() -> int:
     if release != expected_release:
         raise ValueError("build release metadata does not match the tagged version/commit")
     artifact = checked_artifact(config)
-    files = {p.relative_to(artifact).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-             for p in sorted(artifact.rglob("*")) if p.is_file()}
+    files = artifact_hashes(artifact)
     # The alias is stable so AppView can allow exactly one preview callback origin.
     # The immutable version URL remains the review/promotion identity.
     with tempfile.TemporaryDirectory(prefix="craftsky-web-client-") as temporary:
-        records = Path(temporary) / "wrangler.jsonl"
+        stage = Path(temporary)
+        staged = stage_worker(stage, config, artifact, files)
+        records = stage / "wrangler.jsonl"
         subprocess.run([
-            *wrangler, "versions", "upload", *common, "--preview-alias", "preview",
+            *wrangler, "versions", "upload", "--config", str(staged), "--name", WORKER,
+            "--preview-alias", "preview",
             "--tag", args.tag,
             "--message", "Web client " + args.tag + " " + commit,
             "--keep-vars",
-        ], cwd=CLIENT, env={**env, "WRANGLER_OUTPUT_FILE_PATH": str(records)}, check=True)
+        ], cwd=stage, env={**env, "WRANGLER_OUTPUT_FILE_PATH": str(records)}, check=True)
         uploaded = next(item for line in records.read_text().splitlines()
                         if (item := json.loads(line)).get("type") == "version-upload")
     if uploaded["worker_name"] != WORKER:

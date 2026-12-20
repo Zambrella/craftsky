@@ -602,6 +602,7 @@ public-app-check:
     python3 -m unittest discover -s scripts -p test_release.py
     python3 -m unittest discover -s scripts -p test_web_client_deploy.py
     cd web-client && npm run test:release
+    python3 scripts/web-client-deploy dry-run
 
 
 # Run the web client against this worktree's backend (start just dev-d first).
