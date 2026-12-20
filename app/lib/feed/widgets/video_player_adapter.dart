@@ -25,6 +25,9 @@ final class VideoPlayerAdapter
   final _errors = StreamController<Object>.broadcast();
   final _ready = StreamController<bool>.broadcast();
   final _playing = StreamController<bool>.broadcast();
+  final _surface = ValueNotifier<_PlaybackController?>(null);
+  late Uri _playlist;
+  WebVTTCaptionFile? _captions;
   _PlaybackController? _player;
   Future<void>? _initialization;
   int _captionSelection = 0;
@@ -36,6 +39,7 @@ final class VideoPlayerAdapter
   bool _wasPlaying = false;
   bool _reportedError = false;
   bool _replaying = false;
+  Timer? _replayTimeout;
 
   @override
   Stream<Object> get playbackErrors => _errors.stream;
@@ -52,6 +56,7 @@ final class VideoPlayerAdapter
   @override
   Future<void> open(Uri playlist, {required bool play}) async {
     if (_disposed) return;
+    _playlist = playlist;
     final player = switch (playlist.scheme) {
       'https' => _PlaybackController.networkUrl(playlist),
       'content' => _PlaybackController.contentUri(playlist),
@@ -67,6 +72,11 @@ final class VideoPlayerAdapter
     player.addListener(_onValueChanged);
     await player.setVolume(_muted ? 0 : 1);
     if (_disposed) return;
+    if (_captions case final captions?) {
+      await player.setClosedCaptionFile(Future.syncValue(captions));
+      if (_disposed) return;
+    }
+    _surface.value = player;
     _ready.add(true);
     if (!play) return;
     // The ready event replaces the poster with the texture on the next frame.
@@ -78,6 +88,9 @@ final class VideoPlayerAdapter
 
   void _onValueChanged() {
     final value = _player!.value;
+    if (value.position > Duration.zero || value.hasError || value.isCompleted) {
+      _replayTimeout?.cancel();
+    }
     if (value.isPlaying != _wasPlaying) {
       _wasPlaying = value.isPlaying;
       _playing.add(value.isPlaying);
@@ -90,12 +103,14 @@ final class VideoPlayerAdapter
 
   @override
   Future<void> pause() async {
+    _replayTimeout?.cancel();
     _paused = true;
     if (_initialized) await _player?.pause();
   }
 
   Future<void> _togglePlayback(_PlaybackController player) async {
-    if (_disposed || _replaying) return;
+    if (_disposed || _replaying || player != _player) return;
+    _replayTimeout?.cancel();
     if (player.value.isCompleted) {
       _paused = false;
       _replaying = true;
@@ -103,7 +118,22 @@ final class VideoPlayerAdapter
         await player.lastPause;
         if (_disposed || _paused) return;
         await player.seekFromControls(Duration.zero);
-        if (!_disposed && !_paused) await player.play();
+        if (_disposed || _paused) return;
+        if (defaultTargetPlatform == TargetPlatform.android) {
+          // play() acknowledges the command before the first position poll.
+          // Reopen only if the native clock never moves off zero.
+          _replayTimeout?.cancel();
+          _replayTimeout = Timer(const Duration(seconds: 5), () {
+            if (!_disposed &&
+                !_paused &&
+                _player == player &&
+                !player.value.hasError &&
+                player.value.position == Duration.zero) {
+              unawaited(_recoverReplay(player));
+            }
+          });
+        }
+        await player.play();
       } finally {
         _replaying = false;
       }
@@ -115,6 +145,22 @@ final class VideoPlayerAdapter
     }
   }
 
+  Future<void> _recoverReplay(_PlaybackController player) async {
+    _surface.value = null;
+    _initialized = false;
+    _player = null;
+    player.removeListener(_onValueChanged);
+    try {
+      await player.dispose();
+      if (!_disposed) await open(_playlist, play: true);
+    } on Object catch (error, stack) {
+      if (!_disposed && !_reportedError) {
+        _reportedError = true;
+        _errors.add(_ReplayFailure(error, stack));
+      }
+    }
+  }
+
   @override
   Future<void> setMuted({required bool muted}) async {
     _muted = muted;
@@ -123,9 +169,8 @@ final class VideoPlayerAdapter
 
   @override
   Future<void> selectCaption(NativeVideoCaptionTrack? track) async {
-    final player = _player;
     final initialization = _initialization;
-    if (_disposed || player == null || initialization == null) return;
+    if (_disposed || initialization == null) return;
     final selection = ++_captionSelection;
 
     try {
@@ -139,7 +184,8 @@ final class VideoPlayerAdapter
     try {
       final captions = track == null ? null : await _readCaption(track.uri);
       if (_disposed || selection != _captionSelection) return;
-      await player.setClosedCaptionFile(
+      _captions = captions;
+      await _player?.setClosedCaptionFile(
         captions == null ? null : Future.syncValue(captions),
       );
     } on Object {
@@ -162,6 +208,8 @@ final class VideoPlayerAdapter
   @override
   Future<void> dispose() async {
     _disposed = true;
+    _replayTimeout?.cancel();
+    _surface.dispose();
     final player = _player;
     player?.removeListener(_onValueChanged);
     try {
@@ -174,11 +222,25 @@ final class VideoPlayerAdapter
   }
 
   @override
-  Widget buildView({required double aspectRatio}) {
-    final player = _player;
-    if (player == null || !_initialized) return const SizedBox.expand();
-    return _buildSurface(player, fullscreen: false);
-  }
+  Widget buildView({required double aspectRatio}) =>
+      _buildView(fullscreen: false);
+
+  Widget _buildView({required bool fullscreen}) =>
+      ValueListenableBuilder<_PlaybackController?>(
+        valueListenable: _surface,
+        builder: (context, player, _) => player == null
+            ? ColoredBox(
+                color: Colors.black,
+                child: Stack(
+                  children: [
+                    const Center(child: CircularProgressIndicator()),
+                    if (fullscreen)
+                      const SafeArea(child: BackButton(color: Colors.white)),
+                  ],
+                ),
+              )
+            : _buildSurface(player, fullscreen: fullscreen),
+      );
 
   Widget _buildSurface(
     _PlaybackController player, {
@@ -218,22 +280,25 @@ final class VideoPlayerAdapter
             muted: value.volume == 0,
             fullscreen: fullscreen,
             onPlayPause: () => unawaited(_togglePlayback(player)),
-            onSeek: (position) => unawaited(
-              player.seekFromControls(
-                Duration(
-                  milliseconds: math.min(
-                    position.round(),
-                    value.duration.inMilliseconds,
+            onSeek: (position) {
+              _replayTimeout?.cancel();
+              unawaited(
+                player.seekFromControls(
+                  Duration(
+                    milliseconds: math.min(
+                      position.round(),
+                      value.duration.inMilliseconds,
+                    ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
             onMute: () => unawaited(setMuted(muted: value.volume != 0)),
             onFullscreen: () {
               if (fullscreen) {
                 Navigator.of(context).pop();
               } else {
-                unawaited(_showFullscreen(context, player, value.aspectRatio));
+                unawaited(_showFullscreen(context, value.aspectRatio));
               }
             },
           ),
@@ -245,7 +310,6 @@ final class VideoPlayerAdapter
 
   Future<void> _showFullscreen(
     BuildContext context,
-    _PlaybackController player,
     double aspectRatio,
   ) async {
     if (_isFullscreen) return;
@@ -264,7 +328,7 @@ final class VideoPlayerAdapter
       if (_disposed || !navigator.mounted) return;
       await navigator.push<void>(
         MaterialPageRoute(
-          builder: (_) => _buildSurface(player, fullscreen: true),
+          builder: (_) => _buildView(fullscreen: true),
         ),
       );
     } on Object catch (error, stackTrace) {
@@ -303,6 +367,15 @@ final class VideoPlayerAdapter
       }
     }
   }
+}
+
+final class _ReplayFailure implements DiagnosticFailureCause {
+  const new(this.diagnosticCause, this.diagnosticStack);
+
+  @override
+  final Object diagnosticCause;
+  @override
+  final StackTrace diagnosticStack;
 }
 
 final class _PlaybackController extends VideoPlayerController {
