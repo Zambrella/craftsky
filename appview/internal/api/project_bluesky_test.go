@@ -215,6 +215,51 @@ func TestBlueskyCrossPostDurableAttempt(t *testing.T) {
 			t.Fatalf("guest read after cross-post = %v, want sign-in required", err)
 		}
 	})
+	t.Run("oversized cover", func(t *testing.T) {
+		media := &testBlueskyMedia{t: t}
+		svc := service
+		svc.covers = media
+		svc.blobs = func(_ context.Context, did syntax.DID, session string) (BlobEffectExecutor, error) {
+			if did != blueskyTestOwner || session != "synthetic-parent" {
+				t.Fatal("wrong upload session")
+			}
+			return media, nil
+		}
+		large := blueskyAcceptedFixture(1772247, "image/jpeg")
+		publish := func(wantCover bool) {
+			t.Helper()
+			upstream = chatServiceTransport(func(r *http.Request) (*http.Response, error) {
+				raw, err := io.ReadAll(r.Body)
+				if err != nil {
+					return nil, err
+				}
+				if wantCover && (media.cid == "" || !bytes.Contains(raw, []byte(media.cid)) || bytes.Contains(raw, []byte(blueskyTestCover))) {
+					t.Fatal("record missing derivative CID or retained original")
+				}
+				r.Body = io.NopCloser(bytes.NewReader(raw))
+				return respond(http.StatusOK, success, wantCover).RoundTrip(r)
+			})
+			before := calls.Load()
+			attempt := reserveBlueskyFixture(t, pool, &svc, large)
+			if got := svc.Publish(ctx, attempt); got.Status != blueskyPosted || calls.Load() != before+1 {
+				t.Fatalf("cross-post: %+v", got)
+			}
+		}
+		publish(false) // unavailable source
+		media.payload = testOversizedJPEG(t)
+		media.failUpload = true
+		publish(false)
+		media.failUpload = false
+		publish(true)
+		if _, err := pool.Exec(ctx, `INSERT INTO image_scan_results(id,blob_cid,scanner_id,policy_version,corpus_version,state,completed_at)
+ VALUES($1,$2,'fixture','1','1','match',now())`, uuid.New(), media.cid); err != nil {
+			t.Fatal(err)
+		}
+		publish(false)
+		if media.fetches != 4 || media.uploads != 2 {
+			t.Fatalf("unexpected fetch/upload counts %d/%d", media.fetches, media.uploads)
+		}
+	})
 	t.Run("known restricted cover falls back to text-only card", func(t *testing.T) {
 		if _, err := pool.Exec(ctx, `INSERT INTO image_scan_results(id,blob_cid,scanner_id,policy_version,corpus_version,state,completed_at)
 			VALUES($1,$2,'fixture','1','1','match',now())`, uuid.New(), blueskyTestCover); err != nil {
