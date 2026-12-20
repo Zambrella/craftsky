@@ -3,6 +3,7 @@ import {
 	device,
 	selected,
 	nonce,
+	readPending,
 	prefix,
 	encode,
 	options,
@@ -56,6 +57,22 @@ export const POST: RequestHandler = async ({ request, url, cookies }) => {
 			(kind === 'blueskyCrossPost' && account?.id !== active)
 		)
 			throw new UpstreamError(401, 'authentication_required');
+		// An interrupted redirect may already have saved the device-bound receipt.
+		// Offer an explicit retry only for this account and login, never for consent.
+		if (kind === 'login') {
+			const pending = readPending(cookies.get(prefix(url) + 'pending'));
+			if (
+				pending?.kind === 'login' &&
+				pending.active === active &&
+				pending.handle.toLowerCase() ===
+					String(value.handle).trim().replace(/^@/, '').toLowerCase()
+			) {
+				return Response.json(
+					{ error: 'confirmation_pending' },
+					{ status: 409 }
+				);
+			}
+		}
 		const list = credentials(cookies, url);
 		if (
 			!purpose &&

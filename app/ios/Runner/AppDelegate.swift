@@ -1,3 +1,4 @@
+import AuthenticationServices
 import AVFoundation
 import Flutter
 import UIKit
@@ -5,6 +6,60 @@ import StoreKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var authenticationSession: ASWebAuthenticationSession?
+  private var authenticationAnchor: AuthenticationAnchor?
+
+  private final class AuthenticationAnchor: NSObject, ASWebAuthenticationPresentationContextProviding {
+    let window: UIWindow
+    init(_ window: UIWindow) { self.window = window }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+      window
+    }
+  }
+
+  // Return nil only when the existing external browser flow should be used.
+  private func startAuthentication(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "start" else { result(FlutterMethodNotImplemented); return }
+    guard #available(iOS 17.4, *) else { result(nil); return }
+    guard authenticationSession == nil,
+          let raw = call.arguments as? String, let url = URL(string: raw),
+          url.scheme == "https", url.host != nil,
+          let window = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive })?
+            .windows.first(where: { $0.isKeyWindow }),
+          let controller = window.rootViewController as? FlutterViewController else {
+      result(false)
+      return
+    }
+    let callback = ASWebAuthenticationSession.Callback.https(
+      host: "app.craftsky.social", path: "/auth/complete")
+    let session = ASWebAuthenticationSession(url: url, callback: callback) {
+      [weak self, weak controller] location, _ in
+      DispatchQueue.main.async {
+        self?.authenticationSession = nil
+        self?.authenticationAnchor = nil
+        guard let location, callback.matchesURL(location), location.port == nil,
+              location.user == nil, location.password == nil, location.fragment == nil else { return }
+        // Route through the same Flutter handler as a resumed Universal Link.
+        controller?.engine.navigationChannel.invokeMethod(
+          "pushRouteInformation", arguments: ["location": location.absoluteString])
+      }
+    }
+    let anchor = AuthenticationAnchor(window)
+    authenticationAnchor = anchor
+    session.presentationContextProvider = anchor
+    authenticationSession = session
+    if session.start() {
+      result(true)
+    } else {
+      authenticationSession = nil
+      authenticationAnchor = nil
+      result(nil)
+    }
+  }
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -14,6 +69,13 @@ import StoreKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let authenticationChannel = FlutterMethodChannel(
+      name: "social.craftsky/authentication",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    authenticationChannel.setMethodCallHandler { [weak self] call, result in
+      self?.startAuthentication(call, result: result)
+    }
     let ownershipChannel = FlutterMethodChannel(
       name: "social.craftsky/store_ownership",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()

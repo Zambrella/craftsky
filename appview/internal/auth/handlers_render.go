@@ -320,7 +320,11 @@ h1 {
 <p class="message">{{if .BlueskyFailure}}Bluesky authorization did not finish. Open CraftSky to continue.{{else if .Failure}}Registration did not finish. Open CraftSky to continue.{{else if .VerifiedLinkURL}}Your session is ready. Open the app to continue.{{else if .DeepLinkURL}}Returning you to the app.{{else}}Authentication is complete. You can close this tab.{{end}}</p>
 {{if .VerifiedLinkURL}}<a class="cta" href="{{.VerifiedLinkURL}}"{{if .AndroidIntentURL}} data-android-intent="{{.AndroidIntentURL}}"{{end}}>Open CraftSky</a>{{end}}
 {{if .VerifiedLinkURL}}<p class="note">You can close this tab after CraftSky opens.</p>{{end}}
-{{if .AndroidIntentURL}}<details class="note">
+{{if .AndroidIntentURL}}<details class="note" id="apple-help">
+<summary>CraftSky not opening on iPhone or iPad?</summary>
+<p>Press and hold Open CraftSky and choose Open in CraftSky if offered. If that option is missing, temporarily set Safari as your default browser and start again from the app.</p>
+</details>
+<details class="note" id="android-help">
 <summary>CraftSky not opening on Android?</summary>
 <p>In Android Settings, open Apps → CraftSky → Open by default (or Set as default) and enable Open supported links.</p>
 <p>In Samsung Browser, if links keep opening in the browser, check Settings → Security and privacy → Block opening external apps. Turning this off allows links to open other apps. Then tap Open CraftSky again. If it still does not open, try signing in again with Chrome set as your default browser.</p>
@@ -332,8 +336,11 @@ h1 {
 // Prepare the link only. App launches must follow the user's tap, never a timer.
 // With JavaScript disabled or an unrecognised browser, retain the HTTPS link.
 if (/Android/i.test(navigator.userAgent)) {
+    document.getElementById("apple-help")?.setAttribute("hidden", "");
     const button = document.querySelector("[data-android-intent]");
     if (button) button.href = button.getAttribute("data-android-intent");
+} else if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+    document.getElementById("android-help")?.setAttribute("hidden", "");
 }
 {{else if .DeepLinkURL}}
 window.location.replace({{.DeepLinkURL}});

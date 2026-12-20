@@ -2,6 +2,7 @@
 // Isolated local AppView double. Test tokens never authenticate against real infrastructure.
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
+let confirmationGate;
 let control = { owners: {}, confirmFailures: 0 },
 	authEvents = [],
 	authFlows = new Map(),
@@ -427,6 +428,8 @@ function followerGrowthFixture(period = '30d') {
 	};
 }
 function reset() {
+	confirmationGate?.resolve();
+	confirmationGate = undefined;
 	control = { owners: {}, confirmFailures: 0 };
 	visualStates = new Map();
 	authEvents = [];
@@ -519,6 +522,12 @@ createServer(async (req, res) => {
 				settings.get(owners[name]).business = flags.business;
 			if (Object.hasOwn(flags, 'instagram'))
 				settings.get(owners[name]).instagram = flags.instagram;
+		}
+		if (value.pauseConfirmation === true)
+			confirmationGate ??= Promise.withResolvers();
+		if (value.pauseConfirmation === false) {
+			confirmationGate?.resolve();
+			confirmationGate = undefined;
 		}
 		control = {
 			...control,
@@ -631,6 +640,7 @@ createServer(async (req, res) => {
 		if (!flow || flow.device !== req.headers['x-craftsky-device-id'])
 			return send(400, { error: 'invalid_handoff' });
 		authEvents.push({ stage: 'confirm', name: flow.name });
+		if (confirmationGate) await confirmationGate.promise;
 		if (control.confirmFailures > 0) {
 			control.confirmFailures--;
 			return send(503, { error: 'handoff_unavailable' });

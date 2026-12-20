@@ -70,6 +70,7 @@ void main() {
 
     expect(infoPlist, isNot(contains('CFBundleURLTypes')));
     expect(entitlements, contains('com.apple.developer.associated-domains'));
+    expect(entitlements, contains('<string>webcredentials:$host</string>'));
     expect(entitlements, contains('<string>applinks:$host</string>'));
   });
 
@@ -126,6 +127,7 @@ void main() {
           (applinks['details'] as List<dynamic>).single as Map<String, dynamic>;
       final components = details['components'] as List<dynamic>;
 
+      expect(association['webcredentials'], {'apps': details['appIDs']});
       expect(details['appIDs'], ['B6YZZCUZWS.social.craftsky.app']);
       expect(
         components.cast<Map<String, dynamic>>().map(
@@ -150,6 +152,8 @@ void main() {
     ]) {
       final page = File(path).readAsStringSync();
       expect(page, contains('<meta name="referrer" content="no-referrer">'));
+      expect(page, contains('<summary>iPhone or iPad</summary>'));
+      expect(page, contains('<summary>Android</summary>'));
       expect(page, isNot(contains('<script')));
       expect(page, isNot(contains('http://')));
       expect(page, isNot(contains('https://')));

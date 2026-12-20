@@ -409,6 +409,25 @@ describe('login and durable browser confirmation', () => {
 			JSON.parse(String(fetcher.mock.calls[0][1]?.body))
 		).not.toHaveProperty('pushEnabled');
 	});
+	it('offers confirmation after an interrupted login without restarting OAuth or exposing the receipt', async () => {
+		const jar = new CookieJar().add(A).active(A.id);
+		jar.values.set('__Host-craftsky_pending', encode(pending()));
+		const retry = await call(
+			start,
+			event(jar, '/api/auth/start', 'POST', {
+				kind: 'login',
+				handle: '@Alice.example'
+			})
+		);
+		expect(retry.status).toBe(409);
+		expect(await retry.json()).toEqual({ error: 'confirmation_pending' });
+		expect(fetcher).not.toHaveBeenCalled();
+		fetcher.mockResolvedValueOnce(response(undefined, 204));
+		expect(await location(confirm, event(jar, '/auth/browser/confirm'))).toBe(
+			'/messages'
+		);
+		expect(jar.values.has('__Host-craftsky_pending')).toBe(false);
+	});
 	it('requires exact callback state and query structure before exchanging', async () => {
 		for (const query of [
 			`state=${token(8)}&code=${capabilities}`,

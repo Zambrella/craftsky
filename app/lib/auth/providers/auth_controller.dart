@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:craftsky_app/auth/data/oauth_handoff_mode.dart';
 import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/models/auth_error.dart';
 import 'package:craftsky_app/auth/models/pending_handoff.dart';
@@ -18,6 +19,8 @@ import 'package:craftsky_app/shared/device/device_id_provider.dart';
 import 'package:craftsky_app/shared/errors/app_error_mapper.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -45,11 +48,19 @@ final _log = Logger('AuthController');
 typedef AuthUrlLauncher = Future<bool> Function(Uri uri);
 
 final authUrlLauncherProvider = Provider<AuthUrlLauncher>(
-  (ref) =>
-      (uri) => url_launcher.launchUrl(
-        uri,
-        mode: url_launcher.LaunchMode.externalApplication,
-      ),
+  (ref) => (uri) async {
+    if (defaultTargetPlatform == TargetPlatform.iOS &&
+        uri.scheme == 'https' &&
+        oauthHandoffModeForCurrentBuild() == 'verified_link') {
+      const channel = MethodChannel('social.craftsky/authentication');
+      final started = await channel.invokeMethod<bool>('start', uri.toString());
+      if (started != null) return started;
+    }
+    return await url_launcher.launchUrl(
+      uri,
+      mode: url_launcher.LaunchMode.externalApplication,
+    );
+  },
 );
 
 /// Sign-in / sign-out orchestrator.
