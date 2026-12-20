@@ -47,12 +47,14 @@ import 'package:craftsky_app/profile/providers/profile_repository_provider.dart'
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/providers/preferred_project_crafts_provider.dart';
 import 'package:craftsky_app/projects/providers/project_repository_provider.dart';
+import 'package:craftsky_app/router/app_shell.dart';
 import 'package:craftsky_app/router/route_locations.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/service_status/status_destinations.dart';
 import 'package:craftsky_app/settings/pages/settings_page.dart';
 import 'package:craftsky_app/shared/api/providers/dio_provider.dart';
 import 'package:craftsky_app/shared/device/device_id_provider.dart';
+import 'package:craftsky_app/shared/link/external_link.dart';
 import 'package:craftsky_app/subscriptions/models/subscription_access.dart';
 import 'package:craftsky_app/subscriptions/providers/subscription_access_provider.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
@@ -225,6 +227,44 @@ Future<void> _pumpRouter(
 }
 
 void main() {
+  testWidgets('in-app website root selects Home without stacking a page', (
+    tester,
+  ) async {
+    final container = ProviderContainer.test(
+      retry: (_, _) => null,
+      overrides: [
+        testGuestBrowsingOverride,
+        authSessionProvider.overrideWith(SignedOutAuthSession.new),
+      ],
+    );
+    await _pumpRouter(
+      tester,
+      container,
+      initialLocation: RouteLocations.search,
+    );
+    final router = container.read(goRouterProvider);
+    for (final open in [
+      confirmAndLaunchExternalLink,
+      confirmAndLaunchExternalAction,
+    ]) {
+      unawaited(
+        open(
+          tester.element(find.byType(AppShell)),
+          uri: Uri.parse('https://app.craftsky.social/'),
+          launchUrl: (_) async => false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(HomePage), findsOneWidget);
+      final homeNavigator = Navigator.of(tester.element(find.byType(HomePage)));
+      expect(homeNavigator.widget.pages, hasLength(1));
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        RouteLocations.feed,
+      );
+    }
+  });
+
   testWidgets('the website root opens the feed for a guest', (tester) async {
     final container = ProviderContainer.test(
       retry: (_, _) => null,
