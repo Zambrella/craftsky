@@ -263,6 +263,18 @@ void main() {
         RouteLocations.feed,
       );
     }
+
+    await confirmAndLaunchExternalLink(
+      tester.element(find.byType(AppShell)),
+      uri: Uri.parse(
+        'https://app.craftsky.social/feed?craft=knitting&source=extended-network',
+      ),
+      launchUrl: (_) async => false,
+    );
+    await tester.pumpAndSettle();
+    final home = tester.widget<HomePage>(find.byType(HomePage));
+    expect(home.craft, 'knitting');
+    expect(home.source, 'extended-network');
   });
 
   testWidgets('the website root opens the feed for a guest', (tester) async {

@@ -1,5 +1,6 @@
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/router/route_locations.dart';
+import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
 import 'package:craftsky_app/theme/craftsky_dialog.dart';
@@ -138,7 +139,10 @@ Future<void> confirmAndLaunchExternalLink(
       if (uri.path.isEmpty ||
           uri.path == '/' ||
           uri.path == RouteLocations.home) {
-        context.go(location);
+        FeedRoute(
+          craft: uri.queryParameters['craft'],
+          source: uri.queryParameters['source'],
+        ).go(context);
       } else {
         await context.push<void>(location);
       }
