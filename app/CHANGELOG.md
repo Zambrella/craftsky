@@ -1,5 +1,12 @@
 # App Changelog
 
+## 1.20.2+33 - 2026-12-21
+
+- fix(auth): use iOS web authentication sessions and recover interrupted browser sign-ins
+- fix(app): route CraftSky root links to Home
+- fix(app): use the typed feed route for in-app Home links
+- fix(android): resume video replay and seeking after completion
+
 ## 1.20.1+32 - 2026-12-20
 
 - fix(web): stage verified Worker builds for Wrangler preview uploads
