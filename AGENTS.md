@@ -115,6 +115,7 @@ Project-scoped skills are stored in `.agents/skills/`:
 
 | Skill | When to use |
 |---|---|
+| [`adversarial-reviewer`](.agents/skills/adversarial-reviewer/SKILL.md) | Independent, read-only adversarial review of a CraftSky PR, diff or file before merge. |
 | [`atproto-lexicon`](.agents/skills/atproto-lexicon/SKILL.md) | Before designing, writing, reviewing, or changing anything under `lexicon/`. Distils the three canonical atproto lexicon docs (guide, style guide, spec) into NSID conventions, the type system, string constraints, evolution rules, and a checklist. |
 
 
