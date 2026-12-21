@@ -1,5 +1,10 @@
 # Web Client Changelog
 
+## 1.20.1 - 2026-12-21
+
+- fix(web): stage verified Worker builds for Wrangler preview uploads
+- fix(auth): use iOS web authentication sessions and recover interrupted browser sign-ins
+
 ## 1.20.0 - 2026-12-19
 
 - fix(web): use Worker-compatible redirect handling for service status
