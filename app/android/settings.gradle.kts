@@ -25,3 +25,6 @@ plugins {
 }
 
 include(":app")
+
+// Flutter has registered its native plugin projects by this point.
+apply(from = "gradle/video-replay/patch.settings.gradle.kts")
