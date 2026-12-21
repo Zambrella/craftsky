@@ -209,6 +209,13 @@ jobs:
         working-directory: app
         run: dart analyze --fatal-infos
 
+      - name: Test Android video replay patch
+        working-directory: app
+        run: |
+          flutter build apk --debug --config-only --no-pub
+          cd android
+          ./gradlew :video_player_android:testDebugUnitTest --tests '*ReplaySeekTest'
+
       - name: Set up Rive native test runtime
         working-directory: app
         # A cached package marker skips copying libraries into this checkout.

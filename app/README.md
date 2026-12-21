@@ -169,6 +169,29 @@ close that listener when testing disposal or navigation away.
 
 Use [native integration tests](integration_test/README.md) for applicable device journeys. UI contributions should include screenshots or recordings and state which platforms were inspected. Production signing and symbol upload credentials are only needed for the maintainer release workflow, not debug development or unit/widget tests.
 
+### Android video replay
+
+The [Gradle patch](android/gradle/video-replay/patch.settings.gradle.kts)
+works around [Flutter #170737](https://github.com/flutter/flutter/issues/170737).
+It applies to a generated copy of `video_player_android` 2.13.0 under
+`android/.gradle/craftsky/`. No pub override or manual setup is needed.
+After playback ends, seeking backwards stops and prepares the same ExoPlayer
+at the requested position. This may fetch media again.
+
+Run the native regression tests from `app/` after resolving dependencies:
+
+```sh
+fvm flutter build apk --debug --config-only --no-pub
+cd android
+./gradlew :video_player_android:testDebugUnitTest --tests '*ReplaySeekTest'
+```
+
+When updating the plugin, test the unpatched version on a Pixel 9a with the
+same HLS clip. Check replay after completion, dragging back after completion
+then pressing play, and dragging during playback. Verify playback advances
+without the five-second fallback. If upstream fixes both end-of-video cases,
+remove the settings hook, patch directory and dedicated CI step together.
+
 ## Deep links
 
 OAuth completion uses verified HTTPS links on `app.craftsky.social`; the app no

@@ -7,6 +7,7 @@ import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -38,8 +39,11 @@ final class VideoPlayerAdapter
   bool _isFullscreen = false;
   bool _wasPlaying = false;
   bool _reportedError = false;
+  static final _log = Logger('NativeVideo');
   bool _replaying = false;
-  Timer? _replayTimeout;
+  int _seekGeneration = 0;
+  Duration? _pendingSeek;
+  Timer? _seekTimeout;
 
   @override
   Stream<Object> get playbackErrors => _errors.stream;
@@ -54,7 +58,14 @@ final class VideoPlayerAdapter
   bool get isFullscreen => _isFullscreen;
 
   @override
-  Future<void> open(Uri playlist, {required bool play}) async {
+  Future<void> open(Uri playlist, {required bool play}) =>
+      _open(playlist, play: play);
+
+  Future<void> _open(
+    Uri playlist, {
+    required bool play,
+    Duration? resumeAt,
+  }) async {
     if (_disposed) return;
     _playlist = playlist;
     final player = switch (playlist.scheme) {
@@ -76,20 +87,37 @@ final class VideoPlayerAdapter
       await player.setClosedCaptionFile(Future.syncValue(captions));
       if (_disposed) return;
     }
+    if (resumeAt != null && resumeAt > Duration.zero) {
+      await player.seekFromControls(resumeAt);
+      if (_disposed) return;
+    }
     _surface.value = player;
     _ready.add(true);
     if (!play) return;
     // The ready event replaces the poster with the texture on the next frame.
     await WidgetsBinding.instance.endOfFrame;
     if (!_disposed && !_paused && !player.value.hasError) {
+      if (resumeAt != null) {
+        _watchSeek(player, resumeAt, recovering: true);
+      }
       await player.play();
     }
   }
 
   void _onValueChanged() {
     final value = _player!.value;
-    if (value.position > Duration.zero || value.hasError || value.isCompleted) {
-      _replayTimeout?.cancel();
+    final target = _pendingSeek;
+    if (value.hasError ||
+        value.isCompleted ||
+        (target != null && value.position > target)) {
+      if (target != null && (_seekTimeout?.isActive ?? false)) {
+        _log.fine(
+          'Video seek finished. Advanced=${value.position > target}, '
+          'completed=${value.isCompleted}, error=${value.hasError}',
+        );
+      }
+      _pendingSeek = null;
+      _seekTimeout?.cancel();
     }
     if (value.isPlaying != _wasPlaying) {
       _wasPlaying = value.isPlaying;
@@ -103,37 +131,18 @@ final class VideoPlayerAdapter
 
   @override
   Future<void> pause() async {
-    _replayTimeout?.cancel();
+    _seekTimeout?.cancel();
     _paused = true;
     if (_initialized) await _player?.pause();
   }
 
   Future<void> _togglePlayback(_PlaybackController player) async {
     if (_disposed || _replaying || player != _player) return;
-    _replayTimeout?.cancel();
     if (player.value.isCompleted) {
       _paused = false;
       _replaying = true;
       try {
-        await player.lastPause;
-        if (_disposed || _paused) return;
-        await player.seekFromControls(Duration.zero);
-        if (_disposed || _paused) return;
-        if (defaultTargetPlatform == TargetPlatform.android) {
-          // play() acknowledges the command before the first position poll.
-          // Reopen only if the native clock never moves off zero.
-          _replayTimeout?.cancel();
-          _replayTimeout = Timer(const Duration(seconds: 5), () {
-            if (!_disposed &&
-                !_paused &&
-                _player == player &&
-                !player.value.hasError &&
-                player.value.position == Duration.zero) {
-              unawaited(_recoverReplay(player));
-            }
-          });
-        }
-        await player.play();
+        await _seek(player, Duration.zero, replay: true);
       } finally {
         _replaying = false;
       }
@@ -141,18 +150,93 @@ final class VideoPlayerAdapter
       await pause();
     } else {
       _paused = false;
+      if (_pendingSeek case final target?) _watchSeek(player, target);
       await player.play();
     }
   }
 
-  Future<void> _recoverReplay(_PlaybackController player) async {
+  Future<void> _seek(
+    _PlaybackController player,
+    Duration target, {
+    bool replay = false,
+  }) async {
+    if (_disposed || player != _player) return;
+    final generation = ++_seekGeneration;
+    _seekTimeout?.cancel();
+    _pendingSeek = null;
+    final resume = replay || player.value.isPlaying;
+    final completed = player.value.isCompleted;
+    // Completion pauses asynchronously. A manual scrub can arrive here too.
+    if (completed) await player.lastPause;
+    if (_disposed || generation != _seekGeneration || player != _player) return;
+    _log.fine(
+      'Video seek requested. Replay=$replay, completed=$completed, '
+      'resume=$resume',
+    );
+    await player.seekFromControls(target);
+    if (_disposed ||
+        generation != _seekGeneration ||
+        player != _player ||
+        player.value.hasError ||
+        player.value.isCompleted) {
+      return;
+    }
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      _pendingSeek = target;
+      if (resume && !_paused) _watchSeek(player, target);
+    }
+    if (replay && !_paused) await player.play();
+  }
+
+  void _watchSeek(
+    _PlaybackController player,
+    Duration target, {
+    bool recovering = false,
+  }) {
+    _seekTimeout?.cancel();
+    _pendingSeek = target;
+    final pause = player.lastPause;
+    final polls = player.positionSamples;
+    // seekTo echoes the requested position. Only forward progress proves
+    // playback resumed, even if play() succeeded and isPlaying is true.
+    _seekTimeout = Timer(const Duration(seconds: 5), () {
+      final value = player.value;
+      if (_disposed ||
+          _paused ||
+          player != _player ||
+          player.lastPause != pause ||
+          value.hasError ||
+          value.isCompleted ||
+          value.position > target) {
+        return;
+      }
+      _log.warning(
+        'Video seek stalled. Start=${target == Duration.zero}, '
+        'playing=${value.isPlaying}, buffering=${value.isBuffering}, '
+        'sampled=${player.positionSamples != polls}, '
+        'recovering=$recovering',
+      );
+      _pendingSeek = null;
+      if (recovering) {
+        // Never loop on a source that cannot be resumed.
+        _reportedError = true;
+        _errors.add(
+          DiagnosticStateError('Video playback stalled after recovery'),
+        );
+        return;
+      }
+      unawaited(_recoverSeek(player, target));
+    });
+  }
+
+  Future<void> _recoverSeek(_PlaybackController player, Duration target) async {
     _surface.value = null;
     _initialized = false;
     _player = null;
     player.removeListener(_onValueChanged);
     try {
       await player.dispose();
-      if (!_disposed) await open(_playlist, play: true);
+      if (!_disposed) await _open(_playlist, play: true, resumeAt: target);
     } on Object catch (error, stack) {
       if (!_disposed && !_reportedError) {
         _reportedError = true;
@@ -208,7 +292,7 @@ final class VideoPlayerAdapter
   @override
   Future<void> dispose() async {
     _disposed = true;
-    _replayTimeout?.cancel();
+    _seekTimeout?.cancel();
     _surface.dispose();
     final player = _player;
     player?.removeListener(_onValueChanged);
@@ -281,9 +365,9 @@ final class VideoPlayerAdapter
             fullscreen: fullscreen,
             onPlayPause: () => unawaited(_togglePlayback(player)),
             onSeek: (position) {
-              _replayTimeout?.cancel();
               unawaited(
-                player.seekFromControls(
+                _seek(
+                  player,
                   Duration(
                     milliseconds: math.min(
                       position.round(),
@@ -379,12 +463,19 @@ final class _ReplayFailure implements DiagnosticFailureCause {
 }
 
 final class _PlaybackController extends VideoPlayerController {
-  new networkUrl(super.url) : super.networkUrl();
+  // Keep recent HLS samples available for short replays and backward seeks.
+  new networkUrl(super.url)
+    : super.networkUrl(
+        videoPlayerOptions: defaultTargetPlatform == TargetPlatform.android
+            ? VideoPlayerOptions(backBufferDurationMs: 15000)
+            : null,
+      );
   new contentUri(super.contentUri) : super.contentUri();
   new file(super.file) : super.file();
 
   Future<void>? lastPause;
   int _positionGeneration = 0;
+  int positionSamples = 0;
   bool _disposed = false;
 
   @override
@@ -396,6 +487,7 @@ final class _PlaybackController extends VideoPlayerController {
     if (generation != _positionGeneration || sampledPosition == null) {
       return null;
     }
+    positionSamples++;
     // Let the native completion event stop playback before exposing Replay.
     // A position poll can reach the end before Android delivers that event.
     if (!value.isCompleted &&

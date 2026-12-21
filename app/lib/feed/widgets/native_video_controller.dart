@@ -146,7 +146,7 @@ TextStyle nativeVideoTimestampStyle(TextStyle? base) =>
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
-class NativeVideoControlLayout extends StatelessWidget {
+class NativeVideoControlLayout extends StatefulWidget {
   const new({
     required this.playing,
     required this.completed,
@@ -173,13 +173,27 @@ class NativeVideoControlLayout extends StatelessWidget {
   final VoidCallback onFullscreen;
 
   @override
+  State<NativeVideoControlLayout> createState() =>
+      _NativeVideoControlLayoutState();
+}
+
+class _NativeVideoControlLayoutState extends State<NativeVideoControlLayout> {
+  double? _preview;
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final max = duration.inMilliseconds.toDouble().clamp(1.0, double.infinity);
-    final value = position.inMilliseconds.toDouble().clamp(0.0, max);
-    final playTooltip = completed
+    final max = widget.duration.inMilliseconds.toDouble().clamp(
+      1.0,
+      double.infinity,
+    );
+    final value = (_preview ?? widget.position.inMilliseconds.toDouble()).clamp(
+      0.0,
+      max,
+    );
+    final playTooltip = widget.completed
         ? l10n.nativeVideoReplay
-        : playing
+        : widget.playing
         ? l10n.nativeVideoPause
         : l10n.nativeVideoPlay;
     final controlBar = DecoratedBox(
@@ -195,17 +209,17 @@ class NativeVideoControlLayout extends StatelessWidget {
           IconButton(
             tooltip: playTooltip,
             color: Colors.white,
-            onPressed: onPlayPause,
+            onPressed: widget.onPlayPause,
             icon: Icon(
-              completed
+              widget.completed
                   ? Icons.replay
-                  : playing
+                  : widget.playing
                   ? Icons.pause
                   : Icons.play_arrow,
             ),
           ),
           Text(
-            '${_formatVideoTime(position)} / ${_formatVideoTime(duration)}',
+            '${_formatVideoTime(Duration(milliseconds: value.round()))} / ${_formatVideoTime(widget.duration)}',
             style: nativeVideoTimestampStyle(
               Theme.of(
                 context,
@@ -213,21 +227,33 @@ class NativeVideoControlLayout extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Slider(value: value, max: max, onChanged: onSeek),
+            child: Slider(
+              value: value,
+              max: max,
+              onChanged: (next) => setState(() => _preview = next),
+              onChangeEnd: (next) {
+                setState(() => _preview = null);
+                widget.onSeek(next);
+              },
+            ),
           ),
           IconButton(
-            tooltip: muted ? l10n.nativeVideoUnmute : l10n.nativeVideoMute,
+            tooltip: widget.muted
+                ? l10n.nativeVideoUnmute
+                : l10n.nativeVideoMute,
             color: Colors.white,
-            onPressed: onMute,
-            icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
+            onPressed: widget.onMute,
+            icon: Icon(widget.muted ? Icons.volume_off : Icons.volume_up),
           ),
           IconButton(
-            tooltip: fullscreen
+            tooltip: widget.fullscreen
                 ? l10n.nativeVideoExitFullscreen
                 : l10n.nativeVideoEnterFullscreen,
             color: Colors.white,
-            onPressed: onFullscreen,
-            icon: Icon(fullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+            onPressed: widget.onFullscreen,
+            icon: Icon(
+              widget.fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+            ),
           ),
         ],
       ),
@@ -235,18 +261,18 @@ class NativeVideoControlLayout extends StatelessWidget {
     return Material(
       type: MaterialType.transparency,
       child: NativeVideoControlsVisibility(
-        completed: completed,
+        completed: widget.completed,
         controls: Stack(
           fit: StackFit.expand,
           children: [
             Center(
               child: IconButton.filledTonal(
                 tooltip: playTooltip,
-                onPressed: onPlayPause,
+                onPressed: widget.onPlayPause,
                 icon: Icon(
-                  completed
+                  widget.completed
                       ? Icons.replay
-                      : playing
+                      : widget.playing
                       ? Icons.pause
                       : Icons.play_arrow,
                 ),
@@ -256,7 +282,7 @@ class NativeVideoControlLayout extends StatelessWidget {
               start: 0,
               end: 0,
               bottom: 0,
-              child: fullscreen
+              child: widget.fullscreen
                   ? SafeArea(top: false, child: controlBar)
                   : controlBar,
             ),
