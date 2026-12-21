@@ -1,5 +1,11 @@
 # AppView Changelog
 
+## 1.11.1 - 2026-12-21
+
+- fix(web): stage verified Worker builds for Wrangler preview uploads
+- fix(appview): resize oversized project covers for Bluesky link cards
+- fix(auth): use iOS web authentication sessions and recover interrupted browser sign-ins
+
 ## 1.11.0 - 2026-12-19
 
 - feat(search): add advanced search filters
