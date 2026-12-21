@@ -35,25 +35,31 @@ import StoreKit
     }
     let callback = ASWebAuthenticationSession.Callback.https(
       host: "app.craftsky.social", path: "/auth/complete")
+    let anchor = AuthenticationAnchor(window)
     let session = ASWebAuthenticationSession(url: url, callback: callback) {
-      [weak self, weak controller] location, _ in
+      [weak self, weak controller, weak anchor] location, error in
       DispatchQueue.main.async {
+        // A failed start already returned the browser fallback. Ignore stale completions.
+        guard let anchor, self?.authenticationAnchor === anchor else { return }
         self?.authenticationSession = nil
         self?.authenticationAnchor = nil
-        guard let location, callback.matchesURL(location), location.port == nil,
-              location.user == nil, location.password == nil, location.fragment == nil else { return }
+        guard error == nil, let controller, let location,
+              callback.matchesURL(location), location.port == nil,
+              location.user == nil, location.password == nil, location.fragment == nil else {
+          result(false)
+          return
+        }
+        result(true)
         // Route through the same Flutter handler as a resumed Universal Link.
-        controller?.engine.navigationChannel.invokeMethod(
+        controller.engine.navigationChannel.invokeMethod(
           "pushRouteInformation", arguments: ["location": location.absoluteString])
       }
     }
-    let anchor = AuthenticationAnchor(window)
     authenticationAnchor = anchor
     session.presentationContextProvider = anchor
     authenticationSession = session
-    if session.start() {
-      result(true)
-    } else {
+    // Safari can reject the domain association after start() succeeds.
+    if !session.start() {
       authenticationSession = nil
       authenticationAnchor = nil
       result(nil)
