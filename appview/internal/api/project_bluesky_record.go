@@ -11,6 +11,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/rivo/uniseg"
 
+	"social.craftsky/appview/internal/imagesafety"
 	"social.craftsky/appview/internal/pdscommands"
 	"social.craftsky/appview/internal/postrecord"
 	"social.craftsky/appview/internal/postutil"
@@ -95,11 +96,13 @@ func validBlueskyFacets(share BlueskyCrossPostIntent) bool {
 }
 
 type acceptedBlueskyProject struct {
-	URI         string
-	Title       string
-	Description string
-	Cover       map[string]any
-	CoverCID    string
+	URI          string
+	Title        string
+	Description  string
+	Cover        map[string]any
+	CoverCID     string
+	ThumbnailCID string
+	Source       *imagesafety.BlobSource
 }
 
 func blueskyProjectCard(owner syntax.DID, accepted pdscommands.AuthoritativeRecord) (acceptedBlueskyProject, error) {
@@ -127,10 +130,19 @@ func blueskyProjectCard(owner syntax.DID, accepted pdscommands.AuthoritativeReco
 	if len(source.Images) > 0 {
 		cover := source.Images[0].Image
 		fields := map[string]string{}
-		validateExternalEmbed(fields, ExternalEmbedRequest{URI: card.URI, Title: card.Title, Description: card.Description, Thumb: cover})
+		validateExternalEmbedWithLimit(fields, ExternalEmbedRequest{URI: card.URI, Title: card.Title, Description: card.Description, Thumb: cover}, DefaultMaxImageUploadBytes)
 		if len(fields) == 0 && cover != nil {
-			card.Cover = cover
 			card.CoverCID = cover["ref"].(map[string]any)["$link"].(string)
+			size, _ := positiveIntegerValue(cover["size"])
+			if size <= maxExternalThumbBytes {
+				card.Cover = cover
+			} else {
+				card.Source = &imagesafety.BlobSource{
+					DID: owner, URI: accepted.URI, SourceCID: accepted.CID,
+					BlobCID: syntax.CID(card.CoverCID), DeclaredSize: int64(size),
+					DeclaredMIME: cover["mimeType"].(string),
+				}
+			}
 		}
 	}
 	return card, nil

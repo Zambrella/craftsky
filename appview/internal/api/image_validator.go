@@ -160,6 +160,11 @@ func (validator *boundedImageValidator) Validate(
 	declaredMIME string,
 	payload []byte,
 ) (validated ValidatedScheduledImage, err error) {
+	return validator.validateAndProcess(ctx, declaredMIME, payload, nil)
+}
+
+// Keep the decode permit until the caller has finished using the pixels.
+func (validator *boundedImageValidator) validateAndProcess(ctx context.Context, declaredMIME string, payload []byte, process func(image.Image) error) (validated ValidatedScheduledImage, err error) {
 	started := validator.now()
 	if err := ctx.Err(); err != nil {
 		validator.observeCompletion("cancelled", "unknown", started)
@@ -180,7 +185,7 @@ func (validator *boundedImageValidator) Validate(
 		validator.release()
 		validator.observeCompletion(result, format, started)
 	}()
-	return validator.validateWithDecoder(declaredMIME, payload)
+	return validator.validateWithDecoder(declaredMIME, payload, process)
 }
 
 func (validator *boundedImageValidator) observeCompletion(
@@ -235,6 +240,7 @@ func safeImageFormat(format string) string {
 func (validator *boundedImageValidator) validateWithDecoder(
 	declaredMIME string,
 	payload []byte,
+	process func(image.Image) error,
 ) (validated ValidatedScheduledImage, err error) {
 	defer func() {
 		if recover() != nil {
@@ -260,6 +266,11 @@ func (validator *boundedImageValidator) validateWithDecoder(
 	if decodedWidth != config.Width || decodedHeight != config.Height ||
 		!imageGeometryAllowed(decodedWidth, decodedHeight, validator.limits) {
 		return ValidatedScheduledImage{}, ErrScheduledImageInvalid
+	}
+	if process != nil {
+		if err := process(decoded); err != nil {
+			return ValidatedScheduledImage{}, err
+		}
 	}
 	return ValidatedScheduledImage{
 		Format: format,

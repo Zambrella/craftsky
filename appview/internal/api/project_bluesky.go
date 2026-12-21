@@ -20,6 +20,7 @@ import (
 
 	"social.craftsky/appview/internal/auth"
 	"social.craftsky/appview/internal/blueskycrosspostdb"
+	"social.craftsky/appview/internal/imagesafety"
 	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/pdscommands"
@@ -69,11 +70,13 @@ type ProjectBlueskyService struct {
 	owners    *ownerlifecycle.Store
 	sessions  blueskyCapabilitySession
 	newClient func(*oauth.ClientSession) (*atclient.APIClient, error)
+	covers    imagesafety.BlobFetcher
+	blobs     BlobEffectFactory
 	timeout   time.Duration
 }
 
-func NewProjectBlueskyService(pool *pgxpool.Pool, owners *ownerlifecycle.Store, sessions *auth.OAuthSessionCoordinator, client *http.Client, timeout time.Duration) *ProjectBlueskyService {
-	return &ProjectBlueskyService{receipts: blueskycrosspostdb.New(pool), owners: owners, sessions: sessions, timeout: timeout,
+func NewProjectBlueskyService(pool *pgxpool.Pool, owners *ownerlifecycle.Store, sessions *auth.OAuthSessionCoordinator, client *http.Client, timeout time.Duration, covers imagesafety.BlobFetcher, blobs BlobEffectFactory) *ProjectBlueskyService {
+	return &ProjectBlueskyService{receipts: blueskycrosspostdb.New(pool), owners: owners, sessions: sessions, timeout: timeout, covers: covers, blobs: blobs,
 		newClient: func(session *oauth.ClientSession) (*atclient.APIClient, error) {
 			return auth.CapabilityAPIClient(session, client)
 		},
@@ -177,6 +180,9 @@ func (service *ProjectBlueskyService) dispatch(ctx context.Context, attempt Blue
 		return BlueskyCrossPostResult{Status: blueskyFailed}
 	}
 	owner := ownerlifecycle.ExpectedOwner{Owner: attempt.Owner, Generation: attempt.OwnerGeneration}
+	if card.Source != nil {
+		service.prepareThumbnail(ctx, attempt, owner, &card)
+	}
 	var invoked, sent, accepted bool
 	var dispatchErr error
 	err = service.sessions.WithCapabilityEffect(ctx, []ownerlifecycle.ExpectedOwner{owner}, attempt.Owner, attempt.SessionID,
@@ -247,6 +253,23 @@ func (transport blueskyRoundTripper) RoundTrip(request *http.Request) (*http.Res
 	return transport(request)
 }
 
+func (service *ProjectBlueskyService) coverPolicy(ctx context.Context, attempt BlueskyCrossPostAttempt, card acceptedBlueskyProject) (bool, error) {
+	var allowed, coverRestricted bool
+	err := service.owners.WithEffectTransaction(ctx, func(tx pgx.Tx) error {
+		// Guest opt-out controls access to the CraftSky link. The author's
+		// explicit Bluesky share can point to a project that requires sign-in.
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM (SELECT $1::text AS did,$2::text AS uri) p
+				WHERE EXISTS (SELECT 1 FROM craftsky_profiles cp WHERE cp.did=p.did `+publicOwnerBasePredicate+`)
+				`+postOwnerModerationPredicate+postUnwarnedPredicate+`),
+				EXISTS (SELECT 1 FROM image_scan_results WHERE blob_cid IN ($3,$4) AND state='match')`,
+			attempt.Owner, attempt.Reservation.Accepted.URI, card.CoverCID, card.ThumbnailCID).Scan(&allowed, &coverRestricted)
+	})
+	if err == nil && !allowed {
+		err = errBlueskyProjectRestricted
+	}
+	return coverRestricted, err
+}
+
 // Run the policy at the resource request boundary, including any request made
 // after a pre-write authentication challenge. The transaction closes before
 // the HTTP transport sends the record.
@@ -255,19 +278,7 @@ func (service *ProjectBlueskyService) policyTransport(base http.RoundTripper, at
 		base = http.DefaultTransport
 	}
 	return blueskyRoundTripper(func(request *http.Request) (*http.Response, error) {
-		var allowed, coverRestricted bool
-		err := service.owners.WithEffectTransaction(request.Context(), func(tx pgx.Tx) error {
-			// Guest opt-out controls access to the CraftSky link. The author's
-			// explicit Bluesky share can point to a project that requires sign-in.
-			return tx.QueryRow(request.Context(), `SELECT EXISTS (SELECT 1 FROM (SELECT $1::text AS did,$2::text AS uri) p
-				WHERE EXISTS (SELECT 1 FROM craftsky_profiles cp WHERE cp.did=p.did `+publicOwnerBasePredicate+`)
-				`+postOwnerModerationPredicate+postUnwarnedPredicate+`),
-				$3::text <> '' AND EXISTS (SELECT 1 FROM image_scan_results WHERE blob_cid=$3 AND state='match')`,
-				attempt.Owner, attempt.Reservation.Accepted.URI, card.CoverCID).Scan(&allowed, &coverRestricted)
-		})
-		if err == nil && !allowed {
-			err = errBlueskyProjectRestricted
-		}
+		coverRestricted, err := service.coverPolicy(request.Context(), attempt, card)
 		if err != nil {
 			_ = request.Body.Close()
 			return nil, err
