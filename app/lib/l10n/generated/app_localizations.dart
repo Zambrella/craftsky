@@ -997,10 +997,10 @@ abstract class AppLocalizations {
   /// **'Couldn\'t reach the server. Please try again.'**
   String get signInServerUnavailableError;
 
-  /// Snackbar error when OAuth sign-in cannot open the system browser.
+  /// Shown when the browser cannot open or the sign-in session ends without a callback.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t open the browser. Check that you have one installed.'**
+  /// **'Sign-in didn’t finish. Please try again.'**
   String get signInBrowserLaunchError;
 
   /// Fallback snackbar error for sign-in failures.

@@ -555,7 +555,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signInBrowserLaunchError =>
-      'Couldn\'t open the browser. Check that you have one installed.';
+      'Sign-in didn’t finish. Please try again.';
 
   @override
   String get signInGenericError => 'Something went wrong. Please try again.';
