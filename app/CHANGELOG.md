@@ -1,5 +1,37 @@
 # App Changelog
 
+## 1.20.2+33 - 2026-12-21
+
+- fix(auth): use iOS web authentication sessions and recover interrupted browser sign-ins
+- fix(app): route CraftSky root links to Home
+- fix(app): use the typed feed route for in-app Home links
+- fix(android): resume video replay and seeking after completion
+
+## 1.20.1+32 - 2026-12-20
+
+- fix(web): stage verified Worker builds for Wrangler preview uploads
+- fix(app): open external website root links on Home during startup and resume
+- fix(android): recover stalled video replay without rebuilding on every replay
+
+## 1.20.0+31 - 2026-12-19
+
+- feat(search): add advanced search filters
+- feat(search): preserve keyword phrases and improve relevance
+- feat(search): use independent keyword matching
+- fix(composer): explain image upload timeouts
+- test(flutter): account for composer craft selection and advanced search results
+- Fix project pattern link validation on web and mobile
+- chore(flutter): upgrade to the stable channel
+- chore(app): upgrade Flutter stable dependencies
+- test(flutter): verify video alt limits independently of Bluesky schema
+- fix(search): restore post actions and remove deleted results
+- feat(profile): add independent Bluesky profile sync options
+- fix(auth): keep sign-in buttons visible with keyboard open
+- feat(profile): add Bluesky profile sync options
+- fix(languages): default untagged posts to English
+- fix(posts): route back navigation to the feed
+- fix: preserve profile sync and search history compatibility for older clients
+
 ## 1.19.0+30 - 2026-12-16
 
 - feat: add private in-app feedback and standalone child safety reporting

@@ -9,6 +9,8 @@ test.beforeEach(async ({ context }) => {
 });
 
 async function expectAppLinksAboveFold(page) {
+  // A font swap can rewrap the hero text between link measurements.
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const appLinks = page.getByRole('navigation', { name: 'Get CraftSky' });
   const destinations = {
     'Explore CraftSky': 'https://app.craftsky.social/',

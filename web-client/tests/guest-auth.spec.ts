@@ -132,3 +132,32 @@ for (const destination of [
 		await expect.poll(() => returned).toBe(destination);
 	});
 }
+
+test('sign-in stays locked during navigation and unlocks on history restoration', async ({
+	page
+}) => {
+	let starts = 0;
+	await page.route('**/api/auth/start', (route) => {
+		starts++;
+		// Same-document navigation keeps the outgoing form available to inspect.
+		return route.fulfill({ json: { authUrl: '#provider-test' } });
+	});
+	await page.goto('/sign-in');
+	const form = page.getByRole('dialog').locator('form');
+	await form.getByRole('combobox').fill('alice.test');
+	await form.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await expect(page).toHaveURL(/#provider-test$/);
+	await expect(
+		form.getByRole('button', { name: 'Redirecting…' })
+	).toBeDisabled();
+	await form.evaluate((node) => (node as HTMLFormElement).requestSubmit());
+	await page.evaluate(() =>
+		window.dispatchEvent(
+			new PageTransitionEvent('pageshow', { persisted: true })
+		)
+	);
+	await expect(
+		form.getByRole('button', { name: 'Sign in', exact: true })
+	).toBeEnabled();
+	expect(starts).toBe(1);
+});

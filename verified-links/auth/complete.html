@@ -18,6 +18,9 @@
         place-items: center;
       }
 
+      details { margin: 1rem 0; }
+      summary { cursor: pointer; font-weight: 600; padding: 0.75rem; }
+
       main {
         max-width: 34rem;
         padding: 2rem;
@@ -28,10 +31,16 @@
   <body>
     <main>
       <h1>Return to CraftSky</h1>
-      <p>Your browser could not open CraftSky. Return to the app and try signing in again.</p>
-      <p>On Android, open Settings → Apps → CraftSky → Open by default (or Set as default) and enable Open supported links.</p>
-      <p>In Samsung Browser, if links keep opening in the browser, check Settings → Security and privacy → Block opening external apps. Turning this off allows links to open other apps. If it still does not open, try again with Chrome set as your default browser.</p>
-      <p>You can close this page.</p>
+      <p>Your browser kept the sign-in link open instead of opening CraftSky.</p>
+      <details>
+        <summary>iPhone or iPad</summary>
+        <p>Go back one page, press and hold Open CraftSky, then choose Open in CraftSky if offered. If that option is missing, temporarily set Safari as your default browser and start again from the app.</p>
+      </details>
+      <details>
+        <summary>Android</summary>
+        <p>On Android, open Settings → Apps → CraftSky → Open by default (or Set as default) and enable Open supported links.</p>
+        <p>In Samsung Browser, if links keep opening in the browser, check Settings → Security and privacy → Block opening external apps. Turning this off allows links to open other apps. If it still does not open, try again with Chrome set as your default browser.</p>
+      </details>
     </main>
   </body>
 </html>

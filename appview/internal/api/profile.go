@@ -500,9 +500,6 @@ func PutMeProfileHandler(
 								return nil, err
 							}
 						}
-						if _, chosen := craftsky["syncBluesky"]; chosen && reqBody.SyncBluesky == nil {
-							return nil, pdscommands.ErrRepositoryConflict
-						}
 						return json.Marshal(mergeCraftskyRecord(craftsky, reqBody))
 					}},
 				},
@@ -521,12 +518,12 @@ func PutMeProfileHandler(
 						return pdscommands.TerminalResult{}, err
 					}
 					saved := syntheticRow(did.String(), bsky, reqBody.Crafts)
-					if reqBody.SyncBluesky != nil {
-						var local map[string]any
-						if err := recordjson.Unmarshal(records[1].Record, &local); err != nil {
-							return pdscommands.TerminalResult{}, err
-						}
-						if !*reqBody.SyncBluesky {
+					var local map[string]any
+					if err := recordjson.Unmarshal(records[1].Record, &local); err != nil {
+						return pdscommands.TerminalResult{}, err
+					}
+					if syncBluesky, chosen := local["syncBluesky"].(bool); chosen {
+						if !syncBluesky {
 							saved = syntheticRow(did.String(), local, reqBody.Crafts)
 							saved.Links, saved.EditableLinks, err = inlineProfileLinks(did, records[1].CID, records[1].Record, true, false)
 							if err != nil {
@@ -540,7 +537,7 @@ func PutMeProfileHandler(
 								}
 							}
 						}
-						saved.SyncBluesky = reqBody.SyncBluesky
+						saved.SyncBluesky = &syncBluesky
 						saved.BlueskyCID = records[0].CID.String()
 					} else if reqBody.Links != nil {
 						saved.EditableLinks, err = acceptedLinkViews(records[2 : 2+len(*reqBody.Links)])
@@ -576,24 +573,43 @@ func PutMeProfileHandler(
 				commandRequest.BuildRecords = func(current []pdscommands.AuthoritativeRecord) ([]json.RawMessage, error) {
 					return buildSeparateProfile(current, reqBody)
 				}
-			} else if reqBody.Links != nil {
-				for _, link := range *reqBody.Links {
-					commandRequest.Records = append(commandRequest.Records, pdscommands.CompoundPutRecordRequest{URI: syntax.ATURI("at://" + did.String() + "/app.bsky.actor.link/" + link.Rkey.String())})
-				}
-				for _, removed := range reqBody.RemovedLinks {
-					commandRequest.Records = append(commandRequest.Records, pdscommands.CompoundPutRecordRequest{URI: removed.URI, Delete: true})
+			} else {
+				hasInlineRemoval := false
+				if reqBody.Links != nil {
+					for _, link := range *reqBody.Links {
+						commandRequest.Records = append(commandRequest.Records, pdscommands.CompoundPutRecordRequest{URI: syntax.ATURI("at://" + did.String() + "/app.bsky.actor.link/" + link.Rkey.String())})
+					}
+					for _, removed := range reqBody.RemovedLinks {
+						// Inline links are removed by replacing the CraftSky array.
+						// An editor alias must never become a record delete.
+						if removed.URI.Authority().DID() == did && removed.URI.Collection() == craftskyProfileNSID {
+							hasInlineRemoval = true
+							continue
+						}
+						commandRequest.Records = append(commandRequest.Records, pdscommands.CompoundPutRecordRequest{URI: removed.URI, Delete: true})
+					}
 				}
 				commandRequest.BuildRecords = func(current []pdscommands.AuthoritativeRecord) ([]json.RawMessage, error) {
-					linkRecords, refs, err := buildProfileLinkRecords(did, *reqBody.Links, current[2:2+len(*reqBody.Links)])
-					if err != nil {
-						return nil, err
+					if desired, err := legacyProfileWithStoredMode(current, reqBody); err != nil || desired != nil {
+						return desired, err
+					}
+					if hasInlineRemoval {
+						return nil, pdscommands.ErrRepositoryConflict
 					}
 					desired := make([]json.RawMessage, 2, len(current))
 					for i := 0; i < 2; i++ {
-						desired[i], err = commandRequest.Records[i].BuildRecord(current[i])
+						record, err := commandRequest.Records[i].BuildRecord(current[i])
 						if err != nil {
 							return nil, err
 						}
+						desired[i] = record
+					}
+					if reqBody.Links == nil {
+						return desired, nil
+					}
+					linkRecords, refs, err := buildProfileLinkRecords(did, *reqBody.Links, current[2:2+len(*reqBody.Links)])
+					if err != nil {
+						return nil, err
 					}
 					var profile map[string]any
 					if err := recordjson.Unmarshal(desired[0], &profile); err != nil {

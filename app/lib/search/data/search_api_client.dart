@@ -164,7 +164,10 @@ class SearchApiClient {
 
   /// GET /v1/search/recent
   Future<RecentSearchPage> listRecentSearches() => unwrapApi(() async {
-    final res = await _dio.get<Map<String, dynamic>>('/v1/search/recent');
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/v1/search/recent',
+      queryParameters: {'includeAdvanced': 'true'},
+    );
     return RecentSearchPage.fromMap(res.data!);
   });
 

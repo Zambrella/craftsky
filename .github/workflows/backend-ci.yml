@@ -189,7 +189,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Check out repository
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
@@ -208,6 +208,14 @@ jobs:
       - name: Analyze
         working-directory: app
         run: dart analyze --fatal-infos
+
+      - name: Test Android video replay patch
+        working-directory: app
+        run: |
+          flutter build apk --debug --config-only --no-pub
+          cd android
+          # Robolectric requires Java 21 to run Android SDK 36 tests.
+          JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew :video_player_android:testDebugUnitTest --tests '*ReplaySeekTest'
 
       - name: Set up Rive native test runtime
         working-directory: app

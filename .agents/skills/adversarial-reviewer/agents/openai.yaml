@@ -1,0 +1,4 @@
+interface:
+  display_name: "CraftSky Adversarial Review"
+  short_description: "Challenge CraftSky changes before merge"
+  default_prompt: "Use $adversarial-reviewer to review this CraftSky diff before merge."

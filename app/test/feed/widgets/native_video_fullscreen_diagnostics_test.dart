@@ -134,6 +134,9 @@ void main() {
 
 final class _VideoPlayerPlatform extends VideoPlayerPlatform {
   @override
+  Future<void> setMixWithOthers(bool mixWithOthers) async {}
+
+  @override
   Future<void> init() async {}
 
   @override

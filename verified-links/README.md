@@ -46,6 +46,14 @@ requires a user tap, with no automatic retry or timer-based success detection.
 The intent's browser fallback points here without the handoff code or deletion
 proof. These static pages give recovery instructions without reflecting queries.
 
+Publish the Apple association file before releasing the iOS authentication
+session change. Check that both the origin and Apple's CDN serve the same
+`webcredentials.apps` entry as the app ID in `applinks`. With Orion selected
+as the default browser on iOS 17.4 or later, start sign-in from the installed
+app, tap Open CraftSky, and verify the signed-in account. Repeat after
+cancelling a session. Separately sign in on the website and verify it stays
+in the browser.
+
 Before release, exercise both completion paths in Samsung Internet and Chrome
 with the Google Play build. Check app launch with an installed app, instructions
 when the app cannot launch, and iOS Universal Links. Desktop browser tests cannot

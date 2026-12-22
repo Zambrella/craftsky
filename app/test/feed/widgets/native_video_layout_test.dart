@@ -11,7 +11,7 @@ void main() {
     var toggles = 0;
     var exits = 0;
     var mutes = 0;
-    double? seek;
+    final seeks = <double>[];
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: appLocalizationsDelegates,
@@ -24,7 +24,7 @@ void main() {
           muted: true,
           fullscreen: true,
           onPlayPause: () => toggles++,
-          onSeek: (value) => seek = value,
+          onSeek: seeks.add,
           onMute: () => mutes++,
           onFullscreen: () => exits++,
         ),
@@ -37,12 +37,21 @@ void main() {
     await tester.tap(button('Play video').first);
     await tester.tap(button('Unmute video'));
     await tester.tap(button('Exit full screen'));
-    await tester.drag(find.byType(Slider), const Offset(50, 0));
+    final slider = find.byType(Slider);
+    final drag = await tester.startGesture(tester.getCenter(slider));
+    await drag.moveBy(const Offset(25, 0));
+    await tester.pump();
+    await drag.moveBy(const Offset(25, 0));
+    await tester.pump();
+    expect(seeks, isEmpty);
+    final preview = tester.widget<Slider>(slider).value;
+    expect(preview, greaterThan(2000));
+    await drag.up();
     await tester.pump();
     expect(toggles, 1);
     expect(mutes, 1);
     expect(exits, 1);
-    expect(seek, greaterThan(2000));
+    expect(seeks, [preview]);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

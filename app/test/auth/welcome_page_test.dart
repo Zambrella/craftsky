@@ -7,6 +7,7 @@ import 'package:craftsky_app/auth/models/session_registry.dart';
 import 'package:craftsky_app/auth/pages/welcome_page.dart';
 import 'package:craftsky_app/auth/providers/auth_api_client_provider.dart';
 import 'package:craftsky_app/auth/providers/auth_controller.dart';
+import 'package:craftsky_app/auth/providers/pending_auth_provider.dart';
 import 'package:craftsky_app/auth/providers/secure_token_storage.dart';
 import 'package:craftsky_app/auth/services/session_validation_coordinator.dart';
 import 'package:craftsky_app/bootstrap.dart';
@@ -19,7 +20,9 @@ import 'package:craftsky_app/theme/brand_text_field.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
 import 'package:craftsky_app/theme/stitch_progress_indicator.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
@@ -174,6 +177,72 @@ void main() {
 
     expect(find.byKey(const Key('welcome-craft-background')), findsOneWidget);
     expect(find.byType(CraftIcon), findsNWidgets(5));
+  });
+
+  testWidgets('iOS session rejection clears pending sign-in and allows retry', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    const channel = MethodChannel('social.craftsky/authentication');
+    final platform = tester.binding.defaultBinaryMessenger;
+    final session = Completer<bool>();
+    var starts = 0;
+    platform.setMockMethodCallHandler(channel, (call) {
+      starts++;
+      return session.future;
+    });
+    addTearDown(() {
+      platform.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+    final dio = Dio(BaseOptions(baseUrl: 'https://appview.example.com'))
+      ..interceptors.add(const ErrorMappingInterceptor());
+    DioAdapter(dio: dio).onPost(
+      '/v1/auth/login',
+      (server) =>
+          server.reply(200, {'authUrl': 'https://provider.example/authorize'}),
+      data: {
+        'handle': 'alice.test',
+        'handoffMode': oauthHandoffModeForCurrentBuild(),
+      },
+    );
+    final messenger = RecordingMessenger();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authApiClientProvider.overrideWithValue(AuthApiClient(dio)),
+        ],
+        child: MessengerScope(
+          messenger: messenger,
+          child: MaterialApp(
+            theme: AppTheme.lightThemeData,
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const WelcomePage(),
+          ),
+        ),
+      ),
+    );
+
+    final signIn = find.widgetWithText(ChunkyButton, 'Sign in');
+    await tester.enterText(find.byType(BrandTextField), 'alice.test');
+    await tester.ensureVisible(signIn);
+    await tester.tap(signIn);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(starts, 1);
+    expect(tester.container().read(pendingAuthProvider), isNotNull);
+    expect(messenger.calls, isEmpty);
+    session.complete(false);
+    await tester.pumpAndSettle();
+    expect(tester.container().read(pendingAuthProvider), isNull);
+    expect(
+      messenger.calls.single.$2,
+      'Sign-in didn’t finish. Please try again.',
+    );
+    await tester.tap(signIn);
+    await tester.pumpAndSettle();
+    expect(starts, 2);
   });
 
   testWidgets('IR-004 HTTP 502 registration_incomplete is visible on Welcome', (

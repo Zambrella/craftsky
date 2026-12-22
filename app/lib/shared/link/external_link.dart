@@ -1,4 +1,6 @@
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/router/route_locations.dart';
+import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/shared/messaging/context_messenger_extension.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
 import 'package:craftsky_app/theme/craftsky_dialog.dart';
@@ -133,7 +135,17 @@ Future<void> confirmAndLaunchExternalLink(
   try {
     final location = craftskyLinkLocation(uri);
     if (location != null) {
-      await context.push<void>(location);
+      // Home is a shell branch. Select it instead of stacking another feed.
+      if (uri.path.isEmpty ||
+          uri.path == '/' ||
+          uri.path == RouteLocations.home) {
+        FeedRoute(
+          craft: uri.queryParameters['craft'],
+          source: uri.queryParameters['source'],
+        ).go(context);
+      } else {
+        await context.push<void>(location);
+      }
       return;
     }
     final confirmed = await confirmOpenLink(context, uri);
@@ -165,21 +177,12 @@ Future<void> confirmAndLaunchExternalAction(
 }) async {
   final hydrated = hydratedExternalActionUri(uri.toString(), allowMailto: true);
   if (hydrated != uri) return;
-  try {
-    final location = craftskyLinkLocation(uri);
-    if (location != null) {
-      await context.push<void>(location);
-      return;
-    }
-    final confirmed = await confirmOpenLink(context, uri);
-    if (!confirmed) return;
-    final launched = await launchUrl(uri);
-    if (!launched && context.mounted) {
-      _showExternalLinkFailure(context);
-    }
-  } on Object {
-    if (context.mounted) _showExternalLinkFailure(context);
-  }
+  await confirmAndLaunchExternalLink(
+    context,
+    uri: uri,
+    launchUrl: launchUrl,
+    confirmOpenLink: confirmOpenLink,
+  );
 }
 
 void _showExternalLinkFailure(BuildContext context) {

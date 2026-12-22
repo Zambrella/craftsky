@@ -12,6 +12,7 @@ import (
 
 	"social.craftsky/appview/internal/api"
 	"social.craftsky/appview/internal/auth"
+	"social.craftsky/appview/internal/imagesafety"
 	"social.craftsky/appview/internal/ingestion"
 	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/pdscommands"
@@ -126,7 +127,11 @@ func newPDSEffectDependencies(
 	if err != nil {
 		return nil, fmt.Errorf("initialize Bluesky cross-post PDS client: %w", err)
 	}
-	bluesky := api.NewProjectBlueskyService(pool, owners.lifecycles, authCapability.sessionCoordinator, blueskyClient, cfg.PDSEffectTimeout)
+	covers, err := imagesafety.NewPDSBlobFetcher(federated.authoritativeDirectory, federated.pdsRepository, federated.boundary, cfg.MaxImageUploadBytes)
+	if err != nil {
+		return nil, fmt.Errorf("initialize Bluesky cover fetcher: %w", err)
+	}
+	bluesky := api.NewProjectBlueskyService(pool, owners.lifecycles, authCapability.sessionCoordinator, blueskyClient, cfg.PDSEffectTimeout, covers, blobs)
 	addressedCommands, err := pdscommands.NewAddressedCommandService(pdscommands.AddressedCommandServiceConfig{
 		Store: commandStore, Lifecycles: owners.lifecycles,
 		NewBoundary: newCommandBoundary,

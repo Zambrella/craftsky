@@ -132,6 +132,26 @@ class _RouterRefresh extends ChangeNotifier {
   void fire() => notifyListeners();
 }
 
+/// Convert only the verified website root to a local Home location.
+/// Other platform links must keep their own destinations and auth gates.
+String? websiteHomeLocation(Uri? uri) {
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host != 'app.craftsky.social' ||
+      uri.port != 443 ||
+      uri.userInfo.isNotEmpty ||
+      (uri.path.isNotEmpty && uri.path != '/')) {
+    return null;
+  }
+  return _homeLocation(uri);
+}
+
+String _homeLocation(Uri uri) => Uri(
+  path: RouteLocations.home,
+  query: uri.hasQuery ? uri.query : null,
+  fragment: uri.hasFragment ? uri.fragment : null,
+).toString();
+
 @riverpod
 Raw<GoRouter> goRouter(Ref ref) {
   final refresh = _RouterRefresh();
@@ -143,8 +163,12 @@ Raw<GoRouter> goRouter(Ref ref) {
     ..listen(sessionRegistryProvider, refreshRouter)
     ..listen(activeAccountInitializationProvider, refreshRouter);
 
+  final initialHome = websiteHomeLocation(
+    Uri.tryParse(WidgetsBinding.instance.platformDispatcher.defaultRouteName),
+  );
   final router = GoRouter(
-    initialLocation: RouteLocations.feed,
+    initialLocation: initialHome ?? RouteLocations.home,
+    overridePlatformDefaultLocation: initialHome != null,
     navigatorKey: _NavigatorKeys.rootNavigatorKey,
     observers: [diagnosticNavigationObserver()],
     refreshListenable: refresh,
@@ -212,11 +236,7 @@ Raw<GoRouter> goRouter(Ref ref) {
     routes: [
       GoRoute(
         path: '/',
-        redirect: (_, state) => Uri(
-          path: RouteLocations.feed,
-          query: state.uri.hasQuery ? state.uri.query : null,
-          fragment: state.uri.hasFragment ? state.uri.fragment : null,
-        ).toString(),
+        redirect: (_, state) => _homeLocation(state.uri),
       ),
       ...$appRoutes,
     ],

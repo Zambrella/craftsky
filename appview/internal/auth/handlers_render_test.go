@@ -599,6 +599,9 @@ func TestAndroidCompletionIntentCarriesHTTPSCallbackAndCredentialFreeFallback(t 
 			if !strings.Contains(body, `data-android-intent="`+html.EscapeString(intent)+`"`) || strings.Contains(body, "ZgotmplZ") {
 				t.Fatal("intent did not survive contextual HTML escaping")
 			}
+			if !strings.Contains(body, "iPhone or iPad") || !strings.Contains(body, `getElementById("android-help")?.setAttribute("hidden"`) {
+				t.Fatal("missing platform-specific recovery guidance")
+			}
 			if strings.Count(body, "</script>") != 1 || strings.Contains(body, "window.location") || strings.Contains(body, "setTimeout") {
 				t.Fatal("callback contains unsafe markup or automatic navigation")
 			}

@@ -13,6 +13,7 @@ import 'package:craftsky_app/shared/image/image_cache_providers.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:craftsky_app/shared/observability/sentry_error_reporter.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -253,6 +254,10 @@ void main() {
       final controller = tester
           .widget<VideoPlayer>(find.byType(VideoPlayer))
           .controller;
+      expect(
+        controller.videoPlayerOptions?.backBufferDurationMs,
+        defaultTargetPlatform == TargetPlatform.android ? 15000 : null,
+      );
 
       Future<void> completeAndReplay(int replayCount) async {
         // The native completion event arrives between position polls.
@@ -304,6 +309,8 @@ void main() {
         }
 
         await tester.pump();
+        expect(platform.created, 1);
+        expect(platform.disposedIds, isEmpty);
         expect(platform.seekPositions, List.filled(replayCount, Duration.zero));
         expect(
           platform.playPositions,
@@ -325,6 +332,37 @@ void main() {
       await tester.tap(find.byTooltip('Exit full screen'));
       await tester.pumpAndSettle();
 
+      await tester.pump(const Duration(seconds: 6));
+      expect(platform.created, 1);
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        // A successful play command alone does not prove playback advanced.
+        platform.events.add(VideoEvent(eventType: VideoEventType.completed));
+        await tester.pump();
+        await tester.tap(find.byIcon(Icons.replay).first);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 4));
+        expect(platform.created, 1);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump();
+        expect(platform.disposedIds, [1]);
+        expect(platform.created, 2);
+        platform.events.add(
+          VideoEvent(
+            eventType: VideoEventType.initialized,
+            duration: duration,
+            size: const Size(640, 360),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(platform.playPositions, hasLength(5));
+        platform.position = afterReplay;
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pump(const Duration(seconds: 6));
+        expect(platform.created, 2);
+      }
+
       await tester.pumpWidget(const SizedBox());
       expect(tester.takeException(), isNull);
     },
@@ -333,6 +371,87 @@ void main() {
       TargetPlatform.iOS,
     }),
   );
+
+  for (final completed in [true, false]) {
+    testWidgets(
+      'Android recovers a stalled manual seek (completed=$completed)',
+      (tester) async {
+        final platform = _useFakeVideoPlayerPlatform(tester);
+        final output = <String>[];
+        final emitter = DiagnosticEmitter(platformSink: output.add);
+        final subscription = Logger('NativeVideo').onRecord
+            .listen(emitter.emitLocal);
+        addTearDown(subscription.cancel);
+        final adapter = VideoPlayerAdapter(reporter: const NoopErrorReporter());
+        final errors = <Object>[];
+        final playback = adapter.playbackErrors.listen(errors.add);
+        addTearDown(playback.cancel);
+        final opening = adapter.open(
+          Uri.parse('https://video.example/private-canary.m3u8'),
+          play: true,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: adapter.buildView(aspectRatio: 16 / 9)),
+          ),
+        );
+        Future<void> initialize() async {
+          platform.events.add(
+            VideoEvent(
+              eventType: VideoEventType.initialized,
+              duration: const Duration(seconds: 10),
+              size: const Size(640, 360),
+            ),
+          );
+          await tester.pump();
+          await tester.pump();
+        }
+
+        await initialize();
+        await opening;
+        NativeVideoControlLayout controls() =>
+            tester.widget<NativeVideoControlLayout>(
+              find.byType(NativeVideoControlLayout),
+            );
+        if (completed) {
+          platform.events.add(VideoEvent(eventType: VideoEventType.completed));
+          await tester.pump();
+        }
+        controls().onSeek(1000);
+        await tester.pump();
+        const target = Duration(seconds: 1);
+        expect(platform.seekPositions, [target]);
+        if (completed) {
+          await tester.pump(const Duration(seconds: 6));
+          expect(platform.created, 1);
+          expect(platform.playPositions, [Duration.zero]);
+          controls().onPlayPause();
+          await tester.pump();
+        }
+        await tester.pump(const Duration(seconds: 5));
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump();
+        expect(platform.created, 2);
+        await initialize();
+        expect(platform.seekPositions, [target, target]);
+        expect(platform.playPositions.last, target);
+        expect(output.join(), contains('Video seek stalled'));
+        expect(output.join(), contains('sampled=true'));
+        expect(output.join(), isNot(contains('private-canary')));
+        if (completed) {
+          platform.position = const Duration(seconds: 2);
+        }
+        await tester.pump(const Duration(seconds: 6));
+        expect(platform.created, 2);
+        expect(errors, completed ? isEmpty : hasLength(1));
+        await tester.pumpWidget(const SizedBox());
+        await tester.runAsync(adapter.dispose);
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
+    );
+  }
 
   test('late completion pause does not update a disposed controller', () async {
     final platform = _installFakeVideoPlayerPlatform();
@@ -352,8 +471,8 @@ void main() {
     await opening;
     final view = adapter.buildView(
       aspectRatio: 16 / 9,
-    ) as ValueListenableBuilder<VideoPlayerValue>;
-    final controller = view.valueListenable as VideoPlayerController;
+    ) as ValueListenableBuilder<VideoPlayerController?>;
+    final controller = view.valueListenable.value!;
     const beforeEnd = Duration(milliseconds: 4900);
     await controller.seekTo(beforeEnd);
 
@@ -755,9 +874,14 @@ _FakeVideoPlayerPlatform _useFakeVideoPlayerPlatform(WidgetTester tester) {
 }
 
 final class _FakeVideoPlayerPlatform extends VideoPlayerPlatform {
+  @override
+  Future<void> setMixWithOthers(bool mixWithOthers) async {}
+
   final events = StreamController<VideoEvent>.broadcast();
   final playPositions = <Duration>[];
   final seekPositions = <Duration>[];
+  int created = 0;
+  final disposedIds = <int>[];
   DataSource? source;
   Duration position = Duration.zero;
   bool disposed = false;
@@ -771,7 +895,8 @@ final class _FakeVideoPlayerPlatform extends VideoPlayerPlatform {
   @override
   Future<int> createWithOptions(VideoCreationOptions options) async {
     source = options.dataSource;
-    return 1;
+    position = Duration.zero;
+    return ++created;
   }
 
   @override
@@ -812,7 +937,10 @@ final class _FakeVideoPlayerPlatform extends VideoPlayerPlatform {
   }
 
   @override
-  Future<void> dispose(int playerId) async => disposed = true;
+  Future<void> dispose(int playerId) async {
+    disposedIds.add(playerId);
+    disposed = true;
+  }
 }
 
 final class _FakeViewAdapter

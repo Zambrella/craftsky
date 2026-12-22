@@ -14,6 +14,39 @@ import (
 	"social.craftsky/appview/internal/recordjson"
 )
 
+// legacyProfileWithStoredMode returns nil for the original shared editor.
+// Check each stable snapshot before building any Bluesky writes or deletions.
+func legacyProfileWithStoredMode(current []pdscommands.AuthoritativeRecord, req ProfilePutRequest) ([]json.RawMessage, error) {
+	if len(current[1].Record) == 0 {
+		return nil, nil
+	}
+	var stored map[string]any
+	if err := recordjson.Unmarshal(current[1].Record, &stored); err != nil {
+		return nil, err
+	}
+	value, chosen := stored["syncBluesky"]
+	if !chosen {
+		return nil, nil
+	}
+	syncBluesky, ok := value.(bool)
+	if !ok {
+		return nil, pdscommands.ErrRepositoryConflict
+	}
+
+	// One-way sync allows craft changes only. Independent profiles take
+	// identity edits inline, even if the owner has since joined Bluesky.
+	req.SyncBluesky = &syncBluesky
+	req.CraftsOnly = syncBluesky
+	desired, err := buildSeparateProfile(current[:2], req)
+	if err != nil {
+		return nil, err
+	}
+	for _, link := range current[2:] {
+		desired = append(desired, link.Record)
+	}
+	return desired, nil
+}
+
 // The Bluesky record participates only as a versioned source. Never dispatch
 // link removals, even if a client sends the original Bluesky strong references.
 func buildSeparateProfile(current []pdscommands.AuthoritativeRecord, req ProfilePutRequest) ([]json.RawMessage, error) {
@@ -124,6 +157,10 @@ func inlineProfileLinks(owner syntax.DID, cid syntax.CID, raw json.RawMessage, e
 		}
 		public = append(public, v)
 		if editing {
+			// Older editors use the final URI segment as the editor key.
+			// This owner-only alias never identifies a PDS write target.
+			// Public links above retain the actual containing record URI.
+			v.URI = syntax.ATURI("at://" + owner.String() + "/" + craftskyProfileNSID + "/" + link.Rkey)
 			v.IconBlob = link.Icon
 			v.CreatedAt = link.CreatedAt
 			editable = append(editable, v)

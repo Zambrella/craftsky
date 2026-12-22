@@ -387,8 +387,8 @@
   "signInServerUnavailableError": "Couldn't reach the server. Please try again.",
   "@signInServerUnavailableError": { "description": "Snackbar error when the auth server cannot be reached." },
 
-  "signInBrowserLaunchError": "Couldn't open the browser. Check that you have one installed.",
-  "@signInBrowserLaunchError": { "description": "Snackbar error when OAuth sign-in cannot open the system browser." },
+  "signInBrowserLaunchError": "Sign-in didn’t finish. Please try again.",
+  "@signInBrowserLaunchError": { "description": "Shown when the browser cannot open or the sign-in session ends without a callback." },
 
   "signInGenericError": "Something went wrong. Please try again.",
   "@signInGenericError": { "description": "Fallback snackbar error for sign-in failures." },

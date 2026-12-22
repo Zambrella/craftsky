@@ -376,7 +376,13 @@ func validateVideoEmbed(fields map[string]string, video VideoEmbedRequest) {
 	}
 }
 
+const maxExternalThumbBytes = 1_000_000
+
 func validateExternalEmbed(fields map[string]string, external ExternalEmbedRequest) {
+	validateExternalEmbedWithLimit(fields, external, maxExternalThumbBytes)
+}
+
+func validateExternalEmbedWithLimit(fields map[string]string, external ExternalEmbedRequest, maxBytes uint64) {
 	uri, err := url.Parse(external.URI)
 	if err != nil || uri.Scheme != "http" && uri.Scheme != "https" || uri.Hostname() == "" || uri.User != nil || len(external.URI) > maxLinkPreviewURLBytes {
 		fields["embed.external.uri"] = "must be an HTTP or HTTPS URL"
@@ -412,8 +418,8 @@ func validateExternalEmbed(fields map[string]string, external ExternalEmbedReque
 		default:
 			fields["embed.external.thumb.mimeType"] = "must be image/jpeg, image/png, or image/webp"
 		}
-		if size, ok := positiveIntegerValue(external.Thumb["size"]); !ok || size > 1_000_000 {
-			fields["embed.external.thumb.size"] = "must be a positive integer no greater than 1000000"
+		if size, ok := positiveIntegerValue(external.Thumb["size"]); !ok || size > maxBytes {
+			fields["embed.external.thumb.size"] = "must be a positive integer no greater than " + formatInt64(int64(maxBytes))
 		}
 	}
 }

@@ -115,6 +115,9 @@ Future<void> _selectCaptions(
 }
 
 final class _VideoPlatform extends VideoPlayerPlatform {
+  @override
+  Future<void> setMixWithOthers(bool mixWithOthers) async {}
+
   late final StreamController<VideoEvent> events = StreamController.broadcast(
     onListen: () => events.add(
       VideoEvent(

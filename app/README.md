@@ -169,6 +169,29 @@ close that listener when testing disposal or navigation away.
 
 Use [native integration tests](integration_test/README.md) for applicable device journeys. UI contributions should include screenshots or recordings and state which platforms were inspected. Production signing and symbol upload credentials are only needed for the maintainer release workflow, not debug development or unit/widget tests.
 
+### Android video replay
+
+The [Gradle patch](android/gradle/video-replay/patch.settings.gradle.kts)
+works around [Flutter #170737](https://github.com/flutter/flutter/issues/170737).
+It applies to a generated copy of `video_player_android` 2.13.0 under
+`android/.gradle/craftsky/`. No pub override or manual setup is needed.
+After playback ends, seeking backwards stops and prepares the same ExoPlayer
+at the requested position. This may fetch media again.
+
+Run the native regression tests from `app/` after resolving dependencies:
+
+```sh
+fvm flutter build apk --debug --config-only --no-pub
+cd android
+./gradlew :video_player_android:testDebugUnitTest --tests '*ReplaySeekTest'
+```
+
+When updating the plugin, test the unpatched version on a Pixel 9a with the
+same HLS clip. Check replay after completion, dragging back after completion
+then pressing play, and dragging during playback. Verify playback advances
+without the five-second fallback. If upstream fixes both end-of-video cases,
+remove the settings hook, patch directory and dedicated CI step together.
+
 ## Deep links
 
 OAuth completion uses verified HTTPS links on `app.craftsky.social`; the app no
@@ -182,6 +205,12 @@ longer registers a production custom `craftsky://` scheme. The accepted routes a
   never carries the ordinary CraftSky session bearer.
 - `https://app.craftsky.social/posts/<did>/<rkey>` for shared posts and projects.
 - `https://app.craftsky.social/profiles/<did>` for shared profiles.
+
+On iOS 17.4 and later, verified sign-in uses `ASWebAuthenticationSession`
+with an HTTPS callback restricted to `app.craftsky.social/auth/complete`.
+The native callback enters the same Flutter route as a Universal Link. Older
+iOS releases and Android use the external browser. Browser-only sign-ins
+continue to use `/auth/browser/complete`.
 
 Smoke tests (synthetic values should open the app and then fail closed):
 
@@ -203,7 +232,9 @@ Publishing the domain-association files is a release gate:
   signing certificate. The release fingerprint is not stored in this repo and
   must not be replaced with a debug-keystore fingerprint.
 - `https://app.craftsky.social/.well-known/apple-app-site-association` must
-  authorize application ID `B6YZZCUZWS.social.craftsky.app` for exactly
+  include `B6YZZCUZWS.social.craftsky.app` in `webcredentials.apps` for the
+  HTTPS authentication session. Publish this before the iOS release and verify
+  Apple's cached copy. The same app's Universal Links cover `/`, `/search/advanced`,
   `/auth/complete`, `/account-deletion/reauth-complete`, `/posts/*` and
   `/profiles/*`. The Apple App ID
   and release provisioning profile must also enable Associated Domains.
