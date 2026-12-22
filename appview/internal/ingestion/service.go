@@ -76,12 +76,23 @@ func (service *Service) IngestSnapshotRecord(ctx context.Context, event tap.Even
 	return service.ingestRecord(ctx, event)
 }
 
+// lookupOrCreateOwner only routes intake. Writes re-read authority under a shared
+// fence or check the generation during an exclusive transition. Only a missing
+// owner needs the exclusive onboarding fence, which also handles racing creation.
+func (service *Service) lookupOrCreateOwner(ctx context.Context, owner syntax.DID) (ownerlifecycle.Lifecycle, error) {
+	current, err := service.lifecycles.Get(ctx, owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return service.lifecycles.EnsureOnboardingOwner(ctx, owner)
+	}
+	return current, err
+}
+
 func (service *Service) ingestRecord(ctx context.Context, event tap.Event) (tap.Outcome, error) {
+	lifecycle, err := service.lookupOrCreateOwner(ctx, event.DID)
+	if err != nil {
+		return tap.Retryable(tap.ReasonStorageUnavailable), err
+	}
 	if event.Collection != "social.craftsky.actor.profile" {
-		_, err := service.lifecycles.EnsureOnboardingOwner(ctx, event.DID)
-		if err != nil {
-			return tap.Retryable(tap.ReasonStorageUnavailable), err
-		}
 		fingerprint, err := recordFingerprint(event)
 		if err != nil {
 			return tap.Retryable(tap.ReasonMalformedRecord), err
@@ -113,16 +124,12 @@ func (service *Service) ingestRecord(ctx context.Context, event tap.Event) (tap.
 		}
 		return outcome, nil
 	}
-	lifecycle, err := service.lifecycles.EnsureOnboardingOwner(ctx, event.DID)
-	if err != nil {
-		return tap.Retryable(tap.ReasonStorageUnavailable), err
-	}
 	if lifecycle.State == ownerlifecycle.StateTerminal {
 		return service.ingestTerminalDeniedProfile(ctx, event, lifecycle)
 	}
 	validation := sourcevalidation.Validate(event)
 	if validation.StructuralStatus == sourcevalidation.Invalid || validation.SemanticStatus == sourcevalidation.Invalid {
-		return service.ingestProfileWithoutTransition(ctx, event, false)
+		return service.ingestProfileWithoutTransition(ctx, event, lifecycle.Generation, false)
 	}
 
 	target, transition := profileTransition(lifecycle.State, event.Action)
@@ -153,7 +160,7 @@ func (service *Service) ingestRecord(ctx context.Context, event tap.Event) (tap.
 			// recognition under the same owner fence without changing authority.
 			// Profile source order is part of the lifecycle decision, so even the
 			// no-transition outcome must not fall back to an unfenced store write.
-			return service.ingestProfileWithoutTransition(ctx, event, true)
+			return service.ingestProfileWithoutTransition(ctx, event, lifecycle.Generation, true)
 		}
 		if err != nil {
 			return tap.Retryable(tap.ReasonStorageUnavailable), err
@@ -161,16 +168,20 @@ func (service *Service) ingestRecord(ctx context.Context, event tap.Event) (tap.
 		return outcome, nil
 	}
 
-	return service.ingestProfileWithoutTransition(ctx, event, false)
+	return service.ingestProfileWithoutTransition(ctx, event, lifecycle.Generation, false)
 }
 
-func (service *Service) ingestProfileWithoutTransition(ctx context.Context, event tap.Event, rejectWinner bool) (tap.Outcome, error) {
+func (service *Service) ingestProfileWithoutTransition(ctx context.Context, event tap.Event, expectedGeneration int64, rejectWinner bool) (tap.Outcome, error) {
 	var outcome tap.Outcome
 	ctx, settle := observability.BeginWriteSignals(ctx)
 	err := service.lifecycles.WithNonTerminalOwners(ctx, []syntax.DID{event.DID}, func(ctx context.Context, tx pgx.Tx, existing map[syntax.DID]ownerlifecycle.Lifecycle) error {
 		current, exists := existing[event.DID]
 		if !exists || current.State == ownerlifecycle.StateTerminal {
 			return ownerlifecycle.ErrTerminalOwner
+		}
+		// A concurrent lifecycle change can make this event require a transition.
+		if current.Generation != expectedGeneration {
+			return ownerlifecycle.ErrGenerationChanged
 		}
 		var writeErr error
 		var won bool

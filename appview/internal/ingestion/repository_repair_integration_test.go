@@ -41,6 +41,83 @@ import (
 
 var errRepairInterrupted = errors.New("injected repair interruption")
 
+// Push delivery holds a shared owner fence across remote I/O. Simulate that
+// window without sleeps, using the original context for independent intake.
+func TestIngestionDuringActiveEffect(t *testing.T) {
+	ctx := t.Context()
+	pool := testdb.WithMigratedSchema(t)
+	store, owners, service := repairIntegrationService(t, pool, nil)
+	dispatcher := repairIntegrationDispatcher(t)
+	ingestion.NewWriteIndex(store, dispatcher.Project)
+	if _, err := pool.Exec(ctx, `CREATE TABLE repair_projection_audit(
+		uri TEXT PRIMARY KEY, owner_did TEXT NOT NULL, action TEXT NOT NULL,
+		applications INTEGER NOT NULL DEFAULT 1
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	repair, err := ingestion.NewRepositoryRepair(ingestion.RepositoryRepairConfig{
+		Store: store, Ingestor: service, Projector: dispatcher.Project,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := syntax.DID("did:plc:ingestion-during-effect")
+	profile := repairFixtureRecord(owner, "social.craftsky.actor.profile", "self", "knitting")
+	follow := repairFixtureRecord(owner, "app.bsky.graph.follow", "3aaaaaaaaaaa2", "follow")
+	if out, err := service.IngestRecord(ctx, profile.event(1, "3aaaaaaaaaaa2", "create")); err != nil || out.Kind != tap.OutcomeApplied {
+		t.Fatalf("activate owner: %+v %v", out, err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO craftsky_profiles(did,record_cid) VALUES($1,$2)", owner, profile.cid); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := service.IngestRecord(ctx, follow.event(2, "3aaaaaaaaaaa3", "create")); err != nil || out.Kind != tap.OutcomeApplied {
+		t.Fatalf("seed follow: %+v %v", out, err)
+	}
+	current, err := owners.Get(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := repairFixtureRecord(owner, follow.collection, follow.rkey, "updated")
+	post := repairFixtureRecord(owner, "social.craftsky.feed.post", "3aaaaaaaaaaa5", "from snapshot")
+	snapshot := fetchSignedRepairSnapshot(t, owner, "3aaaaaaaaaaa6", []repairFixture{profile, updated, post})
+	err = owners.WithActiveEffects(ctx, []ownerlifecycle.ExpectedOwner{{Owner: owner, Generation: current.Generation}}, func(context.Context) error {
+		check := func(name string, out tap.Outcome, err error) {
+			t.Helper()
+			if err != nil || out.Kind != tap.OutcomeApplied {
+				t.Errorf("%s: %+v %v", name, out, err)
+			}
+		}
+		like := repairFixtureRecord(owner, "social.craftsky.feed.like", "3aaaaaaaaaaa4", "like")
+		live := like.event(3, "3aaaaaaaaaaa4", "delete")
+		live.Live = true
+		out, err := service.IngestRecord(ctx, live)
+		check("live like", out, err)
+		if _, err := repair.Apply(ctx, snapshot, dispatcher); err != nil {
+			return fmt.Errorf("repair during effect: %w", err)
+		}
+		out, err = service.IngestRecord(ctx, profile.event(4, "3aaaaaaaaaaa7", "update"))
+		check("active profile", out, err)
+		_, err = service.IngestRecord(ctx, profile.event(5, "3aaaaaaaaaaaa", "delete"))
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("profile departure must still wait for the effect: %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertLifecycleState(t, owners, owner, ownerlifecycle.StateActive)
+	assertRepairProjection(t, pool, post.uri, "create", owner)
+	after, err := store.Source(ctx, follow.uri)
+	if err != nil || after.CID != updated.cid {
+		t.Fatalf("reconciled CID=%s err=%v", after.CID, err)
+	}
+	if out, err := service.IngestRecord(ctx, profile.event(5, "3aaaaaaaaaaaa", "delete")); err != nil || out.Kind != tap.OutcomeApplied {
+		t.Fatalf("departure after effect: %+v %v", out, err)
+	}
+	assertLifecycleState(t, owners, owner, ownerlifecycle.StateDeparted)
+}
+
 func TestRepositoryRepairRevalidatesUnchangedHistoricalSource(t *testing.T) {
 	pool := lifecycleIngestionPool(t)
 	ctx := context.Background()

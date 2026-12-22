@@ -121,7 +121,7 @@ func (service *Service) ReconcileSource(ctx context.Context, reconciled Reconcil
 	if err != nil {
 		return tap.Retryable(tap.ReasonProjectionFailure), err
 	}
-	lifecycle, err := service.lifecycles.EnsureOnboardingOwner(ctx, reconciled.DID)
+	lifecycle, err := service.lookupOrCreateOwner(ctx, reconciled.DID)
 	if err != nil {
 		return tap.Retryable(tap.ReasonStorageUnavailable), err
 	}
@@ -189,6 +189,9 @@ func (service *Service) ReconcileSource(ctx context.Context, reconciled Reconcil
 		current, exists := existing[reconciled.DID]
 		if !exists {
 			return ownerlifecycle.ErrOwnerNotActive
+		}
+		if expected.Collection == "social.craftsky.actor.profile" && current.Generation != lifecycle.Generation {
+			return ownerlifecycle.ErrGenerationChanged
 		}
 		var reconcileErr error
 		outcome, reconcileErr = service.store.reconcileSourceTx(
