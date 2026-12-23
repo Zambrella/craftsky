@@ -13,6 +13,7 @@ final class PendingAccountDeletion {
     required this.lease,
     required this.confirmationDid,
     required this.expiresAt,
+    this.cancelling = false,
   });
 
   factory capture({
@@ -52,6 +53,7 @@ final class PendingAccountDeletion {
     }
     return PendingAccountDeletion(
       jobId: jobId,
+      cancelling: map['cancelling'] == true,
       lease: ActiveAccountLease(
         session: AccountSessionLease(
           account: AccountKey(did),
@@ -64,6 +66,14 @@ final class PendingAccountDeletion {
     );
   }
 
+  final bool cancelling;
+  PendingAccountDeletion requestCancellation() => PendingAccountDeletion(
+    jobId: jobId,
+    lease: lease,
+    confirmationDid: confirmationDid,
+    expiresAt: expiresAt,
+    cancelling: true,
+  );
   final String jobId;
   final ActiveAccountLease lease;
   final String confirmationDid;
@@ -78,6 +88,7 @@ final class PendingAccountDeletion {
 
   Map<String, Object?> toMap() => {
     'jobId': jobId,
+    if (cancelling) 'cancelling': true,
     'did': lease.session.account.did.value,
     'sessionGeneration': lease.session.sessionGeneration,
     'activationGeneration': lease.activationGeneration,
@@ -87,6 +98,7 @@ final class PendingAccountDeletion {
 
   bool sameAs(PendingAccountDeletion other) =>
       jobId == other.jobId &&
+      cancelling == other.cancelling &&
       lease == other.lease &&
       confirmationDid == other.confirmationDid &&
       expiresAt == other.expiresAt;

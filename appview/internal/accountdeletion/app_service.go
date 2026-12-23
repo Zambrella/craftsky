@@ -28,6 +28,9 @@ type DeletionOAuthFlowStarter interface {
 	) (string, error)
 }
 
+type NativeDeletionOAuthFlowStarter interface {
+	StartNativeAccountDeletion(context.Context, syntax.DID, uuid.UUID, string) (string, error)
+}
 type BrowserDeletionOAuthFlowStarter interface {
 	StartBrowserAccountDeletion(context.Context, syntax.DID, uuid.UUID, string, string) (string, error)
 }
@@ -91,6 +94,13 @@ func (service *AppService) CreateIntent(ctx context.Context, params CreateIntent
 	if params.Owner == "" || params.DeviceID == "" {
 		return IntentResult{}, errors.New("invalid account deletion intent scope")
 	}
+	var nativeStarter NativeDeletionOAuthFlowStarter
+	if params.NativeSession {
+		nativeStarter, _ = service.oauth.(NativeDeletionOAuthFlowStarter)
+		if nativeStarter == nil || params.BrowserRedirectURI != "" {
+			return IntentResult{}, errors.New("invalid native deletion handoff")
+		}
+	}
 	var browserStarter BrowserDeletionOAuthFlowStarter
 	if params.BrowserRedirectURI != "" {
 		var ok bool
@@ -139,7 +149,9 @@ func (service *AppService) CreateIntent(ctx context.Context, params CreateIntent
 		return IntentResult{}, err
 	}
 	var authURL string
-	if browserStarter != nil {
+	if nativeStarter != nil {
+		authURL, err = nativeStarter.StartNativeAccountDeletion(ctx, params.Owner, jobID, params.DeviceID)
+	} else if browserStarter != nil {
 		authURL, err = browserStarter.StartBrowserAccountDeletion(ctx, params.Owner, jobID, params.DeviceID, params.BrowserRedirectURI)
 	} else {
 		authURL, err = service.oauth.StartAccountDeletion(ctx, params.Owner, jobID, params.DeviceID)
@@ -233,10 +245,16 @@ func (service *AppService) cancelIntent(
 	owner syntax.DID,
 	reason string,
 ) error {
+	explicit := reason == "accountDeletionCanceled"
 	for attempt := 0; attempt < 2; attempt++ {
 		current, err := service.owners.Get(ctx, owner)
 		if err != nil {
 			return err
+		}
+		if explicit {
+			if recorded, err := service.store.cancellationRecorded(ctx, jobID, owner); err != nil || recorded {
+				return err
+			}
 		}
 		if current.State != ownerlifecycle.StateDeletionPending {
 			return ErrPointOfNoReturn
@@ -245,7 +263,7 @@ func (service *AppService) cancelIntent(
 		if err != nil {
 			return err
 		}
-		participant := service.store.CancelIntentParticipant(jobID, owner)
+		participant := service.store.CancelIntentParticipant(explicit, jobID, owner)
 		if target == ownerlifecycle.StateDeparted {
 			participant = service.sessions.OwnerTransitionParticipant(nil, participant)
 		}

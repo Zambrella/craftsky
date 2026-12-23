@@ -37,6 +37,7 @@ func CreateAccountDeletionIntentHandler(service accountdeletion.Service, browser
 			return
 		}
 		var body struct {
+			NativeSession      bool   `json:"nativeSession,omitempty"`
 			BrowserRedirectURI string `json:"browserRedirectUri,omitempty"`
 		}
 		if r.Body != nil && r.ContentLength != 0 {
@@ -48,7 +49,7 @@ func CreateAccountDeletionIntentHandler(service accountdeletion.Service, browser
 				return
 			}
 		}
-		if body.BrowserRedirectURI != "" && auth.ValidateBrowserCompletionURI(body.BrowserRedirectURI, webAppOrigin, auth.BrowserDeletionCompletionPath) != nil {
+		if body.BrowserRedirectURI != "" && (body.NativeSession || auth.ValidateBrowserCompletionURI(body.BrowserRedirectURI, webAppOrigin, auth.BrowserDeletionCompletionPath) != nil) {
 			envelope.WriteError(w, 400, "invalid_request", "invalid browser account deletion handoff", runID, nil)
 			return
 		}
@@ -56,6 +57,7 @@ func CreateAccountDeletionIntentHandler(service accountdeletion.Service, browser
 			Owner:              owner,
 			DeviceID:           deviceID,
 			BrowserRedirectURI: body.BrowserRedirectURI,
+			NativeSession:      body.NativeSession,
 		})
 		if err != nil {
 			writeAccountDeletionError(w, r, err, "account.deletion.intent")

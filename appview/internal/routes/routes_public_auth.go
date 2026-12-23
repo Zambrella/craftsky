@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 
@@ -35,6 +36,7 @@ func registerPublicOperationsRoutes(routes publicOperationsRouteBundle) {
 }
 
 type oauthRouteDependencies struct {
+	observeCompletion        func(context.Context, string)
 	app                      *oauth.ClientApp
 	artifacts                auth.ClientArtifacts
 	sessionStore             *auth.CraftskySessionStore
@@ -68,6 +70,7 @@ func newOAuthHandlers(deps oauthRouteDependencies) *auth.HTTPHandlers {
 	handlers.DeletionOAuthCallbacks = deps.deletionOAuth
 	handlers.DeletionPendingLogin = deps.deletionPendingLogin
 	handlers.OAuthFlow = deps.oauthFlow
+	handlers.ObserveCompletion = deps.observeCompletion
 	handlers.Handoffs = deps.handoffs
 	handlers.SessionLifecycle = deps.sessionLifecycle
 	handlers.NewPendingPDSClient = deps.newPendingPDSClient

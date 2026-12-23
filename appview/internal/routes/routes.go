@@ -375,7 +375,8 @@ func AddRoutes(_ context.Context, mux Registrar, deps *Dependencies) {
 	})
 
 	oauthHandlers := newOAuthHandlers(oauthRouteDependencies{
-		app: deps.OAuthApp, artifacts: deps.OAuthArtifacts,
+		observeCompletion: observer.ObserveOAuthCompletion,
+		app:               deps.OAuthApp, artifacts: deps.OAuthArtifacts,
 		sessionStore: deps.CraftskySessionStore, db: deps.DB, logger: deps.Logger,
 		identityCacheUpdater: deps.IdentityCacheUpdater,
 		deletionOAuth:        deps.AccountDeletionOAuth,

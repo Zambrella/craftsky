@@ -1,5 +1,7 @@
 package social.craftsky.app
 
+import androidx.browser.auth.AuthTabIntent
+import androidx.browser.customtabs.CustomTabsClient
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.graphics.Bitmap
@@ -27,8 +29,86 @@ import java.security.MessageDigest
 import kotlin.math.roundToInt
 
 class MainActivity : FlutterFragmentActivity() {
+    private var authReply: MethodChannel.Result? = null
+    private var authAttempt: AuthAttempt? = null
+    private lateinit var authChannel: MethodChannel
+    private val authRoutes = AuthRouteBuffer(
+        navigate = { flutterEngine?.navigationChannel?.pushRouteInformation(it) },
+        recover = { attempt, outcome ->
+            authChannel.invokeMethod("restoredOutcome", mapOf(
+                "attempt" to attempt.id, "purpose" to attempt.purpose, "outcome" to outcome,
+            ))
+        },
+    )
+    private val authHost = "app.craftsky.social"
+
+    private fun authBrowser(): String? = runCatching {
+        CustomTabsClient.getPackageName(this, emptyList())?.takeIf {
+            CustomTabsClient.isAuthTabSupported(this, it)
+        }
+    }.getOrNull()
+
+    private val authLauncher = AuthTabIntent.registerActivityResultLauncher(this) { response ->
+        val attempt = authAttempt ?: return@registerActivityResultLauncher
+        val reply = authReply
+        authReply = null
+        authAttempt = null
+        val route = response.resultUri?.takeIf {
+            response.resultCode == AuthTabIntent.RESULT_OK &&
+                it.scheme == "https" && it.encodedAuthority == authHost &&
+                it.encodedPath == attempt.path && it.fragment == null
+        }
+        authRoutes.finish(
+            attempt, route?.toString(),
+            cancelled = response.resultCode == AuthTabIntent.RESULT_CANCELED,
+            reply = reply?.let { it::success },
+        )
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        authAttempt?.save(outState::putString)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        authChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "social.craftsky/authentication")
+        authChannel
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "routerReady" -> {
+                        authRoutes.routerReady()
+                        result.success(null)
+                    }
+                    "supported" -> result.success(authBrowser() != null)
+                    "start" -> {
+                        val browser = authBrowser()
+                        val path = call.argument<String>("path")
+                        val uri = call.argument<String>("url")?.let(Uri::parse)
+                        val id = call.argument<String>("attempt")
+                        val purpose = call.argument<String>("purpose")
+                        if (browser == null || authAttempt != null || uri == null ||
+                            id.isNullOrBlank() || purpose.isNullOrBlank() ||
+                            uri.scheme != "https" || uri.host.isNullOrEmpty() ||
+                            (path != "/auth/complete" && path != "/account-deletion/reauth-complete")) {
+                            result.success("failed")
+                            return@setMethodCallHandler
+                        }
+                        authAttempt = AuthAttempt(path, purpose, id)
+                        authReply = result
+                        try {
+                            val tab = AuthTabIntent.Builder().build()
+                            tab.intent.setPackage(browser)
+                            tab.launch(authLauncher, uri, authHost, path)
+                        } catch (_: RuntimeException) {
+                            authAttempt = null
+                            authReply = null
+                            result.success("failed")
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "social.craftsky/store_ownership")
             .setMethodCallHandler { call, result ->
                 if (call.method != "check") {
@@ -227,6 +307,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        authAttempt = savedInstanceState?.let { AuthAttempt.restore(it::getString) }
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)

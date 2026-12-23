@@ -18,38 +18,48 @@ import StoreKit
     }
   }
 
-  // Return nil only when the existing external browser flow should be used.
   private func startAuthentication(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "supported" {
+      if #available(iOS 17.4, *) { result(true) } else { result(false) }
+      return
+    }
     guard call.method == "start" else { result(FlutterMethodNotImplemented); return }
-    guard #available(iOS 17.4, *) else { result(nil); return }
+    guard #available(iOS 17.4, *) else { result("failed"); return }
     guard authenticationSession == nil,
-          let raw = call.arguments as? String, let url = URL(string: raw),
+          let args = call.arguments as? [String: String],
+          let path = args["path"],
+          path == "/auth/complete" || path == "/account-deletion/reauth-complete",
+          let raw = args["url"], let url = URL(string: raw),
           url.scheme == "https", url.host != nil,
           let window = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive })?
             .windows.first(where: { $0.isKeyWindow }),
           let controller = window.rootViewController as? FlutterViewController else {
-      result(false)
+      result("failed")
       return
     }
     let callback = ASWebAuthenticationSession.Callback.https(
-      host: "app.craftsky.social", path: "/auth/complete")
+      host: "app.craftsky.social", path: path)
     let anchor = AuthenticationAnchor(window)
     let session = ASWebAuthenticationSession(url: url, callback: callback) {
       [weak self, weak controller, weak anchor] location, error in
       DispatchQueue.main.async {
-        // A failed start already returned the browser fallback. Ignore stale completions.
+        // A failed start already returned. Ignore stale completions.
         guard let anchor, self?.authenticationAnchor === anchor else { return }
         self?.authenticationSession = nil
         self?.authenticationAnchor = nil
+        if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
+          result("cancelled")
+          return
+        }
         guard error == nil, let controller, let location,
               callback.matchesURL(location), location.port == nil,
               location.user == nil, location.password == nil, location.fragment == nil else {
-          result(false)
+          result("failed")
           return
         }
-        result(true)
+        result("completed")
         // Route through the same Flutter handler as a resumed Universal Link.
         controller.engine.navigationChannel.invokeMethod(
           "pushRouteInformation", arguments: ["location": location.absoluteString])
@@ -62,7 +72,7 @@ import StoreKit
     if !session.start() {
       authenticationSession = nil
       authenticationAnchor = nil
-      result(nil)
+      result("failed")
     }
   }
 

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:craftsky_app/auth/data/oauth_handoff_mode.dart';
 import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
@@ -84,16 +83,25 @@ class _MessagingRoutePageState extends ConsumerState<MessagingRoutePage> {
       final repository = await operation.step(
         () => ref.read(accountChatRepositoryProvider(account).future),
       );
+      final mode = await operation.step(
+        () => ref.read(authBrowserProvider).mode(AuthPurpose.messaging),
+      );
       final uri = await operation.step(
         () => repository.authorize(
-          handoffMode: oauthHandoffModeForCurrentBuild(),
+          handoffMode: mode,
           pushEnabled: push,
         ),
       );
       final launched = await operation.step(
-        () => ref.read(authUrlLauncherProvider)(uri),
+        () => ref.read(authUrlLauncherProvider)(
+          AuthRequest(
+            uri: uri,
+            mode: mode,
+            purpose: AuthPurpose.messaging,
+          ),
+        ),
       );
-      if (!launched) {
+      if (launched == AuthLaunch.failed) {
         throw const FormatException('Messaging browser did not open');
       }
     } on AccountOperationDiscarded {

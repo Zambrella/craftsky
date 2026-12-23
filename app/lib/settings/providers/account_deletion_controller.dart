@@ -13,6 +13,7 @@ import 'package:craftsky_app/shared/errors/app_error.dart';
 import 'package:craftsky_app/shared/errors/app_error_mapper.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -28,6 +29,25 @@ final class AccountDeletionFlowException implements Exception {
 }
 
 final _log = Logger('AccountDeletionController');
+
+// A persisted cancellation survives process death. Poll only while a job
+// needs recovery. Never retry acceptance or restart OAuth here.
+final deletionCancellationRecoveryProvider = Provider<void>((ref) {
+  final job = ref.watch(
+    sessionRegistryProvider.select(
+      (value) => value.value?.pendingAccountDeletion,
+    ),
+  );
+  if (job == null || !job.cancelling) return;
+  final timer = Timer.periodic(const Duration(seconds: 15), (_) {
+    unawaited(
+      ref
+          .read(accountDeletionControllerProvider.notifier)
+          .cancelPendingIntent(job.jobId),
+    );
+  });
+  ref.onDispose(timer.cancel);
+});
 
 @Riverpod(keepAlive: true)
 class AccountDeletionController extends _$AccountDeletionController {
@@ -51,7 +71,12 @@ class AccountDeletionController extends _$AccountDeletionController {
         final dio = await ref.read(target.future);
         final client = AccountDeletionApiClient(dio);
         stage = 'create_intent';
-        final intent = await client.createIntent();
+        final mode = await ref
+            .read(authBrowserProvider)
+            .mode(AuthPurpose.deletion);
+        final intent = await client.createIntent(
+          nativeSession: mode == 'native_session',
+        );
         workflowRef = intent.jobId;
         stage = 'stage_intent';
         try {
@@ -89,30 +114,16 @@ class AccountDeletionController extends _$AccountDeletionController {
         await ref.read(accountStateInvalidatorProvider)();
         stage = 'launch_browser';
         final launched = await ref.read(authUrlLauncherProvider)(
-          intent.authUrl,
+          AuthRequest(
+            uri: intent.authUrl,
+            mode: mode,
+            purpose: AuthPurpose.deletion,
+            jobId: intent.jobId,
+          ),
         );
-        if (!launched) {
-          try {
-            await client.cancelIntent(jobId: intent.jobId);
-          } on Object catch (error, stack) {
-            _log.warning(
-              DiagnosticMessage(
-                'Account deletion intent rollback failed',
-                context: _failureContext(
-                  error,
-                  'rollback_intent',
-                  accountDid,
-                  intent.jobId,
-                ),
-              ),
-              error,
-              stack,
-            );
-            // Best effort: the short-lived unaccepted intent also expires.
-          }
-          await ref
-              .read(sessionRegistryProvider.notifier)
-              .clearAccountDeletion(intent.jobId);
+        if (launched == AuthLaunch.failed || launched == AuthLaunch.cancelled) {
+          await cancelPendingIntent(intent.jobId);
+          if (launched == AuthLaunch.cancelled) return;
           throw const AccountDeletionFlowException('browserLaunchFailed');
         }
         jobId = intent.jobId;
@@ -151,6 +162,7 @@ class AccountDeletionController extends _$AccountDeletionController {
     final sessions = ref.read(sessionRegistryProvider).value;
     final pending = sessions?.pendingAccountDeletion;
     return pending != null &&
+        !pending.cancelling &&
         pending.jobId == jobId &&
         pending.isCurrent(sessions?.activeLease);
   }
@@ -163,24 +175,53 @@ class AccountDeletionController extends _$AccountDeletionController {
     return pending?.jobId == jobId ? pending?.confirmationDid : null;
   }
 
-  Future<void> cancelPendingIntent(String jobId) async {
-    final pending = ref
-        .read(sessionRegistryProvider)
-        .value
-        ?.pendingAccountDeletion;
+  final _cancellations = <String, Future<void>>{};
+
+  Future<void> cancelPendingIntent(String jobId) => _cancellations.putIfAbsent(
+    jobId,
+    () => _cancel(jobId).whenComplete(() {
+      unawaited(_cancellations.remove(jobId));
+    }),
+  );
+
+  Future<void> _cancel(String jobId) async {
+    final registry = ref.read(sessionRegistryProvider.notifier);
+    final current = await ref.read(sessionRegistryProvider.future);
+    final pending = current.pendingAccountDeletion;
     if (pending == null || pending.jobId != jobId) return;
+    if (!DateTime.now().isBefore(pending.expiresAt)) {
+      await registry.clearAccountDeletion(jobId);
+      return;
+    }
+    if (current
+            .sessions[pending.lease.session.account.did]
+            ?.sessionGeneration !=
+        pending.lease.session.sessionGeneration) {
+      return;
+    }
+    await registry.requestDeletionCancellation(jobId);
     final target = accountDioProvider(pending.lease.session.account);
     final subscription = ref.listen(target, (_, _) {});
     try {
       final dio = await ref.read(target.future);
       await AccountDeletionApiClient(dio).cancelIntent(jobId: jobId);
-    } on Object {
-      // Best effort. The server expires and replaces abandoned intents.
+      await registry.clearAccountDeletion(jobId);
+    } on Object catch (error, stack) {
+      _log.warning(
+        DiagnosticMessage(
+          'Account deletion cancellation pending',
+          context: _failureContext(
+            error,
+            'rollback_intent',
+            pending.confirmationDid,
+            jobId,
+          ),
+        ),
+        error,
+        stack,
+      );
     } finally {
       subscription.close();
-      await ref
-          .read(sessionRegistryProvider.notifier)
-          .clearAccountDeletion(jobId);
     }
   }
 
@@ -195,6 +236,7 @@ class AccountDeletionController extends _$AccountDeletionController {
       final sessions = await ref.read(sessionRegistryProvider.future);
       final pending = sessions.pendingAccountDeletion;
       if (pending == null ||
+          pending.cancelling ||
           pending.jobId != jobId ||
           !pending.isCurrent(sessions.activeLease)) {
         throw const AccountDeletionFlowException('staleAccountLease');

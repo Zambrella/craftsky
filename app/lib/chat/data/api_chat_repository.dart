@@ -179,7 +179,9 @@ final class ApiChatRepository implements ChatRepository {
     required String handoffMode,
     required bool pushEnabled,
   }) async {
-    if (handoffMode != 'verified_link' && handoffMode != 'dev_scheme') {
+    if (handoffMode != 'verified_link' &&
+        handoffMode != 'native_session' &&
+        handoffMode != 'dev_scheme') {
       throw ArgumentError('Invalid messaging handoff mode');
     }
     final result = await _request(

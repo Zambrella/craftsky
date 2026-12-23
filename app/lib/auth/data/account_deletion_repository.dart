@@ -30,12 +30,14 @@ final class AccountDeletionApiClient {
 
   final Dio _dio;
 
-  Future<AccountDeletionIntent> createIntent() => unwrapApi(() async {
-    final response = await _dio.post<Map<String, dynamic>>(
-      '/v1/account-deletion/intents',
-    );
-    return AccountDeletionIntent.fromMap(response.data!);
-  });
+  Future<AccountDeletionIntent> createIntent({bool nativeSession = false}) =>
+      unwrapApi(() async {
+        final response = await _dio.post<Map<String, dynamic>>(
+          '/v1/account-deletion/intents',
+          data: nativeSession ? {'nativeSession': true} : null,
+        );
+        return AccountDeletionIntent.fromMap(response.data!);
+      });
 
   Future<void> accept({
     required String jobId,

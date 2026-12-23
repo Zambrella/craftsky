@@ -185,9 +185,10 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     const channel = MethodChannel('social.craftsky/authentication');
     final platform = tester.binding.defaultBinaryMessenger;
-    final session = Completer<bool>();
+    final session = Completer<String>();
     var starts = 0;
     platform.setMockMethodCallHandler(channel, (call) {
+      if (call.method == 'supported') return Future.syncValue(true);
       starts++;
       return session.future;
     });
@@ -199,11 +200,12 @@ void main() {
       ..interceptors.add(const ErrorMappingInterceptor());
     DioAdapter(dio: dio).onPost(
       '/v1/auth/login',
-      (server) =>
-          server.reply(200, {'authUrl': 'https://provider.example/authorize'}),
+      (server) => server.reply(200, {
+        'authUrl': 'https://provider.example/authorize?request_uri=example',
+      }),
       data: {
         'handle': 'alice.test',
-        'handoffMode': oauthHandoffModeForCurrentBuild(),
+        'handoffMode': 'native_session',
       },
     );
     final messenger = RecordingMessenger();
@@ -211,6 +213,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authBrowserProvider.overrideWithValue(AuthBrowser()),
+          secureSessionRegistryStorageProvider.overrideWithValue(
+            _RegistryStorage(),
+          ),
           authApiClientProvider.overrideWithValue(AuthApiClient(dio)),
         ],
         child: MessengerScope(
@@ -233,16 +239,21 @@ void main() {
     expect(starts, 1);
     expect(tester.container().read(pendingAuthProvider), isNotNull);
     expect(messenger.calls, isEmpty);
-    session.complete(false);
+    session.complete('failed');
     await tester.pumpAndSettle();
     expect(tester.container().read(pendingAuthProvider), isNull);
     expect(
       messenger.calls.single.$2,
       'Sign-in didn’t finish. Please try again.',
     );
-    await tester.tap(signIn);
-    await tester.pumpAndSettle();
-    expect(starts, 2);
+    expect(
+      await tester
+          .container()
+          .read(authBrowserProvider)
+          .mode(AuthPurpose.signIn),
+      'verified_link',
+    );
+    expect(starts, 1);
   });
 
   testWidgets('IR-004 HTTP 502 registration_incomplete is visible on Welcome', (
@@ -269,7 +280,9 @@ void main() {
             _RegistryStorage(),
           ),
           sessionValidationLauncherProvider.overrideWithValue((_) async {}),
-          authUrlLauncherProvider.overrideWithValue((_) async => true),
+          authUrlLauncherProvider.overrideWithValue(
+            (_) async => AuthLaunch.external,
+          ),
         ],
         child: MessengerScope(
           messenger: messenger,
@@ -306,8 +319,9 @@ void main() {
       ..interceptors.add(const ErrorMappingInterceptor());
     DioAdapter(dio: dio).onPost(
       '/v1/auth/registrations',
-      (server) =>
-          server.reply(200, {'authUrl': 'https://provider.example/authorize'}),
+      (server) => server.reply(200, {
+        'authUrl': 'https://provider.example/authorize?request_uri=example',
+      }),
       data: {'handoffMode': oauthHandoffModeForCurrentBuild()},
     );
     final messenger = RecordingMessenger();
@@ -320,7 +334,9 @@ void main() {
             _RegistryStorage(),
           ),
           sessionValidationLauncherProvider.overrideWithValue((_) async {}),
-          authUrlLauncherProvider.overrideWithValue((_) async => false),
+          authUrlLauncherProvider.overrideWithValue(
+            (_) async => AuthLaunch.failed,
+          ),
         ],
         child: MessengerScope(
           messenger: messenger,

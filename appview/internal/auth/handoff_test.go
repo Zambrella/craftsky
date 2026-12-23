@@ -3,6 +3,7 @@ package auth_test
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -102,6 +103,14 @@ func testHandoffProfileActivation(t *testing.T, confirmFirst bool) {
 	}
 	if code == "" {
 		t.Fatal("empty handoff code")
+	}
+	binding := sha256.Sum256([]byte("urn:request:handoff-parent"))
+	if !strings.HasPrefix(code, base64.RawURLEncoding.EncodeToString(binding[:])+".") {
+		t.Fatal("wrong mobile attempt")
+	}
+	_, secret, _ := strings.Cut(code, ".")
+	if _, err := handoffs.Exchange(context.Background(), strings.Repeat("X", 43)+"."+secret, "device-handoff"); !errors.Is(err, auth.ErrHandoffInvalid) {
+		t.Fatal("accepted a replaced attempt prefix")
 	}
 	var rawCodeCount int
 	if err := pool.QueryRow(context.Background(), `

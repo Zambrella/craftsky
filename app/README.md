@@ -206,11 +206,42 @@ longer registers a production custom `craftsky://` scheme. The accepted routes a
 - `https://app.craftsky.social/posts/<did>/<rkey>` for shared posts and projects.
 - `https://app.craftsky.social/profiles/<did>` for shared profiles.
 
-On iOS 17.4 and later, verified sign-in uses `ASWebAuthenticationSession`
-with an HTTPS callback restricted to `app.craftsky.social/auth/complete`.
-The native callback enters the same Flutter route as a Universal Link. Older
-iOS releases and Android use the external browser. Browser-only sign-ins
-continue to use `/auth/browser/complete`.
+On iOS 17.4+ and Android browsers supporting Auth Tab, Flutter selects
+`native_session` before starting OAuth (`nativeSession: true` on deletion
+intents). Deploy AppView with migration 157 before releasing these clients.
+AppView redirects the dedicated browser session to the configured HTTPS URL
+on `app.craftsky.social`. Sign-in, registration and consent use
+`/auth/complete`. Only deletion uses `/account-deletion/reauth-complete`.
+Flutter still exchanges the device-bound code and confirms the stored receipt.
+
+Unsupported browsers and older iOS versions use the verified-link page.
+After a native failure, the next request for that operation uses the external
+browser with a fresh authorization URL. A failed request or browser launch
+keeps that fallback available. Closing the session voluntarily clears pending UI.
+Browser-only sign-ins continue to use `/auth/browser/complete`.
+
+Android buffers a restored Auth Tab result in memory until the Flutter router
+is mounted. Android saves only the path, purpose and attempt identifier. A
+restored cancellation or failure clears the matching attempt or requests
+cancellation of the matching deletion job. The secure session registry tracks the SHA-256 digest of the
+unique PAR request URI. AppView includes the same base64url digest in each
+mobile handoff code and hashes the entire code for redemption. A superseded
+callback cannot stage a session. Web and loopback codes stay unchanged.
+
+If cancellation of an unconfirmed deletion fails, the app retains the job
+and retries cancellation every 15 seconds while running, including after a
+restart. Account settings also offers manual retry. AppView records a cancellation
+receipt in the same transaction until the original intent expires. Retrying
+the same job as the same owner returns 204 even if the first response was lost.
+An accepted deletion still returns 409. Acceptance is never retried.
+
+Before release, exercise all five flows with a production-signed build,
+including cancellation, interrupted exchange, and returning after process
+recreation. Check that native approval dismisses the browser without another
+tap and that fallback requires Open CraftSky. The AppView counter
+`craftsky_appview_oauth_completion_events_total` counts native and verified
+callbacks, successful exchanges and confirmations. Retries can repeat events.
+Deletion uses its own proof and does not contribute exchanges or confirmations.
 
 Smoke tests (synthetic values should open the app and then fail closed):
 

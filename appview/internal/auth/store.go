@@ -1218,14 +1218,14 @@ func (s *PostgresAuthStore) LoadAuthRequestMetadata(ctx context.Context, state s
 	var authorizationIssuer *string
 	var chatParent *string
 	var chatGeneration *int64
-	var blueskyParent *string
+	var blueskyParent, requestURI *string
 	err := s.pool.QueryRow(ctx, `
 		SELECT purpose,owner_did,owner_generation,auth_epoch,account_deletion_job_id,
 		       handoff_mode,loopback_redirect_uri,device_id,request_state,exchange_attempt_id,
 		       resource_server_origin,authorization_server_issuer,
 		       registration_provider_origin,registration_issuer,created_at,
 		       chat_parent_session_id,chat_child_token_hash,chat_generation,chat_push_enabled,
-		       bluesky_parent_session_id,bluesky_child_token_hash
+		       bluesky_parent_session_id,bluesky_child_token_hash,request_uri
 		FROM oauth_auth_requests WHERE state=$1
 	`, state).Scan(
 		&metadata.Purpose, &owner, &ownerGeneration, &authEpoch,
@@ -1233,13 +1233,16 @@ func (s *PostgresAuthStore) LoadAuthRequestMetadata(ctx context.Context, state s
 		&metadata.RequestState, &attemptID, &resourceOrigin, &authorizationIssuer,
 		&registrationProvider, &registrationIssuer, &createdAt,
 		&chatParent, &metadata.ChatChildTokenHash, &chatGeneration, &metadata.ChatPushEnabled,
-		&blueskyParent, &metadata.BlueskyChildTokenHash,
+		&blueskyParent, &metadata.BlueskyChildTokenHash, &requestURI,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AuthRequestMetadata{}, ErrOAuthSessionNotFound
 	}
 	if err != nil {
 		return AuthRequestMetadata{}, fmt.Errorf("load auth request metadata: %w", err)
+	}
+	if requestURI != nil {
+		metadata.MobileAttempt = mobileAttempt(*requestURI)
 	}
 	if loopback != nil {
 		metadata.LoopbackURI = *loopback

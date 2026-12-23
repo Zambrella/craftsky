@@ -173,7 +173,9 @@ void main() {
               _RegistryStorage(SessionRegistry.empty()),
             ),
             sessionValidationLauncherProvider.overrideWithValue((_) async {}),
-            authUrlLauncherProvider.overrideWithValue((_) async => true),
+            authUrlLauncherProvider.overrideWithValue(
+              (_) async => AuthLaunch.external,
+            ),
           ],
           child: MessengerScope(
             messenger: messenger,

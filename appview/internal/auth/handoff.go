@@ -22,6 +22,11 @@ import (
 
 var ErrHandoffInvalid = errors.New("OAuth handoff invalid")
 
+func mobileAttempt(requestURI string) string {
+	digest := sha256.Sum256([]byte(requestURI))
+	return base64.RawURLEncoding.EncodeToString(digest[:])
+}
+
 type HandoffServiceOptions struct {
 	Pool              *pgxpool.Pool
 	Owners            *ownerlifecycle.Store
@@ -130,7 +135,7 @@ func (service *HandoffService) CreateExchange(
 		return "", fmt.Errorf("generate handoff code: %w", err)
 	}
 	code := base64.RawURLEncoding.EncodeToString(codeBytes)
-	codeHash := sha256.Sum256([]byte(code))
+
 	exchangeID := uuid.New()
 	now := service.now().UTC()
 	err := service.owners.WithAuthTransaction(ctx, func(tx pgx.Tx) error {
@@ -148,11 +153,12 @@ func (service *HandoffService) CreateExchange(
 		var purpose OAuthPurpose
 		var requestState AuthRequestState
 		var requestAttempt uuid.UUID
-		var storedDevice string
+		var storedDevice, requestURI string
+		var mode HandoffMode
 		if err := tx.QueryRow(ctx, `
-			SELECT purpose,request_state,exchange_attempt_id,device_id
+			SELECT purpose,request_state,exchange_attempt_id,device_id,request_uri,handoff_mode
 			FROM oauth_auth_requests WHERE state=$1 FOR UPDATE
-		`, attempt.State).Scan(&purpose, &requestState, &requestAttempt, &storedDevice); err != nil {
+		`, attempt.State).Scan(&purpose, &requestState, &requestAttempt, &storedDevice, &requestURI, &mode); err != nil {
 			return err
 		}
 		if purpose != attempt.Purpose || !attempt.permitsConsumerHandoff() || requestState != AuthRequestExchangeStarted ||
@@ -170,8 +176,14 @@ func (service *HandoffService) CreateExchange(
 		if parentState != "pending_handoff" || parentEpoch != ownerEpoch {
 			return ErrHandoffInvalid
 		}
+		// Bind the mobile attempt discriminator into the redeemed code itself.
+		// Changing the prefix invalidates the stored code hash.
+		if mode == HandoffNative || mode == HandoffVerifiedLink || mode == HandoffDevScheme {
+			code = mobileAttempt(requestURI) + "." + code
+		}
+		codeHash := sha256.Sum256([]byte(code))
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO oauth_handoff_exchanges(
+   INSERT INTO oauth_handoff_exchanges(
 				id,code_hash,owner_did,owner_generation,auth_epoch,oauth_session_id,
 				device_id,canonical_handle,state,expires_at,created_at,updated_at
 			) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'ready',$9,$10,$10)

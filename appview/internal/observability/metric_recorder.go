@@ -58,6 +58,7 @@ type MetricRecorder interface {
 	IdentityResolution(ctx context.Context, mode, direction, result string, duration time.Duration)
 	IdentityCache(ctx context.Context, result string, age time.Duration)
 	AuthorityVerification(ctx context.Context, operation, result, reason string, duration time.Duration)
+	OAuthCompletion(ctx context.Context, stage string)
 	OAuthMetadataCache(ctx context.Context, stage, result string)
 	OAuthCleanup(ctx context.Context, credentialKind, result, reason string, duration time.Duration, attempt int)
 	RepositoryRepair(ctx context.Context, jobKind, result, reason string, duration time.Duration, attempt int)
@@ -109,6 +110,7 @@ func (noopMetricRecorder) IdentityResolution(context.Context, string, string, st
 func (noopMetricRecorder) IdentityCache(context.Context, string, time.Duration) {}
 func (noopMetricRecorder) AuthorityVerification(context.Context, string, string, string, time.Duration) {
 }
+func (noopMetricRecorder) OAuthCompletion(context.Context, string)            {}
 func (noopMetricRecorder) OAuthMetadataCache(context.Context, string, string) {}
 func (noopMetricRecorder) OAuthCleanup(context.Context, string, string, string, time.Duration, int) {
 }

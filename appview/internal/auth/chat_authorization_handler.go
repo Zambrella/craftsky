@@ -91,7 +91,7 @@ func (request ownerConsentHandoff) destination(allowDev bool, webAppOrigin strin
 			return "", errors.New("invalid browser handoff")
 		}
 		return request.Browser, nil
-	case HandoffLoopback, HandoffVerifiedLink, HandoffDevScheme:
+	case HandoffLoopback, HandoffVerifiedLink, HandoffNative, HandoffDevScheme:
 		if request.HandoffMode == HandoffDevScheme && !allowDev {
 			return "", errors.New("handoff mode unavailable")
 		}

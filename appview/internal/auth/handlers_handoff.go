@@ -68,6 +68,9 @@ func (h *HTTPHandlers) HandoffExchangeHandler() http.Handler {
 			writeHandoffUnavailable(w, runID)
 			return
 		}
+		if h.ObserveCompletion != nil {
+			h.ObserveCompletion(r.Context(), "exchanged")
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(handoffExchangeResponse{
@@ -111,6 +114,9 @@ func (h *HTTPHandlers) HandoffConfirmHandler() http.Handler {
 			}
 			writeHandoffUnavailable(w, runID)
 			return
+		}
+		if h.ObserveCompletion != nil {
+			h.ObserveCompletion(r.Context(), "confirmed")
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})

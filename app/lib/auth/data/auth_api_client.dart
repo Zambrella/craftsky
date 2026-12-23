@@ -17,16 +17,17 @@ class AuthApiClient {
   /// the authorization URL the caller opens in the system browser.
   /// Release/profile handoff is always an HTTPS verified link. A debug build
   /// may explicitly opt into the code-only development custom scheme.
-  Future<LoginResponse> login({required String handle}) => unwrapApi(() async {
-    final res = await _dio.post<Map<String, dynamic>>(
-      '/v1/auth/login',
-      data: {
-        'handle': handle,
-        'handoffMode': oauthHandoffModeForCurrentBuild(),
-      },
-    );
-    return LoginResponseMapper.fromMap(res.data!);
-  });
+  Future<LoginResponse> login({required String handle, String? handoffMode}) =>
+      unwrapApi(() async {
+        final res = await _dio.post<Map<String, dynamic>>(
+          '/v1/auth/login',
+          data: {
+            'handle': handle,
+            'handoffMode': handoffMode ?? oauthHandoffModeForCurrentBuild(),
+          },
+        );
+        return LoginResponseMapper.fromMap(res.data!);
+      });
 
   /// POST /v1/auth/registrations starts provider-first OAuth without sending
   /// identity, provider, or credential data from the device.

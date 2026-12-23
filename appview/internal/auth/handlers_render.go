@@ -34,6 +34,7 @@ var errorPageTmpl = template.Must(template.New("err").Parse(`<!doctype html>
 // CallbackHandler before rendering. Either DeepLinkURL OR LoopbackURI
 // is set, never both.
 type callbackPageData struct {
+	Native           bool
 	Code             string
 	Failure          RegistrationFailureCode
 	BlueskyFailure   string
@@ -68,6 +69,13 @@ func renderCallbackHTML(w http.ResponseWriter, data callbackPageData) error {
 			data.VerifiedLinkURL = data.DeepLinkURL
 			data.AndroidIntentURL = androidCompletionIntentURL(parsed)
 		}
+	}
+	if data.Native {
+		if data.VerifiedLinkURL == "" {
+			return ErrOAuthFlowInvalid
+		}
+		renderBrowserCompletion(w, data.VerifiedLinkURL)
+		return nil
 	}
 	connectSource := ""
 	if data.LoopbackURI != "" {
@@ -124,12 +132,16 @@ func trustedRegistrationFailurePageData(
 
 func callbackFailureDestination(data callbackPageData, metadata AuthRequestMetadata, verifiedURL string, allowDev bool) (callbackPageData, error) {
 	values := url.Values{"error": {data.FailureCode()}}
+	if metadata.MobileAttempt != "" && metadata.HandoffMode != HandoffLoopback {
+		values.Set("mobileAttempt", metadata.MobileAttempt)
+	}
 	if data.BlueskyFailure != "" {
 		values.Set("attemptId", data.BlueskyAttemptID)
 	}
 	var err error
 	switch metadata.HandoffMode {
-	case HandoffVerifiedLink:
+	case HandoffVerifiedLink, HandoffNative:
+		data.Native = metadata.HandoffMode == HandoffNative
 		data.DeepLinkURL, err = verifiedCompletionURL(verifiedURL, values)
 	case HandoffLoopback:
 		if !loopbackRedirectPattern.MatchString(metadata.LoopbackURI) {
@@ -316,8 +328,8 @@ h1 {
 <section class="card" aria-labelledby="page-title">
 <div class="brand"><img class="brand-mark" src="{{brandLogo}}" alt="" width="40" height="40"><span>CraftSky</span></div>
 <p class="eyebrow">{{if .FailureCode}}One more step{{else}}All stitched up{{end}}</p>
-<h1 id="page-title">{{if .FailureCode}}Return to CraftSky.{{else}}You're signed in.{{end}}</h1>
-<p class="message">{{if .BlueskyFailure}}Bluesky authorization did not finish. Open CraftSky to continue.{{else if .Failure}}Registration did not finish. Open CraftSky to continue.{{else if .VerifiedLinkURL}}Your session is ready. Open the app to continue.{{else if .DeepLinkURL}}Returning you to the app.{{else}}Authentication is complete. You can close this tab.{{end}}</p>
+<h1 id="page-title">Return to CraftSky.</h1>
+<p class="message">{{if .BlueskyFailure}}Bluesky authorization did not finish. Open CraftSky to continue.{{else if .Failure}}Registration did not finish. Open CraftSky to continue.{{else if .VerifiedLinkURL}}Open the app to finish.{{else if .DeepLinkURL}}Returning you to the app.{{else}}Authentication is complete. You can close this tab.{{end}}</p>
 {{if .VerifiedLinkURL}}<a class="cta" href="{{.VerifiedLinkURL}}"{{if .AndroidIntentURL}} data-android-intent="{{.AndroidIntentURL}}"{{end}}>Open CraftSky</a>{{end}}
 {{if .VerifiedLinkURL}}<p class="note">You can close this tab after CraftSky opens.</p>{{end}}
 {{if .AndroidIntentURL}}<details class="note" id="apple-help">
@@ -327,7 +339,7 @@ h1 {
 <details class="note" id="android-help">
 <summary>CraftSky not opening on Android?</summary>
 <p>In Android Settings, open Apps → CraftSky → Open by default (or Set as default) and enable Open supported links.</p>
-<p>In Samsung Browser, if links keep opening in the browser, check Settings → Security and privacy → Block opening external apps. Turning this off allows links to open other apps. Then tap Open CraftSky again. If it still does not open, try signing in again with Chrome set as your default browser.</p>
+<p>If Samsung Browser blocks the link, try signing in again with Chrome as your default browser.</p>
 </details>{{end}}
 </section>
 </main>

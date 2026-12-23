@@ -20,6 +20,7 @@ import (
 // HTTPHandlers bundles the OAuth-related HTTP handlers. Construct via
 // NewHTTPHandlers; wire the resulting methods into routes.AddRoutes.
 type HTTPHandlers struct {
+	ObserveCompletion         func(context.Context, string)
 	OAuth                     *oauth.ClientApp
 	OAuthFlow                 OAuthFlowCoordinator
 	ClientMetadata            oauth.ClientMetadata
@@ -235,7 +236,19 @@ func (h *HTTPHandlers) CallbackHandler() http.Handler {
 					append(authLogErrorAttrs(r.Context(), runID, "oauth.callback", "finalization", err),
 						slog.String("failure_stage", failureStage), slog.String("failure_reason", callbackFailureReason(err)))...)
 			}
-			renderErrorHTML(w, http.StatusBadRequest, "Sign-in could not be completed. Please try again.")
+			message := "Sign-in could not be completed. Please try again."
+			var denied *authorizationDenied
+			if errors.As(err, &denied) {
+				switch denied.purpose {
+				case ChatOAuthPurpose:
+					message = "Messaging permission was declined. Close this window to return to CraftSky. You can enable messages later."
+				case AccountDeletionOAuthPurpose:
+					message = "Account verification was declined. Your account has not been deleted. Close this window to return to CraftSky."
+				case LoginOAuthPurpose:
+					message = "Sign-in was declined. Close this window to return to CraftSky."
+				}
+			}
+			renderErrorHTML(w, http.StatusBadRequest, message)
 			return
 		}
 		if result.Metadata.HandoffMode == HandoffBrowser {
@@ -253,10 +266,10 @@ func (h *HTTPHandlers) CallbackHandler() http.Handler {
 			renderBrowserCompletion(w, location)
 			return
 		}
-		data := callbackPageData{Code: handoffCode}
+		data := callbackPageData{Code: handoffCode, Native: result.Metadata.HandoffMode == HandoffNative}
 		if deletionFlow {
 			query := url.Values{"job-id": {deletionResult.JobID}, "proof": {deletionResult.Proof}}
-			if h.AllowDevScheme {
+			if h.AllowDevScheme && !data.Native {
 				data.DeepLinkURL, err = devSchemeCompletionURL("/account-deletion/reauth-complete", query)
 			} else {
 				data.DeepLinkURL, err = verifiedCompletionURL(h.DeletionCompleteURL, query)
@@ -269,7 +282,7 @@ func (h *HTTPHandlers) CallbackHandler() http.Handler {
 				} else {
 					data.LoopbackURI = result.Metadata.LoopbackURI
 				}
-			case HandoffVerifiedLink:
+			case HandoffVerifiedLink, HandoffNative:
 				data.DeepLinkURL, err = verifiedCompletionURL(h.LoginCompleteURL, url.Values{"code": {handoffCode}})
 			case HandoffDevScheme:
 				if !h.AllowDevScheme {
@@ -284,6 +297,13 @@ func (h *HTTPHandlers) CallbackHandler() http.Handler {
 		if err != nil {
 			renderErrorHTML(w, http.StatusInternalServerError, "Sign-in could not be completed. Please try again.")
 			return
+		}
+		if h.ObserveCompletion != nil {
+			if data.Native {
+				h.ObserveCompletion(r.Context(), "native_callback")
+			} else if result.Metadata.HandoffMode == HandoffVerifiedLink {
+				h.ObserveCompletion(r.Context(), "link_callback")
+			}
 		}
 		if err := renderCallbackHTML(w, data); err != nil && h.Logger != nil {
 			h.Logger.Error("callback template", authLogErrorAttrs(r.Context(), runID, "oauth.callback", "template", err)...)

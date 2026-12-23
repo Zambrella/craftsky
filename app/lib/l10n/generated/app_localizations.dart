@@ -7138,6 +7138,12 @@ abstract class AppLocalizations {
   /// **'Business'**
   String get accountTypeBusiness;
 
+  /// A request to cancel an unconfirmed deletion is awaiting server acknowledgement.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn’t confirm cancellation yet. Your account hasn’t been deleted. We’ll keep trying while the app is open.'**
+  String get deletionCancellationPending;
+
   /// First permanent CraftSky deletion dialog title.
   ///
   /// In en, this message translates to:

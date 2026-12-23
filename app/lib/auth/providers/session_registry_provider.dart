@@ -39,8 +39,18 @@ class SessionRegistry extends _$SessionRegistry {
     beforePublish: beforePublish,
   );
 
-  Future<void> stageHandoff(PendingHandoff handoff) =>
-      _mutate((current) => current.stageHandoff(handoff));
+  Future<void> beginMobileAttempt(String id) =>
+      _mutate((current) => current.beginMobileAttempt(id));
+  Future<void> abandonMobileAttempt(String id) =>
+      _mutate((current) => current.abandonMobileAttempt(id));
+
+  Future<void> stageHandoff(PendingHandoff handoff, {String? code}) =>
+      _mutate((current) {
+        if (code != null && !current.acceptsCode(code)) {
+          throw const CapabilityHandoffSourceUnavailable();
+        }
+        return current.stageHandoff(handoff);
+      });
 
   Future<void> confirmHandoff(
     String receiptId, {
@@ -62,6 +72,9 @@ class SessionRegistry extends _$SessionRegistry {
 
   Future<void> stageAccountDeletion(PendingAccountDeletion pending) =>
       _mutate((current) => current.stageAccountDeletion(pending));
+
+  Future<void> requestDeletionCancellation(String jobId) =>
+      _mutate((current) => current.requestDeletionCancellation(jobId));
 
   Future<void> clearAccountDeletion(String jobId) =>
       _mutate((current) => current.clearAccountDeletion(jobId));
