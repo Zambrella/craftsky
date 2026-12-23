@@ -1,37 +1,57 @@
 import 'package:craftsky_app/auth/providers/auth_controller.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('social.craftsky/authentication');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-  test(
-    'iOS starts a system authentication session for verified sign-in',
-    () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      const channel = MethodChannel('social.craftsky/authentication');
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      final container = ProviderContainer();
-      addTearDown(() {
-        messenger.setMockMethodCallHandler(channel, null);
-        debugDefaultTargetPlatformOverride = null;
-        container.dispose();
-      });
-      final calls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        return calls.length == 1;
-      });
+  for (final deletion in [true, false]) {
+    final purpose = deletion ? AuthPurpose.deletion : AuthPurpose.signIn;
+    test('native session callback and recovery, deletion=$deletion', () async {
+      var opens = false;
+      final browser = AuthBrowser(openExternal: (_) async => opens);
       final uri = Uri.parse('https://provider.example/authorize');
-      final launch = container.read(authUrlLauncherProvider);
-      expect(await launch(uri), isTrue);
-      // A second session must not fall through to a concurrent external launch.
-      expect(await launch(uri), isFalse);
-      expect(calls.first.method, 'start');
-      expect(calls.first.arguments, uri.toString());
-    },
-  );
+      var outcome = 'completed';
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'supported') return true;
+        expect(call.method, 'start');
+        expect(call.arguments, {
+          'url': uri.toString(),
+          'path': deletion
+              ? '/account-deletion/reauth-complete'
+              : '/auth/complete',
+        });
+        return outcome;
+      });
+      final mode = await browser.mode(purpose);
+      expect(mode, 'native_session');
+      final request = (uri: uri, mode: mode, purpose: purpose);
+      expect(await browser.launch(request), AuthLaunch.completed);
+      outcome = 'cancelled';
+      expect(await browser.launch(request), AuthLaunch.cancelled);
+      expect(await browser.mode(purpose), mode);
+      outcome = 'failed';
+      expect(await browser.launch(request), AuthLaunch.failed);
+      expect(await browser.mode(purpose), 'verified_link');
+      expect(await browser.mode(AuthPurpose.messaging), mode);
+      final fallback = (
+        uri: uri,
+        mode: await browser.mode(purpose),
+        purpose: purpose,
+      );
+      expect(await browser.launch(fallback), AuthLaunch.failed);
+      expect(await browser.mode(purpose), 'verified_link');
+      opens = true;
+      expect(await browser.launch(fallback), AuthLaunch.external);
+      expect(await browser.mode(purpose), mode);
+    });
+  }
+  test('unsupported browser keeps verified link', () async {
+    messenger.setMockMethodCallHandler(channel, (_) async => false);
+    expect(await AuthBrowser().mode(AuthPurpose.signIn), 'verified_link');
+  });
 }

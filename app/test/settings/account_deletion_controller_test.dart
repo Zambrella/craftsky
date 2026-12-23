@@ -35,6 +35,67 @@ final class _DeletionRegistryStorage implements SessionRegistryStorage {
 }
 
 void main() {
+  testWidgets(
+    'offline cancellation survives restart and retries only cancellation',
+    (tester) async {
+      var initial = SessionRegistry.empty().upsertAndActivate(
+        token: 'alice-token',
+        did: 'did:plc:alice',
+        handle: 'alice.test',
+      );
+      initial = initial.stageAccountDeletion(
+        PendingAccountDeletion.capture(
+          jobId: 'job',
+          lease: initial.activeLease!,
+          confirmationDid: 'did:plc:alice',
+          expiresAt: DateTime.now().add(const Duration(minutes: 10)),
+        ),
+      );
+      final storage = _DeletionRegistryStorage(initial);
+      final dio = Dio(BaseOptions(baseUrl: 'https://appview.invalid'));
+      final calls = <String>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            calls.add('${options.method} ${options.path}');
+            if (calls.length == 1) {
+              handler.reject(DioException(requestOptions: options));
+              return;
+            }
+            handler.resolve(
+              Response<void>(requestOptions: options, statusCode: 204),
+            );
+          },
+        ),
+      );
+      ProviderContainer create() => ProviderContainer(
+        overrides: [
+          secureSessionRegistryStorageProvider.overrideWithValue(storage),
+          accountDioProvider.overrideWith((ref, account) async => dio),
+        ],
+      );
+      final first = create();
+      await first.read(sessionRegistryProvider.future);
+      final controller = first.read(accountDeletionControllerProvider.notifier);
+      final cancellation = controller.cancelPendingIntent('job');
+      await tester.pump(const Duration(seconds: 1));
+      await cancellation;
+      expect(controller.canComplete('job'), isFalse);
+      first.dispose();
+      storage.value = SessionRegistry.fromJson(storage.value.toJson());
+      expect(storage.value.pendingAccountDeletion?.cancelling, isTrue);
+      final second = create();
+
+      await second.read(sessionRegistryProvider.future);
+      second.read(deletionCancellationRecoveryProvider);
+      await tester.pump(const Duration(seconds: 16));
+      expect(calls, List.filled(2, 'DELETE /v1/account-deletion/intents/job'));
+      expect(storage.value.pendingAccountDeletion, isNull);
+      expect(storage.value.activeDid, 'did:plc:alice');
+      second.dispose();
+    },
+  );
+
   for (final action in ['start', 'cancel', 'confirm']) {
     test(
       'deletion $action owns its transport across the pending request',
@@ -109,7 +170,9 @@ void main() {
             }),
             accountStateInvalidatorProvider.overrideWithValue(() async {}),
             accountProductDataCleanerProvider.overrideWithValue((_) async {}),
-            authUrlLauncherProvider.overrideWithValue((_) async => true),
+            authUrlLauncherProvider.overrideWithValue(
+              (_) async => AuthLaunch.external,
+            ),
             goRouterProvider.overrideWithValue(router),
           ],
         );
@@ -208,8 +271,8 @@ void main() {
         accountDioProvider.overrideWith((ref, account) async => dio),
         accountStateInvalidatorProvider.overrideWithValue(() async {}),
         authUrlLauncherProvider.overrideWithValue((uri) async {
-          launched.add(uri);
-          return true;
+          launched.add(uri.uri);
+          return AuthLaunch.external;
         }),
       ],
     );
@@ -319,8 +382,8 @@ void main() {
           secureSessionRegistryStorageProvider.overrideWithValue(storage),
           accountDioProvider.overrideWith((ref, account) async => dio),
           authUrlLauncherProvider.overrideWithValue((uri) async {
-            launched.add(uri);
-            return true;
+            launched.add(uri.uri);
+            return AuthLaunch.external;
           }),
           accountStateInvalidatorProvider.overrideWithValue(() async {
             invalidations++;

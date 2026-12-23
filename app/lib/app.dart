@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:craftsky_app/app_dependencies.dart';
 import 'package:craftsky_app/auth/models/active_account_initialization.dart';
 import 'package:craftsky_app/auth/providers/active_account_initialization_provider.dart';
+import 'package:craftsky_app/auth/providers/auth_controller.dart';
 import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
 import 'package:craftsky_app/auth/widgets/active_account_initialization_gate.dart';
@@ -15,6 +19,7 @@ import 'package:craftsky_app/service_status/service_status_router_config.dart';
 import 'package:craftsky_app/service_status/status_destinations.dart';
 import 'package:craftsky_app/service_status/widgets/service_status_host.dart';
 import 'package:craftsky_app/service_status/widgets/service_status_lifecycle_host.dart';
+import 'package:craftsky_app/settings/providers/account_deletion_controller.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/shared/messaging/scaffold_messenger_impl.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
@@ -43,6 +48,7 @@ class App extends ConsumerStatefulWidget {
 class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   String? _pendingHome;
   bool _routerReady = false;
+  bool _authRouterAnnounced = false;
 
   ProviderSubscription<AsyncValue<ActiveAccountInitialization?>>?
   _coldStartAccountInitialization;
@@ -127,12 +133,20 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       _ => false,
     };
     _routerReady = depsAsync is AsyncData && initializationResolved;
+    if (_routerReady && !_authRouterAnnounced && Platform.isAndroid) {
+      _authRouterAnnounced = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _routerReady) unawaited(notifyAuthRouterReady());
+      });
+    }
     if (_routerReady && _pendingHome != null) {
       // Set the first location before MaterialApp.router mounts.
       ref.read(goRouterProvider).go(_pendingHome!);
       _pendingHome = null;
     }
-    ref.watch(serviceStatusControllerProvider);
+    ref
+      ..watch(deletionCancellationRecoveryProvider)
+      ..watch(serviceStatusControllerProvider);
     if (initializationResolved ||
         ref.read(serviceStatusControllerProvider.notifier).blockingActive) {
       _scheduleInitializationResolved();

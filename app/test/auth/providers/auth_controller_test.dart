@@ -82,7 +82,7 @@ class _FakeAuthApi implements AuthApiClient {
   final Future<WhoAmI> Function()? onWhoami;
 
   @override
-  Future<LoginResponse> login({required String handle}) =>
+  Future<LoginResponse> login({required String handle, String? handoffMode}) =>
       onLogin?.call(handle) ?? Future.error(UnimplementedError());
   @override
   Future<LoginResponse> register({
@@ -126,13 +126,16 @@ class _FakeHandoffApi implements HandoffApiClient {
 class _LaunchRecorder {
   final List<Uri> launched = [];
   bool nextResult = true;
+  bool cancelled = false;
   Error? error;
   void Function()? onLaunch;
-  Future<bool> launch(Uri uri) async {
+  Future<AuthLaunch> launch(AuthRequest request) async {
+    final uri = request.uri;
     launched.add(uri);
     onLaunch?.call();
     if (error case final error?) throw error;
-    return nextResult;
+    if (cancelled) return AuthLaunch.cancelled;
+    return nextResult ? AuthLaunch.external : AuthLaunch.failed;
   }
 }
 
@@ -423,6 +426,22 @@ void main() {
     expect(launch.launched.single.toString(), 'https://pds.example.com/a?b=1');
   });
 
+  test('closing native sign-in clears pending UI quietly', () async {
+    final launch = _LaunchRecorder()..cancelled = true;
+    final container = _container(
+      launch: launch,
+      api: _FakeAuthApi(
+        onLogin: (_) async =>
+            const LoginResponse(authUrl: 'https://provider.example/authorize'),
+      ),
+    );
+    await container
+        .read(authControllerProvider.notifier)
+        .signIn(handle: 'alice.test');
+    expect(container.read(pendingAuthProvider), isNull);
+    expect(container.read(authControllerProvider), isA<AsyncData<void>>());
+  });
+
   test('signIn with empty handle surfaces HandleRequired', () async {
     final container = _container();
     await container.read(authControllerProvider.notifier).signIn(handle: '');
@@ -589,7 +608,7 @@ void main() {
             .read(authControllerProvider.notifier)
             .startRegistration();
 
-        expect(registerCalls, [(handoffMode: null, loopback: null)]);
+        expect(registerCalls, [(handoffMode: 'verified_link', loopback: null)]);
         expect(launch.launched, [
           Uri.parse('https://provider.example/authorize'),
         ]);
@@ -855,6 +874,50 @@ void main() {
     },
   );
 
+  test(
+    'superseded code is rejected after restart and during exchange',
+    () async {
+      final old = 'a' * 43;
+      final latest = 'b' * 43;
+      final snapshot = SessionRegistry.empty()
+          .beginMobileAttempt(old)
+          .beginMobileAttempt(latest);
+      final storage = _FakeRegistryStorage(
+        SessionRegistry.fromJson(snapshot.toJson()),
+      );
+      final gate = Completer<PendingHandoff>();
+      final started = Completer<void>();
+      final handoff = _FakeHandoffApi(
+        onExchange: (_) {
+          started.complete();
+          return gate.future;
+        },
+      );
+      final container = _container(handoff: handoff, registryStorage: storage);
+      final controller = container.read(authControllerProvider.notifier);
+      await controller.completeFromDeepLink('$old.secret');
+      expect(handoff.exchangedCodes, isEmpty);
+      final redeem = controller.completeFromDeepLink('$latest.secret');
+      await started.future;
+      await container
+          .read(sessionRegistryProvider.notifier)
+          .beginMobileAttempt('c' * 43);
+      gate.complete(
+        PendingHandoff(
+          token: 'synthetic',
+          did: 'did:plc:alice',
+          handle: 'alice.test',
+          receiptId: 'receipt',
+          confirmBy: DateTime.now().add(const Duration(minutes: 1)),
+        ),
+      );
+      await redeem;
+      expect(handoff.confirmations, isEmpty);
+      expect(storage.value.pendingHandoff, isNull);
+      expect(storage.value.activeDid, isNull);
+    },
+  );
+
   test('process restart can exchange a device-bound code', () async {
     final storage = _FakeRegistryStorage(SessionRegistry.empty());
     final handoff = _FakeHandoffApi(
@@ -868,9 +931,11 @@ void main() {
     );
     final container = _container(handoff: handoff, registryStorage: storage);
 
-    await container
-        .read(authControllerProvider.notifier)
-        .completeFromDeepLink('restart-browser-code');
+    final controller = container.read(authControllerProvider.notifier);
+    await Future.wait([
+      controller.completeFromDeepLink('restart-browser-code'),
+      controller.completeFromDeepLink('restart-browser-code'),
+    ]);
 
     expect(handoff.exchangedCodes, ['restart-browser-code']);
     expect(storage.value.activeDid, 'did:plc:browser-restart');

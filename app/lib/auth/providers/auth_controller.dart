@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:craftsky_app/auth/data/oauth_handoff_mode.dart';
 import 'package:craftsky_app/auth/models/account_session_lease.dart';
@@ -19,7 +21,7 @@ import 'package:craftsky_app/shared/device/device_id_provider.dart';
 import 'package:craftsky_app/shared/errors/app_error_mapper.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
-import 'package:flutter/foundation.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
@@ -43,23 +45,120 @@ class SignOutResult {
 
 final _log = Logger('AuthController');
 
-/// The URL-launch function. Overridable in tests so we don't trigger
-/// the real system browser.
-typedef AuthUrlLauncher = Future<bool> Function(Uri uri);
+enum AuthLaunch { completed, external, cancelled, failed }
 
-final authUrlLauncherProvider = Provider<AuthUrlLauncher>(
-  (ref) => (uri) async {
-    if (defaultTargetPlatform == TargetPlatform.iOS &&
-        uri.scheme == 'https' &&
-        oauthHandoffModeForCurrentBuild() == 'verified_link') {
-      const channel = MethodChannel('social.craftsky/authentication');
-      final started = await channel.invokeMethod<bool>('start', uri.toString());
-      if (started != null) return started;
+enum AuthPurpose { signIn, registration, messaging, bluesky, deletion }
+
+typedef AuthRequest = ({Uri uri, String mode, AuthPurpose purpose});
+typedef AuthUrlLauncher = Future<AuthLaunch> Function(AuthRequest request);
+
+const _channel = MethodChannel('social.craftsky/authentication');
+
+Future<void> notifyAuthRouterReady() =>
+    _channel.invokeMethod<void>('routerReady');
+
+// Decide before creating the server request. A consumed PAR URL must never
+// be relaunched after an asynchronous session failure.
+class AuthBrowser {
+  new({this.mobile = true, this.openExternal = _external});
+  final Future<bool> Function(Uri) openExternal;
+  static Future<bool> _external(Uri uri) => url_launcher.launchUrl(
+    uri,
+    mode: url_launcher.LaunchMode.externalApplication,
+  );
+  final bool mobile;
+  final _retryExternally = <AuthPurpose>{};
+  bool _active = false;
+
+  Future<String> mode(AuthPurpose purpose) async {
+    final fallback = oauthHandoffModeForCurrentBuild();
+    if (!mobile ||
+        fallback != 'verified_link' ||
+        _retryExternally.contains(purpose)) {
+      return fallback;
     }
-    return await url_launcher.launchUrl(
-      uri,
-      mode: url_launcher.LaunchMode.externalApplication,
-    );
+    try {
+      if (await _channel.invokeMethod<bool>('supported') == true) {
+        return 'native_session';
+      }
+    } on MissingPluginException {
+      return fallback;
+    } on PlatformException {
+      return fallback;
+    }
+    return fallback;
+  }
+
+  Future<AuthLaunch> launch(
+    AuthRequest request, {
+    Future<void> Function()? prepare,
+  }) async {
+    if (_active) return AuthLaunch.failed;
+    _active = true;
+    try {
+      try {
+        await prepare?.call();
+      } on SessionRegistryStorageException {
+        return AuthLaunch.failed;
+      } on CapabilityHandoffSourceUnavailable {
+        return AuthLaunch.failed;
+      }
+      if (request.mode != 'native_session') {
+        final opened = await openExternal(request.uri);
+        if (opened) _retryExternally.remove(request.purpose);
+        return opened ? AuthLaunch.external : AuthLaunch.failed;
+      }
+      final outcome = await _channel.invokeMethod<String>('start', {
+        'url': request.uri.toString(),
+        'path': request.purpose == AuthPurpose.deletion
+            ? '/account-deletion/reauth-complete'
+            : '/auth/complete',
+      });
+      if (outcome == 'completed') return AuthLaunch.completed;
+      if (outcome == 'cancelled') return AuthLaunch.cancelled;
+      _retryExternally.add(request.purpose);
+      return AuthLaunch.failed;
+    } on PlatformException {
+      _retryExternally.add(request.purpose);
+      return AuthLaunch.failed;
+    } finally {
+      _active = false;
+    }
+  }
+}
+
+final authBrowserProvider = Provider<AuthBrowser>(
+  (ref) => AuthBrowser(mobile: Platform.isAndroid || Platform.isIOS),
+);
+final authUrlLauncherProvider = Provider<AuthUrlLauncher>(
+  (ref) {
+    final browser = ref.watch(authBrowserProvider);
+    return (request) async {
+      // Deletion already has its own durable, owner-bound job ID.
+      if (request.purpose == AuthPurpose.deletion) {
+        return await browser.launch(request);
+      }
+      final par = request.uri.queryParameters['request_uri'];
+      if (par == null || par.isEmpty) return AuthLaunch.failed;
+      final id = base64Url
+          .encode(sha256.convert(utf8.encode(par)).bytes)
+          .replaceAll('=', '');
+      await ref.read(sessionRegistryProvider.future);
+      final registry = ref.read(sessionRegistryProvider.notifier);
+      var prepared = false;
+      final result = await browser.launch(
+        request,
+        prepare: () async {
+          await registry.beginMobileAttempt(id);
+          prepared = true;
+        },
+      );
+      if (prepared &&
+          (result == AuthLaunch.cancelled || result == AuthLaunch.failed)) {
+        await registry.abandonMobileAttempt(id);
+      }
+      return result;
+    };
   },
 );
 
@@ -77,16 +176,35 @@ class AuthController extends _$AuthController {
   @override
   FutureOr<void> build() => null;
 
+  // A callback can reach the router before the native method reply. Only
+  // the latest operation may publish state or clear pending UI.
+  int _operation = 0;
+
+  // Retire the previous browser attempt before the new API request. An
+  // already-staged receipt must still finish through durable recovery.
+  Future<void> _retireBrowserAttempt() async {
+    final registry = ref.read(sessionRegistryProvider).value;
+    final previous = registry?.mobileAttempt;
+    if (previous == null) return;
+    await ref
+        .read(sessionRegistryProvider.notifier)
+        .abandonMobileAttempt(previous);
+  }
+
   Future<void> signIn({required String handle}) async {
+    final operation = ++_operation;
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() async {
+    final result = await AsyncValue.guard<void>(() async {
       final trimmed = handle.trim().replaceFirst(RegExp('^@'), '');
       if (trimmed.isEmpty) throw const HandleRequired();
 
+      await _retireBrowserAttempt();
+      if (!ref.mounted || operation != _operation) return;
       final api = ref.read(authApiClientProvider);
+      final mode = await ref.read(authBrowserProvider).mode(AuthPurpose.signIn);
       final LoginResponse response;
       try {
-        response = await api.login(handle: trimmed);
+        response = await api.login(handle: trimmed, handoffMode: mode);
       } on ApiException catch (e, stackTrace) {
         throw switch (e) {
           ApiBadRequest(code: 'handle_required') => const HandleRequired(),
@@ -98,20 +216,27 @@ class AuthController extends _$AuthController {
         };
       }
 
-      if (!ref.mounted) return;
+      if (!ref.mounted || operation != _operation) return;
       ref.read(pendingAuthProvider.notifier).startSignIn(trimmed);
 
       final launched = await ref.read(authUrlLauncherProvider)(
-        Uri.parse(response.authUrl),
+        (
+          uri: Uri.parse(response.authUrl),
+          mode: mode,
+          purpose: AuthPurpose.signIn,
+        ),
       );
-      if (!launched) {
+      if (!ref.mounted || operation != _operation) return;
+      if (launched == AuthLaunch.cancelled || launched == AuthLaunch.failed) {
         if (ref.mounted) ref.read(pendingAuthProvider.notifier).clear();
-        throw const BrowserLaunchFailed();
+        if (launched == AuthLaunch.failed) throw const BrowserLaunchFailed();
       }
     });
+    if (ref.mounted && operation == _operation) state = result;
   }
 
   Future<void> startRegistration() async {
+    final operation = ++_operation;
     state = const AsyncLoading();
     var stage = 'registration_request';
     final result = await AsyncValue.guard(() async {
@@ -120,9 +245,17 @@ class AuthController extends _$AuthController {
         throw const AccountLimitReached();
       }
 
+      await _retireBrowserAttempt();
+      if (!ref.mounted || operation != _operation) return;
+      final mode = await ref
+          .read(authBrowserProvider)
+          .mode(AuthPurpose.registration);
+      if (!ref.mounted) return;
       final LoginResponse response;
       try {
-        response = await ref.read(authApiClientProvider).register();
+        response = await ref
+            .read(authApiClientProvider)
+            .register(handoffMode: mode);
       } on Object catch (error, stackTrace) {
         final failure = RegistrationFailure.fromStartError(error);
         if (failure != null) {
@@ -130,14 +263,22 @@ class AuthController extends _$AuthController {
         }
         Error.throwWithStackTrace(error, stackTrace);
       }
-      if (!ref.mounted) return;
+      if (!ref.mounted || operation != _operation) return;
 
       stage = 'registration_browser_launch';
       final launcher = ref.read(authUrlLauncherProvider);
       ref.read(pendingAuthProvider.notifier).startRegistration();
       try {
-        final launched = await launcher(Uri.parse(response.authUrl));
-        if (!launched) throw const BrowserLaunchFailed();
+        final launched = await launcher((
+          uri: Uri.parse(response.authUrl),
+          mode: mode,
+          purpose: AuthPurpose.registration,
+        ));
+        if (!ref.mounted || operation != _operation) return;
+        if (launched == AuthLaunch.cancelled) {
+          ref.read(pendingAuthProvider.notifier).clear();
+        }
+        if (launched == AuthLaunch.failed) throw const BrowserLaunchFailed();
       } on Object catch (error, stackTrace) {
         if (ref.mounted) ref.read(pendingAuthProvider.notifier).clear();
         throw RegistrationStartFailure(
@@ -147,6 +288,7 @@ class AuthController extends _$AuthController {
         );
       }
     });
+    if (!ref.mounted || operation != _operation) return;
     if (result case AsyncError(:final error)
         when error is RegistrationStartFailure) {
       withFailureDiagnosticContext(
@@ -167,11 +309,21 @@ class AuthController extends _$AuthController {
     }
   }
 
-  Future<void> completeFromDeepLink(String code) async {
+  final _redemptions = <String, Future<void>>{};
+  Future<void> completeFromDeepLink(String code) => _redemptions.putIfAbsent(
+    code,
+    () => _redeem(code).whenComplete(() {
+      unawaited(_redemptions.remove(code));
+    }),
+  );
+
+  Future<void> _redeem(String code) async {
+    final registry = await ref.read(sessionRegistryProvider.future);
+    if (!ref.mounted || !registry.acceptsCode(code)) return;
+    final operation = ++_operation;
     _completedChatLease = null;
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() async {
-      final registry = await ref.read(sessionRegistryProvider.future);
+    final result = await AsyncValue.guard<void>(() async {
       final storedHandoff = registry.pendingHandoff;
       if (storedHandoff != null) {
         await _confirmStoredHandoff(storedHandoff);
@@ -189,6 +341,7 @@ class AuthController extends _$AuthController {
       try {
         handoff = await api.exchange(code: code);
       } on ApiException catch (error, stackTrace) {
+        if (!ref.mounted || operation != _operation) return;
         switch (error) {
           case ApiBadRequest(code: 'invalid_handoff'):
             ref.read(pendingAuthProvider.notifier).clear();
@@ -200,13 +353,15 @@ class AuthController extends _$AuthController {
         }
       }
 
-      if (!ref.mounted) return;
+      if (!ref.mounted || operation != _operation) return;
       if (handoff.purpose == HandoffPurpose.blueskyCrossPost &&
           !await _isCurrentBlueskyAttempt(handoff, registry.activeLease)) {
         throw const SignInTimedOut();
       }
       try {
-        await ref.read(sessionRegistryProvider.notifier).stageHandoff(handoff);
+        await ref
+            .read(sessionRegistryProvider.notifier)
+            .stageHandoff(handoff, code: code);
       } on CapabilityHandoffSourceUnavailable {
         throw const SignInTimedOut();
       } on SessionRegistryStorageException catch (error, stackTrace) {
@@ -256,6 +411,7 @@ class AuthController extends _$AuthController {
       ref.read(pendingAuthProvider.notifier).clear();
       await _confirmStoredHandoff(handoff);
     });
+    if (ref.mounted && operation == _operation) state = result;
   }
 
   /// Retries confirmation of an already durable receipt. A lost confirmation

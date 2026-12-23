@@ -42,6 +42,12 @@ class AccountPage extends ConsumerWidget {
         .value
         ?.activeLease
         ?.session;
+    final pending = ref
+        .watch(sessionRegistryProvider)
+        .value
+        ?.pendingAccountDeletion;
+    final cancelling =
+        pending != null && pending.cancelling && pending.lease.session == lease;
     final access = lease == null
         ? null
         : ref.watch(subscriptionAccessProvider(lease));
@@ -104,21 +110,37 @@ class AccountPage extends ConsumerWidget {
                   ],
                 ),
               ),
-              SettingsRowTile(
-                descriptor: const SettingsRowDescriptor(
-                  id: SettingsRowId.deleteAccount,
-                  kind: SettingsRowKind.destructiveAction,
-                ),
-                label: l10n.accountDeleteCraftskyAction,
-                leading: CraftskyIconsBold.deleteForever,
-                isLoading: actions.isRunning(_AccountAction.delete),
-                onTap: did == null || actions.isBusy
-                    ? null
-                    : () => actions.run(
-                        _AccountAction.delete,
-                        () => _begin(context, ref, did),
+              if (cancelling)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      Text(l10n.deletionCancellationPending),
+                      TextButton(
+                        onPressed: () => ref
+                            .read(accountDeletionControllerProvider.notifier)
+                            .cancelPendingIntent(pending.jobId),
+                        child: Text(l10n.retryButton),
                       ),
-              ),
+                    ],
+                  ),
+                )
+              else
+                SettingsRowTile(
+                  descriptor: const SettingsRowDescriptor(
+                    id: SettingsRowId.deleteAccount,
+                    kind: SettingsRowKind.destructiveAction,
+                  ),
+                  label: l10n.accountDeleteCraftskyAction,
+                  leading: CraftskyIconsBold.deleteForever,
+                  isLoading: actions.isRunning(_AccountAction.delete),
+                  onTap: did == null || actions.isBusy
+                      ? null
+                      : () => actions.run(
+                          _AccountAction.delete,
+                          () => _begin(context, ref, did),
+                        ),
+                ),
             ],
           ),
         );
@@ -147,7 +169,9 @@ class AccountPage extends ConsumerWidget {
     final jobId = await ref
         .read(accountDeletionControllerProvider.notifier)
         .startReauthentication();
-    if (jobId == null && context.mounted) {
+    if (jobId == null &&
+        context.mounted &&
+        ref.read(accountDeletionControllerProvider).hasError) {
       context.showError(AppLocalizations.of(context).errorActionFailed);
     }
   }

@@ -98,7 +98,7 @@ func renderBrowserCompletion(w http.ResponseWriter, location string) {
 
 func validHandoffDestination(mode HandoffMode, destination string) bool {
 	switch mode {
-	case HandoffVerifiedLink, HandoffDevScheme:
+	case HandoffVerifiedLink, HandoffNative, HandoffDevScheme:
 		return destination == ""
 	case HandoffLoopback:
 		return loopbackRedirectPattern.MatchString(destination)

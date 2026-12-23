@@ -69,6 +69,8 @@ flutter {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    implementation("androidx.browser:browser:1.9.0")
     // Match the BillingClient version used by purchases_flutter 12.4.0.
     implementation("com.android.billingclient:billing:9.1.0")
     androidTestUtil("androidx.test:orchestrator:1.5.1")

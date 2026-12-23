@@ -31,6 +31,7 @@ const (
 type HandoffMode string
 
 const (
+	HandoffNative       HandoffMode = "native_session"
 	HandoffVerifiedLink HandoffMode = "verified_link"
 	HandoffLoopback     HandoffMode = "loopback"
 	HandoffDevScheme    HandoffMode = "dev_scheme"
@@ -50,6 +51,7 @@ const (
 )
 
 type AuthRequestMetadata struct {
+	MobileAttempt              string
 	Purpose                    OAuthPurpose
 	Owner                      syntax.DID
 	OwnerGeneration            int64
@@ -165,7 +167,7 @@ func (metadata AuthRequestMetadata) valid() bool {
 	if strings.TrimSpace(metadata.DeviceID) == "" {
 		return false
 	}
-	if metadata.HandoffMode != HandoffVerifiedLink && metadata.HandoffMode != HandoffLoopback && metadata.HandoffMode != HandoffDevScheme && metadata.HandoffMode != HandoffBrowser {
+	if metadata.HandoffMode != HandoffNative && metadata.HandoffMode != HandoffVerifiedLink && metadata.HandoffMode != HandoffLoopback && metadata.HandoffMode != HandoffDevScheme && metadata.HandoffMode != HandoffBrowser {
 		return false
 	}
 	if metadata.Purpose != AccountDeletionOAuthPurpose && !validHandoffDestination(metadata.HandoffMode, metadata.LoopbackURI) {
@@ -184,7 +186,7 @@ func (metadata AuthRequestMetadata) valid() bool {
 			strings.TrimSpace(metadata.AuthorizationServerIssuer) != "" &&
 			metadata.RegistrationProviderOrigin == "" && metadata.RegistrationIssuer == ""
 	case AccountDeletionOAuthPurpose:
-		return metadata.JobID != uuid.Nil && ((metadata.HandoffMode == HandoffVerifiedLink && metadata.LoopbackURI == "") || (metadata.HandoffMode == HandoffBrowser && validStoredBrowserCompletion(metadata.LoopbackURI, BrowserDeletionCompletionPath))) &&
+		return metadata.JobID != uuid.Nil && (((metadata.HandoffMode == HandoffVerifiedLink || metadata.HandoffMode == HandoffNative) && metadata.LoopbackURI == "") || (metadata.HandoffMode == HandoffBrowser && validStoredBrowserCompletion(metadata.LoopbackURI, BrowserDeletionCompletionPath))) &&
 			metadata.hasOwnerAuthority() &&
 			strings.TrimSpace(metadata.ResourceServerOrigin) != "" &&
 			strings.TrimSpace(metadata.AuthorizationServerIssuer) != "" &&

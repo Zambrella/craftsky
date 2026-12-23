@@ -20,6 +20,7 @@ var (
 )
 
 type CreateIntentParams struct {
+	NativeSession      bool
 	Owner              syntax.DID
 	DeviceID           string
 	BrowserRedirectURI string

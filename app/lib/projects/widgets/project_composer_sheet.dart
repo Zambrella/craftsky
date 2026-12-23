@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:craftsky_app/auth/data/oauth_handoff_mode.dart';
 import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
@@ -1384,8 +1383,11 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         }
         _blueskyDraftOwner = owner;
       });
+      final mode = await operation.step(
+        () => ref.read(authBrowserProvider).mode(AuthPurpose.bluesky),
+      );
       final authorization = await operation.step(
-        () => api.authorize(oauthHandoffModeForCurrentBuild()),
+        () => api.authorize(mode),
       );
       if (!operation.isCurrent) return;
       await operation.step(
@@ -1397,10 +1399,15 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         ),
       );
       final launched = await operation.step(
-        () => ref.read(authUrlLauncherProvider)(authorization.url),
+        () => ref.read(authUrlLauncherProvider)((
+          uri: authorization.url,
+          mode: mode,
+          purpose: AuthPurpose.bluesky,
+        )),
       );
-      if (!launched) {
+      if (launched == AuthLaunch.failed || launched == AuthLaunch.cancelled) {
         await _abandonBlueskyConsent(owner);
+        if (launched == AuthLaunch.cancelled) return;
         if (mounted && operation.isCurrent) {
           context.showError(l10n.projectBlueskyConsentUnavailable);
         }

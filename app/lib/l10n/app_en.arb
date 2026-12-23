@@ -3069,6 +3069,8 @@
   "@accountTypeRegular": { "description": "Regular account type selector option." },
   "accountTypeBusiness": "Business",
   "@accountTypeBusiness": { "description": "Business account type selector option." },
+  "deletionCancellationPending": "We couldn’t confirm cancellation yet. Your account hasn’t been deleted. We’ll keep trying while the app is open.",
+  "@deletionCancellationPending": { "description": "A request to cancel an unconfirmed deletion is awaiting server acknowledgement." },
   "deleteAccountTitle": "Delete CraftSky account?",
   "@deleteAccountTitle": { "description": "First permanent CraftSky deletion dialog title." },
   "deleteAccountAction": "Delete account",

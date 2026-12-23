@@ -29,6 +29,7 @@ class SessionRegistry {
     required String? activeDid,
     required Map<String, StoredSession> sessions,
     Map<String, String> routingBindings = const {},
+    this.mobileAttempt,
     this.pendingHandoff,
     this.pendingAccountDeletion,
   }) : activeDid = activeDid == null ? null : Did.parse(activeDid),
@@ -72,6 +73,7 @@ class SessionRegistry {
       'activationGeneration',
       'activeDid',
       'routingBindings',
+      'mobileAttempt',
       'pendingHandoff',
       'pendingAccountDeletion',
       'sessions',
@@ -194,6 +196,7 @@ class SessionRegistry {
       activeDid: activeDid,
       sessions: sessions,
       routingBindings: routingBindings,
+      mobileAttempt: _optionalString(decoded, 'mobileAttempt'),
       pendingHandoff: pendingHandoff,
       pendingAccountDeletion: pendingAccountDeletion,
     );
@@ -215,6 +218,26 @@ class SessionRegistry {
   final Did? activeDid;
   final Map<Did, StoredSession> sessions;
   final Map<Did, String> routingBindings;
+  final String? mobileAttempt;
+
+  SessionRegistry beginMobileAttempt(String id) {
+    if (pendingHandoff != null) {
+      throw const CapabilityHandoffSourceUnavailable();
+    }
+    return _copyWith(mobileAttempt: id);
+  }
+
+  SessionRegistry abandonMobileAttempt(String id) =>
+      mobileAttempt == id && pendingHandoff == null
+      ? _copyWith(mobileAttempt: null)
+      : this;
+
+  bool acceptsCode(String code) {
+    final separator = code.indexOf('.');
+    if (separator < 0) return mobileAttempt == null;
+    return separator == 43 && code.substring(0, separator) == mobileAttempt;
+  }
+
   final PendingHandoff? pendingHandoff;
   final PendingAccountDeletion? pendingAccountDeletion;
 
@@ -313,6 +336,14 @@ class SessionRegistry {
       );
     }
     return _copyWith(pendingAccountDeletion: pending);
+  }
+
+  SessionRegistry requestDeletionCancellation(String jobId) {
+    final pending = pendingAccountDeletion;
+    if (pending == null || pending.jobId != jobId || pending.cancelling) {
+      return this;
+    }
+    return _copyWith(pendingAccountDeletion: pending.requestCancellation());
   }
 
   SessionRegistry clearAccountDeletion(String jobId) {
@@ -577,6 +608,7 @@ class SessionRegistry {
       for (final MapEntry(key: did, value: binding) in routingBindings.entries)
         did: binding,
     },
+    if (mobileAttempt != null) 'mobileAttempt': mobileAttempt,
     'pendingHandoff': pendingHandoff?.toMap(),
     'pendingAccountDeletion': pendingAccountDeletion?.toMap(),
     'sessions': {
@@ -602,6 +634,7 @@ class SessionRegistry {
     Object? activeDid = _unchanged,
     Map<Did, StoredSession>? sessions,
     Map<Did, String>? routingBindings,
+    Object? mobileAttempt = _unchanged,
     Object? pendingHandoff = _unchanged,
     Object? pendingAccountDeletion = _unchanged,
   }) {
@@ -631,6 +664,9 @@ class SessionRegistry {
         for (final entry in resolvedBindings.entries)
           entry.key.value: entry.value,
       },
+      mobileAttempt: identical(mobileAttempt, _unchanged)
+          ? this.mobileAttempt
+          : mobileAttempt as String?,
       pendingHandoff: resolvedPendingHandoff,
       pendingAccountDeletion: resolvedPendingAccountDeletion,
     );

@@ -260,17 +260,21 @@ func (service *OAuthFlowService) StartAccountDeletion(
 	jobID uuid.UUID,
 	deviceID string,
 ) (string, error) {
-	return service.startAccountDeletion(ctx, owner, jobID, deviceID, "")
+	return service.startAccountDeletion(ctx, owner, jobID, deviceID, "", HandoffVerifiedLink)
 }
 
 func (service *OAuthFlowService) StartBrowserAccountDeletion(ctx context.Context, owner syntax.DID, jobID uuid.UUID, deviceID, completionURI string) (string, error) {
 	if !validStoredBrowserCompletion(completionURI, BrowserDeletionCompletionPath) {
 		return "", ErrOAuthFlowInvalid
 	}
-	return service.startAccountDeletion(ctx, owner, jobID, deviceID, completionURI)
+	return service.startAccountDeletion(ctx, owner, jobID, deviceID, completionURI, HandoffBrowser)
 }
 
-func (service *OAuthFlowService) startAccountDeletion(ctx context.Context, owner syntax.DID, jobID uuid.UUID, deviceID, completionURI string) (string, error) {
+func (service *OAuthFlowService) StartNativeAccountDeletion(ctx context.Context, owner syntax.DID, jobID uuid.UUID, deviceID string) (string, error) {
+	return service.startAccountDeletion(ctx, owner, jobID, deviceID, "", HandoffNative)
+}
+
+func (service *OAuthFlowService) startAccountDeletion(ctx context.Context, owner syntax.DID, jobID uuid.UUID, deviceID, completionURI string, mode HandoffMode) (string, error) {
 	operationCtx, cancel := oauthOperationContext(ctx, service.startOperationTimeout)
 	defer cancel()
 	ctx = operationCtx
@@ -315,9 +319,9 @@ func (service *OAuthFlowService) startAccountDeletion(ctx context.Context, owner
 			authCtx, owner, authority.Generation, authority.AuthEpoch,
 			identity.PDSEndpoint(), serverMetadata.Issuer, jobID, deviceID,
 		)
-		if completionURI != "" {
+		if mode != HandoffVerifiedLink {
 			metadata, _ := AuthRequestMetadataFromContext(requestCtx)
-			metadata.HandoffMode = HandoffBrowser
+			metadata.HandoffMode = mode
 			metadata.LoopbackURI = completionURI
 			requestCtx = context.WithValue(requestCtx, authRequestMetadataContextKey{}, metadata)
 		}
@@ -676,6 +680,17 @@ func validRegistrationTokenScopes(raw string, required []string) bool {
 	return hasATProto
 }
 
+// Preserve the provider failure while carrying only the server-selected
+// purpose to the recovery page. Never display the provider description.
+type authorizationDenied struct {
+	purpose OAuthPurpose
+	cause   error
+}
+
+func (e *authorizationDenied) Error() string { return "authorization declined" }
+
+func (e *authorizationDenied) Unwrap() error { return e.cause }
+
 func (service *OAuthFlowService) processInitialCallback(
 	ctx context.Context,
 	params url.Values,
@@ -689,7 +704,11 @@ func (service *OAuthFlowService) processInitialCallback(
 	}
 	if callbackError := params.Get("error"); callbackError != "" {
 		_ = service.store.MarkExchangeFailed(ctx, attempt.State, attempt.AttemptID)
-		return OAuthCallbackResult{}, providerCallbackDiagnostic(callbackError)
+		failure := providerCallbackDiagnostic(callbackError)
+		if callbackError == "access_denied" && validBlueskyCallbackParameters(params, info.AuthServerURL) {
+			failure = &authorizationDenied{purpose: metadata.Purpose, cause: failure}
+		}
+		return OAuthCallbackResult{}, failure
 	}
 	issuer, authorizationCode := params.Get("iss"), params.Get("code")
 	if issuer == "" || authorizationCode == "" || issuer != info.AuthServerURL {

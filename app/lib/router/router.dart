@@ -182,6 +182,17 @@ Raw<GoRouter> goRouter(Ref ref) {
         RouteLocations.signIn,
       ];
 
+      if (loc == RouteLocations.authComplete) {
+        final registry = ref.read(sessionRegistryProvider).value;
+        final code = state.uri.queryParameters['code'];
+        final failureAttempt = state.uri.queryParameters['mobileAttempt'];
+        if (registry != null &&
+            (code != null && !registry.acceptsCode(code) ||
+                state.uri.queryParameters.containsKey('error') &&
+                    failureAttempt != registry.mobileAttempt)) {
+          return RouteLocations.home;
+        }
+      }
       final auth = ref.read(authSessionProvider).value;
       if (auth == null) return null; // transient AsyncLoading
 

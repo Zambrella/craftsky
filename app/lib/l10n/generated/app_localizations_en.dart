@@ -4109,6 +4109,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountTypeBusiness => 'Business';
 
   @override
+  String get deletionCancellationPending =>
+      'We couldn’t confirm cancellation yet. Your account hasn’t been deleted. We’ll keep trying while the app is open.';
+
+  @override
   String get deleteAccountTitle => 'Delete CraftSky account?';
 
   @override
