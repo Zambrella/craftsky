@@ -32,6 +32,7 @@ import 'package:craftsky_app/profile/models/profile_relationship.dart';
 import 'package:craftsky_app/profile/providers/block_profile_overlay.dart';
 import 'package:craftsky_app/profile/providers/profile_relationship_provider.dart';
 import 'package:craftsky_app/profile/providers/toggle_block_profile_provider.dart';
+import 'package:craftsky_app/profile/sharing/profile_share_card_dialog.dart';
 import 'package:craftsky_app/profile/widgets/compact_profile_identity.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar_hero.dart';
@@ -775,6 +776,10 @@ class PostCard extends ConsumerWidget {
                                 )
                               : null,
                           onDelete: guest ? null : onDelete,
+                          sharePost: isViewerOwned && post.project != null
+                              ? post
+                              : null,
+                          imageSelection: imageSelection,
                           onProjectUpdate:
                               isViewerOwned &&
                                   post.project != null &&
@@ -1297,6 +1302,8 @@ class _PostCardMenu extends StatelessWidget {
     required this.onPinToggle,
     required this.onDelete,
     required this.onEdit,
+    required this.sharePost,
+    required this.imageSelection,
     required this.onProjectUpdate,
     required this.onReport,
     required this.isMuted,
@@ -1321,6 +1328,8 @@ class _PostCardMenu extends StatelessWidget {
   final VoidCallback? onPinToggle;
   final VoidCallback? onDelete;
   final VoidCallback? onEdit;
+  final Post? sharePost;
+  final ValueNotifier<int> imageSelection;
   final VoidCallback? onProjectUpdate;
   final VoidCallback? onReport;
   final String? tooltip;
@@ -1336,6 +1345,16 @@ class _PostCardMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    if (sharePost == null) return _menu(context, l10n, 0);
+    return ValueListenableBuilder(
+      valueListenable: imageSelection,
+      builder: (context, index, _) => _menu(context, l10n, index),
+    );
+  }
+
+  Widget _menu(BuildContext context, AppLocalizations l10n, int index) {
+    final post = sharePost;
+    final photo = post?.images?.elementAtOrNull(index)?.fullsize;
     return SizedBox(
       width: _postCardMenuWidth,
       child: CraftskyContextMenuButton(
@@ -1356,6 +1375,18 @@ class _PostCardMenu extends StatelessWidget {
             ),
           CraftskyContextMenuGroup(
             items: [
+              if (post != null && photo != null && photo.isNotEmpty)
+                CraftskyContextMenuItem(
+                  text: l10n.projectShareGraphicAction,
+                  icon: CraftskyIconsBold.chooseImage,
+                  onPressed: () => unawaited(
+                    showProjectShareCard(context, (
+                      common: post.project!.common,
+                      handle: post.author.handle.value,
+                      url: photo,
+                    ), link: url),
+                  ),
+                ),
               ...linkSharingMenuItems(
                 context,
                 url,

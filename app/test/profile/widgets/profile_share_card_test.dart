@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/profile/models/profile.dart';
 import 'package:craftsky_app/profile/sharing/craft_foil_surface.dart';
@@ -9,6 +10,10 @@ import 'package:craftsky_app/profile/sharing/profile_share_card.dart';
 import 'package:craftsky_app/profile/sharing/profile_share_card_dialog.dart';
 import 'package:craftsky_app/profile/sharing/profile_share_card_image.dart';
 import 'package:craftsky_app/profile/sharing/share_card_motion.dart';
+import 'package:craftsky_app/projects/models/project.dart';
+import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
+import 'package:craftsky_app/projects/widgets/project_share_card.dart';
+import 'package:craftsky_app/shared/image/image_cache_providers.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:craftsky_app/shared/observability/error_reporter_provider.dart';
 import 'package:craftsky_app/shared/observability/sentry_error_reporter.dart';
@@ -26,6 +31,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import '../../fakes/image_cache_fakes.dart';
 import '../../test_support/serialized_sentry_transport.dart';
 
 class _RecordingReporter implements ErrorReporter {
@@ -81,6 +87,9 @@ Widget _app(
   ErrorReporter? reporter,
 }) => ProviderScope(
   overrides: [
+    // This is the root ProviderScope for the widget test.
+    // ignore: riverpod_lint/scoped_providers_should_specify_dependencies
+    feedImageCacheManagerProvider.overrideWithValue(FakeBaseCacheManager()),
     if (reporter != null) errorReporterProvider.overrideWithValue(reporter),
   ],
   child: MaterialApp(
@@ -133,12 +142,13 @@ Future<Uint8List> _capture(WidgetTester tester, GlobalKey key) async {
   return bytes!;
 }
 
-void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(CraftFoilSurface.prepareAssets);
-
+void _testShareDialog({required bool project}) {
+  final kind = project ? 'project' : 'profile';
+  final failure = project
+      ? 'Couldn’t share your project card. Please try again.'
+      : 'Couldn’t share your card. Please try again.';
   testWidgets(
-    'Share exports PNG, prevents duplicate taps '
+    '$kind share exports PNG, prevents duplicate taps '
     'and permits retry after cancellation or failure',
     (tester) async {
       final transport = SerializedTransport();
@@ -171,8 +181,8 @@ void main() {
             final args = call.arguments as Map;
             image = File((args['paths'] as List).single as String);
             final decoded = raster.decodePng(image!.readAsBytesSync())!;
-            expect(decoded.width, 1200);
-            expect(decoded.height, 1500);
+            expect(decoded.width, project ? 1080 : 1200);
+            expect(decoded.height, project ? 1350 : 1500);
             expect(args['mimeTypes'], ['image/png']);
             expect(args['originWidth'], greaterThan(0));
             expect(args['originHeight'], greaterThan(0));
@@ -182,20 +192,51 @@ void main() {
         () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(channel, null),
       );
+      const photoUrl = 'https://example.invalid/PRIVATE_PHOTO';
+      if (project) {
+        // Resolve the real dialog's provider without a network request.
+        final photo = await tester.runAsync(
+          () => createTestImage(cache: false),
+        );
+        const provider = CachedNetworkImageProvider(photoUrl);
+        imageCache.putIfAbsent(
+          provider,
+          () => OneFrameImageStreamCompleter(
+            Future.syncValue(ImageInfo(image: photo!)),
+          ),
+        );
+        addTearDown(() => imageCache.evict(provider));
+      }
       await tester.pumpWidget(
         _app(
-          ProfileShareCardDialog(profile: _profile()),
+          project
+              ? const ProfileShareCardDialog.project((
+                  common: ProjectCommon(
+                    craftType: ProjectOptionCatalogs.knittingCraftToken,
+                    title: 'PRIVATE_TITLE',
+                  ),
+                  handle: 'private-maker.test',
+                  url: photoUrl,
+                ), link: 'https://example.invalid/PRIVATE_LINK')
+              : ProfileShareCardDialog(profile: _profile()),
           reporter: reporter,
         ),
       );
-      await tester.runAsync(() async {
-        final context = tester.element(find.byType(ProfileShareCard));
-        await precacheImage(const AssetImage(shareCardLogo), context);
-        await precacheImage(
-          const AssetImage(shareCardTransparentLogo),
-          context,
+      if (project) {
+        await _advanceUntil(
+          tester,
+          () => find.byType(ProjectShareCard).evaluate().isNotEmpty,
         );
-      });
+      } else {
+        await tester.runAsync(() async {
+          final context = tester.element(find.byType(ProfileShareCard));
+          await precacheImage(const AssetImage(shareCardLogo), context);
+          await precacheImage(
+            const AssetImage(shareCardTransparentLogo),
+            context,
+          );
+        });
+      }
       await tester.pumpAndSettle();
       final button = find.byKey(const Key('share-card-share'));
       await tester.ensureVisible(button);
@@ -233,7 +274,7 @@ void main() {
       );
       expect(image!.existsSync(), isFalse);
       expect(
-        find.text('Couldn’t share your card. Please try again.'),
+        find.text(failure),
         findsNothing,
       );
       response = Completer<String>();
@@ -247,7 +288,7 @@ void main() {
         () => tester.widget<ChunkyButton>(button).onPressed != null,
       );
       expect(
-        find.text('Couldn’t share your card. Please try again.'),
+        find.text(failure),
         findsOneWidget,
       );
       expect(image!.existsSync(), isFalse);
@@ -265,11 +306,29 @@ void main() {
         ),
       );
       final serialized = transport.payloads.join();
-      expect(serialized, contains('profile.share_card.share_failed'));
+      expect(serialized, contains('$kind.share_card.share_failed'));
       expect(serialized, contains('PlatformException'));
-      expect(serialized, isNot(contains('PRIVATE_CARD_PAYLOAD')));
+      expect(serialized, contains('"stacktrace"'));
+      expect(serialized, contains(RegExp(r'"frames":\s*\[\{')));
+      for (final canary in [
+        'PRIVATE_CARD_PAYLOAD',
+        'PRIVATE_PHOTO',
+        'PRIVATE_TITLE',
+        'PRIVATE_LINK',
+        'private-maker.test',
+      ]) {
+        expect(serialized, isNot(contains(canary)));
+      }
     },
   );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(CraftFoilSurface.prepareAssets);
+
+  _testShareDialog(project: false);
+  _testShareDialog(project: true);
 
   testWidgets('bundled edge emboss shader compiles for the Flutter engine', (
     tester,

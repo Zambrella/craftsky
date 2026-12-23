@@ -12,6 +12,13 @@ import 'package:flutter/widgets.dart';
 /// capture. Screen scaling, perspective, shadow and controls are excluded.
 Future<Uint8List> captureProfileShareCard(GlobalKey artworkKey) async {
   await CraftFoilSurface.prepareAssets();
+  return await captureShareCard(artworkKey, width: shareCardImageSize.width);
+}
+
+Future<Uint8List> captureShareCard(
+  GlobalKey artworkKey, {
+  required double width,
+}) async {
   await WidgetsBinding.instance.endOfFrame;
   final boundary = artworkKey.currentContext?.findRenderObject();
   if (boundary is! RenderRepaintBoundary ||
@@ -20,7 +27,7 @@ Future<Uint8List> captureProfileShareCard(GlobalKey artworkKey) async {
     throw DiagnosticStateError('Share card artwork is unavailable');
   }
   final image = await boundary.toImage(
-    pixelRatio: shareCardImageSize.width / shareCardCanvasSize.width,
+    pixelRatio: width / shareCardCanvasSize.width,
   );
   try {
     final data = await image.toByteData(format: ui.ImageByteFormat.png);

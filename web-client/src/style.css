@@ -28,6 +28,13 @@
 	font-weight: 400;
 	font-display: swap;
 }
+@font-face {
+	font-family: 'DM Serif Display';
+	src: url('/fonts/DMSerifDisplay-400-Italic.ttf') format('truetype');
+	font-style: italic;
+	font-weight: 400;
+	font-display: swap;
+}
 :root {
 	--paper: #f5efe4;
 	--paper-2: #efe7d6;

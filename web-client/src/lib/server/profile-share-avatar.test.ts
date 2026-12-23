@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { profileShareAvatar } from './profile-share-avatar';
+import { profileShareAvatar, projectSharePhoto } from './profile-share-avatar';
 const source =
 	'https://cdn.bsky.app/img/avatar/plain/did:plc:abcdefghijklmnopqrstuvwx/bafkreitest@jpeg';
 
@@ -81,4 +81,20 @@ describe('public share-card avatar boundary', () => {
 		expect(response.status).toBe(502);
 		expect(await response.text()).toBe('');
 	});
+});
+it('allows only full-size public post images for project covers', async () => {
+	const fetcher = vi
+		.fn<typeof fetch>()
+		.mockResolvedValue(
+			new Response('photo', { headers: { 'content-type': 'image/jpeg' } })
+		);
+	const photo = source.replace('/avatar/', '/feed_fullsize/');
+	for (const bad of [
+		source,
+		photo + '?private',
+		photo.replace('cdn.bsky.app', 'example.org')
+	])
+		expect((await projectSharePhoto(bad, fetcher)).status).toBe(400);
+	expect((await projectSharePhoto(photo, fetcher)).status).toBe(200);
+	expect(fetcher).toHaveBeenCalledTimes(1);
 });
