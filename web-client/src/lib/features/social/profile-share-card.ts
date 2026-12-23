@@ -22,7 +22,7 @@ export function shareCardAvatarURL(value?: string | null) {
 export const profileShareURL = (did: string) =>
 	`${origin}/profiles/${encodeURIComponent(did)}`;
 
-function image(src: string): Promise<HTMLImageElement> {
+export function loadCardImage(src: string): Promise<HTMLImageElement> {
 	return new Promise((resolve, reject) => {
 		const img = new Image();
 		img.crossOrigin = 'anonymous';
@@ -46,7 +46,8 @@ async function loadCraftIcons() {
 	return new Map<string, HTMLImageElement>(
 		await Promise.all(
 			craftIconIds.map(
-				async (craft) => [craft, await image(craftIconPath(craft)!)] as const
+				async (craft) =>
+					[craft, await loadCardImage(craftIconPath(craft)!)] as const
 			)
 		)
 	);
@@ -108,11 +109,11 @@ export async function renderProfileShareCard(
 	const name = profile.displayName?.trim() || profile.handle;
 	const selected = [...new Set(profile.crafts.map(craftKey))];
 	const [logo, mark, icons, avatar] = await Promise.all([
-		image('/app-icon.png'),
-		image('/profile-share-mark.png'),
+		loadCardImage('/app-icon.png'),
+		loadCardImage('/profile-share-mark.png'),
 		loadCraftIcons(),
 		shareCardAvatarURL(profile.avatar)
-			? image(shareCardAvatarURL(profile.avatar)!).catch(() => null)
+			? loadCardImage(shareCardAvatarURL(profile.avatar)!).catch(() => null)
 			: null,
 		document.fonts.load('32px "DM Serif Display"', name),
 		document.fonts.load('14px Outfit', `@${profile.handle}`),
@@ -266,7 +267,7 @@ export function canShareCard(file: File) {
 }
 
 /** Called directly from the click handler so native sharing retains user activation. */
-export async function shareProfileCard(file: File, url: string) {
+export async function shareCardFile(file: File, url: string) {
 	if (canShareCard(file)) {
 		await navigator.share({ files: [file] });
 		return;
@@ -310,7 +311,7 @@ export async function captureProfileShareCardEffects(
 	let shader: ReturnType<typeof createShareCardShader>;
 	try {
 		const [artwork, mask] = await Promise.all([
-			image(source),
+			loadCardImage(source),
 			createShareCardFoilMask()
 		]);
 		const effect = document.createElement('canvas');

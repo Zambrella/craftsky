@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { nativeIconPaths } from '../src/lib/features/shell/native-icons.ts';
 import { readFile } from 'node:fs/promises';
 
 const account = {
@@ -10,6 +11,18 @@ const account = {
 type ShareCardDraws = typeof window & {
 	shareCardIcons: Set<string>;
 };
+async function checkCopyLink(page: Page, expected: string) {
+	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+	const dialog = page.getByRole('dialog', {
+		name: /Your (share|project) card/
+	});
+	await dialog.getByRole('button', { name: 'Copy link' }).click();
+	await expect(dialog.getByRole('button', { name: 'Copy link' })).toBeEnabled();
+	await expect(dialog.getByText('Link copied.')).toHaveCount(0);
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+		expected
+	);
+}
 async function openCard(page: Page, path = '/profiles/alice.test') {
 	await page.goto(path);
 	await page.getByLabel('More profile actions', { exact: true }).click();
@@ -29,13 +42,13 @@ async function openCard(page: Page, path = '/profiles/alice.test') {
 		'This browser will save your card as an image.'
 	);
 	await expect(
-		dialog.getByRole('button', { name: 'Share', exact: true })
+		dialog.getByRole('button', { name: /^(Share|Download)$/ })
 	).toBeEnabled();
 	return dialog;
 }
-async function artwork(page: Page) {
+async function artwork(page: Page, name = 'Your share card') {
 	return page
-		.getByRole('dialog', { name: 'Your share card' })
+		.getByRole('dialog', { name })
 		.getByRole('img')
 		.evaluate(async (element) => {
 			const img = element as HTMLImageElement;
@@ -109,8 +122,16 @@ test('own profile exports a fixed PNG, restores focus and preserves image across
 		} as typeof original;
 	});
 	let dialog = await openCard(page);
+	await checkCopyLink(
+		page,
+		'https://app.craftsky.social/profiles/did%3Aplc%3Aalice'
+	);
 	const baseline = await artwork(page);
-	const button = dialog.getByRole('button', { name: 'Share', exact: true });
+	const button = dialog.getByRole('button', { name: 'Download', exact: true });
+	await expect(button.locator('svg path')).toHaveAttribute(
+		'd',
+		nativeIconPaths.downloadSimple.regular
+	);
 	const downloadPromise = page.waitForEvent('download');
 	await button.click();
 	const download = await downloadPromise;
@@ -212,13 +233,13 @@ test('own profile exports a fixed PNG, restores focus and preserves image across
 	await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
 	expect(await artwork(page)).toBe(baseline);
 	const secondDownload = page.waitForEvent('download');
-	await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Download', exact: true }).click();
 	const secondPath = testInfo.outputPath('profile-share-card-mobile.png');
 	await (await secondDownload).saveAs(secondPath);
 	expect(await readFile(secondPath)).toEqual(bytes);
 	const cardBounds = await dialog.getByRole('img').boundingBox();
 	const buttonBounds = await dialog
-		.getByRole('button', { name: 'Share', exact: true })
+		.getByRole('button', { name: 'Download', exact: true })
 		.boundingBox();
 	expect(cardBounds!.width / cardBounds!.height).toBeCloseTo(4 / 5);
 	expect(buttonBounds!.width).toBeCloseTo(cardBounds!.width);
@@ -263,6 +284,11 @@ test('native image sharing keeps loading visible, supports cancellation, reports
 	});
 	const dialog = await openCard(page);
 	const button = dialog.locator('.share-card-button');
+	await expect(button).toHaveText('Share');
+	await expect(button.locator('svg path')).toHaveAttribute(
+		'd',
+		nativeIconPaths.shareNetwork.regular
+	);
 	const idle = await button.boundingBox();
 	await button.click();
 	await expect(button).toHaveText('Loading...');
@@ -452,7 +478,7 @@ test('no WebGL falls back to the complete card and sharing still works', async (
 	);
 	await expect(dialog.getByRole('img')).toBeVisible();
 	await expect(
-		dialog.getByRole('button', { name: 'Share', exact: true })
+		dialog.getByRole('button', { name: 'Download', exact: true })
 	).toBeEnabled();
 });
 
@@ -498,4 +524,57 @@ test('touch dragging captures movement and cancellation returns the card to rest
 		await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)
 	).toBe(true);
 	await input.detach();
+});
+
+test('project card downloads the preview with maker and pattern', async ({
+	page
+}, testInfo) => {
+	await fetch('http://127.0.0.1:19847/__test/control', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ visual: true })
+	});
+	await page.route('https://fixture.craftsky.test/app-icon.png', (route) =>
+		route.fulfill({
+			path: 'static/app-icon.png',
+			contentType: 'image/png',
+			headers: { 'access-control-allow-origin': '*' }
+		})
+	);
+	await page.goto('/posts/did%3Aplc%3Aalice/visual-cardigan');
+	await page.getByLabel('More post actions', { exact: true }).first().click();
+	await page
+		.getByRole('button', { name: 'Share as image', exact: true })
+		.click();
+	const dialog = page.getByRole('dialog', { name: 'Your project card' });
+	await expect(dialog.locator('.artwork')).toHaveCSS('box-shadow', 'none');
+	const img = dialog.getByRole('img');
+	await expect(img).toHaveAttribute(
+		'alt',
+		'Weekend cardigan. by @alice.test. Pattern · Weekend cardigan by Martha Jones. Finished knit'
+	);
+	expect(
+		await img.evaluate((el: HTMLImageElement) => [
+			el.naturalWidth,
+			el.naturalHeight
+		])
+	).toEqual([1080, 1350]);
+	await checkCopyLink(
+		page,
+		'https://app.craftsky.social/posts/did%3Aplc%3Aalice/visual-cardigan'
+	);
+	const pending = page.waitForEvent('download');
+	const button = dialog.getByRole('button', { name: 'Download' });
+	await expect(button.locator('svg path')).toHaveAttribute(
+		'd',
+		nativeIconPaths.downloadSimple.regular
+	);
+	await button.click();
+	const download = await pending;
+	expect(download.suggestedFilename()).toBe('CraftSky-project.png');
+	const path = testInfo.outputPath('project.png');
+	await download.saveAs(path);
+	expect((await readFile(path)).toString('base64')).toBe(
+		(await artwork(page, 'Your project card')).split(',')[1]
+	);
 });

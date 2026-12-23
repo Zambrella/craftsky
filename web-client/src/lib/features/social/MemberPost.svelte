@@ -10,6 +10,8 @@
 	import { userErrorMessage } from '#lib/user-facing-error.ts';
 	import { presentFieldErrors } from '#lib/field-validation.ts';
 	import SingleSelect from '#lib/SingleSelect.svelte';
+	import ShareCardDialog from './ShareCardDialog.svelte';
+	import { projectCover, type ProjectCover } from './project-share-card';
 	import ImageGallery from './ImageGallery.svelte';
 	import Snackbar from './Snackbar.svelte';
 	import { notify } from './toasts.svelte';
@@ -127,6 +129,12 @@
 	let galleryOpen = $state(false);
 	let imageIndex = $state(0);
 	let inlineImageIndex = $state(0);
+	let card = $state<{ cover: ProjectCover; anchor?: HTMLElement }>();
+	const cover = $derived(
+		post && did === post.author.did
+			? projectCover(post, inlineImageIndex)
+			: undefined
+	);
 	const detailHref = $derived.by(() => {
 		if (!post) return undefined;
 		const cid =
@@ -894,6 +902,20 @@
 									<Icon name="users" />View likes
 								</a>
 								<div class="menu-divider"></div>{/if}
+							{#if cover}<button
+									onclick={(event) => {
+										if (cover)
+											card = {
+												cover,
+												anchor:
+													event.currentTarget
+														.closest('details')
+														?.querySelector('summary') ?? undefined
+											};
+									}}
+								>
+									<Icon name="image" />Share as image
+								</button>{/if}
 							<button data-public-action onclick={share}>
 								<Icon name="link" />Copy link
 							</button>
@@ -1095,6 +1117,12 @@
 			</div>
 		</form>
 	</dialog>
+	{#if card && cover}<ShareCardDialog
+			project={card.cover}
+			projectLink={canonicalLink()}
+			returnFocus={card.anchor}
+			onClose={() => (card = undefined)}
+		/>{/if}
 	{#if galleryOpen && post?.images?.length}<ImageGallery
 			images={post.images}
 			initialIndex={imageIndex}

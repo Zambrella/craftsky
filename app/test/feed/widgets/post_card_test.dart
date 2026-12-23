@@ -324,6 +324,85 @@ void main() {
     },
   );
 
+  for (final owner in [false, true]) {
+    testWidgets('Share as image on own photos (owner=$owner)', (
+      tester,
+    ) async {
+      final post = _post(
+        project: const Project(
+          common: ProjectCommon(
+            craftType: ProjectOptionCatalogs.knittingCraftToken,
+            title: 'Seaside',
+          ),
+        ),
+        images: [
+          PostImage(
+            cid: 'bafyphoto',
+            mime: 'image/jpeg',
+            size: 10,
+            alt: '',
+            fullsize: 'https://example.com/photo.jpg',
+          ),
+        ],
+      );
+      await _pump(
+        tester,
+        PostCard(post: post),
+        overrides: [
+          authSessionProvider.overrideWith(
+            () => SignedInAuthSession(
+              did: owner ? 'did:plc:alice' : 'did:plc:bob',
+            ),
+          ),
+          secureSessionRegistryStorageProvider.overrideWithValue(
+            _PinRegistryStorage(),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byIcon(CraftskyIconsBold.more));
+      await tester.tap(find.byIcon(CraftskyIconsBold.more));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Share as image'),
+        owner ? findsOneWidget : findsNothing,
+      );
+      if (owner) {
+        await tester.tap(find.text('Share as image'));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('Your project card'), findsOneWidget);
+        String? copied;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied = (call.arguments as Map)['text'] as String;
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        final copy = find.text('Copy link');
+        await tester.ensureVisible(copy);
+        await tester.tap(copy);
+        await tester.pump();
+        expect(Uri.parse(copied!).pathSegments, [
+          'posts',
+          post.author.did.value,
+          post.rkey.value,
+        ]);
+        expect(find.text('Link copied'), findsNothing);
+        await tester.pump(const Duration(seconds: 11));
+        expect(find.text('Retry'), findsOneWidget);
+      }
+    });
+  }
   for (final kind in ['general', 'project', 'reply', 'quote']) {
     for (final owner in [false, true]) {
       testWidgets('REG-005 $kind menu exposes Edit only to the active owner '
@@ -364,6 +443,7 @@ void main() {
         await tester.tap(find.byIcon(CraftskyIconsBold.more));
         await tester.pumpAndSettle();
         expect(find.text('Edit'), owner ? findsOneWidget : findsNothing);
+        expect(find.text('Share as image'), findsNothing);
       });
     }
   }

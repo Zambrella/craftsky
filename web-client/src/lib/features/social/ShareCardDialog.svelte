@@ -1,31 +1,63 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
 	import type { Profile } from '#lib/api/client.ts';
 	import { label } from '#lib/public.ts';
 	import Icon from '../shell/Icon.svelte';
 	import { Work } from './work.svelte';
+	import { renderProjectCard, type ProjectCover } from './project-share-card';
 	import { shareCardEffects } from './share-card-effects';
 	import {
+		profileShareURL,
 		renderProfileShareCard,
 		captureProfileShareCardEffects,
-		shareProfileCard
+		shareCardFile,
+		canShareCard
 	} from './profile-share-card';
 	let {
 		profile,
+		projectLink,
+		project,
 		onClose,
 		returnFocus
-	}: { profile: Profile; onClose: () => void; returnFocus?: HTMLElement } =
-		$props();
+	}: (
+		| { profile: Profile; project?: never; projectLink?: never }
+		| { project: ProjectCover; profile?: never; projectLink: string }
+	) & { onClose: () => void; returnFocus?: HTMLElement } = $props();
 	let dialog: HTMLDialogElement;
+	let copying = $state(false);
+	let copyError = $state('');
+	async function copyLink() {
+		copying = true;
+		copyError = '';
+		try {
+			await navigator.clipboard.writeText(
+				profile ? profileShareURL(profile.did) : projectLink!
+			);
+		} catch {
+			copyError = 'The link could not be copied. Please try again.';
+		} finally {
+			copying = false;
+		}
+	}
 	let file = $state<File>();
+	const download = $derived(!!file && !canShareCard(file));
 	let url = $state('');
 	let exportedURL = $state('');
-	const work = new Work('social.Profile.action');
+	const work = new Work(
+		untrack(() => (project ? 'social.Feed.action' : 'social.Profile.action'))
+	);
 	const id = $props.id();
+	function effects(node: HTMLElement, enabled: boolean) {
+		if (!project) return shareCardEffects(node, enabled);
+	}
 	function prepare() {
 		return work.run(
 			async () => {
-				const preview = await renderProfileShareCard(profile);
+				if (project) {
+					const preview = await renderProjectCard(project);
+					return { preview, exported: preview };
+				}
+				const preview = await renderProfileShareCard(profile!);
 				return {
 					preview,
 					exported: await captureProfileShareCardEffects(preview)
@@ -74,26 +106,40 @@
 	}}
 >
 	<header>
-		<h2 id={id + '-title'}>Your share card</h2>
+		<h2 id={id + '-title'}>
+			{project ? 'Your project card' : 'Your share card'}
+		</h2>
 		<button
 			class="close-card"
-			aria-label="Close share card"
+			aria-label={project ? 'Close project card' : 'Close share card'}
 			disabled={work.busy && !!file}
 			onclick={onClose}
 		>
 			<Icon name="close" />
 		</button>
 	</header>
-	<div class="card-stage" use:shareCardEffects={!!url && !work.busy}>
-		<div class="artwork" aria-busy={work.busy && !file}>
+	<div class="card-stage" use:effects={!!url && !work.busy}>
+		<div
+			class="artwork"
+			class:profile={!!profile}
+			aria-busy={work.busy && !file}
+		>
 			{#if url}<img
 					src={url}
-					width="1200"
-					height="1500"
-					alt={`${profile.displayName?.trim() || profile.handle}, @${profile.handle}. ${profile.crafts.map(label).join(', ')}. Scan to open this CraftSky profile.`}
+					width={project ? 1080 : 1200}
+					height={project ? 1350 : 1500}
+					alt={project
+						? [project.title, project.maker, project.pattern, project.badge]
+								.filter(Boolean)
+								.join('. ')
+						: `${profile!.displayName?.trim() || profile!.handle}, @${profile!.handle}. ${profile!.crafts.map(label).join(', ')}. Scan to open this CraftSky profile.`}
 				/>
 			{:else}<div class="preparing" role="status">
-					{work.error ? 'Couldn’t prepare your card.' : 'Loading...'}
+					{work.error
+						? project
+							? 'Couldn’t prepare your project card.'
+							: 'Couldn’t prepare your card.'
+						: 'Loading...'}
 				</div>{/if}
 		</div>
 	</div>
@@ -101,15 +147,29 @@
 		class="share-card-button"
 		disabled={work.busy}
 		onclick={() => {
-			if (file) void work.run(() => shareProfileCard(file!, exportedURL));
+			if (file) void work.run(() => shareCardFile(file!, exportedURL));
 			else void prepare();
 		}}
 		aria-busy={work.busy}
 	>
-		<Icon name="share" /><span>
-			{work.busy ? 'Loading...' : !file && work.error ? 'Try again' : 'Share'}
+		<Icon name={download ? 'download' : 'share'} /><span>
+			{work.busy
+				? 'Loading...'
+				: !file && work.error
+					? 'Try again'
+					: download
+						? 'Download'
+						: 'Share'}
 		</span>
 	</button>
+	<button
+		class="copy-link"
+		disabled={copying || (work.busy && !!file)}
+		onclick={copyLink}
+	>
+		<Icon name="link" size={20} />Copy link
+	</button>
+	{#if copyError}<p class="message" role="status">{copyError}</p>{/if}
 	{#if work.error}<p class="message" role="alert">{work.error}</p>{/if}
 </dialog>
 
@@ -178,13 +238,15 @@
 		width: 100%;
 		height: 100%;
 		transform-origin: center;
+		aspect-ratio: 4 / 5;
+		background: #1535d6;
+		overflow: hidden;
+	}
+	.artwork.profile {
 		box-shadow:
 			inset 1px 1px 2px #ffffff77,
 			inset -1px -1px 2px #07186199,
 			6px 7px #161210;
-		aspect-ratio: 4 / 5;
-		background: #1535d6;
-		overflow: hidden;
 	}
 	.artwork img {
 		user-select: none;
@@ -198,6 +260,21 @@
 		display: grid;
 		place-items: center;
 		font-size: 18px;
+	}
+	.copy-link {
+		margin: 12px auto 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 48px;
+		gap: 8px;
+		color: #f5efe4;
+		background: transparent;
+		border: 0;
+		box-shadow: none;
+		font:
+			600 16px Outfit,
+			sans-serif;
 	}
 	.share-card-button {
 		margin: 28px 0 0;
