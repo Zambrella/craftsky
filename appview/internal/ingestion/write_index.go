@@ -185,8 +185,8 @@ func (w *WriteIndex) projectGroup(ctx context.Context, tx pgx.Tx, id uuid.UUID, 
  lease_owner='pds-application',lease_token=$3,lease_expires_at=$4,updated_at=$5
  FROM index_source_records r
  WHERE j.source_uri=$1 AND j.projection_kind=$2 AND r.uri=j.source_uri AND r.ordering_status='authoritative'
- AND (j.state='pending' OR (j.state='processing' AND j.lease_expires_at <= $5) OR j.source_event_id<>r.source_event_id)
- RETURNING j.id,j.source_event_id`, e.URI, claim.ProjectionKind, claim.LeaseToken, now.Add(time.Minute), now).Scan(&claim.ID, &claim.SourceEventID)
+ AND (j.state='pending' OR ($6 AND j.state='blocked') OR (j.state='processing' AND j.lease_expires_at <= $5) OR j.source_event_id<>r.source_event_id)
+ RETURNING j.id,j.source_event_id`, e.URI, claim.ProjectionKind, claim.LeaseToken, now.Add(time.Minute), now, step.snapshot && !accepted).Scan(&claim.ID, &claim.SourceEventID)
 		claimed := err == nil
 		var finish func(string)
 		if claimed {
@@ -332,7 +332,7 @@ func (w *WriteIndex) recoverOne(ctx context.Context) error {
 		return nil
 	}
 	if err != nil {
-		return err
+		return writeClaimFailure{err}
 	}
 	ctx, finish := w.store.writeObserver.StartWriteIndex(ctx, "recover")
 	var ready bool
@@ -548,7 +548,7 @@ func (w *WriteIndex) recoverLiveGroup(ctx context.Context) error {
 			return nil
 		}
 		if err != nil {
-			return err
+			return writeClaimFailure{err}
 		}
 		states, err := ownerlifecycle.LockOwnerStatesTx(ctx, tx, []syntax.DID{owner})
 		if err != nil {

@@ -828,6 +828,7 @@ func (*profileReadInterleave) TraceQueryEnd(context.Context, *pgx.Conn, pgx.Trac
 func TestPDSWriteIndexingProfileLinkSnapshot(t *testing.T)                                     { testIndexedProfile(t, "links") }
 func TestPDSWriteIndexingCompoundProfile(t *testing.T)                                         { testIndexedProfile(t, "normal") }
 func TestPDSWriteIndexingTapFirst(t *testing.T)                                                { testIndexedProfile(t, "tap") }
+func TestPDSWriteIndexingUpgradeLostProfile(t *testing.T)                                      { testIndexedProfile(t, "upgrade") }
 func TestPDSWriteIndexingLostProfile(t *testing.T)                                             { testIndexedProfile(t, "lost") }
 func TestPDSWriteIndexingSupersededLostProfile(t *testing.T)                                   { testIndexedProfile(t, "superseded") }
 func TestPDSWriteIndexingUnchangedProfile(t *testing.T)                                        { testIndexedProfile(t, "unchanged") }
@@ -853,7 +854,7 @@ func testIndexedProfile(t *testing.T, scenario string) {
 }
 func runIndexedProfile(t *testing.T, pool *pgxpool.Pool, owner syntax.DID, scenario string) {
 	tapFirst, links := scenario == "tap", scenario == "links"
-	lost := scenario == "expired" || scenario == "competing" || scenario == "lost" || scenario == "superseded" || scenario == "reactivate" || scenario == "blockedPair"
+	lost := scenario == "upgrade" || scenario == "expired" || scenario == "competing" || scenario == "lost" || scenario == "superseded" || scenario == "reactivate" || scenario == "blockedPair"
 	now := time.Date(2026, 9, 24, 0, 40, 0, 0, time.UTC)
 	if scenario == "blockedPair" {
 		now = now.Add(-time.Minute)
@@ -1068,6 +1069,17 @@ func runIndexedProfile(t *testing.T, pool *pgxpool.Pool, owner syntax.DID, scena
 		if first.Code != 202 {
 			t.Fatalf("lost profile response %d", first.Code)
 		}
+		if scenario == "upgrade" {
+			// Remove the new columns from a populated dispatch and replay the real upgrade.
+			if err := testdb.ApplyMigrations(t.Context(), pool, "000156_shared_index_tables.down.sql", "000155_pds_write_indexing.down.sql", "000155_pds_write_indexing.up.sql", "000156_shared_index_tables.up.sql"); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				if err := ingestion.BackfillPlannedCIDs(t.Context(), pool); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
 		// No request replay is needed for complete live evidence to become visible.
 		restarted, err := ingestion.NewStore(pool, func() time.Time { return now })
 		if err != nil {
@@ -1099,6 +1111,12 @@ func runIndexedProfile(t *testing.T, pool *pgxpool.Pool, owner syntax.DID, scena
 			}
 			if _, err := intake.IngestRecord(t.Context(), tap.Event{ID: uint64(n + 1), Live: true, URI: uri, DID: owner, Collection: uri.Collection(), Rkey: "self", Rev: rev, Action: "update", CID: r.cid, Record: raw}); err != nil {
 				t.Fatal(err)
+			}
+			if scenario == "upgrade" {
+				var matches int
+				if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM pds_live_observations").Scan(&matches); err != nil || matches != n+1 {
+					t.Fatalf("observations=%d err=%v", matches, err)
+				}
 			}
 			if scenario == "expired" && n == 1 {
 				tag, err := pool.Exec(t.Context(), `UPDATE index_projection_jobs SET state='processing',attempts=attempts+1,lease_owner='abandoned',lease_token=$1,lease_expires_at=$2 WHERE state='pending'`, uuid.New(), now.Add(time.Minute))

@@ -127,6 +127,11 @@ func (repair *RepositoryRepair) Apply(
 		}
 	}
 
+	if repair.store.trackWrites {
+		if err := repair.settleHeldGroup(ctx, verified, collections, ownerGeneration); err != nil {
+			return "", err
+		}
+	}
 	// Re-read after durable application so a retry also resumes projection jobs
 	// created by a prior attempt that stopped between ingestion and projection.
 	sources = repositoryRepairSources{store: repair.store, did: verified.did, collections: collections}

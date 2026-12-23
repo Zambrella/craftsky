@@ -30,6 +30,7 @@ import (
 	"social.craftsky/appview/internal/app"
 	"social.craftsky/appview/internal/buildinfo"
 	"social.craftsky/appview/internal/index"
+	"social.craftsky/appview/internal/ingestion"
 	"social.craftsky/appview/internal/instagram"
 	"social.craftsky/appview/internal/observability"
 )
@@ -154,6 +155,12 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		return fmt.Errorf("build deps: %w", err)
 	}
 	defer cleanup()
+
+	// The pre-migration CLI ping also constructs Deps. Only the server can
+	// require the upgraded schema before accepting traffic and starting workers.
+	if err := ingestion.BackfillPlannedCIDs(ctx, deps.DB); err != nil {
+		return fmt.Errorf("backfill PDS command steps: %w", err)
+	}
 
 	handler, err := NewServerWithAdmission(ctx, deps, handlerAdmissionConfigFromApp(cfg))
 	if err != nil {

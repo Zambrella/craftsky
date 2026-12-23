@@ -253,6 +253,14 @@ func TestRepositoryRepairReconcilesNoopWithStaleProjectionGeneration(t *testing.
 }
 
 func TestRepositoryRepairVerifiedSnapshotHoldsCompoundUpdate(t *testing.T) {
+	testCompoundSnapshot(t, "inflight")
+}
+func TestAbandonedCompoundSnapshot(t *testing.T) {
+	for _, action := range []string{"update", "delete"} {
+		t.Run(action, func(t *testing.T) { testCompoundSnapshot(t, action) })
+	}
+}
+func testCompoundSnapshot(t *testing.T, scenario string) {
 	pool := testdb.WithMigratedSchema(t)
 	if _, err := pool.Exec(context.Background(), `
 		CREATE TABLE repair_projection_audit(
@@ -292,6 +300,72 @@ func TestRepositoryRepairVerifiedSnapshotHoldsCompoundUpdate(t *testing.T) {
 	repair, err := ingestion.NewRepositoryRepair(ingestion.RepositoryRepairConfig{Store: store, Ingestor: service, Projector: dispatcher.Project})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if scenario != "inflight" {
+		if _, err := pool.Exec(ctx, `INSERT INTO pds_command_dispatches(id,command_id,attempt_ordinal,plan_version,dispatch_fingerprint_version,dispatch_fingerprint,repository_cid,remote_deadline,started_at)
+ VALUES(gen_random_uuid(),$1,1,1,1,$2,$3,$4,$5)`, id, make([]byte, 32), profile.cid, now.Add(-time.Second), now.Add(-time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		records := []repairFixture{profile}
+		if scenario == "delete" {
+			if _, err := pool.Exec(ctx, "UPDATE pds_command_steps SET action='delete',record=NULL,planned_cid=NULL WHERE ordinal=0"); err != nil {
+				t.Fatal(err)
+			}
+			seedRepairSource(t, service, store, dispatcher, bsky.event(2, "3aaaaaaaaaaa3", "create"))
+			if _, err := pool.Exec(ctx, "DELETE FROM repair_projection_audit WHERE uri=$1", bsky.uri); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			records = append(records, bsky)
+		}
+		event := bsky.event(3, "3aaaaaaaaaaa4", scenario)
+		event.Live = true
+		if _, err := service.IngestRecord(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+		if claims, err := store.ClaimProjectionJobs(ctx, ingestion.ProjectionClaimRequest{Worker: "partial", LeaseToken: uuid.New(), LeaseDuration: time.Minute, Limit: 1}); err != nil || len(claims) != 0 {
+			t.Fatalf("partial group leaked %v %v", claims, err)
+		}
+		snapshot := fetchSignedRepairSnapshot(t, owner, event.Rev, records)
+		// An expired deadline with no change to the swap head is insufficient.
+		root, _, err := snapshot.Collection(owner, bsky.collection)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, "UPDATE pds_command_dispatches SET repository_cid=$1 WHERE command_id=$2", root, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repair.Apply(ctx, snapshot, dispatcher); err == nil || !strings.Contains(err.Error(), "not settled") {
+			t.Fatalf("unchanged swap head released hold: %v", err)
+		}
+		if _, err := pool.Exec(ctx, "UPDATE pds_command_dispatches SET repository_cid=$1 WHERE command_id=$2", profile.cid, id); err != nil {
+			t.Fatal(err)
+		}
+		repaired := false
+		worker, err := ingestion.NewRepositoryWorker(ingestion.RepositoryWorkerConfig{Store: store, WorkerID: "repair", PollInterval: time.Second, LeaseDuration: time.Minute, BatchSize: 4, BackoffMin: time.Second, BackoffMax: time.Minute,
+			Verify: func(context.Context, syntax.ATURI) (syntax.TID, syntax.CID, error) {
+				t.Fatal("no accepted writes")
+				return "", "", nil
+			},
+			Handler: func(ctx context.Context, c ingestion.RepositoryClaim) (string, error) {
+				if c.Kind != ingestion.RepositoryJobPDSReconcile {
+					return "", nil
+				}
+				repaired = true
+				return repair.Apply(ctx, snapshot, dispatcher)
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = worker.RunOnce(ctx); err != nil || !repaired {
+			t.Fatalf("scheduled repair=%v err=%v", repaired, err)
+		}
+		assertRepairProjection(t, pool, bsky.uri, scenario, owner)
+		var settled int
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM pds_command_steps WHERE applied_at IS NOT NULL AND accepted_at IS NULL AND observed_live_at IS NULL").Scan(&settled); err != nil || settled != 2 {
+			t.Fatalf("settled=%d err=%v", settled, err)
+		}
+		return
 	}
 	snapshot := fetchSignedRepairSnapshot(t, owner, "3aaaaaaaaaaa4", []repairFixture{bsky, sibling})
 	_, err = repair.Apply(ctx, snapshot, dispatcher)

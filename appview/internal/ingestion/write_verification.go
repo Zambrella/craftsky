@@ -64,7 +64,7 @@ func (s *Store) VerifyNextWrite(ctx context.Context, verify WriteVerifier) error
 		return nil
 	}
 	if err != nil {
-		return err
+		return writeClaimFailure{err}
 	}
 	readCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()

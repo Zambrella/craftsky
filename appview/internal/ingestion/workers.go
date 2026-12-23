@@ -62,7 +62,10 @@ func (worker *ProjectionWorker) RunOnce(ctx context.Context) (int, error) {
 	if worker.config.Store.trackWrites {
 		index := WriteIndex{worker.config.Store, worker.config.Projector}
 		// Give accepted and unresolved groups independent capacity on every poll.
-		batchErr = errors.Join(index.recoverOne(ctx), index.recoverLiveGroup(ctx))
+		batchErr = errors.Join(
+			runWriteAttempt(ctx, worker.logger, worker.config.Observer, "recover", index.recoverOne),
+			runWriteAttempt(ctx, worker.logger, worker.config.Observer, "recover_group", index.recoverLiveGroup),
+		)
 	}
 	claims, err := worker.config.Store.ClaimProjectionJobs(ctx, ProjectionClaimRequest{
 		Worker: worker.config.WorkerID, LeaseToken: uuid.New(),
@@ -71,7 +74,7 @@ func (worker *ProjectionWorker) RunOnce(ctx context.Context) (int, error) {
 	if err != nil {
 		input := observability.DiagnosticInput{Error: err, Context: observability.EventContext{"component": "tap_projection", "operation": "tap.projection.claim", "failure_stage": "claim", "result": "retry"}}
 		observability.LogDiagnostic(ctx, worker.logger, input)
-		return 0, err
+		return 0, errors.Join(batchErr, err)
 	}
 	for _, claim := range claims {
 		delay := exponentialBackoff(claim.Attempts, worker.config.BackoffMin, worker.config.BackoffMax)
@@ -257,7 +260,13 @@ func (worker *RepositoryWorker) RunOnce(ctx context.Context) (int, error) {
 	worker.config.Store.observeWriteQueues(ctx)
 	var batchErr error
 	if worker.config.Verify != nil {
-		batchErr = worker.config.Store.VerifyNextWrite(ctx, worker.config.Verify)
+		store := worker.config.Store
+		batchErr = errors.Join(
+			runWriteAttempt(ctx, worker.logger, store.writeObserver, "verify", func(ctx context.Context) error {
+				return store.VerifyNextWrite(ctx, worker.config.Verify)
+			}),
+			runWriteAttempt(ctx, worker.logger, store.writeObserver, "reconcile_group", store.queueHeldGroup),
+		)
 	}
 	attempted := make([]uuid.UUID, 0, worker.config.BatchSize)
 	for len(attempted) < worker.config.BatchSize {
@@ -404,4 +413,30 @@ func runWorkerLoop(ctx context.Context, poll time.Duration, runOnce func(context
 			timer.Reset(poll)
 		}
 	}
+}
+
+// Periodic claim failures are retried on the next poll without opening an issue.
+type writeClaimFailure struct{ error }
+
+func (e writeClaimFailure) Unwrap() error { return e.error }
+
+// Each retry has its own breadcrumb scope and issue ownership marker. Never
+// attach record bytes or a private target to a recovery diagnostic.
+func runWriteAttempt(ctx context.Context, logger *slog.Logger, observer *observability.Observer, stage string, run func(context.Context) error) error {
+	ctx = observability.WithDiagnosticOccurrence(ctx)
+	if observer != nil {
+		ctx = observability.WithRequestObserver(ctx, observer)
+	}
+	err := run(ctx)
+	if err != nil {
+		result := "error"
+		var claim writeClaimFailure
+		if stage == "reconcile_group" || errors.As(err, &claim) || errors.Is(err, context.Canceled) {
+			result = "retry"
+		}
+		input := observability.DiagnosticInput{Error: err, Context: observability.EventContext{"component": "pds", "operation": "pds.index." + stage, "failure_stage": stage, "result": result}}
+		observability.LogDiagnostic(ctx, logger, input)
+		observer.CaptureDiagnostic(ctx, input)
+	}
+	return err
 }
