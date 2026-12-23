@@ -5,6 +5,7 @@ import 'package:craftsky_app/profile/sharing/profile_share_card.dart';
 import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/shared/widgets/craft_icon.dart';
+import 'package:craftsky_app/theme/brand_colors.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef ProjectCover = ({ProjectCommon common, String handle, String url});
@@ -80,7 +81,10 @@ class ProjectShareCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    RawImage(image: photo, fit: BoxFit.cover),
+                    ColoredBox(
+                      color: BrandColors.cobalt,
+                      child: RawImage(image: photo, fit: BoxFit.cover),
+                    ),
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(

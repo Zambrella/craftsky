@@ -59,6 +59,9 @@ export async function renderProjectCard(card: ProjectCover) {
 	const scale = Math.max(1080 / photo.naturalWidth, 1350 / photo.naturalHeight);
 	const w = photo.naturalWidth * scale,
 		h = photo.naturalHeight * scale;
+	// Match the preview even when the source image has transparent pixels.
+	ctx.fillStyle = '#1535d6';
+	ctx.fillRect(0, 0, canvas.width, canvas.height);
 	ctx.drawImage(photo, (1080 - w) / 2, (1350 - h) / 2, w, h);
 	const shade = ctx.createLinearGradient(0, 0, 0, 1350);
 	shade.addColorStop(0, '#240a0355');

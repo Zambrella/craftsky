@@ -15,7 +15,11 @@ void main() {
     'project cover exports a full bleed 4:5 PNG with optional pattern credit',
     (tester) async {
       final recorder = ui.PictureRecorder();
-      Canvas(recorder).drawColor(const Color(0xffcc2200), BlendMode.src);
+      // Leave the top half transparent, including the gradient's clear stop.
+      Canvas(recorder).drawRect(
+        const Rect.fromLTWH(0, 5, 20, 5),
+        Paint()..color = const Color(0xffcc2200),
+      );
       final picture = recorder.endRecording();
       final photo = picture.toImageSync(20, 10);
       addTearDown(photo.dispose);
@@ -66,6 +70,9 @@ void main() {
       });
       final png = raster.decodePng(bytes!)!;
       expect([png.width, png.height], [1080, 1350]);
+      expect(png.getPixel(540, 486).a, 255);
+      expect(png.getPixel(540, 486).b, greaterThan(200));
+      expect(png.getPixel(540, 800).r, greaterThan(120));
       expect(png.getPixel(0, 0).a, 255);
       expect(png.getPixel(1079, 1349).a, 255);
       await show(

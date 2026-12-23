@@ -534,9 +534,18 @@ test('project card downloads the preview with maker and pattern', async ({
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ visual: true })
 	});
+	// A transparent top half exposes the backing colour at the clear gradient stop.
+	const photo = await page.evaluate(() => {
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = 100;
+		const ctx = canvas.getContext('2d')!;
+		ctx.fillStyle = '#cc2200';
+		ctx.fillRect(0, 50, 100, 50);
+		return canvas.toDataURL().split(',')[1];
+	});
 	await page.route('https://fixture.craftsky.test/app-icon.png', (route) =>
 		route.fulfill({
-			path: 'static/app-icon.png',
+			body: Buffer.from(photo, 'base64'),
 			contentType: 'image/png',
 			headers: { 'access-control-allow-origin': '*' }
 		})
@@ -574,7 +583,27 @@ test('project card downloads the preview with maker and pattern', async ({
 	expect(download.suggestedFilename()).toBe('CraftSky-project.png');
 	const path = testInfo.outputPath('project.png');
 	await download.saveAs(path);
-	expect((await readFile(path)).toString('base64')).toBe(
+	const exported = (await readFile(path)).toString('base64');
+	expect(exported).toBe(
 		(await artwork(page, 'Your project card')).split(',')[1]
 	);
+	const pixels = await page.evaluate(async (png) => {
+		const img = new Image();
+		img.src = 'data:image/png;base64,' + png;
+		await img.decode();
+		const canvas = document.createElement('canvas');
+		canvas.width = img.width;
+		canvas.height = img.height;
+		const ctx = canvas.getContext('2d')!;
+		ctx.drawImage(img, 0, 0);
+		const data = ctx.getImageData(0, 0, img.width, img.height).data;
+		return {
+			opaque: data.every((v, i) => i % 4 !== 3 || v === 255),
+			blue: data[(486 * img.width + 540) * 4 + 2],
+			red: data[(800 * img.width + 540) * 4]
+		};
+	}, exported);
+	expect(pixels.opaque).toBe(true);
+	expect(pixels.blue).toBeGreaterThan(200);
+	expect(pixels.red).toBeGreaterThan(120);
 });
