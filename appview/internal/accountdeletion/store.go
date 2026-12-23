@@ -154,7 +154,17 @@ func (store *Store) AuthorizeRecoverySession(
 	return nil
 }
 
+func (store *Store) cancellationRecorded(ctx context.Context, jobID uuid.UUID, owner syntax.DID) (bool, error) {
+	var recorded bool
+	err := store.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM account_deletion_cancellations
+			WHERE job_id=$1 AND owner_hash=$2 AND expires_at>$3)
+	`, jobID, HashSecret(owner.String()), store.now().UTC()).Scan(&recorded)
+	return recorded, err
+}
+
 func (store *Store) CancelIntentParticipant(
+	recordCancellation bool,
 	jobID uuid.UUID,
 	owner syntax.DID,
 ) ownerlifecycle.TransitionParticipant {
@@ -240,6 +250,16 @@ func (store *Store) CancelIntentParticipant(
 				return ErrReauthenticationRequired
 			}
 		}
+		// Commit the receipt with the lifecycle change and credential cleanup.
+		if recordCancellation {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO account_deletion_cancellations(job_id,owner_hash,expires_at)
+				SELECT id,$3,intent_expires_at FROM account_deletion_operations
+				WHERE id=$1 AND owner_did=$2 AND state='intent'
+			`, jobID, owner, HashSecret(owner.String())); err != nil {
+				return err
+			}
+		}
 		command, err := tx.Exec(ctx, `
 			DELETE FROM account_deletion_operations
 			WHERE id=$1 AND owner_did=$2 AND state='intent'
@@ -275,6 +295,12 @@ func (store *Store) ListExpiredIntents(ctx context.Context, limit int) ([]Expire
 		return nil, errors.New("invalid expired account deletion intent query")
 	}
 	rows, err := store.pool.Query(ctx, `
+		WITH cleanup AS (
+			DELETE FROM account_deletion_cancellations WHERE job_id IN (
+				SELECT job_id FROM account_deletion_cancellations
+				WHERE expires_at<=$1 ORDER BY expires_at LIMIT $2
+			)
+		)
 		SELECT id,owner_did
 		FROM account_deletion_operations
 		WHERE state='intent' AND intent_expires_at<=$1

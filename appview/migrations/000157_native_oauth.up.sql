@@ -8,3 +8,11 @@ ALTER TABLE oauth_auth_requests
    OR (handoff_mode IN ('loopback','browser') AND loopback_redirect_uri IS NOT NULL)
   )
  );
+
+-- Retry a lost DELETE response only through the original intent deadline.
+CREATE TABLE account_deletion_cancellations (
+    job_id uuid PRIMARY KEY,
+    owner_hash bytea NOT NULL,
+    expires_at timestamptz NOT NULL
+);
+CREATE INDEX account_deletion_cancellations_expiry ON account_deletion_cancellations (expires_at);

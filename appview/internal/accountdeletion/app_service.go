@@ -245,10 +245,16 @@ func (service *AppService) cancelIntent(
 	owner syntax.DID,
 	reason string,
 ) error {
+	explicit := reason == "accountDeletionCanceled"
 	for attempt := 0; attempt < 2; attempt++ {
 		current, err := service.owners.Get(ctx, owner)
 		if err != nil {
 			return err
+		}
+		if explicit {
+			if recorded, err := service.store.cancellationRecorded(ctx, jobID, owner); err != nil || recorded {
+				return err
+			}
 		}
 		if current.State != ownerlifecycle.StateDeletionPending {
 			return ErrPointOfNoReturn
@@ -257,7 +263,7 @@ func (service *AppService) cancelIntent(
 		if err != nil {
 			return err
 		}
-		participant := service.store.CancelIntentParticipant(jobID, owner)
+		participant := service.store.CancelIntentParticipant(explicit, jobID, owner)
 		if target == ownerlifecycle.StateDeparted {
 			participant = service.sessions.OwnerTransitionParticipant(nil, participant)
 		}

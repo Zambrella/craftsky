@@ -9,3 +9,4 @@ ALTER TABLE oauth_auth_requests
    OR (handoff_mode IN ('loopback','browser') AND loopback_redirect_uri IS NOT NULL)
   )
  );
+DROP TABLE account_deletion_cancellations;

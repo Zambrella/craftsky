@@ -276,6 +276,9 @@ func TestAppServiceOwnsDeletionCredentialAcrossLifecycle(t *testing.T) {
 	if err := service.Accept(ctx, accept); err != nil {
 		t.Fatal(err)
 	}
+	if err := service.CancelIntent(ctx, intent.JobID, owner); !errors.Is(err, ErrPointOfNoReturn) {
+		t.Fatalf("cancel accepted deletion = %v", err)
+	}
 	assertDeletionLifecycle(t, pool, owner, "deleting", 3, 2)
 	assertCount(t, pool, `SELECT count(*) FROM billing_licenses WHERE assigned_did=$1`, owner, 0)
 	assertCount(t, pool, `SELECT count(*) FROM billing_accounts WHERE id=$1 AND state='closed' AND owner_did IS NULL`, uuid.MustParse("11000000-0000-4000-8000-000000000001"), 1)
@@ -495,6 +498,16 @@ func TestCancelDeletionIntentRestoresOrdinarySessionAndRevokesOnlyDeletionCreden
 		t.Fatal(err)
 	}
 
+	// The first DELETE committed but the client never received its response.
+	if err := service.CancelIntent(ctx, intent.JobID, owner); err != nil {
+		t.Fatalf("retry after lost response: %v", err)
+	}
+	if ok, err := deletionStore.cancellationRecorded(ctx, jobID, "did:plc:other"); err != nil || ok {
+		t.Fatalf("other owner matched receipt: %v, %v", ok, err)
+	}
+	if err := service.CancelIntent(ctx, uuid.NewString(), owner); err == nil {
+		t.Fatal("unknown job matched cancellation")
+	}
 	assertDeletionLifecycle(t, pool, owner, "active", 5, 1)
 	assertDeletionAuthState(t, pool, owner, "ordinary-parent", "active")
 	assertDeletionAuthState(t, pool, owner, "deletion-parent", "revocation_pending")
@@ -509,10 +522,18 @@ func TestCancelDeletionIntentRestoresOrdinarySessionAndRevokesOnlyDeletionCreden
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := service.CancelIntent(ctx, intent.JobID, owner); err != nil {
+		t.Fatalf("retry while a newer intent is pending: %v", err)
+	}
+	assertDeletionLifecycle(t, pool, owner, "deletion_pending", 6, 1)
 	if _, err := pool.Exec(ctx, `DELETE FROM craftsky_profiles WHERE did=$1`, owner); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(11 * time.Minute)
+	if _, err := deletionStore.ListExpiredIntents(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, pool, `SELECT count(*) FROM account_deletion_cancellations WHERE job_id=$1`, jobID, 0)
 	if err := service.ExpireIntent(ctx, uuid.MustParse(secondIntent.JobID), owner); err != nil {
 		t.Fatal(err)
 	}
