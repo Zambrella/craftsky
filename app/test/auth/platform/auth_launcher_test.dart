@@ -21,6 +21,8 @@ void main() {
         expect(call.method, 'start');
         expect(call.arguments, {
           'url': uri.toString(),
+          'purpose': purpose.name,
+          'attempt': 'original',
           'path': deletion
               ? '/account-deletion/reauth-complete'
               : '/auth/complete',
@@ -29,24 +31,39 @@ void main() {
       });
       final mode = await browser.mode(purpose);
       expect(mode, 'native_session');
-      final request = (uri: uri, mode: mode, purpose: purpose);
-      expect(await browser.launch(request), AuthLaunch.completed);
+      final request = AuthRequest(uri: uri, mode: mode, purpose: purpose);
+      expect(
+        await browser.launch(request, attempt: 'original'),
+        AuthLaunch.completed,
+      );
       outcome = 'cancelled';
-      expect(await browser.launch(request), AuthLaunch.cancelled);
+      expect(
+        await browser.launch(request, attempt: 'original'),
+        AuthLaunch.cancelled,
+      );
       expect(await browser.mode(purpose), mode);
       outcome = 'failed';
-      expect(await browser.launch(request), AuthLaunch.failed);
+      expect(
+        await browser.launch(request, attempt: 'original'),
+        AuthLaunch.failed,
+      );
       expect(await browser.mode(purpose), 'verified_link');
       expect(await browser.mode(AuthPurpose.messaging), mode);
-      final fallback = (
+      final fallback = AuthRequest(
         uri: uri,
         mode: await browser.mode(purpose),
         purpose: purpose,
       );
-      expect(await browser.launch(fallback), AuthLaunch.failed);
+      expect(
+        await browser.launch(fallback, attempt: 'original'),
+        AuthLaunch.failed,
+      );
       expect(await browser.mode(purpose), 'verified_link');
       opens = true;
-      expect(await browser.launch(fallback), AuthLaunch.external);
+      expect(
+        await browser.launch(fallback, attempt: 'original'),
+        AuthLaunch.external,
+      );
       expect(await browser.mode(purpose), mode);
     });
   }

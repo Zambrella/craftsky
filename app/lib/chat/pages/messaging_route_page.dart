@@ -93,11 +93,13 @@ class _MessagingRoutePageState extends ConsumerState<MessagingRoutePage> {
         ),
       );
       final launched = await operation.step(
-        () => ref.read(authUrlLauncherProvider)((
-          uri: uri,
-          mode: mode,
-          purpose: AuthPurpose.messaging,
-        )),
+        () => ref.read(authUrlLauncherProvider)(
+          AuthRequest(
+            uri: uri,
+            mode: mode,
+            purpose: AuthPurpose.messaging,
+          ),
+        ),
       );
       if (launched == AuthLaunch.failed) {
         throw const FormatException('Messaging browser did not open');

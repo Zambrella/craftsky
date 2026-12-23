@@ -30,10 +30,16 @@ import kotlin.math.roundToInt
 
 class MainActivity : FlutterFragmentActivity() {
     private var authReply: MethodChannel.Result? = null
-    private var authPath: String? = null
-    private val authRoutes = AuthRouteBuffer { route ->
-        flutterEngine?.navigationChannel?.pushRouteInformation(route)
-    }
+    private var authAttempt: AuthAttempt? = null
+    private lateinit var authChannel: MethodChannel
+    private val authRoutes = AuthRouteBuffer(
+        navigate = { flutterEngine?.navigationChannel?.pushRouteInformation(it) },
+        recover = { attempt, outcome ->
+            authChannel.invokeMethod("restoredOutcome", mapOf(
+                "attempt" to attempt.id, "purpose" to attempt.purpose, "outcome" to outcome,
+            ))
+        },
+    )
     private val authHost = "app.craftsky.social"
 
     private fun authBrowser(): String? = runCatching {
@@ -43,31 +49,31 @@ class MainActivity : FlutterFragmentActivity() {
     }.getOrNull()
 
     private val authLauncher = AuthTabIntent.registerActivityResultLauncher(this) { response ->
-        val path = authPath ?: return@registerActivityResultLauncher
+        val attempt = authAttempt ?: return@registerActivityResultLauncher
         val reply = authReply
         authReply = null
-        authPath = null
-        val uri = response.resultUri
-        when {
-            response.resultCode == AuthTabIntent.RESULT_CANCELED -> reply?.success("cancelled")
-            response.resultCode == AuthTabIntent.RESULT_OK && uri != null &&
-                uri.scheme == "https" && uri.encodedAuthority == authHost &&
-                uri.encodedPath == path && uri.fragment == null -> {
-                reply?.success("completed")
-                authRoutes.offer(uri.toString())
-            }
-            else -> reply?.success("failed")
+        authAttempt = null
+        val route = response.resultUri?.takeIf {
+            response.resultCode == AuthTabIntent.RESULT_OK &&
+                it.scheme == "https" && it.encodedAuthority == authHost &&
+                it.encodedPath == attempt.path && it.fragment == null
         }
+        authRoutes.finish(
+            attempt, route?.toString(),
+            cancelled = response.resultCode == AuthTabIntent.RESULT_CANCELED,
+            reply = reply?.let { it::success },
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString("authPath", authPath)
+        authAttempt?.save(outState::putString)
         super.onSaveInstanceState(outState)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "social.craftsky/authentication")
+        authChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "social.craftsky/authentication")
+        authChannel
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "routerReady" -> {
@@ -79,20 +85,23 @@ class MainActivity : FlutterFragmentActivity() {
                         val browser = authBrowser()
                         val path = call.argument<String>("path")
                         val uri = call.argument<String>("url")?.let(Uri::parse)
-                        if (browser == null || authPath != null || uri == null ||
+                        val id = call.argument<String>("attempt")
+                        val purpose = call.argument<String>("purpose")
+                        if (browser == null || authAttempt != null || uri == null ||
+                            id.isNullOrBlank() || purpose.isNullOrBlank() ||
                             uri.scheme != "https" || uri.host.isNullOrEmpty() ||
                             (path != "/auth/complete" && path != "/account-deletion/reauth-complete")) {
                             result.success("failed")
                             return@setMethodCallHandler
                         }
-                        authPath = path
+                        authAttempt = AuthAttempt(path, purpose, id)
                         authReply = result
                         try {
                             val tab = AuthTabIntent.Builder().build()
                             tab.intent.setPackage(browser)
                             tab.launch(authLauncher, uri, authHost, path)
                         } catch (_: RuntimeException) {
-                            authPath = null
+                            authAttempt = null
                             authReply = null
                             result.success("failed")
                         }
@@ -298,7 +307,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        authPath = savedInstanceState?.getString("authPath")
+        authAttempt = savedInstanceState?.let { AuthAttempt.restore(it::getString) }
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)

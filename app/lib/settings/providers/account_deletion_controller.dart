@@ -114,7 +114,12 @@ class AccountDeletionController extends _$AccountDeletionController {
         await ref.read(accountStateInvalidatorProvider)();
         stage = 'launch_browser';
         final launched = await ref.read(authUrlLauncherProvider)(
-          (uri: intent.authUrl, mode: mode, purpose: AuthPurpose.deletion),
+          AuthRequest(
+            uri: intent.authUrl,
+            mode: mode,
+            purpose: AuthPurpose.deletion,
+            jobId: intent.jobId,
+          ),
         );
         if (launched == AuthLaunch.failed || launched == AuthLaunch.cancelled) {
           await cancelPendingIntent(intent.jobId);

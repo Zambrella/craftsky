@@ -1399,11 +1399,13 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         ),
       );
       final launched = await operation.step(
-        () => ref.read(authUrlLauncherProvider)((
-          uri: authorization.url,
-          mode: mode,
-          purpose: AuthPurpose.bluesky,
-        )),
+        () => ref.read(authUrlLauncherProvider)(
+          AuthRequest(
+            uri: authorization.url,
+            mode: mode,
+            purpose: AuthPurpose.bluesky,
+          ),
+        ),
       );
       if (launched == AuthLaunch.failed || launched == AuthLaunch.cancelled) {
         await _abandonBlueskyConsent(owner);

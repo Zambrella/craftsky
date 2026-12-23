@@ -16,6 +16,7 @@ import 'package:craftsky_app/settings/services/account_deletion_acceptance_coord
 import 'package:craftsky_app/settings/services/account_product_data_cleaner.dart';
 import 'package:craftsky_app/shared/api/providers/dio_provider.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -35,8 +36,55 @@ final class _DeletionRegistryStorage implements SessionRegistryStorage {
 }
 
 void main() {
+  testWidgets('restored failure only retires the matching mobile attempt', (
+    tester,
+  ) async {
+    final storage = _DeletionRegistryStorage(
+      SessionRegistry.empty().beginMobileAttempt('current'),
+    );
+    final browser = AuthBrowser();
+    final container = ProviderContainer(
+      overrides: [
+        secureSessionRegistryStorageProvider.overrideWithValue(storage),
+        authBrowserProvider.overrideWithValue(browser),
+      ],
+    );
+    addTearDown(container.dispose);
+    const channel = MethodChannel('social.craftsky/authentication');
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'supported' ? true : null,
+      );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await container.read(authRouterReadyProvider)((_) async {
+      fail('A sign-in failure cannot cancel deletion');
+    });
+    Future<void> failAttempt(String id) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('restoredOutcome', {
+            'attempt': id,
+            'purpose': 'signIn',
+            'outcome': 'failed',
+          }),
+        ),
+        (data) => const StandardMethodCodec().decodeEnvelope(data!),
+      );
+    }
+
+    await failAttempt('older');
+    expect(storage.value.mobileAttempt, 'current');
+    expect(await browser.mode(AuthPurpose.signIn), 'native_session');
+    await failAttempt('current');
+    expect(storage.value.mobileAttempt, isNull);
+    expect(await browser.mode(AuthPurpose.signIn), 'verified_link');
+    expect(await browser.mode(AuthPurpose.registration), 'native_session');
+  });
+
   testWidgets(
-    'offline cancellation survives restart and retries only cancellation',
+    'restored cancellation ignores stale jobs and survives offline retry',
     (tester) async {
       var initial = SessionRegistry.empty().upsertAndActivate(
         token: 'alice-token',
@@ -77,7 +125,32 @@ void main() {
       final first = create();
       await first.read(sessionRegistryProvider.future);
       final controller = first.read(accountDeletionControllerProvider.notifier);
-      final cancellation = controller.cancelPendingIntent('job');
+      const channel = MethodChannel('social.craftsky/authentication');
+      final messenger = tester.binding.defaultBinaryMessenger
+        ..setMockMethodCallHandler(channel, (call) async {
+          expect(call.method, 'routerReady');
+          return null;
+        });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await first.read(authRouterReadyProvider)(controller.cancelPendingIntent);
+      Future<void> restore(String id) async {
+        await messenger.handlePlatformMessage(
+          channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall('restoredOutcome', {
+              'attempt': id,
+              'purpose': 'deletion',
+              'outcome': 'cancelled',
+            }),
+          ),
+          (data) => const StandardMethodCodec().decodeEnvelope(data!),
+        );
+      }
+
+      await restore('superseded');
+      expect(calls, isEmpty);
+      expect(controller.canComplete('job'), isTrue);
+      final cancellation = restore('job');
       await tester.pump(const Duration(seconds: 1));
       await cancellation;
       expect(controller.canComplete('job'), isFalse);

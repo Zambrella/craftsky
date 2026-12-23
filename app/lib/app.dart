@@ -136,7 +136,15 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     if (_routerReady && !_authRouterAnnounced && Platform.isAndroid) {
       _authRouterAnnounced = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _routerReady) unawaited(notifyAuthRouterReady());
+        if (mounted && _routerReady) {
+          unawaited(
+            ref.read(authRouterReadyProvider)(
+              (id) => ref
+                  .read(accountDeletionControllerProvider.notifier)
+                  .cancelPendingIntent(id),
+            ),
+          );
+        }
       });
     }
     if (_routerReady && _pendingHome != null) {

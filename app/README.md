@@ -221,14 +221,19 @@ keeps that fallback available. Closing the session voluntarily clears pending UI
 Browser-only sign-ins continue to use `/auth/browser/complete`.
 
 Android buffers a restored Auth Tab result in memory until the Flutter router
-is mounted. The secure session registry tracks the SHA-256 digest of the
+is mounted. Android saves only the path, purpose and attempt identifier. A
+restored cancellation or failure clears the matching attempt or requests
+cancellation of the matching deletion job. The secure session registry tracks the SHA-256 digest of the
 unique PAR request URI. AppView includes the same base64url digest in each
 mobile handoff code and hashes the entire code for redemption. A superseded
 callback cannot stage a session. Web and loopback codes stay unchanged.
 
 If cancellation of an unconfirmed deletion fails, the app retains the job
 and retries cancellation every 15 seconds while running, including after a
-restart. Account settings also offers manual retry. Acceptance is never retried.
+restart. Account settings also offers manual retry. AppView records a cancellation
+receipt in the same transaction until the original intent expires. Retrying
+the same job as the same owner returns 204 even if the first response was lost.
+An accepted deletion still returns 409. Acceptance is never retried.
 
 Before release, exercise all five flows with a production-signed build,
 including cancellation, interrupted exchange, and returning after process

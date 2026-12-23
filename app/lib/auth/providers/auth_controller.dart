@@ -49,13 +49,66 @@ enum AuthLaunch { completed, external, cancelled, failed }
 
 enum AuthPurpose { signIn, registration, messaging, bluesky, deletion }
 
-typedef AuthRequest = ({Uri uri, String mode, AuthPurpose purpose});
+final class AuthRequest {
+  const new({
+    required this.uri,
+    required this.mode,
+    required this.purpose,
+    this.jobId,
+  });
+  final Uri uri;
+  final String mode;
+  final AuthPurpose purpose;
+  final String? jobId;
+}
+
 typedef AuthUrlLauncher = Future<AuthLaunch> Function(AuthRequest request);
 
 const _channel = MethodChannel('social.craftsky/authentication');
 
-Future<void> notifyAuthRouterReady() =>
-    _channel.invokeMethod<void>('routerReady');
+typedef AuthRouterReady = Future<void> Function(
+  Future<void> Function(String jobId) cancelDeletion,
+);
+
+// A recreated Android activity has no pending MethodChannel reply. Install
+// the receiver before releasing buffered results to the mounted router.
+final authRouterReadyProvider = Provider<AuthRouterReady>((ref) {
+  ref.onDispose(() => _channel.setMethodCallHandler(null));
+  return (cancelDeletion) async {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method != 'restoredOutcome') throw MissingPluginException();
+      final args = call.arguments;
+      if (args is! Map<Object?, Object?>) return;
+      final id = args['attempt'];
+      final outcome = args['outcome'];
+      final purpose = AuthPurpose.values
+          .where((p) => p.name == args['purpose'])
+          .firstOrNull;
+      if (id is! String ||
+          id.isEmpty ||
+          purpose == null ||
+          (outcome != 'cancelled' && outcome != 'failed')) {
+        return;
+      }
+      final registry = await ref.read(sessionRegistryProvider.future);
+      if (purpose == AuthPurpose.deletion) {
+        if (registry.pendingAccountDeletion?.jobId != id) return;
+        await cancelDeletion(id);
+      } else {
+        if (registry.mobileAttempt != id || registry.pendingHandoff != null) {
+          return;
+        }
+        await ref
+            .read(sessionRegistryProvider.notifier)
+            .abandonMobileAttempt(id);
+      }
+      if (outcome == 'failed') {
+        ref.read(authBrowserProvider)._retryExternally.add(purpose);
+      }
+    });
+    await _channel.invokeMethod<void>('routerReady');
+  };
+});
 
 // Decide before creating the server request. A consumed PAR URL must never
 // be relaunched after an asynchronous session failure.
@@ -91,6 +144,7 @@ class AuthBrowser {
 
   Future<AuthLaunch> launch(
     AuthRequest request, {
+    required String attempt,
     Future<void> Function()? prepare,
   }) async {
     if (_active) return AuthLaunch.failed;
@@ -110,6 +164,8 @@ class AuthBrowser {
       }
       final outcome = await _channel.invokeMethod<String>('start', {
         'url': request.uri.toString(),
+        'purpose': request.purpose.name,
+        'attempt': attempt,
         'path': request.purpose == AuthPurpose.deletion
             ? '/account-deletion/reauth-complete'
             : '/auth/complete',
@@ -136,7 +192,9 @@ final authUrlLauncherProvider = Provider<AuthUrlLauncher>(
     return (request) async {
       // Deletion already has its own durable, owner-bound job ID.
       if (request.purpose == AuthPurpose.deletion) {
-        return await browser.launch(request);
+        final jobId = request.jobId;
+        if (jobId == null || jobId.isEmpty) return AuthLaunch.failed;
+        return await browser.launch(request, attempt: jobId);
       }
       final par = request.uri.queryParameters['request_uri'];
       if (par == null || par.isEmpty) return AuthLaunch.failed;
@@ -148,6 +206,7 @@ final authUrlLauncherProvider = Provider<AuthUrlLauncher>(
       var prepared = false;
       final result = await browser.launch(
         request,
+        attempt: id,
         prepare: () async {
           await registry.beginMobileAttempt(id);
           prepared = true;
@@ -220,7 +279,7 @@ class AuthController extends _$AuthController {
       ref.read(pendingAuthProvider.notifier).startSignIn(trimmed);
 
       final launched = await ref.read(authUrlLauncherProvider)(
-        (
+        AuthRequest(
           uri: Uri.parse(response.authUrl),
           mode: mode,
           purpose: AuthPurpose.signIn,
@@ -269,11 +328,13 @@ class AuthController extends _$AuthController {
       final launcher = ref.read(authUrlLauncherProvider);
       ref.read(pendingAuthProvider.notifier).startRegistration();
       try {
-        final launched = await launcher((
-          uri: Uri.parse(response.authUrl),
-          mode: mode,
-          purpose: AuthPurpose.registration,
-        ));
+        final launched = await launcher(
+          AuthRequest(
+            uri: Uri.parse(response.authUrl),
+            mode: mode,
+            purpose: AuthPurpose.registration,
+          ),
+        );
         if (!ref.mounted || operation != _operation) return;
         if (launched == AuthLaunch.cancelled) {
           ref.read(pendingAuthProvider.notifier).clear();
