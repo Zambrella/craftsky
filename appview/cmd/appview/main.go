@@ -30,6 +30,7 @@ import (
 	"social.craftsky/appview/internal/app"
 	"social.craftsky/appview/internal/buildinfo"
 	"social.craftsky/appview/internal/index"
+	"social.craftsky/appview/internal/ingestion"
 	"social.craftsky/appview/internal/instagram"
 	"social.craftsky/appview/internal/observability"
 )
@@ -155,6 +156,12 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	}
 	defer cleanup()
 
+	// The pre-migration CLI ping also constructs Deps. Only the server can
+	// require the upgraded schema before accepting traffic and starting workers.
+	if err := ingestion.BackfillPlannedCIDs(ctx, deps.DB); err != nil {
+		return fmt.Errorf("backfill PDS command steps: %w", err)
+	}
+
 	handler, err := NewServerWithAdmission(ctx, deps, handlerAdmissionConfigFromApp(cfg))
 	if err != nil {
 		return fmt.Errorf("configure HTTP admission: %w", err)
@@ -192,41 +199,41 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 			reportWorkerFailure(runCtx, deps.Logger, err, "tap", "tap.consume", "run", "consumer")
 		}
 	}()
-	tapProjectionDone := make(chan struct{})
-	if deps.TapProjectionWorker != nil {
+	indexProjectionDone := make(chan struct{})
+	if deps.IndexProjectionWorker != nil {
 		go func() {
-			defer close(tapProjectionDone)
+			defer close(indexProjectionDone)
 			runCtx := workerAttemptContext(consumerCtx)
-			if err := deps.TapProjectionWorker.Run(runCtx); err != nil && !errors.Is(err, context.Canceled) {
+			if err := deps.IndexProjectionWorker.Run(runCtx); err != nil && !errors.Is(err, context.Canceled) {
 				reportWorkerFailure(runCtx, deps.Logger, err, "tap_projection", "tap.projection.run", "run", "worker")
 			}
 		}()
 	} else {
-		close(tapProjectionDone)
+		close(indexProjectionDone)
 	}
-	tapRepositoryDone := make(chan struct{})
-	if deps.TapRepositoryWorker != nil {
+	indexRepositoryDone := make(chan struct{})
+	if deps.IndexRepositoryWorker != nil {
 		go func() {
-			defer close(tapRepositoryDone)
+			defer close(indexRepositoryDone)
 			runCtx := workerAttemptContext(consumerCtx)
-			if err := deps.TapRepositoryWorker.Run(runCtx); err != nil && !errors.Is(err, context.Canceled) {
+			if err := deps.IndexRepositoryWorker.Run(runCtx); err != nil && !errors.Is(err, context.Canceled) {
 				reportWorkerFailure(runCtx, deps.Logger, err, "tap_repository", "tap.repository.run", "run", "worker")
 			}
 		}()
 	} else {
-		close(tapRepositoryDone)
+		close(indexRepositoryDone)
 	}
-	tapQuarantineDone := make(chan struct{})
-	if deps.TapQuarantineWorker != nil {
+	indexQuarantineDone := make(chan struct{})
+	if deps.IndexQuarantineWorker != nil {
 		go func() {
-			defer close(tapQuarantineDone)
+			defer close(indexQuarantineDone)
 			runCtx := workerAttemptContext(consumerCtx)
-			if err := deps.TapQuarantineWorker.Run(runCtx); err != nil && !errors.Is(err, context.Canceled) {
+			if err := deps.IndexQuarantineWorker.Run(runCtx); err != nil && !errors.Is(err, context.Canceled) {
 				reportWorkerFailure(runCtx, deps.Logger, err, "tap_quarantine", "tap.quarantine.run", "run", "worker")
 			}
 		}()
 	} else {
-		close(tapQuarantineDone)
+		close(indexQuarantineDone)
 	}
 	imageSafetyDone := make(chan struct{})
 	if deps.ImageSafetyWorker != nil {
@@ -503,9 +510,9 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		safetyEmailDone,
 		bunnyCleanupDone,
 		consumerDone,
-		tapProjectionDone,
-		tapRepositoryDone,
-		tapQuarantineDone,
+		indexProjectionDone,
+		indexRepositoryDone,
+		indexQuarantineDone,
 		imageSafetyDone,
 		followerGrowthDone,
 		pushDone,

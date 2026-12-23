@@ -112,7 +112,7 @@ func TestFollowActivationWaitsForActorProfileProjection(t *testing.T) {
 	if _, err := store.IngestRecord(ctx, event); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
 		t.Fatal(err)
 	}
 	source, err := store.Source(ctx, uri)
@@ -204,7 +204,7 @@ func TestCraftskyLikeProjectMaintainsLogicalAggregateAcrossDuplicateSources(t *t
 		if _, err := store.IngestRecord(ctx, event); err != nil {
 			t.Fatalf("ingest like %d: %v", index, err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
 			t.Fatalf("bind like source %d to lifecycle: %v", index, err)
 		}
 		source, err := store.Source(ctx, uri)
@@ -266,7 +266,7 @@ func TestCraftskyLikeProjectMaintainsLogicalAggregateAcrossDuplicateSources(t *t
 		if _, err := store.IngestRecord(ctx, event); err != nil {
 			t.Fatalf("ingest like deletion %d: %v", index, err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
 			t.Fatalf("bind like deletion %d to lifecycle: %v", index, err)
 		}
 		source, err := store.Source(ctx, uri)
@@ -368,7 +368,7 @@ func TestCraftskyRepostProjectMaintainsLogicalAggregateAcrossDuplicateSources(t 
 		if _, err := store.IngestRecord(ctx, event); err != nil {
 			t.Fatalf("ingest repost %d: %v", index, err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
 			t.Fatal(err)
 		}
 		source, err := store.Source(ctx, uri)
@@ -418,7 +418,7 @@ func TestCraftskyRepostProjectMaintainsLogicalAggregateAcrossDuplicateSources(t 
 		if _, err := store.IngestRecord(ctx, event); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
 			t.Fatal(err)
 		}
 		source, err := store.Source(ctx, uri)
@@ -489,7 +489,7 @@ func TestBlueskyFollowProjectMaintainsLogicalAggregateAcrossDuplicateSources(t *
 		if _, err := store.IngestRecord(ctx, event); err != nil {
 			t.Fatalf("ingest follow %d: %v", index, err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
 			t.Fatal(err)
 		}
 		source, err := store.Source(ctx, uri)
@@ -540,7 +540,7 @@ func TestBlueskyFollowProjectMaintainsLogicalAggregateAcrossDuplicateSources(t *
 		if _, err := store.IngestRecord(ctx, event); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
 			t.Fatal(err)
 		}
 		source, err := store.Source(ctx, uri)
@@ -634,7 +634,7 @@ func TestBlueskyBlockProjectMaintainsLogicalAggregateAcrossDuplicateSources(t *t
 		if _, err := store.IngestRecord(ctx, event); err != nil {
 			t.Fatalf("ingest block %d: %v", index, err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
 			t.Fatal(err)
 		}
 		source, err := store.Source(ctx, uri)
@@ -692,7 +692,7 @@ func TestBlueskyBlockProjectMaintainsLogicalAggregateAcrossDuplicateSources(t *t
 		if _, err := store.IngestRecord(ctx, event); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
 			t.Fatal(err)
 		}
 		source, err := store.Source(ctx, uri)
@@ -738,7 +738,7 @@ func TestCraftskyLikeProjectPersistsMissingSubjectFactUntilDependencyWakeup(t *t
 	if _, err := store.IngestRecord(ctx, event); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
 		t.Fatal(err)
 	}
 	source, err := store.Source(ctx, uri)

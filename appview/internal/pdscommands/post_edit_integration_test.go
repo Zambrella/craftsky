@@ -210,7 +210,7 @@ func (pds *postEditConditionalPDS) applyWrites(_ context.Context, owner syntax.D
 		if err != nil {
 			return auth.RepositoryWriteReceipt{}, err
 		}
-		records[i] = auth.RepositoryRecordResult{URI: uri, CID: recordCID}
+		records[i] = auth.RepositoryRecordResult{Type: "com.atproto.repo.applyWrites#" + write.Action + "Result", URI: uri, CID: recordCID}
 	}
 	pds.applyCalls++
 	pds.lastWrites = make([]DispatchStep, len(writes))
@@ -275,7 +275,7 @@ func TestPostEditAtomicConditionPreventsOverwriteOrRecreation(t *testing.T) {
 				return json.Marshal(fields)
 			}
 			pds.beforeHead = func() {
-				pds.head = "bafy-later-head"
+				pds.head = "bafyreif7dhriwzuzrl3gsrxjo3mzxt5jdls7yo3jwoashfx74og6n3ck4m"
 				if deleted {
 					delete(pds.records, request.URI)
 				} else {
@@ -409,7 +409,7 @@ func TestPostEditAcknowledgedWriteKeepsReceiptWhenCurrentRecordChanges(t *testin
 		expectedCommit = pds.head
 		expectedRevision = pds.revision
 		pds.records[request.URI] = setCommandRecord{cid: "bafy-external", value: map[string]any{"text": "later external version"}}
-		pds.head = "bafy-external-head"
+		pds.head = "bafyreif7dhriwzuzrl3gsrxjo3mzxt5jdls7yo3jwoashfx74og6n3ck4m"
 		pds.revision = syntax.NewTIDFromInteger(expectedRevision.Integer() + 1)
 	}
 	result, err := service.Put(context.Background(), request)
@@ -572,7 +572,7 @@ func TestPostEditSourceBeforeAcknowledgementPreservesDeclaration(t *testing.T) {
 		if _, err := source.IngestRecord(ctx, event); err != nil {
 			t.Fatal(err)
 		}
-		if err := service.store.pool.QueryRow(ctx, `SELECT record->>'editedAt' FROM tap_source_records WHERE uri=$1`, request.URI).Scan(&observedSource); err != nil {
+		if err := service.store.pool.QueryRow(ctx, `SELECT record->>'editedAt' FROM index_source_records WHERE uri=$1`, request.URI).Scan(&observedSource); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -603,7 +603,7 @@ func TestPostEditSourceBeforeAcknowledgementPreservesDeclaration(t *testing.T) {
 	if _, err := source.IngestRecord(ctx, event); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.store.pool.QueryRow(ctx, `SELECT record->>'editedAt' FROM tap_source_records WHERE uri=$1`, request.URI).Scan(&observedSource); err != nil {
+	if err := service.store.pool.QueryRow(ctx, `SELECT record->>'editedAt' FROM index_source_records WHERE uri=$1`, request.URI).Scan(&observedSource); err != nil {
 		t.Fatal(err)
 	}
 	if observedSource != now.Format(time.RFC3339Nano) {

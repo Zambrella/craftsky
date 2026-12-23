@@ -66,7 +66,7 @@ func seedInteractionAggregate(t *testing.T, pool *pgxpool.Pool, kind, actor, sub
 			representative = uri
 		}
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO tap_source_records(
+			INSERT INTO index_source_records(
 				uri,did,collection,rkey,source_event_id,source_fingerprint,revision,cid,
 				action,record,record_bytes,live,ordering_status,projection_disposition,
 				structural_validation_status,semantic_validation_status

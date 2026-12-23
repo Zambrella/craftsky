@@ -65,6 +65,9 @@ func TestMatchCreatesRestrictedIncidentWithoutGuiltOrRenderedBytes(t *testing.T)
 	pool := testdb.WithSchema(t, detectionPreStateDDL)
 	applyMigration(t, pool, "../../migrations/000081_image_safety.up.sql")
 	applyMigration(t, pool, "../../migrations/000082_safety_incidents.up.sql")
+	if _, err := pool.Exec(t.Context(), testdb.SharedProjectionFixtureDDL); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := context.Background()
 	now := time.Date(2030, 9, 22, 16, 0, 0, 0, time.UTC)
@@ -77,8 +80,8 @@ func TestMatchCreatesRestrictedIncidentWithoutGuiltOrRenderedBytes(t *testing.T)
 			sql  string
 			args []any
 		}{
-			{`INSERT INTO tap_source_records(uri) VALUES($1),($2)`, []any{firstURI, secondURI}},
-			{`INSERT INTO tap_projection_jobs(source_uri,projection_kind,source_event_id,state,dependency_kind,dependency_key)
+			{`INSERT INTO index_source_records(uri) VALUES($1),($2)`, []any{firstURI, secondURI}},
+			{`INSERT INTO index_projection_jobs(source_uri,projection_kind,source_event_id,state,dependency_kind,dependency_key)
 			 VALUES($1,'record',1,'blocked','image_subject_uri',$1),($2,'record',2,'blocked','image_subject_uri',$2)`,
 				[]any{firstURI, secondURI}},
 			{`INSERT INTO image_scan_results(id,blob_cid,scanner_id,policy_version,corpus_version,state,created_at,updated_at)

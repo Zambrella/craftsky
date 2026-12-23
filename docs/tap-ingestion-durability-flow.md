@@ -4,17 +4,30 @@ This document shows how CraftSky receives AT Protocol repository events from
 Tap, commits a durable acknowledgement boundary, and asynchronously projects
 the retained source into the AppView's user-facing tables.
 
-The five principal durability tables are:
+AppView also sends accepted PDS writes and repository repairs through the
+same indexing pipeline. The `index_` tables hold shared state. Only actual
+Tap deliveries enter `tap_ingestion_receipts` and receive a Tap acknowledgement.
+The `pds_` tables track commands, live observations and verification.
 
 - `tap_ingestion_receipts`: the idempotent ledger of durably handled events.
-- `tap_source_records`: the latest retained source record or delete tombstone
+- `index_source_records`: the latest retained source record or delete tombstone
   for each AT URI.
-- `tap_projection_jobs`: the durable queue for materializing retained sources
+- `index_projection_jobs`: the durable queue for materializing retained sources
   into serving tables.
-- `tap_quarantined_events`: bounded evidence and replay state for invalid
-  events or sources.
-- `tap_repository_jobs`: durable repository registration and authoritative PDS
+- `index_quarantined_events`: bounded evidence and replay state for invalid
+  Tap events or sources that fail during projection.
+- `index_repository_jobs`: durable repository registration and authoritative PDS
   reconciliation work.
+
+The operations status report labels the shared queues `indexProjection`,
+`indexRepository` and `indexQuarantine`. Existing `TAP_*` worker settings
+still control them.
+
+For [migration 156](../appview/migrations/000156_shared_index_tables.up.sql),
+stop the old AppView workers before applying the rename and start the updated
+workers afterwards. The migration preserves queued work and updates the
+component names used by account cleanup. The previous binary requires the
+[reverse migration](../appview/migrations/000156_shared_index_tables.down.sql).
 
 ```mermaid
 sequenceDiagram
@@ -27,10 +40,10 @@ sequenceDiagram
     participant Lifecycle as Owner lifecycle
 
     participant Receipts as tap_ingestion_receipts
-    participant Sources as tap_source_records
-    participant Projections as tap_projection_jobs
-    participant Quarantine as tap_quarantined_events
-    participant Repositories as tap_repository_jobs
+    participant Sources as index_source_records
+    participant Projections as index_projection_jobs
+    participant Quarantine as index_quarantined_events
+    participant Repositories as index_repository_jobs
 
     participant ProjectionWorker as Projection worker
     participant Projector as Transactional projector

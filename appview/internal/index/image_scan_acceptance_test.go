@@ -43,7 +43,7 @@ func TestCraftskyImagePostVisibilityWaitsForEveryCurrentScan(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read image safety migration: %v", err)
 	}
-	if _, err := pool.Exec(context.Background(), string(migration)); err != nil {
+	if _, err := pool.Exec(context.Background(), string(migration)+testdb.SharedProjectionFixtureDDL); err != nil {
 		t.Fatalf("apply image safety migration: %v", err)
 	}
 
@@ -204,7 +204,7 @@ func testImageSafetyWorkflow(t *testing.T, autoApprove bool) {
 	if err != nil {
 		t.Fatalf("read image safety migration: %v", err)
 	}
-	if _, err := pool.Exec(context.Background(), string(migration)); err != nil {
+	if _, err := pool.Exec(context.Background(), string(migration)+testdb.SharedProjectionFixtureDDL); err != nil {
 		t.Fatalf("apply image safety migration: %v", err)
 	}
 

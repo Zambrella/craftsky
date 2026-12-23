@@ -100,16 +100,16 @@ func earlier(current, candidate *time.Time) *time.Time {
 }
 
 var queueSources = []struct{ name, sql string }{
-	{"tapProjection", `SELECT state, attempts, created_at,
+	{"indexProjection", `SELECT state, attempts, created_at,
 		CASE WHEN state='pending' OR (state='blocked' AND projection_kind='post_notifications') THEN next_attempt_at
 		WHEN state='processing' THEN lease_expires_at END AS due_at
-		FROM tap_projection_jobs WHERE state IN ('pending','processing','blocked')`},
-	{"tapRepository", `SELECT state, attempts, created_at,
+		FROM index_projection_jobs WHERE state IN ('pending','processing','blocked')`},
+	{"indexRepository", `SELECT state, attempts, created_at,
 		CASE WHEN state='pending' THEN next_attempt_at ELSE lease_expires_at END AS due_at
-		FROM tap_repository_jobs WHERE state IN ('pending','processing')`},
-	{"tapQuarantine", `SELECT replay_state AS state, 0 AS attempts, first_seen_at AS created_at,
+		FROM index_repository_jobs WHERE state IN ('pending','processing')`},
+	{"indexQuarantine", `SELECT replay_state AS state, 0 AS attempts, first_seen_at AS created_at,
 		CASE WHEN replay_state='pending' THEN last_seen_at WHEN replay_state='processing' THEN lease_expires_at END AS due_at
-		FROM tap_quarantined_events WHERE replay_state <> 'resolved'`},
+		FROM index_quarantined_events WHERE replay_state <> 'resolved'`},
 	{"imageScanning", `SELECT state, attempts, created_at,
 		CASE WHEN state='queued' THEN next_attempt_at WHEN state='leased' THEN lease_expires_at END AS due_at
 		FROM image_scan_jobs`},

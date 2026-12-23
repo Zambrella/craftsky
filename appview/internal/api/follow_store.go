@@ -46,7 +46,7 @@ func (s *FollowStore) FindActiveFollow(ctx context.Context, did string, subjectD
 		 AND source.kind = aggregate.kind
 		 AND source.actor_did = aggregate.actor_did
 		 AND source.scope_key = aggregate.scope_key
-		JOIN tap_source_records source_record
+		JOIN index_source_records source_record
 		  ON source_record.uri = aggregate.representative_source_uri
 		WHERE aggregate.kind = 'follow'
 		  AND aggregate.actor_did = $1 AND aggregate.subject_did = $2

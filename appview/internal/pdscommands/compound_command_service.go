@@ -135,6 +135,7 @@ func (service *CompoundCommandService) Put(ctx context.Context, request Compound
 	}
 	var result CommandResult
 	err = boundary.WithActiveEffects(ctx, []ownerlifecycle.ExpectedOwner{{Owner: request.Owner, Generation: request.OwnerGeneration}}, func(operationCtx context.Context, client auth.PDSClient) error {
+		operationCtx = context.WithValue(operationCtx, deferredApplication{}, prepared.ID)
 		protocol, ok := client.(PDSProtocol)
 		if !ok {
 			return ErrDispatchUnavailable
@@ -149,7 +150,7 @@ func (service *CompoundCommandService) Put(ctx context.Context, request Compound
 	if err != nil {
 		return CommandResult{}, err
 	}
-	return result, nil
+	return service.store.readyResult(ctx, prepared.ID, result)
 }
 
 func validateCompoundPutRequest(request CompoundPutCommandRequest) ([]syntax.RecordKey, error) {
@@ -258,6 +259,24 @@ func (service *CompoundCommandService) putFenced(
 			allMatch = allMatch && matches
 		}
 		if allMatch {
+			if service.store.index != nil && command.State != CommandPrepared {
+				terminal, err := request.Accepted(current)
+				if err != nil {
+					return CommandResult{}, err
+				}
+				return service.store.recoverPlan(ctx, transport, command, request.Owner, head, terminal, current)
+			}
+			if service.store.index != nil {
+				commit, err := transport.LatestCommitMetadata(ctx, request.Owner)
+				if err != nil || commit.CID != head {
+					return CommandResult{}, errors.Join(ErrDispatchUnavailable, err)
+				}
+				terminal, err := request.Accepted(current)
+				if err != nil {
+					return CommandResult{}, err
+				}
+				return observedSuccess(request.Owner, request.OwnerGeneration, commit.Revision, terminal, current...), nil
+			}
 			return service.acceptRecords(ctx, command.ID, request, current)
 		}
 		if command.State != CommandPrepared {
@@ -298,7 +317,7 @@ func (service *CompoundCommandService) putFenced(
 			}
 			return CommandResult{}, err
 		}
-		err = transport.ApplyWrites(ctx, request.Owner, head, steps)
+		receipt, err := service.store.dispatch(ctx, transport, request.Owner, head, steps)
 		if errors.Is(err, ErrRepositorySwapConflict) {
 			delay, retry := InvalidSwapRetryDelay(attemptNumber, service.jitter)
 			if !retry {
@@ -328,7 +347,18 @@ func (service *CompoundCommandService) putFenced(
 			}
 			return service.store.Result(ctx, command.ID)
 		}
-		_, authoritative, err := readStableCompoundRecords(ctx, transport, request.Owner, request.Records)
+		authoritative := current
+		if len(receipt.Records) > 0 {
+			ordinal := 0
+			for i, same := range unchanged {
+				if !same {
+					authoritative[i] = acceptedRecord(receipt, ordinal, steps[ordinal])
+					ordinal++
+				}
+			}
+		} else {
+			_, authoritative, err = readStableCompoundRecords(ctx, transport, request.Owner, request.Records)
+		}
 		if err != nil || !compoundRecordsMatch(authoritative, desired) {
 			errorClass := "result_mismatch"
 			if err != nil {
@@ -350,7 +380,7 @@ func (service *CompoundCommandService) putFenced(
 		if err := service.store.CompleteDispatchAndCommand(
 			ctx,
 			attempt.ID,
-			DispatchCompletion{Outcome: CommandAccepted, ResultRecords: resultRecords},
+			acceptedDispatch(receipt, resultRecords),
 			terminal,
 		); err != nil {
 			return CommandResult{}, err

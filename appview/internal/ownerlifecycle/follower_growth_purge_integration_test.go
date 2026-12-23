@@ -33,7 +33,7 @@ func TestTerminalPurgeRemovesOnlyOwnersFollowerGrowthSnapshots(t *testing.T) {
 		t.Fatalf("seed follower growth purge rows: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO tap_source_records (
+		INSERT INTO index_source_records (
 			uri,did,collection,rkey,source_event_id,source_fingerprint,revision,
 			cid,action,record,record_bytes,live,ordering_status,projection_disposition
 		) VALUES (

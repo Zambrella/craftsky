@@ -95,7 +95,7 @@ func (store *RescanStore) Target(ctx context.Context, resultID uuid.UUID, expect
 		return false, fmt.Errorf("target rescan: hide profile banners: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE tap_projection_jobs projection
+		UPDATE index_projection_jobs projection
 		SET state='blocked',dependency_kind='image_subject_uri',dependency_key=projection.source_uri,
 			attempts=0,next_attempt_at=$2,
 			lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,

@@ -52,7 +52,7 @@ func (ingestor *quarantineCommitObserver) Quarantine(ctx context.Context, event 
 	var replayEnvelope []byte
 	if err := ingestor.pool.QueryRow(ctx, `
 		SELECT replay_envelope
-		FROM tap_quarantined_events
+		FROM index_quarantined_events
 		WHERE tap_event_id=$1
 	`, event.ID).Scan(&replayEnvelope); err != nil {
 		return tap.Retryable(tap.ReasonStorageUnavailable), fmt.Errorf("observe committed quarantine: %w", err)
@@ -155,10 +155,10 @@ func TestCommitBeforeAckDisconnectRedeliveryIsIdempotent(t *testing.T) {
 		t.Fatalf("ingestion calls=%d, want committed attempt plus redelivery", ingestor.calls.Load())
 	}
 	var sources, jobs, receipts int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM tap_source_records`).Scan(&sources); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM index_source_records`).Scan(&sources); err != nil {
 		t.Fatalf("count sources: %v", err)
 	}
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM tap_projection_jobs`).Scan(&jobs); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM index_projection_jobs`).Scan(&jobs); err != nil {
 		t.Fatalf("count projection jobs: %v", err)
 	}
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM tap_ingestion_receipts`).Scan(&receipts); err != nil {
@@ -263,5 +263,95 @@ func TestOversizedInvalidEnvelopeCommitsExactReplayPayloadBeforeAck(t *testing.T
 	})
 	if err == nil || !replayed {
 		t.Fatalf("invalid replay called=%t err=%v, want decoder validation failure", replayed, err)
+	}
+}
+
+// REG-004. Two backfill connections run concurrently. Only after both ACKs
+// does one connection deliver a live update. No projector is running.
+func TestWriteIndexConcurrentBackfillBeforeLive(t *testing.T) {
+	pool := testdb.WithMigratedSchema(t)
+	store, _, service := repairIntegrationServiceWithClock(t, pool, nil, time.Now)
+	ingestion.NewWriteIndex(store, repairIntegrationDispatcher(t).Project)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var connections atomic.Int32
+	acks := make(chan uint64, 3)
+	live := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.CloseNow()
+		id := connections.Add(1)
+		if id > 2 {
+			t.Error("unexpected reconnect")
+			return
+		}
+		send := func(number int32, action, revision string) bool {
+			frame := fmt.Sprintf(`{"id":%d,"type":"record","record":{"live":%t,"rev":"%s","did":"did:plc:backfill%d","collection":"social.craftsky.actor.profile","rkey":"self","action":"%s","cid":"bafy-profile-%d","record":{"crafts":["sewing"]}}}`, number, number == 3, revision, id, action, number)
+			if err := conn.Write(ctx, websocket.MessageText, []byte(frame)); err != nil {
+				t.Error(err)
+				return false
+			}
+			var ack struct {
+				Type string
+				ID   uint64
+			}
+			if err := wsjson.Read(ctx, conn, &ack); err != nil || ack.Type != "ack" || ack.ID != uint64(number) {
+				t.Errorf("ack %+v %v", ack, err)
+				return false
+			}
+			var durable bool
+			if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM tap_ingestion_receipts r JOIN index_source_records s ON s.uri=r.source_uri JOIN index_projection_jobs j ON j.source_uri=s.uri AND j.source_event_id=s.source_event_id WHERE r.tap_event_id=$1 AND s.delivery_event_id=$1 AND j.state='pending')`, ack.ID).Scan(&durable); err != nil || !durable {
+				t.Errorf("ACK %d before durable handoff: %v", number, err)
+				return false
+			}
+			acks <- ack.ID
+			return true
+		}
+		if !send(id, "create", "3aaaaaaaaaaa2") {
+			return
+		}
+		if id == 1 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-live:
+			}
+			if !send(3, "update", "3aaaaaaaaaaa3") {
+				return
+			}
+		}
+		<-ctx.Done()
+	}))
+	defer server.Close()
+	defer cancel()
+	done := make(chan error, 2)
+	for range 2 {
+		consumer := tap.NewWSConsumer(tap.WSConsumerConfig{URL: strings.Replace(server.URL, "http://", "ws://", 1), Ingestor: service, AckTimeout: 3 * time.Second})
+		go func() { done <- consumer.Run(ctx) }()
+	}
+	for i := range 3 {
+		select {
+		case id := <-acks:
+			if (id == 3) != (i == 2) {
+				t.Fatalf("unexpected delivery %d", id)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		if i == 1 {
+			close(live)
+		}
+	}
+	cancel()
+	for range 2 {
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("consumer did not stop")
+		}
 	}
 }

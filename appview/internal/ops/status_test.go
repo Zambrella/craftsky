@@ -30,7 +30,7 @@ func TestSnapshotUsesMigratedSchemaAndReadOnlyConnection(t *testing.T) {
 		attempts int
 		due      time.Time
 	}{{"pending", 6, now.Add(-2 * time.Minute)}, {"pending", 1, now.Add(time.Hour)}, {"complete", 9, now.Add(-time.Hour)}} {
-		if _, err := pool.Exec(ctx, `INSERT INTO tap_repository_jobs(id,did,job_kind,state,attempts,next_attempt_at,created_at,updated_at,last_successful_at)
+		if _, err := pool.Exec(ctx, `INSERT INTO index_repository_jobs(id,did,job_kind,state,attempts,next_attempt_at,created_at,updated_at,last_successful_at)
 			VALUES($1,$2,'pds_reconcile',$3,$4,$5,$6,$6,CASE WHEN $3='complete' THEN $6::timestamptz END)`, uuid.New(), "did:plc:private-canary-"+string(rune('a'+index)), item.state, item.attempts, item.due, now.Add(-time.Hour)); err != nil {
 			t.Fatal(err)
 		}
@@ -73,7 +73,7 @@ func TestSnapshotUsesMigratedSchemaAndReadOnlyConnection(t *testing.T) {
 	if len(queues) != 13 {
 		t.Fatalf("queues=%d, want all 13 operational summaries", len(queues))
 	}
-	repository := queues["tapRepository"]
+	repository := queues["indexRepository"]
 	if repository.Pending != 2 || repository.Due != 1 || repository.Overdue != 1 || repository.RepeatedAttempts != 1 || repository.MaxAttempts != 6 || repository.States["pending"] != 2 {
 		t.Fatalf("repository=%+v", repository)
 	}
@@ -87,8 +87,8 @@ func TestSnapshotUsesMigratedSchemaAndReadOnlyConnection(t *testing.T) {
 	if queues["moderationCases"].Pending != 1 || queues["moderationCases"].Due != 0 {
 		t.Fatalf("manual moderation=%+v", queues["moderationCases"])
 	}
-	if queues["tapProjection"].OldestPendingAt != nil || queues["tapProjection"].Pending != 0 {
-		t.Fatalf("empty queue=%+v", queues["tapProjection"])
+	if queues["indexProjection"].OldestPendingAt != nil || queues["indexProjection"].Pending != 0 {
+		t.Fatalf("empty queue=%+v", queues["indexProjection"])
 	}
 	encoded, err := json.Marshal(snapshot)
 	if err != nil {
@@ -121,14 +121,14 @@ func TestSnapshotCountsBlockedNotificationRetriesAsDue(t *testing.T) {
 	} {
 		uri := syntax.ATURI("at://did:plc:alice/social.craftsky.feed.post/" + item.name)
 		fingerprint := sha256.Sum256([]byte(uri))
-		if _, err := pool.Exec(ctx, `INSERT INTO tap_source_records(
+		if _, err := pool.Exec(ctx, `INSERT INTO index_source_records(
 			uri,did,collection,rkey,source_event_id,source_fingerprint,revision,cid,
 			action,record,record_bytes,live,ordering_status,projection_disposition,observed_at,updated_at)
 			VALUES($1,'did:plc:alice','social.craftsky.feed.post',$2,1,$3,'3aaaaaaaaaaa2','cid',
 			'create','{}',2,false,'authoritative','eligible',$4,$4)`, uri, item.name, fingerprint[:], createdAt); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `INSERT INTO tap_projection_jobs(
+		if _, err := pool.Exec(ctx, `INSERT INTO index_projection_jobs(
 			source_uri,projection_kind,source_event_id,state,dependency_kind,dependency_key,
 			next_attempt_at,created_at,updated_at)
 			VALUES($1,$2,1,'blocked','member_did','did:plc:alice',$3,$4,$4)`, uri, item.kind, item.due, createdAt); err != nil {
@@ -142,7 +142,7 @@ func TestSnapshotCountsBlockedNotificationRetriesAsDue(t *testing.T) {
 	}
 	var projection ops.Queue
 	for _, queue := range snapshot.Queues {
-		if queue.Name == "tapProjection" {
+		if queue.Name == "indexProjection" {
 			projection = queue
 			break
 		}

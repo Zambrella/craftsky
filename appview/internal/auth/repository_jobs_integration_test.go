@@ -205,8 +205,11 @@ func withRepositoryJobAuthSchema(t *testing.T) *pgxpool.Pool {
 	); err != nil {
 		t.Fatalf("apply Tap durability migrations: %v", err)
 	}
+	if _, err := pool.Exec(t.Context(), testdb.SharedIndexFixtureDDL); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(context.Background(), `
-		ALTER TABLE tap_source_records
+		ALTER TABLE index_source_records
 			ADD COLUMN validation_version INTEGER,
 			ADD COLUMN structural_validation_status TEXT,
 			ADD COLUMN semantic_validation_status TEXT,
@@ -294,7 +297,7 @@ func assertRepositoryJobKinds(t *testing.T, pool *pgxpool.Pool, owner syntax.DID
 	if err := pool.QueryRow(context.Background(), `
 		SELECT count(*) FILTER (WHERE job_kind='tap_add_repo'),
 		       count(*) FILTER (WHERE job_kind='pds_reconcile')
-		FROM tap_repository_jobs WHERE did=$1
+		FROM index_repository_jobs WHERE did=$1
 	`, owner).Scan(&addRepo, &reconcile); err != nil {
 		t.Fatalf("count repository jobs: %v", err)
 	}

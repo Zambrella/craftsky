@@ -127,7 +127,7 @@ func TestCreatePostAcceptanceSeedsPublicationBeforeTap(t *testing.T) {
 		t.Fatalf("create status=%d body=%s", response.Code, response.Body.String())
 	}
 	var facts, mentions, sources int
-	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM post_publication_state WHERE origin_status='established'),(SELECT count(*) FROM post_publication_mentions WHERE recipient_did='did:plc:recipient'),(SELECT count(*) FROM tap_source_records)`).Scan(&facts, &mentions, &sources); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM post_publication_state WHERE origin_status='established'),(SELECT count(*) FROM post_publication_mentions WHERE recipient_did='did:plc:recipient'),(SELECT count(*) FROM index_source_records)`).Scan(&facts, &mentions, &sources); err != nil {
 		t.Fatal(err)
 	}
 	if facts != 1 || mentions != 1 || sources != 0 {

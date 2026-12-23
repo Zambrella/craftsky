@@ -23,6 +23,7 @@ import (
 
 // tapDependencies is the complete durable ingestion pipeline.
 type tapDependencies struct {
+	writeIndex               *ingestion.WriteIndex
 	profileProjector         auth.BlueskyProfileProjector
 	craftskyProfileProjector auth.CraftskyProfileProjector
 	projectionWorker         *ingestion.ProjectionWorker
@@ -54,6 +55,7 @@ func newTapDependencies(
 	logger *slog.Logger,
 	store *ingestion.Store,
 ) (*tapDependencies, error) {
+	store.SetWriteObserver(observer)
 	snapshotFetcher, err := ingestion.NewDiskRepositorySnapshotFetcher(
 		federated.authoritativeDirectory,
 		federated.pdsRepositoryRepair,
@@ -113,9 +115,9 @@ func newTapDependencies(
 	}
 	projectionWorker, err := ingestion.NewProjectionWorker(ingestion.ProjectionWorkerConfig{
 		Store: store, Projector: dispatcher.Project, Observer: observer,
-		WorkerID: "appview-tap-projection", PollInterval: cfg.TapProjectionPollInterval,
-		LeaseDuration: cfg.TapProjectionLeaseDuration, BatchSize: cfg.TapProjectionBatchSize,
-		BackoffMin: cfg.TapProjectionBackoffMin, BackoffMax: cfg.TapProjectionBackoffMax,
+		WorkerID: "appview-tap-projection", PollInterval: cfg.IndexProjectionPollInterval,
+		LeaseDuration: cfg.IndexProjectionLeaseDuration, BatchSize: cfg.IndexProjectionBatchSize,
+		BackoffMin: cfg.IndexProjectionBackoffMin, BackoffMax: cfg.IndexProjectionBackoffMax,
 		Logger: logger,
 	})
 	if err != nil {
@@ -127,7 +129,11 @@ func newTapDependencies(
 	if err != nil {
 		return nil, fmt.Errorf("repository repair: %w", err)
 	}
-	handler := newTapRepositoryJobHandler(repositoryTracker, snapshotFetcher, dispatcher, repair, observer)
+	verifier, err := ingestion.NewRepositorySnapshotFetcher(federated.authoritativeDirectory, federated.pdsJSON)
+	if err != nil {
+		return nil, err
+	}
+	handler := newIndexRepositoryJobHandler(repositoryTracker, snapshotFetcher, dispatcher, repair, observer)
 	if path := os.Getenv("DEV_TAP_REPOS"); cfg.Env == EnvDev && path != "" {
 		handler, err = devRepositoryHandler(path, handler)
 		if err != nil {
@@ -135,13 +141,14 @@ func newTapDependencies(
 		}
 	}
 	repositoryWorker, err := ingestion.NewRepositoryWorker(ingestion.RepositoryWorkerConfig{
+		Verify:   verifier.VerifyRecord,
 		Store:    store,
 		Handler:  handler,
-		WorkerID: "appview-tap-repository", PollInterval: cfg.TapRepositoryPollInterval,
-		LeaseDuration: cfg.TapRepositoryLeaseDuration, BatchSize: cfg.TapRepositoryBatchSize,
-		ReconcileLeaseDuration: max(cfg.TapRepositoryLeaseDuration, ingestion.RepositorySnapshotTimeout+time.Minute),
-		BackoffMin:             cfg.TapRepositoryBackoffMin, BackoffMax: cfg.TapRepositoryBackoffMax,
-		AlertAge: cfg.TapRepositoryAlertAge, AlertAttempts: cfg.TapRepositoryAlertAttempts,
+		WorkerID: "appview-tap-repository", PollInterval: cfg.IndexRepositoryPollInterval,
+		LeaseDuration: cfg.IndexRepositoryLeaseDuration, BatchSize: cfg.IndexRepositoryBatchSize,
+		ReconcileLeaseDuration: max(cfg.IndexRepositoryLeaseDuration, ingestion.RepositorySnapshotTimeout+time.Minute),
+		BackoffMin:             cfg.IndexRepositoryBackoffMin, BackoffMax: cfg.IndexRepositoryBackoffMax,
+		AlertAge: cfg.IndexRepositoryAlertAge, AlertAttempts: cfg.IndexRepositoryAlertAttempts,
 		Logger: logger, Observer: observer,
 	})
 	if err != nil {
@@ -152,10 +159,10 @@ func newTapDependencies(
 		Handler: func(ctx context.Context, envelope []byte) (tap.Outcome, error) {
 			return store.ReplayEnvelope(ctx, envelope, service)
 		},
-		WorkerID: "appview-tap-quarantine", PollInterval: cfg.TapQuarantinePollInterval,
-		LeaseDuration:    cfg.TapQuarantineLeaseDuration,
-		OperationTimeout: cfg.TapQuarantineOperationTimeout,
-		BatchSize:        cfg.TapQuarantineBatchSize, Logger: logger, Observer: observer,
+		WorkerID: "appview-tap-quarantine", PollInterval: cfg.IndexQuarantinePollInterval,
+		LeaseDuration:    cfg.IndexQuarantineLeaseDuration,
+		OperationTimeout: cfg.IndexQuarantineOperationTimeout,
+		BatchSize:        cfg.IndexQuarantineBatchSize, Logger: logger, Observer: observer,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("tap quarantine replay worker: %w", err)
@@ -167,6 +174,7 @@ func newTapDependencies(
 	})
 	profileHandler := index.NewImageSafetyBlueskyProfile(pool, imageSafetyProjectionKey(cfg.ImageSafety))
 	return &tapDependencies{
+		writeIndex: ingestion.NewWriteIndex(store, dispatcher.Project),
 		profileProjector: oauthBlueskyProfileProjection{
 			handler: profileHandler,
 		},

@@ -24,7 +24,7 @@ func CurrentApplies(ctx context.Context, reader Reader, uri syntax.ATURI, _ synt
 	}
 	var eligible bool
 	err = reader.QueryRow(ctx, `SELECT EXISTS (
-  SELECT 1 FROM tap_source_records WHERE uri=$1 AND action<>'delete'
+  SELECT 1 FROM index_source_records WHERE uri=$1 AND action<>'delete'
    AND ordering_status='authoritative'
    AND structural_validation_status='valid' AND semantic_validation_status='valid'
  )`, uri).Scan(&eligible)

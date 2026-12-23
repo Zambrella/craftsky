@@ -1256,6 +1256,9 @@ func TestOAuthSessionCoordinatorCombinesActiveEffectsAndSessionPersistence(t *te
 	); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(t.Context(), testdb.SharedIndexFixtureDDL); err != nil {
+		t.Fatal(err)
+	}
 	owners := newAuthOwnerStore(t, pool)
 	storeConfig := testStoreConfig()
 	storeConfig.OwnerLifecycles = owners

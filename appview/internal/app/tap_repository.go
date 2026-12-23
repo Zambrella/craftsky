@@ -15,13 +15,13 @@ import (
 	"social.craftsky/appview/internal/tap"
 )
 
-const tapRepositoryLeaseMargin = 5 * time.Second
+const indexRepositoryLeaseMargin = 5 * time.Second
 
 type repositoryRepairSnapshotFetcher interface {
 	Fetch(context.Context, syntax.DID, ingestion.RepositoryCollectionRegistry) (ingestion.VerifiedRepositorySnapshot, error)
 }
 
-func newTapRepositoryJobHandler(
+func newIndexRepositoryJobHandler(
 	repositoryTracker tap.RepositoryTracker,
 	snapshotFetcher repositoryRepairSnapshotFetcher,
 	registry ingestion.RepositoryCollectionRegistry,
@@ -32,7 +32,7 @@ func newTapRepositoryJobHandler(
 		if repositoryTracker == nil || snapshotFetcher == nil || registry == nil || repair == nil {
 			return "", errors.New("tap repository reconciliation dependencies are unavailable")
 		}
-		remaining := time.Until(claim.LeaseExpiresAt) - tapRepositoryLeaseMargin
+		remaining := time.Until(claim.LeaseExpiresAt) - indexRepositoryLeaseMargin
 		if remaining <= 0 {
 			return "", ingestion.ErrProjectionLeaseLost
 		}

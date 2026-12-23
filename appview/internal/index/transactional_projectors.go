@@ -93,7 +93,7 @@ func (indexer *CraftskyLike) Project(ctx context.Context, tx pgx.Tx, source inge
 		return tap.Retryable(tap.ReasonProjectionFailure), err
 	}
 	return projectInteraction(ctx, tx, event, decodeCraftskyLike, func() error {
-		return applyInteractionSetChanges(ctx, tx, indexer.lifecycle, event, changes, notifications.Like, decodeCraftskyLike)
+		return applyInteractionSetChanges(ctx, tx, indexer.lifecycle, event, notificationTransitions(source, changes), notifications.Like, decodeCraftskyLike)
 	})
 }
 
@@ -186,7 +186,7 @@ func (indexer *CraftskyRepost) Project(ctx context.Context, tx pgx.Tx, source in
 		return tap.Retryable(tap.ReasonProjectionFailure), err
 	}
 	return projectInteraction(ctx, tx, event, decodeCraftskyRepost, func() error {
-		return applyInteractionSetChanges(ctx, tx, indexer.lifecycle, event, changes, notifications.Repost, decodeCraftskyRepost)
+		return applyInteractionSetChanges(ctx, tx, indexer.lifecycle, event, notificationTransitions(source, changes), notifications.Repost, decodeCraftskyRepost)
 	})
 }
 
@@ -239,7 +239,7 @@ func (indexer *BlueskyFollow) Project(ctx context.Context, tx pgx.Tx, source ing
 	if err != nil {
 		return tap.Retryable(tap.ReasonProjectionFailure), err
 	}
-	if err := applyFollowSetChanges(ctx, tx, indexer.lifecycle, event, changes); err != nil {
+	if err := applyFollowSetChanges(ctx, tx, indexer.lifecycle, event, notificationTransitions(source, changes)); err != nil {
 		return tap.Retryable(tap.ReasonProjectionFailure), err
 	}
 	return tap.Applied(), nil
@@ -415,4 +415,18 @@ func eventFromSource(source ingestion.SourceRecord) tap.Event {
 		Action: source.Action, Record: source.Record, Live: source.Live,
 		ID: source.SourceEventID, Rev: source.Revision,
 	}
+}
+
+// Historical activations update serving aggregates without sending alerts.
+// Keep retractions and safety effects, even for historical input.
+func notificationTransitions(source ingestion.SourceRecord, changes []SetAggregateChange) []SetAggregateChange {
+	for i, c := range changes {
+		if source.Historical && c.Transition == SetActivated {
+			changes[i].Transition = SetUnchanged
+		}
+		if source.ProjectionKind == ingestion.LiveSetProjection && source.Live && c.Transition == SetUnchanged && c.Current != nil && c.Current.RepresentativeURI == source.URI {
+			changes[i].Transition = SetActivated
+		}
+	}
+	return changes
 }

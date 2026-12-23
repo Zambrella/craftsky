@@ -272,10 +272,10 @@ func TestTapQuarantineReplayWorkerConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	if cfg.TapQuarantinePollInterval != time.Second ||
-		cfg.TapQuarantineLeaseDuration != 30*time.Second ||
-		cfg.TapQuarantineOperationTimeout != 10*time.Second ||
-		cfg.TapQuarantineBatchSize != 8 {
+	if cfg.IndexQuarantinePollInterval != time.Second ||
+		cfg.IndexQuarantineLeaseDuration != 30*time.Second ||
+		cfg.IndexQuarantineOperationTimeout != 10*time.Second ||
+		cfg.IndexQuarantineBatchSize != 8 {
 		t.Fatalf("unexpected Tap quarantine defaults: %+v", cfg)
 	}
 	for _, test := range []struct {

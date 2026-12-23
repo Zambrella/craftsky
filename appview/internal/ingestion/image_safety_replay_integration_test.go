@@ -3,7 +3,6 @@ package ingestion_test
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"testing"
 	"time"
 
@@ -41,14 +40,7 @@ func (imageReplayServingProjector) Project(ctx context.Context, tx pgx.Tx, sourc
 
 func TestImageSafetyReplayUsesCurrentSourceAndDeleteCannotResurrect(t *testing.T) {
 	pool := testdb.WithSchema(t, ingestionProjectionFixtureDDL+imageReplayFixtureDDL)
-	applyTapDurabilityMigration(t, pool)
-	migration, err := os.ReadFile("../../migrations/000081_image_safety.up.sql")
-	if err != nil {
-		t.Fatalf("read image safety migration: %v", err)
-	}
-	if _, err := pool.Exec(context.Background(), string(migration)); err != nil {
-		t.Fatalf("apply image safety migration: %v", err)
-	}
+	applyTapDurabilityMigration(t, pool, "000081_image_safety.up.sql")
 
 	now := time.Date(2026, 9, 22, 12, 0, 0, 0, time.UTC)
 	store, err := ingestion.NewStore(pool, func() time.Time { return now })
@@ -106,6 +98,16 @@ func TestImageSafetyReplayUsesCurrentSourceAndDeleteCannotResurrect(t *testing.T
 	restarted, err := ingestion.NewStore(pool, func() time.Time { return now })
 	if err != nil {
 		t.Fatalf("restart ingestion store: %v", err)
+	}
+	// REG-003. An older clear source and duplicate held delivery must
+	// neither publish the new image nor trigger another scan.
+	for _, replay := range []tap.Event{imageReplayEvent(70, uri, "3aaaaaaaaaaa3", "record-b", firstBlob, "update"), event} {
+		replay.Live = true
+		if _, err := restarted.IngestRecord(ctx, replay); err != nil {
+			t.Fatal(err)
+		}
+		assertImageReplayServing(t, pool, uri, "record-b", false)
+		assertImageReplayCounts(t, pool, 2, 1)
 	}
 	if err := restarted.WakeDependency(ctx, tap.Dependency{Kind: "image_subject_uri", Key: uri.String()}); err != nil {
 		t.Fatalf("wake blocked source after restart: %v", err)
@@ -220,15 +222,8 @@ func assertImageReplayServing(t *testing.T, pool interface {
 
 func TestDevelopmentImageCatchUpPublishesCurrentSourceWithSeparateApprovalIdentity(t *testing.T) {
 	pool := testdb.WithSchema(t, ingestionProjectionFixtureDDL+imageReplayFixtureDDL)
-	applyTapDurabilityMigration(t, pool)
+	applyTapDurabilityMigration(t, pool, "000081_image_safety.up.sql")
 	ctx := context.Background()
-	migration, err := os.ReadFile("../../migrations/000081_image_safety.up.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := pool.Exec(ctx, `INSERT INTO craftsky_profiles(did,record_cid) VALUES('did:plc:image-replay','profile')`); err != nil {
 		t.Fatal(err)
 	}

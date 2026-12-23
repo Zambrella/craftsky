@@ -5,17 +5,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"social.craftsky/appview/internal/imagesafety"
 	"social.craftsky/appview/internal/index"
 	"social.craftsky/appview/internal/ingestion"
 	"social.craftsky/appview/internal/notifications"
+	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/tap"
 	"social.craftsky/appview/internal/testdb"
 )
@@ -58,7 +61,7 @@ func (f *notificationPipeline) ingest(ev tap.Event) {
 	if _, err := f.store.IngestRecord(context.Background(), ev); err != nil {
 		f.t.Fatal(err)
 	}
-	f.exec(`UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, ev.URI)
+	f.exec(`UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, ev.URI)
 }
 
 func (f *notificationPipeline) drain() {
@@ -126,8 +129,8 @@ func TestPostNotificationsConvergeAcrossDependencyOrder(t *testing.T) {
 				f.assertCount(`SELECT count(*) FROM craftsky_posts WHERE rkey='3aaaaaaaaaaa3'`, 1)
 				if !targetFirst {
 					f.assertCount(`SELECT count(*) FROM notification_events`, 0)
-					f.assertCount(`SELECT count(*) FROM tap_projection_jobs WHERE projection_kind='social_craftsky_feed_post' AND state='complete'`, 1)
-					f.assertCount(`SELECT count(*) FROM tap_projection_jobs WHERE projection_kind='post_notifications' AND state='blocked' AND dependency_kind='subject_uri'`, 1)
+					f.assertCount(`SELECT count(*) FROM index_projection_jobs WHERE projection_kind='social_craftsky_feed_post' AND state='complete'`, 1)
+					f.assertCount(`SELECT count(*) FROM index_projection_jobs WHERE projection_kind='post_notifications' AND state='blocked' AND dependency_kind='subject_uri'`, 1)
 					f.ingest(target)
 					f.drain()
 				}
@@ -138,7 +141,7 @@ func TestPostNotificationsConvergeAcrossDependencyOrder(t *testing.T) {
 				f.assertCount(`SELECT count(*) FROM notification_events WHERE category='`+want+`'`, 1)
 				f.assertCount(`SELECT count(*) FROM notification_events WHERE activity_at='2026-05-04T12:00:00Z'`, 1)
 				// Explicitly replay notification work and duplicate source delivery.
-				f.exec(`UPDATE tap_projection_jobs SET state='pending',completed_at=NULL WHERE projection_kind='post_notifications'`)
+				f.exec(`UPDATE index_projection_jobs SET state='pending',completed_at=NULL WHERE projection_kind='post_notifications'`)
 				f.drain()
 				f.ingest(response)
 				f.drain()
@@ -155,7 +158,7 @@ func TestPostNotificationWaitsForRecipientMembership(t *testing.T) {
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM craftsky_posts`, 1)
 	f.assertCount(`SELECT count(*) FROM notification_events`, 0)
-	f.assertCount(`SELECT count(*) FROM tap_projection_jobs WHERE projection_kind='post_notifications' AND state='blocked' AND dependency_kind='member_did'`, 1)
+	f.assertCount(`SELECT count(*) FROM index_projection_jobs WHERE projection_kind='post_notifications' AND state='blocked' AND dependency_kind='member_did'`, 1)
 	seedCraftskyMember(t, f.pool, "did:plc:recipient")
 	if err := f.store.WakeDependency(context.Background(), tap.Dependency{Kind: "member_did", Key: "did:plc:recipient"}); err != nil {
 		t.Fatal(err)
@@ -173,7 +176,7 @@ func TestPostNotificationDoesNotWaitForLowerPriorityQuoteToReplyRecipient(t *tes
 	f.ingest(notificationEvent(2, "did:plc:actor", "3aaaaaaaaaaa3", replyExtra(notificationTarget)+quoteExtra(missingQuote)))
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM notification_events WHERE category='reply' AND recipient_did='did:plc:recipient'`, 1)
-	f.assertCount(`SELECT count(*) FROM tap_projection_jobs WHERE projection_kind='post_notifications' AND state='blocked'`, 0)
+	f.assertCount(`SELECT count(*) FROM index_projection_jobs WHERE projection_kind='post_notifications' AND state='blocked'`, 0)
 
 	f.ingest(notificationEvent(3, "did:plc:recipient", "3aaaaaaaaaaa4", ""))
 	f.drain()
@@ -196,7 +199,7 @@ func TestPostNotificationDeleteWhileWaitingCannotNotify(t *testing.T) {
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM craftsky_posts WHERE rkey='3aaaaaaaaaaa3'`, 0)
 	f.assertCount(`SELECT count(*) FROM notification_events`, 0)
-	f.assertCount(`SELECT count(*) FROM tap_projection_jobs WHERE projection_kind='post_notifications' AND state='blocked'`, 0)
+	f.assertCount(`SELECT count(*) FROM index_projection_jobs WHERE projection_kind='post_notifications' AND state='blocked'`, 0)
 }
 
 func TestPostNotificationUpdateCannotIntroduceWaitingQuoteRecipient(t *testing.T) {
@@ -227,7 +230,7 @@ func TestPostNotificationRetryRespectsPreferences(t *testing.T) {
 	f.ingest(notificationEvent(2, "did:plc:recipient", "3aaaaaaaaaaa2", ""))
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM notification_events`, 0)
-	f.assertCount(`SELECT count(*) FROM tap_projection_jobs WHERE state='blocked'`, 0)
+	f.assertCount(`SELECT count(*) FROM index_projection_jobs WHERE state='blocked'`, 0)
 }
 
 func TestPostNotificationTimerRecoversMissedDependencyWake(t *testing.T) {
@@ -241,7 +244,7 @@ func TestPostNotificationTimerRecoversMissedDependencyWake(t *testing.T) {
 	}
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM notification_events`, 0)
-	f.exec(`UPDATE tap_projection_jobs SET next_attempt_at=now()-interval '1 second' WHERE projection_kind='post_notifications'`)
+	f.exec(`UPDATE index_projection_jobs SET next_attempt_at=now()-interval '1 second' WHERE projection_kind='post_notifications'`)
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM notification_events WHERE category='reply'`, 1)
 }
@@ -285,9 +288,9 @@ func TestPostNotificationAvailableRecipientDoesNotWaitForOtherMember(t *testing.
 	f.ingest(notificationEvent(2, "did:plc:actor", "3aaaaaaaaaaa3", replyExtra(notificationTarget)+mentionExtra("did:plc:outsider")))
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM notification_events WHERE category='reply'`, 1)
-	f.assertCount(`SELECT count(*) FROM tap_projection_jobs WHERE state='blocked' AND dependency_key='did:plc:outsider'`, 1)
+	f.assertCount(`SELECT count(*) FROM index_projection_jobs WHERE state='blocked' AND dependency_key='did:plc:outsider'`, 1)
 	seedCraftskyMember(t, f.pool, "did:plc:outsider")
-	f.exec(`UPDATE tap_projection_jobs SET next_attempt_at=now()-interval '1 second' WHERE projection_kind='post_notifications' AND state='blocked'`)
+	f.exec(`UPDATE index_projection_jobs SET next_attempt_at=now()-interval '1 second' WHERE projection_kind='post_notifications' AND state='blocked'`)
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM notification_events WHERE category='mention'`, 1)
 	f.assertCount(`SELECT count(*) FROM notification_events WHERE category='reply'`, 1)
@@ -301,10 +304,98 @@ func TestPostNotificationAvailableRecipientDoesNotWaitForUnrelatedMissingSubject
 
 	f.assertCount(`SELECT count(*) FROM notification_events WHERE category='mention' AND recipient_did='did:plc:mentioned'`, 1)
 	f.assertCount(`SELECT count(*) FROM notification_events WHERE recipient_did='did:plc:recipient'`, 0)
-	f.assertCount(`SELECT count(*) FROM tap_projection_jobs WHERE projection_kind='post_notifications' AND state='blocked' AND dependency_kind='subject_uri'`, 1)
+	f.assertCount(`SELECT count(*) FROM index_projection_jobs WHERE projection_kind='post_notifications' AND state='blocked' AND dependency_kind='subject_uri'`, 1)
 
 	f.ingest(notificationEvent(2, "did:plc:recipient", "3aaaaaaaaaaa2", ""))
 	f.drain()
 	f.assertCount(`SELECT count(*) FROM notification_events WHERE category='reply' AND recipient_did='did:plc:recipient'`, 1)
 	f.assertCount(`SELECT count(*) FROM notification_events WHERE category='mention'`, 1)
+}
+
+func TestWriteIndexHistoricalPostThenLive(t *testing.T) {
+	for name, extra := range map[string]string{"reply": replyExtra(notificationTarget), "mention": mentionExtra("did:plc:recipient")} {
+		t.Run(name, func(t *testing.T) {
+			f := newNotificationPipeline(t)
+			ingestion.NewWriteIndex(f.store, f.dispatcher.Project)
+			f.ingest(notificationEvent(1, "did:plc:recipient", "3aaaaaaaaaaa2", ""))
+			f.drain()
+			ev := notificationEvent(2, "did:plc:actor", "3aaaaaaaaaaa3", extra)
+			for i := range 3 {
+				ev.ID = uint64(i + 2)
+				ev.Live = i > 0
+				f.ingest(ev)
+				f.drain()
+				f.assertCount("SELECT count(*) FROM notification_events", min(i, 1))
+			}
+		})
+	}
+}
+
+func TestWriteIndexRepairedCreateRedelivery(t *testing.T) {
+	t.Run("eligible", func(t *testing.T) { testRepairedCreate(t, false) })
+	t.Run("deleted publication stays silent", func(t *testing.T) { testRepairedCreate(t, true) })
+}
+func testRepairedCreate(t *testing.T, deleted bool) {
+	ctx := t.Context()
+	f := newNotificationPipeline(t)
+	ingestion.NewWriteIndex(f.store, f.dispatcher.Project)
+	fence, err := ownerlifecycle.NewFencer(f.pool, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners, err := ownerlifecycle.NewStore(f.pool, fence, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := ingestion.NewService(ingestion.ServiceConfig{Store: f.store, Lifecycles: owners, ProfileParticipant: func(context.Context, pgx.Tx, ownerlifecycle.Lifecycle, ownerlifecycle.Lifecycle) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	install := uuid.New()
+	f.exec(`INSERT INTO push_installations(id,device_id,platform,fcm_token) VALUES($1,'repair','ios','test-token')`, install)
+	f.exec(`INSERT INTO push_account_subscriptions(id,installation_id,account_did,routing_id) VALUES($1,$2,'did:plc:recipient',$3)`, uuid.New(), install, uuid.New())
+	f.ingest(notificationEvent(1, "did:plc:recipient", "3aaaaaaaaaaa2", ""))
+	ev := notificationEvent(2, "did:plc:actor", "3aaaaaaaaaaa3", mentionExtra("did:plc:recipient"))
+	ev.Record = []byte(strings.Replace(string(ev.Record), "2026-05-04T12:00:00Z", time.Now().UTC().Format(time.RFC3339), 1))
+	prior := ev
+	prior.Live = false
+	want := 1
+	if deleted {
+		prior.Action, prior.Record, prior.CID = "delete", nil, ""
+		want = 0
+	} else {
+		prior.Rev = "3aaaaaaaaaaa3"
+	}
+	f.ingest(prior)
+	f.drain()
+	old, err := f.store.Source(ctx, ev.URI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev.Rev = "3aaaaaaaaaaa3"
+	if _, err := svc.ReconcileSource(ctx, ingestion.ReconciledSource{URI: ev.URI, DID: ev.DID, ExpectedEventID: old.SourceEventID, ExpectedFingerprint: old.SourceFingerprint, Revision: ev.Rev, CID: ev.CID, Record: ev.Record, Present: true}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		ev.ID++
+		if _, err := svc.IngestRecord(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current, err := f.store.Source(ctx, ev.URI)
+	if err != nil || current.OrderingStatus != "authoritative" || current.Action != "create" {
+		t.Fatalf("redelivery ordering=%s action=%s err=%v", current.OrderingStatus, current.Action, err)
+	}
+	f.drain()
+	f.assertCount("SELECT count(*) FROM index_repository_jobs WHERE job_kind='pds_reconcile'", 0)
+	f.assertCount("SELECT count(*) FROM notification_events", want)
+	f.assertCount("SELECT count(*) FROM push_deliveries WHERE status='pending'", want)
+	// A genuinely different live action at this revision still requires repair.
+	ev.ID++
+	ev.Action = "update"
+	if _, err := svc.IngestRecord(ctx, ev); err != nil {
+		t.Fatal(err)
+	}
+	f.assertCount("SELECT count(*) FROM index_source_records WHERE ordering_status='uncertain'", 1)
+	f.assertCount("SELECT count(*) FROM index_repository_jobs WHERE job_kind='pds_reconcile'", 1)
 }

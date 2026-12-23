@@ -36,12 +36,13 @@ var terminalCascadePolicies = map[string]string{
 	"oauth_auth_requests":               "fixed",
 	"oauth_handoff_exchanges":           "fixed",
 	"oauth_sessions":                    "dependency",
+	"pds_command_steps":                 "drain",
 	"pds_commands":                      "drain",
 	"post_publication_state":            "drain",
 	"push_account_subscriptions":        "drain",
 	"saved_post_folders":                "dependency",
 	"scheduled_posts":                   "dependency",
-	"tap_source_records":                "drain",
+	"index_source_records":              "drain",
 }
 
 // lockTerminalCascadeParentsTx locks the exact parent rows a purge batch may
@@ -282,25 +283,25 @@ func terminalCascadeDrainSQL(entry TerminalDIDEntry) []string {
 			SET reconciliation_job_id=NULL
 			FROM target WHERE child.moderation_output_id=target.moderation_output_id
 		`}
-	case "tap_source_records":
+	case "index_source_records":
 		return []string{
 			`
 			WITH target AS (
 				SELECT child.id
-				FROM tap_projection_jobs AS child
-				JOIN tap_source_records AS parent ON parent.uri=child.source_uri
+				FROM index_projection_jobs AS child
+				JOIN index_source_records AS parent ON parent.uri=child.source_uri
 				WHERE parent.did=$1
 				  AND parent.ctid=ANY($3::tid[])
 				ORDER BY child.id LIMIT $2 FOR UPDATE OF child NOWAIT
 			)
-			DELETE FROM tap_projection_jobs AS child USING target
+			DELETE FROM index_projection_jobs AS child USING target
 			WHERE child.id=target.id
 			`,
 			`
 			WITH target AS (
 				SELECT child.source_uri
 				FROM pds_set_sources AS child
-				JOIN tap_source_records AS parent ON parent.uri=child.source_uri
+				JOIN index_source_records AS parent ON parent.uri=child.source_uri
 				WHERE parent.did=$1
 				  AND parent.ctid=ANY($3::tid[])
 				ORDER BY child.source_uri LIMIT $2 FOR UPDATE OF child NOWAIT
@@ -309,8 +310,11 @@ func terminalCascadeDrainSQL(entry TerminalDIDEntry) []string {
 			WHERE child.source_uri=target.source_uri
 			`,
 		}
+	case "pds_command_steps":
+		return []string{terminalObservationDrainSQL(entry)}
 	case "pds_commands":
 		return []string{
+			terminalObservationDrainSQL(entry),
 			`
 			WITH target AS (
 				SELECT child.id
@@ -489,3 +493,20 @@ const nullVerificationConflictReferenceSQL = `
 	UPDATE instagram_link_conflicts AS child SET claimant_attempt_id=NULL
 	FROM target WHERE child.id=target.id
 `
+
+// Drain the same observation ledger for direct step removal and for
+// command removal, which would otherwise cascade through those steps.
+func terminalObservationDrainSQL(entry TerminalDIDEntry) string {
+	join := "parent.id=child.command_id"
+	if entry.Table == "pds_command_steps" {
+		join = "(parent.command_id,parent.plan_version,parent.ordinal)=(child.command_id,child.plan_version,child.ordinal)"
+	}
+	return `WITH target AS (
+ SELECT child.ctid FROM pds_live_observations child
+ JOIN ` + quoteIdentifier(entry.Table) + ` parent ON ` + join + `
+ WHERE parent.` + quoteIdentifier(entry.Column) + `=$1 AND parent.ctid=ANY($3::tid[])
+ ORDER BY child.command_id,child.plan_version,child.ordinal,child.revision,child.cid
+ LIMIT $2 FOR UPDATE OF child NOWAIT
+)
+DELETE FROM pds_live_observations child USING target WHERE child.ctid=target.ctid`
+}

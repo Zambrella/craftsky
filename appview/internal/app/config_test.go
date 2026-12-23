@@ -906,13 +906,13 @@ func TestLoadConfig_TapFields(t *testing.T) {
 	if cfg.TapReconnectMax != 45*time.Second {
 		t.Errorf("TapReconnectMax = %v", cfg.TapReconnectMax)
 	}
-	if cfg.TapProjectionPollInterval != 500*time.Millisecond || cfg.TapProjectionLeaseDuration != 20*time.Second ||
-		cfg.TapProjectionBatchSize != 12 || cfg.TapProjectionBackoffMin != 2*time.Second || cfg.TapProjectionBackoffMax != time.Minute {
+	if cfg.IndexProjectionPollInterval != 500*time.Millisecond || cfg.IndexProjectionLeaseDuration != 20*time.Second ||
+		cfg.IndexProjectionBatchSize != 12 || cfg.IndexProjectionBackoffMin != 2*time.Second || cfg.IndexProjectionBackoffMax != time.Minute {
 		t.Errorf("projection config = %+v", cfg)
 	}
-	if cfg.TapRepositoryPollInterval != 2*time.Second || cfg.TapRepositoryLeaseDuration != 30*time.Second ||
-		cfg.TapRepositoryBatchSize != 3 || cfg.TapRepositoryBackoffMin != 3*time.Second || cfg.TapRepositoryBackoffMax != 2*time.Minute ||
-		cfg.TapRepositoryAlertAge != 20*time.Minute || cfg.TapRepositoryAlertAttempts != 7 {
+	if cfg.IndexRepositoryPollInterval != 2*time.Second || cfg.IndexRepositoryLeaseDuration != 30*time.Second ||
+		cfg.IndexRepositoryBatchSize != 3 || cfg.IndexRepositoryBackoffMin != 3*time.Second || cfg.IndexRepositoryBackoffMax != 2*time.Minute ||
+		cfg.IndexRepositoryAlertAge != 20*time.Minute || cfg.IndexRepositoryAlertAttempts != 7 {
 		t.Errorf("repository config = %+v", cfg)
 	}
 }
@@ -933,13 +933,13 @@ func TestLoadConfig_TapDefaults(t *testing.T) {
 	if cfg.TapReconnectMax != 30*time.Second {
 		t.Errorf("default TapReconnectMax = %v", cfg.TapReconnectMax)
 	}
-	if cfg.TapProjectionPollInterval != 250*time.Millisecond || cfg.TapProjectionLeaseDuration != 30*time.Second ||
-		cfg.TapProjectionBatchSize != 32 || cfg.TapProjectionBackoffMin != time.Second || cfg.TapProjectionBackoffMax != 5*time.Minute {
+	if cfg.IndexProjectionPollInterval != 250*time.Millisecond || cfg.IndexProjectionLeaseDuration != 30*time.Second ||
+		cfg.IndexProjectionBatchSize != 32 || cfg.IndexProjectionBackoffMin != time.Second || cfg.IndexProjectionBackoffMax != 5*time.Minute {
 		t.Errorf("default projection config = %+v", cfg)
 	}
-	if cfg.TapRepositoryPollInterval != time.Second || cfg.TapRepositoryLeaseDuration != 3*time.Minute ||
-		cfg.TapRepositoryBatchSize != 8 || cfg.TapRepositoryBackoffMin != 2*time.Second || cfg.TapRepositoryBackoffMax != 5*time.Minute ||
-		cfg.TapRepositoryAlertAge != 15*time.Minute || cfg.TapRepositoryAlertAttempts != 5 {
+	if cfg.IndexRepositoryPollInterval != time.Second || cfg.IndexRepositoryLeaseDuration != 3*time.Minute ||
+		cfg.IndexRepositoryBatchSize != 8 || cfg.IndexRepositoryBackoffMin != 2*time.Second || cfg.IndexRepositoryBackoffMax != 5*time.Minute ||
+		cfg.IndexRepositoryAlertAge != 15*time.Minute || cfg.IndexRepositoryAlertAttempts != 5 {
 		t.Errorf("default repository config = %+v", cfg)
 	}
 }

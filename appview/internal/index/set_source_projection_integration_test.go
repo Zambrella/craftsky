@@ -80,7 +80,7 @@ func TestInvalidLatestFollowRemovesPreviousFactThroughProductionDispatcher(t *te
 		if _, err := store.IngestRecord(ctx, event); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
 			t.Fatal(err)
 		}
 		source, err := store.Source(ctx, uri)
@@ -126,7 +126,7 @@ func TestInvalidLatestBlueskyProfileClearsPreviousPresentation(t *testing.T) {
 		if _, err := store.IngestRecord(ctx, event); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE index_source_records SET projection_generation=1 WHERE uri=$1`, uri); err != nil {
 			t.Fatal(err)
 		}
 		source, err := store.Source(ctx, uri)

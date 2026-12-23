@@ -278,7 +278,7 @@ func (store *WorkerStore) finish(
 		rows.Close()
 		if len(wake) > 0 {
 			if _, err := tx.Exec(ctx, `
-				UPDATE tap_projection_jobs
+				UPDATE index_projection_jobs
 				SET state='pending',dependency_kind=NULL,dependency_key=NULL,
 				    next_attempt_at=$2,last_reason_code=NULL,updated_at=$2
 				WHERE state='blocked' AND dependency_kind='image_subject_uri'

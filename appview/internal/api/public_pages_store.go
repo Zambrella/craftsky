@@ -42,8 +42,16 @@ var publicOwnerPredicate = publicOwnerBasePredicate + `
 `
 
 func (s *PublicPageStore) publicProfileBase(ctx context.Context, did syntax.DID) (*PublicProfile, error) {
+	row, err := publicProfileRow(ctx, s.pool, did)
+	if err != nil {
+		return nil, err
+	}
+	return s.buildPublicProfile(ctx, did, row)
+}
+
+func publicProfileRow(ctx context.Context, db profileReader, did syntax.DID) (*ProfileRow, error) {
 	var row ProfileRow
-	err := s.pool.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
  SELECT cp.did,cp.crafts,cp.created_at,bp.display_name,bp.description,bp.pronouns,
  bp.avatar_cid,bp.avatar_mime,bp.banner_cid,bp.banner_mime
  FROM craftsky_profiles cp LEFT JOIN effective_profiles bp ON bp.did=cp.did
@@ -52,7 +60,7 @@ func (s *PublicPageStore) publicProfileBase(ctx context.Context, did syntax.DID)
 		// A known opt-out may offer sign-in, but other public-policy exclusions
 		// remain indistinguishable from unavailable.
 		var optedOut bool
-		if err := s.pool.QueryRow(ctx, `SELECT EXISTS(
+		if err := db.QueryRow(ctx, `SELECT EXISTS(
 			SELECT 1 FROM craftsky_profiles cp LEFT JOIN effective_profiles bp ON bp.did=cp.did
 			WHERE cp.did=$1 `+publicOwnerBasePredicate+`
 			AND bp.guest_visibility_hidden IS TRUE
@@ -67,6 +75,10 @@ func (s *PublicPageStore) publicProfileBase(ctx context.Context, did syntax.DID)
 	if err != nil {
 		return nil, observability.WrapError("load public profile", err)
 	}
+	return &row, nil
+}
+
+func (s *PublicPageStore) buildPublicProfile(ctx context.Context, did syntax.DID, row *ProfileRow) (*PublicProfile, error) {
 	handle, err := s.resolver.ResolveHandle(ctx, did)
 	if err != nil {
 		return nil, observability.WrapError("resolve public profile handle", err)
@@ -97,13 +109,25 @@ func (s *PublicPageStore) publicProfileBase(ctx context.Context, did syntax.DID)
 // Post and quote authors share the profile visibility gate and presentation,
 // but never need profile links, activity counts or business event queries.
 func (s *PublicPageStore) PublicProfile(ctx context.Context, did syntax.DID) (*PublicProfile, error) {
-	out, err := s.publicProfileBase(ctx, did)
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, err
 	}
-	links, _, err := NewProfileStore(s.pool).readProfileLinks(ctx, did, "")
+	defer tx.Rollback(ctx)
+	row, err := publicProfileRow(ctx, tx, did)
+	if err != nil {
+		return nil, err
+	}
+	links, _, err := readProfileLinks(ctx, tx, did, "")
 	if err != nil {
 		return nil, observability.WrapError("load public profile links", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	out, err := s.buildPublicProfile(ctx, did, row)
+	if err != nil {
+		return nil, err
 	}
 	if err := s.publicProfileCounts(ctx, did, out); err != nil {
 		return nil, observability.WrapError("count public profile activity", err)

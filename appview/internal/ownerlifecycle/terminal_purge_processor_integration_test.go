@@ -374,12 +374,44 @@ func TestTerminalPurgeProcessorDrainsPushDeliveriesBeforeSubscription(t *testing
 	}
 }
 
-func TestTerminalPurgeProcessorDrainsTapJobsBeforeSourceRecord(t *testing.T) {
+func TestTerminalPurgeWaitsForRepresentativeReferencesRegardlessOfClaimOrder(t *testing.T) {
+	pool, store, processor, owner, generation := newTerminalPurgeProcessorTest(t, 2)
+	ctx := t.Context()
+	uri := "at://" + owner.String() + "/app.bsky.graph.follow/example"
+	if _, err := pool.Exec(ctx, `
+        WITH source AS (
+            INSERT INTO index_source_records(uri,did,collection,rkey,source_event_id,source_fingerprint,
+                revision,action,record_bytes,live,ordering_status,projection_disposition)
+            VALUES ($1,$2,'app.bsky.graph.follow','example',1,$3,'1','delete',0,false,'authoritative','denied_terminal')
+            RETURNING uri,did
+        ), relationship AS (
+            INSERT INTO pds_set_sources(source_uri,kind,actor_did,scope_key,subject_did,activity_at,eligible)
+            SELECT uri,'follow',did,'did:plc:other','did:plc:other',now(),true FROM source
+            RETURNING *
+        )
+        INSERT INTO pds_set_aggregates(kind,actor_did,scope_key,subject_did,eligible_source_count,
+            representative_source_uri,activated_at)
+        SELECT kind,actor_did,scope_key,subject_did,1,source_uri,activity_at FROM relationship
+    `, uri, owner, bytes.Repeat([]byte{1}, 32)); err != nil {
+		t.Fatal(err)
+	}
+	for _, component := range []struct{ table, role string }{
+		{"index_source_records", "owner"}, {"pds_set_sources", "actor"},
+	} {
+		claim := claimSpecificTerminalComponent(t, store, owner, generation, component.table, component.role)
+		result, err := processor.ProcessClaim(ctx, claim)
+		if err != nil || result.RowsAffected != 0 || result.Complete {
+			t.Fatalf("%s must wait for aggregate cleanup: %+v %v", component.table, result, err)
+		}
+	}
+}
+
+func TestTerminalPurgeProcessorDrainsProjectionJobsBeforeSourceRecord(t *testing.T) {
 	pool, store, processor, owner, generation := newTerminalPurgeProcessorTest(t, 2)
 	ctx := context.Background()
 	uri := "at://" + owner.String() + "/social.craftsky.feed.post/tap-fanout"
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO tap_source_records(
+		INSERT INTO index_source_records(
 			uri,did,collection,rkey,source_event_id,source_fingerprint,revision,
 			action,record_bytes,live,ordering_status,projection_disposition
 		) VALUES($1,$2,'social.craftsky.feed.post','tap-fanout',1,$3,'1',
@@ -389,7 +421,7 @@ func TestTerminalPurgeProcessorDrainsTapJobsBeforeSourceRecord(t *testing.T) {
 	}
 	for index := 0; index < 5; index++ {
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO tap_projection_jobs(
+			INSERT INTO index_projection_jobs(
 				source_uri,projection_kind,source_event_id,state
 			) VALUES($1,$2,1,'pending')
 		`, uri, fmt.Sprintf("projection-%d", index)); err != nil {
@@ -398,19 +430,19 @@ func TestTerminalPurgeProcessorDrainsTapJobsBeforeSourceRecord(t *testing.T) {
 	}
 
 	claim := claimSpecificTerminalComponent(
-		t, store, owner, generation, "tap_source_records", "owner",
+		t, store, owner, generation, "index_source_records", "owner",
 	)
 	result, err := processor.ProcessClaim(ctx, claim)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if result.RowsAffected != 2 || result.Complete {
-		t.Fatalf("tap fan-out first batch=%+v, want two jobs and pending source", result)
+		t.Fatalf("projection fan-out first batch=%+v, want two jobs and pending source", result)
 	}
 	var sources, jobs int
 	if err := pool.QueryRow(ctx, `
-		SELECT (SELECT count(*)::int FROM tap_source_records WHERE uri=$1),
-		       (SELECT count(*)::int FROM tap_projection_jobs WHERE source_uri=$1)
+		SELECT (SELECT count(*)::int FROM index_source_records WHERE uri=$1),
+		       (SELECT count(*)::int FROM index_projection_jobs WHERE source_uri=$1)
 	`, uri).Scan(&sources, &jobs); err != nil {
 		t.Fatal(err)
 	}
@@ -1128,7 +1160,7 @@ func TestTerminalPurgeDrainsPublicationFactsBeforeSource(t *testing.T) {
 	pool, store, processor, owner, generation := newTerminalPurgeProcessorTest(t, 2)
 	ctx := context.Background()
 	uri := "at://" + owner.String() + "/social.craftsky.feed.post/publication-fanout"
-	if _, err := pool.Exec(ctx, `INSERT INTO tap_source_records(uri,did,collection,rkey,source_event_id,source_fingerprint,revision,action,record_bytes,live,ordering_status,projection_disposition)
+	if _, err := pool.Exec(ctx, `INSERT INTO index_source_records(uri,did,collection,rkey,source_event_id,source_fingerprint,revision,action,record_bytes,live,ordering_status,projection_disposition)
  VALUES($1,$2,'social.craftsky.feed.post','publication-fanout',1,$3,'1','delete',0,false,'authoritative','denied_terminal')`, uri, owner, bytes.Repeat([]byte{1}, 32)); err != nil {
 		t.Fatal(err)
 	}
@@ -1140,7 +1172,7 @@ func TestTerminalPurgeDrainsPublicationFactsBeforeSource(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	sourceClaim := claimSpecificTerminalComponent(t, store, owner, generation, "tap_source_records", "owner")
+	sourceClaim := claimSpecificTerminalComponent(t, store, owner, generation, "index_source_records", "owner")
 	result, err := processor.ProcessClaim(ctx, sourceClaim)
 	if err != nil || result.RowsAffected != 0 || result.Complete {
 		t.Fatalf("source cascaded publication fanout: %+v %v", result, err)
@@ -1164,13 +1196,13 @@ func TestTerminalPurgeDrainsPublicationFactsBeforeSource(t *testing.T) {
 			t.Fatalf("publication batch %d: %+v %v", i, result, err)
 		}
 	}
-	sourceClaim = claimSpecificTerminalComponent(t, store, owner, generation, "tap_source_records", "owner")
+	sourceClaim = claimSpecificTerminalComponent(t, store, owner, generation, "index_source_records", "owner")
 	result, err = processor.ProcessClaim(ctx, sourceClaim)
 	if err != nil || result.RowsAffected > 2 {
 		t.Fatalf("source cleanup exceeded budget: %+v %v", result, err)
 	}
 	var sources int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM tap_source_records WHERE uri=$1`, uri).Scan(&sources); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM index_source_records WHERE uri=$1`, uri).Scan(&sources); err != nil {
 		t.Fatal(err)
 	}
 	if sources != 0 {

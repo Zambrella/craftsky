@@ -192,7 +192,7 @@ func TestFollowerGrowthProductionRouteUsesPersistedHistoryWithoutLiveOverlay(t *
 		INSERT INTO follower_growth_snapshots(
 			profile_did,snapshot_date,follower_count,captured_at
 		) VALUES('did:plc:alice','2026-08-24',8,'2026-08-24T00:00:02Z');
-		INSERT INTO tap_source_records(
+		INSERT INTO index_source_records(
 			uri,did,collection,rkey,source_event_id,source_fingerprint,revision,cid,
 			action,record,record_bytes,live,ordering_status,projection_disposition
 		) VALUES('at://did:plc:bob/app.bsky.graph.follow/3aaaaaaaaaaa2',

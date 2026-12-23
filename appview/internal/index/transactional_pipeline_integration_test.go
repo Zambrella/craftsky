@@ -30,8 +30,11 @@ func TestTransactionalPipelineRollsBackServingMutationWhenJobCompletionFails(t *
 	if _, err := pool.Exec(context.Background(), string(renameMigration)); err != nil {
 		t.Fatalf("apply Tap projection generation migration: %v", err)
 	}
+	if _, err := pool.Exec(t.Context(), testdb.SharedIndexFixtureDDL); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(context.Background(), `
-		ALTER TABLE tap_source_records
+		ALTER TABLE index_source_records
 			ADD COLUMN validation_version INTEGER NOT NULL DEFAULT 1,
 			ADD COLUMN structural_validation_status TEXT NOT NULL DEFAULT 'pending',
 			ADD COLUMN semantic_validation_status TEXT NOT NULL DEFAULT 'pending',
@@ -78,7 +81,7 @@ func TestTransactionalPipelineRollsBackServingMutationWhenJobCompletionFails(t *
 		t.Fatalf("seed source lifecycle authority: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		UPDATE tap_source_records SET projection_generation=1 WHERE uri=$1
+		UPDATE index_source_records SET projection_generation=1 WHERE uri=$1
 	`, event.URI); err != nil {
 		t.Fatalf("bind source lifecycle generation: %v", err)
 	}
@@ -98,7 +101,7 @@ func TestTransactionalPipelineRollsBackServingMutationWhenJobCompletionFails(t *
 		END;
 		$$;
 		CREATE TRIGGER reject_tap_projection_completion
-		BEFORE UPDATE ON tap_projection_jobs
+		BEFORE UPDATE ON index_projection_jobs
 		FOR EACH ROW EXECUTE FUNCTION reject_tap_projection_completion();
 	`); err != nil {
 		t.Fatalf("install failure trigger: %v", err)

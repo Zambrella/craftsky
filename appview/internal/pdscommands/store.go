@@ -15,7 +15,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"social.craftsky/appview/internal/auth"
+	"social.craftsky/appview/internal/ingestion"
+	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
+	"social.craftsky/appview/internal/recordjson"
 )
 
 var ErrIdempotencyConflict = errors.New("idempotency key conflicts with an existing command")
@@ -23,6 +26,8 @@ var ErrIdempotencyConflict = errors.New("idempotency key conflicts with an exist
 var ErrIllegalTransition = errors.New("illegal command state transition")
 
 type StoreConfig struct {
+	Observer   *observability.Observer
+	Index      *ingestion.WriteIndex
 	Pool       *pgxpool.Pool
 	Lifecycles *ownerlifecycle.Store
 	Now        func() time.Time
@@ -30,6 +35,8 @@ type StoreConfig struct {
 }
 
 type Store struct {
+	observer   *observability.Observer
+	index      *ingestion.WriteIndex
 	pool       *pgxpool.Pool
 	lifecycles *ownerlifecycle.Store
 	now        func() time.Time
@@ -85,6 +92,7 @@ type DispatchAttempt struct {
 }
 
 type DispatchCompletion struct {
+	Records              []auth.RepositoryRecordResult
 	Outcome              CommandState
 	RetryAfterSeconds    int
 	ErrorClass           string
@@ -103,6 +111,7 @@ type TerminalResult struct {
 }
 
 type CommandResult struct {
+	observed *observedResult
 	// DiagnosticCause exists only for this dispatch; never persist or serialize it.
 	DiagnosticCause error `json:"-"`
 	TerminalResult
@@ -168,7 +177,7 @@ func NewStore(config StoreConfig) (*Store, error) {
 		config.NewUUID = uuid.New
 	}
 	return &Store{
-		pool: config.Pool, lifecycles: config.Lifecycles,
+		observer: config.Observer, index: config.Index, pool: config.Pool, lifecycles: config.Lifecycles,
 		now: config.Now, newUUID: config.NewUUID,
 	}, nil
 }
@@ -332,7 +341,9 @@ func (store *Store) prepareOrReplay(
 // Accepted scheduled writes still need their result to finish local publication
 // and enqueue media cleanup. The schedule row disappears on finalization.
 const commandHeldForRecoverySQL = `(
-	EXISTS (SELECT 1 FROM bluesky_profiles profile WHERE profile.guest_visibility_hold_key=command.id)
+	EXISTS (SELECT 1 FROM pds_command_steps step WHERE step.command_id=command.id
+ AND (step.apply_after IS NOT NULL OR (step.verify_after IS NOT NULL AND step.accepted_at IS NOT NULL AND step.observed_live_at IS NULL AND step.verified_at IS NULL)))
+ OR EXISTS (SELECT 1 FROM bluesky_profiles profile WHERE profile.guest_visibility_hold_key=command.id)
 	OR (
 		command.operation_kind='scheduled_post_publish' AND command.state='accepted'
 		AND EXISTS (
@@ -509,20 +520,27 @@ func (store *Store) beginDispatch(ctx context.Context, commandID uuid.UUID, plan
 				return err
 			}
 			var record any
+			var planned syntax.CID
 			if step.Action != "delete" {
 				if !json.Valid(step.Body) {
 					return errors.New("dispatch create/update step requires valid record JSON")
 				}
 				record = step.Body
+				if store.index != nil {
+					planned, err = recordjson.RecordCID(step.Body)
+					if err != nil {
+						return errors.Join(ErrMalformedCommand, err)
+					}
+				}
 			}
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO pds_command_steps(
 					command_id,plan_version,ordinal,action,repo_did,collection,rkey,
-					record,expected_cid,selected_uri
-				) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+					record,expected_cid,selected_uri,planned_cid
+				) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
 				ON CONFLICT(command_id,plan_version,ordinal) DO NOTHING
 			`, commandID, plan.Version, ordinal, step.Action, repo, collection, rkey,
-				record, nullableCommandString(step.ExpectedCID.String()), step.URI); err != nil {
+				record, nullableCommandString(step.ExpectedCID.String()), step.URI, nullableCommandString(planned.String())); err != nil {
 				return fmt.Errorf("persist PDS command step: %w", err)
 			}
 		}
@@ -566,7 +584,7 @@ func (store *Store) CompleteDispatch(ctx context.Context, attemptID uuid.UUID, c
 		return errors.New("ambiguous dispatch requires bounded retry guidance")
 	}
 	now := store.now().UTC().Truncate(time.Microsecond)
-	return store.withTransaction(ctx, func(tx pgx.Tx) error {
+	return store.withWriteTransaction(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		return store.completeDispatchTx(ctx, tx, attemptID, completion, now)
 	})
 }
@@ -591,9 +609,11 @@ func (store *Store) completeDispatchAndCommand(ctx context.Context, attemptID uu
 		return err
 	}
 	now := store.now().UTC().Truncate(time.Microsecond)
-	return store.withTransaction(ctx, func(tx pgx.Tx) error {
+	ctx, finish := store.observer.StartWriteIndex(ctx, "accept")
+	var created time.Time
+	err := store.withWriteTransaction(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		var commandID uuid.UUID
-		if err := tx.QueryRow(ctx, `SELECT command_id FROM pds_command_dispatches WHERE id=$1`, attemptID).Scan(&commandID); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT d.command_id,c.created_at FROM pds_command_dispatches d JOIN pds_commands c ON c.id=d.command_id WHERE d.id=$1`, attemptID).Scan(&commandID, &created); err != nil {
 			return fmt.Errorf("read terminal PDS dispatch command: %w", err)
 		}
 		if err := store.completeDispatchTx(ctx, tx, attemptID, completion, now); err != nil {
@@ -607,6 +627,15 @@ func (store *Store) completeDispatchAndCommand(ctx context.Context, attemptID uu
 		}
 		return nil
 	})
+	if err != nil {
+		finish("error")
+	} else if completion.Outcome == CommandAccepted {
+		finish("success")
+		store.observer.WriteIndexTiming(ctx, "command", "success", max(0, now.Sub(created)))
+	} else {
+		finish("rejected")
+	}
+	return err
 }
 
 func (store *Store) completeDispatchTx(
@@ -650,6 +679,45 @@ func (store *Store) completeObservedDispatchTx(ctx context.Context, tx pgx.Tx, a
 		nullableCommandString(completion.ResultCommitCID.String()), nullableCommandJSON(completion.ResultRecords), now, dispatchRetryAt(completion, now),
 		nullableCommandString(completion.ResultCommitRevision.String()), nullableCommandString(completion.ObservationCID.String()), nullableCommandString(completion.ObservationRevision.String())); err != nil {
 		return fmt.Errorf("complete PDS dispatch: %w", err)
+	}
+	if completion.Outcome == CommandAccepted && store.index != nil && completion.ResultCommitRevision != "" {
+		for ordinal, record := range completion.Records {
+			tag, err := tx.Exec(ctx, `UPDATE pds_command_steps s SET activation_generation=CASE WHEN c.operation_kind='oauth_onboarding_profile' AND s.collection='social.craftsky.actor.profile' AND s.rkey='self' AND s.action='create' THEN c.owner_generation+1 END,accepted_revision=$2,accepted_cid=NULLIF($3,''),accepted_at=$4,applied_at=NULL,apply_after=$4,verify_after=$4::timestamptz + interval '1 hour'
+  FROM pds_command_dispatches d JOIN pds_commands c ON c.id=d.command_id WHERE d.id=$1 AND s.command_id=d.command_id AND s.plan_version=d.plan_version AND s.ordinal=$5 AND s.selected_uri=$6`, attemptID, completion.ResultCommitRevision, record.CID, now, ordinal, record.URI)
+			if err != nil {
+				return fmt.Errorf("stage accepted record: %w", err)
+			}
+			if tag.RowsAffected() != 1 {
+				return ErrMalformedCommand
+			}
+		}
+	}
+	if completion.ObservationRevision != "" && completion.Outcome == CommandAccepted {
+		observability.OnWriteResult(ctx, func(ok bool) {
+			if ok {
+				store.observer.WriteArrival(ctx, time.Time{}, time.Time{})
+			}
+		})
+	}
+	if len(completion.Records) > 0 {
+		rows, err := tx.Query(ctx, `UPDATE pds_command_steps s SET observed_live_at=o.received_at
+ FROM pds_live_observations o WHERE s.command_id=$1 AND s.command_id=o.command_id
+ AND s.plan_version=o.plan_version AND s.ordinal=o.ordinal AND s.accepted_revision=o.revision
+ AND COALESCE(s.accepted_cid,'')=o.cid AND s.observed_live_at IS NULL RETURNING o.received_at`, commandID)
+		if err != nil {
+			return err
+		}
+		times, err := pgx.CollectRows(rows, pgx.RowTo[time.Time])
+		for _, received := range times {
+			observability.OnWriteResult(ctx, func(ok bool) {
+				if ok {
+					store.observer.WriteArrival(ctx, now, received)
+				}
+			})
+		}
+		if err != nil {
+			return err
+		}
 	}
 	if completion.Outcome == CommandAmbiguous {
 		if _, err := tx.Exec(ctx, `UPDATE pds_commands SET state='ambiguous',retry_after_seconds=$2,updated_at=$3 WHERE id=$1`, commandID, completion.RetryAfterSeconds, now); err != nil {
@@ -742,7 +810,7 @@ func (store *Store) completeAddressedRecovery(ctx context.Context, command Prepa
 		return err
 	}
 	now := store.now().UTC().Truncate(time.Microsecond)
-	return store.withTransaction(ctx, func(tx pgx.Tx) error {
+	return store.withWriteTransaction(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		var attemptID uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT id FROM pds_command_dispatches
 			WHERE command_id=$1 AND plan_version=$2 ORDER BY attempt_ordinal DESC LIMIT 1`, command.ID, command.ActivePlanVersion).Scan(&attemptID); err != nil {
@@ -770,6 +838,16 @@ func (store *Store) completeAddressedRecovery(ctx context.Context, command Prepa
 			ObservationCID: record.ObservationCID, ObservationRevision: record.ObservationRevision,
 		}, now, requireAdvancedGuestHead); err != nil {
 			return err
+		}
+		if store.index != nil && result.State == CommandAccepted && record.ObservationRevision != "" && !requireAdvancedGuestHead {
+			tag, err := tx.Exec(ctx, `UPDATE pds_command_steps SET observed_revision=$3,accepted_cid=$4,accepted_at=$5,applied_at=NULL,verified_at=$5,verification_basis='stable_record',apply_after=$5
+ WHERE command_id=$1 AND plan_version=$2 AND selected_uri=$6 AND record::jsonb=$7::jsonb`, command.ID, command.ActivePlanVersion, record.ObservationRevision, record.CID, now, record.URI, string(record.Record))
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return ErrMalformedCommand
+			}
 		}
 		if err := completeCommandTx(ctx, tx, command.ID, result, now); err != nil {
 			return err
@@ -912,6 +990,48 @@ func (store *Store) Result(ctx context.Context, commandID uuid.UUID) (CommandRes
 	if err != nil {
 		return CommandResult{}, fmt.Errorf("read PDS command result: %w", err)
 	}
+	if ctx.Value(deferredApplication{}) == commandID {
+		return result, nil
+	}
+	return store.readyResult(ctx, commandID, result)
+}
+
+// Only the command owning this ordinary remote call can defer the readiness
+// check. Its caller must finish the check after releasing the OAuth scope.
+type deferredApplication struct{}
+
+func (store *Store) readyResult(ctx context.Context, commandID uuid.UUID, result CommandResult) (CommandResult, error) {
+	if snapshot := result.observed; snapshot != nil {
+		ctx, settle := observability.BeginWriteSignals(ctx)
+		err := store.completeCommandWithHook(ctx, commandID, result.TerminalResult, func(tx pgx.Tx) error {
+			return store.index.ReconcileObserved(ctx, tx, snapshot.owner, snapshot.generation, snapshot.revision, snapshot.events)
+		})
+		settle(err == nil)
+		if err != nil && !errors.Is(err, ErrIllegalTransition) {
+			return CommandResult{}, err
+		}
+		return store.Result(ctx, commandID)
+	}
+	if result.State == CommandAccepted && store.index != nil {
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		ctx, finish := store.observer.StartWriteIndex(ctx, "apply")
+		var ready bool
+		err := store.withWriteTransaction(ctx, func(ctx context.Context, tx pgx.Tx) error {
+			var applyErr error
+			ready, applyErr = store.index.Apply(ctx, tx, commandID)
+			return applyErr
+		})
+		if errors.Is(err, ownerlifecycle.ErrOwnerNotActive) {
+			finish("stale")
+			return CommandResult{}, err
+		}
+		if err != nil || !ready {
+			finish("pending")
+			return CommandResult{TerminalResult: TerminalResult{State: CommandAmbiguous}, RetryAfterSeconds: 1, DiagnosticCause: err}, nil
+		}
+		finish("ready")
+	}
 	return result, nil
 }
 
@@ -952,4 +1072,11 @@ func nullableCommandInt64(value int64) any {
 		return nil
 	}
 	return value
+}
+
+func (store *Store) withWriteTransaction(ctx context.Context, fn func(context.Context, pgx.Tx) error) error {
+	ctx, settle := observability.BeginWriteSignals(ctx)
+	err := store.withTransaction(ctx, func(tx pgx.Tx) error { return fn(ctx, tx) })
+	settle(err == nil)
+	return err
 }

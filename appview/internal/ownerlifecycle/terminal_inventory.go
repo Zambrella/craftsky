@@ -129,6 +129,7 @@ var terminalDIDInventory = []TerminalDIDEntry{
 	deleteDID("owner_effect_attempts", "owner_did", "owner", "operation_id"),
 	retainDID("owner_lifecycles", "owner_did", "owner", "irreversible terminal visibility tombstone", "owner_did"),
 	retainDID("owner_purge_components", "owner_did", "owner", "fixed terminal purge completion ledger", "owner_did", "owner_generation", "component", "did_role"),
+	deleteDID("pds_verification_leases", "repo_did", "repository", "repo_did"),
 	deleteDID("pds_command_steps", "repo_did", "repository", "command_id", "plan_version", "ordinal"),
 	deleteDID("pds_command_tombstones", "owner_did", "owner", "owner_did", "operation_kind", "scoped_key_hash"),
 	deleteDID("pds_commands", "expected_owner_did", "expected_owner", "id"),
@@ -153,8 +154,8 @@ var terminalDIDInventory = []TerminalDIDEntry{
 	deleteDID("scheduled_posts", "owner_did", "owner", "id"),
 	retainDID("safety_incident_subjects", "owner_did", "owner", "restricted incident linkage remains subject to safety retention and legal holds", "incident_id", "subject_uri", "image_slot"),
 	retainDID("safety_operators", "did", "operator", "operator identity and audit linkage are retained independently of consumer membership; terminal DIDs are denied by operator authentication", "did"),
-	deleteDID("tap_repository_jobs", "did", "owner", "id"),
-	deleteDID("tap_source_records", "did", "owner", "uri"),
+	deleteDID("index_repository_jobs", "did", "owner", "id"),
+	deleteDID("index_source_records", "did", "owner", "uri"),
 }
 
 // TerminalDIDInventory returns the complete immutable-by-convention schema

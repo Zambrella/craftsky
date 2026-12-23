@@ -176,7 +176,7 @@ func TestPostEditMalformedExternalDeclarationIsNotProjected(t *testing.T) {
 			f.ingest(event)
 			f.drain()
 			var structural, semantic string
-			if err := f.pool.QueryRow(context.Background(), `SELECT structural_validation_status,semantic_validation_status FROM tap_source_records WHERE uri=$1`, event.URI).Scan(&structural, &semantic); err != nil {
+			if err := f.pool.QueryRow(context.Background(), `SELECT structural_validation_status,semantic_validation_status FROM index_source_records WHERE uri=$1`, event.URI).Scan(&structural, &semantic); err != nil {
 				t.Fatal(err)
 			}
 			if structural != "invalid" || semantic != "invalid" {

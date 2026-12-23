@@ -37,6 +37,7 @@ type pdsEffectDependencies struct {
 }
 
 func newPDSEffectDependencies(
+	writeIndex *ingestion.WriteIndex,
 	authCapability *authDependencies,
 	federated *federatedClients,
 	owners *ownerDependencies,
@@ -71,7 +72,7 @@ func newPDSEffectDependencies(
 		return ordinary(ctx, owner, sessionID)
 	}
 	commandStore, err := pdscommands.NewStore(pdscommands.StoreConfig{
-		Pool: pool, Lifecycles: owners.lifecycles,
+		Observer: observer, Index: writeIndex, Pool: pool, Lifecycles: owners.lifecycles,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("PDS command store: %w", err)

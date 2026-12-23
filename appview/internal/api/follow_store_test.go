@@ -12,7 +12,7 @@ import (
 )
 
 const followStoreDDL = `
-CREATE TABLE tap_source_records (
+CREATE TABLE index_source_records (
     uri TEXT PRIMARY KEY, rkey TEXT NOT NULL, cid TEXT, updated_at TIMESTAMPTZ NOT NULL
 );
 CREATE TABLE pds_set_sources (
@@ -31,7 +31,7 @@ func seedFollowReadModel(t *testing.T, pool *pgxpool.Pool, row api.FollowRow, re
 	t.Helper()
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO tap_source_records(uri,rkey,cid,updated_at)
+		INSERT INTO index_source_records(uri,rkey,cid,updated_at)
 		VALUES ($1,$2,$3,$4)
 		ON CONFLICT(uri) DO UPDATE SET cid=EXCLUDED.cid
 	`, row.URI, row.Rkey, row.CID, row.CreatedAt); err != nil {

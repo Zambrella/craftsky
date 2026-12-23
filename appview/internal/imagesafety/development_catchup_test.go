@@ -19,7 +19,7 @@ func TestDevelopmentCatchUpRequeuesUnresolvedImagesWithoutRewritingVerdicts(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, string(migration)); err != nil {
+	if _, err := pool.Exec(ctx, string(migration)+testdb.SharedProjectionFixtureDDL); err != nil {
 		t.Fatal(err)
 	}
 	// Include exhausted failures, successful scans, matches, profiles, and work
@@ -41,10 +41,10 @@ func TestDevelopmentCatchUpRequeuesUnresolvedImagesWithoutRewritingVerdicts(t *t
 		}
 		uris[i] = uri
 		resultID, blob := uuid.New(), fmt.Sprintf("blob-%d", i)
-		if _, err := pool.Exec(ctx, `INSERT INTO tap_source_records(uri) VALUES($1)`, uri); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO index_source_records(uri) VALUES($1)`, uri); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `INSERT INTO tap_projection_jobs(source_uri,projection_kind,source_event_id,state,dependency_kind,dependency_key)
+		if _, err := pool.Exec(ctx, `INSERT INTO index_projection_jobs(source_uri,projection_kind,source_event_id,state,dependency_kind,dependency_key)
     VALUES($1,'record',1,'blocked',$2,$1)`, uri, fixture.dependency); err != nil {
 			t.Fatal(err)
 		}
@@ -89,7 +89,7 @@ func TestDevelopmentCatchUpRequeuesUnresolvedImagesWithoutRewritingVerdicts(t *t
 	}
 	for i, fixture := range fixtures {
 		var state, originalVerdict string
-		if err := pool.QueryRow(ctx, `SELECT state FROM tap_projection_jobs WHERE source_uri=$1`, uris[i]).Scan(&state); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT state FROM index_projection_jobs WHERE source_uri=$1`, uris[i]).Scan(&state); err != nil {
 			t.Fatal(err)
 		}
 		want := "blocked"

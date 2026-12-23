@@ -67,7 +67,10 @@ type GuardedCommandCoordinatorFactory func(
 	string,
 ) (GuardedCommandCoordinator, error)
 
+type PublicationCommandLookup func(context.Context, syntax.DID, string, uuid.UUID) (*pdscommands.ReplayCommand, error)
+
 type PublicationProcessorOptions struct {
+	LookupCommand   PublicationCommandLookup
 	CheckPlusAccess func(context.Context, syntax.DID) (bool, error)
 	WithPlusAccess  func(context.Context, syntax.DID, func(context.Context) error) error
 	Store           publicationProcessorStore
@@ -82,6 +85,7 @@ type PublicationProcessorOptions struct {
 }
 
 type PublicationProcessor struct {
+	lookupCommand   PublicationCommandLookup
 	checkPlusAccess func(context.Context, syntax.DID) (bool, error)
 	withPlusAccess  func(context.Context, syntax.DID, func(context.Context) error) error
 	store           publicationProcessorStore
@@ -111,7 +115,7 @@ func NewPublicationProcessor(options PublicationProcessorOptions) (*PublicationP
 	if options.MaxMediaBytes < 1 {
 		return nil, errors.New("scheduled publication media limit is invalid")
 	}
-	return &PublicationProcessor{store: options.Store, sessions: options.Sessions,
+	return &PublicationProcessor{lookupCommand: options.LookupCommand, store: options.Store, sessions: options.Sessions,
 		newCommands: options.NewCommands, objects: options.Objects, now: options.Now,
 		validate: options.Validate, projectPolicies: options.ProjectPolicies, maxMediaBytes: options.MaxMediaBytes,
 		withPlusAccess:  options.WithPlusAccess,
@@ -166,14 +170,10 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 		startLatency = 0
 	}
 	if len(snapshot.AcceptedResult) > 0 {
+		// A durable PDS response may outlive a failed local projection. Replaying
+		// the exact journal entry completes local work without a session or dispatch.
 		stage = "finalization"
-		params, err := scheduledFinalizationParams(claim, snapshot.AcceptedResult, p.now().UTC())
-		if err != nil {
-			return err
-		}
-		// An accepted journal entry already proves the PDS result. Finalize
-		// against the active generation and current lease in PostgreSQL.
-		if _, err := p.store.FinalizePublication(ctx, params); err != nil {
+		if err := p.finalizeAccepted(ctx, claim, snapshot.AcceptedResult); err != nil {
 			if errors.Is(err, ErrWorkerLeaseLost) {
 				return nil
 			}
@@ -276,7 +276,7 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 	expectedOwners := []ownerlifecycle.ExpectedOwner{{
 		Owner: claim.OwnerDID, Generation: claim.OwnerGeneration,
 	}}
-	finalized := false
+	var accepted []byte
 	stage = "effect_acquire"
 	effectErr := coordinator.WithGuardedCommands(
 		ctx,
@@ -371,16 +371,11 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 				if commandResult.State != pdscommands.CommandAccepted {
 					return p.recordFailure(effectCtx, claim, ErrRecordConflict, item.Manual)
 				}
-				params, err := scheduledFinalizationParams(claim, commandResult.ResponseBody, p.now().UTC())
-				if err != nil {
-					return p.recordFailure(effectCtx, claim, err, item.Manual)
+				accepted = commandResult.ResponseBody
+				if len(accepted) == 0 {
+					return ErrRecordConflict
 				}
-				stage = "finalization"
-				_, err = p.store.FinalizePublication(effectCtx, params)
-				if err == nil {
-					finalized = true
-				}
-				return err
+				return nil
 			}
 			if !snapshot.Dispatched && p.withPlusAccess != nil {
 				err = p.withPlusAccess(effectCtx, claim.OwnerDID, publish)
@@ -392,6 +387,10 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 			return publish(effectCtx)
 		},
 	)
+	if effectErr == nil && len(accepted) > 0 {
+		stage = "finalization"
+		effectErr = p.finalizeAccepted(ctx, claim, accepted)
+	}
 	if errors.Is(effectErr, ownerlifecycle.ErrGenerationChanged) ||
 		errors.Is(effectErr, ownerlifecycle.ErrOwnerNotActive) ||
 		errors.Is(effectErr, ownerlifecycle.ErrTerminalOwner) ||
@@ -406,15 +405,36 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 	if item.Manual && errors.Is(effectErr, pdseffects.ErrOutcomeAmbiguous) {
 		return errors.Join(ErrPublicationAmbiguous, effectErr)
 	}
-	if finalized && effectErr != nil {
-		return fmt.Errorf("release finalized scheduled publication effect: %w", effectErr)
-	}
 	if effectErr == nil && p.observer != nil {
 		p.observer.ObserveScheduledOperation(
 			"publish", "success", "none", time.Since(started),
 		)
 	}
 	return effectErr
+}
+
+// Apply accepted work outside the remote and publishing guards. Finalization
+// locks and rechecks the active generation and lease in its own transaction.
+func (p *PublicationProcessor) finalizeAccepted(ctx context.Context, claim PublishingClaim, body []byte) error {
+	if p.lookupCommand != nil {
+		replay, err := p.lookupCommand(ctx, claim.OwnerDID, scheduledPublicationOperation, scheduledPublicationCommandKey(claim))
+		if err != nil {
+			return err
+		}
+		if replay == nil || replay.OwnerGeneration != claim.OwnerGeneration || replay.SelectedRkey != claim.Rkey {
+			return ErrRecordConflict
+		}
+		if replay.Result.State != pdscommands.CommandAccepted {
+			return errors.Join(ErrPublicationAmbiguous, replay.Result.DiagnosticCause)
+		}
+		body = replay.Result.ResponseBody
+	}
+	params, err := scheduledFinalizationParams(claim, body, p.now().UTC())
+	if err != nil {
+		return err
+	}
+	_, err = p.store.FinalizePublication(ctx, params)
+	return err
 }
 
 func scheduledFinalizationParams(claim PublishingClaim, body []byte, now time.Time) (FinalizePublicationParams, error) {

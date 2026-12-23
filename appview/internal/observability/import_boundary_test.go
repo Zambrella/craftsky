@@ -26,6 +26,7 @@ func TestSentryImportBoundary(t *testing.T) {
 		filepath.Join(root, "internal", "video", "diagnostic_boundary_test.go"),
 		filepath.Join(root, "internal", "scheduledposts", "pds_diagnostic_boundary_test.go"),
 		filepath.Join(root, "internal", "auth", "diagnostic_boundary_test.go"),
+		filepath.Join(root, "internal", "ingestion", "write_attempt_test.go"),
 		filepath.Join(root, "cmd", "appview", "server_test.go"),
 		filepath.Join(root, "internal", "app", "pds_migration_observability_integration_test.go"),
 	}

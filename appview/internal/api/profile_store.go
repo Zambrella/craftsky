@@ -321,7 +321,14 @@ func (s *ProfileStore) Read(ctx context.Context, profileDID string, viewerDID st
 		WHERE cp.did = $1
 		` + profileVisibleModerationPredicate + `
 	`
-	row := s.pool.QueryRow(ctx, q, profileDID, viewerDID)
+	// The strong references and their targets must be read at the same
+	// snapshot even if a compound save commits between the two queries.
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	row := tx.QueryRow(ctx, q, profileDID, viewerDID)
 	out := &ProfileRow{}
 	var followerCount int
 	var followingCount int
@@ -329,7 +336,7 @@ func (s *ProfileStore) Read(ctx context.Context, profileDID string, viewerDID st
 	var postCount int
 	var postsLast7Days int
 	var projectCount int
-	err := row.Scan(
+	err = row.Scan(
 		&out.DID, &out.Crafts, &out.CreatedAt,
 		&followerCount, &followingCount,
 		&mutualFollowerCount,
@@ -361,7 +368,7 @@ func (s *ProfileStore) Read(ctx context.Context, profileDID string, viewerDID st
 	out.ProjectCount = &projectCount
 	out.IsCraftskyProfile = true
 	if !out.Blocking && !out.BlockedBy {
-		out.Links, out.EditableLinks, err = s.readProfileLinks(ctx, syntax.DID(profileDID), viewerDID)
+		out.Links, out.EditableLinks, err = readProfileLinks(ctx, tx, syntax.DID(profileDID), viewerDID)
 		if err != nil {
 			return nil, err
 		}

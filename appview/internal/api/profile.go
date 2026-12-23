@@ -531,7 +531,7 @@ func PutMeProfileHandler(
 							}
 						} else {
 							if concrete, ok := store.(*ProfileStore); ok {
-								saved.Links, saved.EditableLinks, err = concrete.readBlueskyLinks(r.Context(), did, did.String())
+								saved.Links, saved.EditableLinks, err = readBlueskyLinks(r.Context(), concrete.pool, did, did.String())
 								if err != nil {
 									return pdscommands.TerminalResult{}, err
 								}

@@ -37,8 +37,8 @@ func (store *Store) ListProjectionBacklog(ctx context.Context, limit int) ([]Pro
 		       job.dependency_kind,job.dependency_key,job.attempts,
 		       job.next_attempt_at,job.last_reason_code,job.updated_at,
 		       job.lease_expires_at
-		FROM tap_projection_jobs job
-		JOIN tap_source_records source ON source.uri=job.source_uri
+		FROM index_projection_jobs job
+		JOIN index_source_records source ON source.uri=job.source_uri
 		WHERE job.state IN ('pending','blocked','processing')
 		ORDER BY job.next_attempt_at,job.id
 		LIMIT $1
@@ -91,7 +91,7 @@ func (store *Store) ListRepositoryBacklog(ctx context.Context, limit int) ([]Rep
 		SELECT id,did,job_kind,state,attempts,next_attempt_at,
 		       lease_owner,lease_token,lease_expires_at,last_reason_code,
 		       authoritative_revision,last_successful_at
-		FROM tap_repository_jobs
+		FROM index_repository_jobs
 		WHERE state IN ('pending','processing')
 		ORDER BY next_attempt_at,id
 		LIMIT $1

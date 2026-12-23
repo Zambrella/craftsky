@@ -113,16 +113,16 @@ func buildSeparateProfile(current []pdscommands.AuthoritativeRecord, req Profile
 	return []json.RawMessage{current[0].Record, raw}, nil
 }
 
-func (s *ProfileStore) readProfileLinks(ctx context.Context, owner syntax.DID, viewer string) ([]profilelinks.View, []profilelinks.View, error) {
+func readProfileLinks(ctx context.Context, db profileReader, owner syntax.DID, viewer string) ([]profilelinks.View, []profilelinks.View, error) {
 	var raw json.RawMessage
 	var cid syntax.CID
 	var clear bool
-	err := s.pool.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
  SELECT c.identity_record,c.record_cid,coalesce(i.visibility_state='clear' AND i.source_cid=c.record_cid,false)
  FROM craftsky_profiles c LEFT JOIN image_subject_states i ON i.subject_uri='at://'||c.did||'/social.craftsky.actor.profile/self'
  WHERE c.did=$1 AND c.identity_record->'syncBluesky'='false'::jsonb AND NOT appview_owner_is_terminal(c.did)`, owner).Scan(&raw, &cid, &clear)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return s.readBlueskyLinks(ctx, owner, viewer)
+		return readBlueskyLinks(ctx, db, owner, viewer)
 	}
 	if err != nil {
 		return nil, nil, err
@@ -175,7 +175,7 @@ func (s *ProfileStore) blueskyPreview(ctx context.Context, owner syntax.DID, han
 	if err != nil {
 		return nil, err
 	}
-	row.Links, _, err = s.readBlueskyLinks(ctx, owner, "")
+	row.Links, _, err = readBlueskyLinks(ctx, s.pool, owner, "")
 	if err != nil {
 		return nil, err
 	}

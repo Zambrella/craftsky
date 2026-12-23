@@ -75,8 +75,9 @@ they are memory-only, destination-bound and never a general PDS session handoff.
   their own visibility, moderation and relationship policies.
 - Clients ask AppView to create or change records. AppView authorizes the action
   and writes to the owner's PDS; it does not treat a database insert as public
-  publication. Relevant mutation paths also reconcile local projections for
-  read-after-write behavior.
+  publication. AppView sends accepted writes through the
+  [shared indexing pipeline](tap-ingestion-durability-flow.md) so reads can
+  reflect the change before Tap delivers it.
 - PDS changes reach the relay and Tap. AppView persists accepted ingestion work
   before acknowledgement and applies idempotent projections. Events also include
   changes made outside CraftSky; local write results do not replace ingestion.

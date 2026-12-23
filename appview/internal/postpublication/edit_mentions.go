@@ -25,7 +25,7 @@ func AddedMentions(ctx context.Context, tx Reader, uri syntax.ATURI, record json
 		return nil, nil
 	}
 	var previousRaw json.RawMessage
-	err := tx.QueryRow(ctx, `SELECT record FROM tap_source_records
+	err := tx.QueryRow(ctx, `SELECT record FROM index_source_records
 		WHERE uri=$1 AND action<>'delete' AND ordering_status='authoritative'
 		  AND structural_validation_status='valid' AND semantic_validation_status='valid'`, uri).Scan(&previousRaw)
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -61,13 +61,75 @@ Stop the local stack with `just down`; its data volumes are preserved. Local set
 
 ## How it works
 
-```text
-Flutter client ── reads / write requests ──> AppView (Go + PostgreSQL)
-                                              │          ▲
-                                      record writes      │ indexed records
-                                              ▼          │
-                                         User's PDS → Relay → Tap
+AppView sends public record writes to the maker's PDS. As soon as the PDS confirms a write, AppView indexes it so other readers can see the change without waiting for Tap. Tap supplies live receipts, changes made elsewhere and historical records.
+
+```mermaid
+flowchart TD
+  Client[Flutter / Web] <-->|Reads and writes| AV[AppView]
+  AV -->|Write| PDS[User's PDS]
+  PDS -->|Write accepted — index immediately| Index[Shared indexing pipeline]
+  PDS -->|Repo events| Relay[Relay]
+  Relay -->|Live stream| Tap[Tap]
+  Tap -->|Receipts, external changes and backfill| Index
+  Index -->|Persist| DB[(PostgreSQL)]
+  DB -->|Read data| AV
+  DB -.->|Receipt missing at 1 hour| Verify[Verification worker]
+  Verify -.->|PDS check| PDS
+  Verify -.->|Repair if needed| Index
 ```
+
+The dashed paths show background verification. Expand either diagram below for a closer look at how AppView handles delayed or missing events.
+
+<details>
+<summary><strong>Shared indexing pipeline</strong></summary>
+
+AppView compares revisions for each record URI. A late live event can confirm an earlier write even when a newer edit is already visible.
+
+```mermaid
+flowchart TD
+  Write[Confirmed PDS write] --> Check
+  Tap[Tap event or backfill] --> Check
+  Repair[Verified PDS snapshot] --> Check
+  Check[Validate record and owner] --> Version{Revision for this URI?}
+  Check -.->|Matching live event| Receipt[Record receipt]
+  Version -->|Older or duplicate| Keep[Keep current version]
+  Version -->|Conflicting| Resolve[Queue repository repair]
+  Version -->|Newer or first seen| Save[(Store record or deletion marker<br/>and queue indexing work)]
+  Save --> Gate{Safe and ready to show?}
+  Gate -->|Yes| Apply[Update shared reads and counts]
+  Gate -->|Waiting| Hold[Retry when ready]
+  Gate -->|Denied| Hide[Keep restricted data hidden]
+  Apply -->|Eligible live activity| Notify[Queue notifications once]
+```
+
+AppView acknowledges Tap after storing the event outcome. Historical backfill can update reads without sending fresh alerts. See [Tap ingestion and recovery](docs/tap-ingestion-durability-flow.md).
+
+</details>
+
+<details>
+<summary><strong>Verification worker</strong></summary>
+
+AppView schedules a check for one hour after acceptance. A later live revision from the same repository can trigger an earlier check.
+
+```mermaid
+flowchart TD
+  Due[Verification due] --> Pending{Still awaiting proof?}
+  Pending -->|No| Done[No check needed]
+  Pending -->|Yes| Claim[Reserve one check for this repository]
+  Claim --> Read[Read the record from the current PDS]
+  Read --> Stable{Reliable read at a stable revision?}
+  Stable -->|No| Retry[Retry after backoff]
+  Stable -->|Yes| Match{Matches the accepted write?}
+  Match -->|Yes| Close[(Record verified content or absence)]
+  Match -->|No| Repair[Queue one repository repair]
+  Repair --> Snapshot[Verify the repository snapshot]
+  Snapshot -->|Verified| Index[Shared indexing pipeline]
+  Snapshot -->|Inconclusive| Retry
+```
+
+The worker checks the repository head before and after the read. A timeout or generic 404 cannot prove deletion. Verification records what the PDS showed at that revision. Only a matching live event counts as a receipt.
+
+</details>
 
 AppView mediates record writes and keeps OAuth credentials server-side. Reads come from its PostgreSQL index. Public records live on the PDS; private data such as drafts and mutes stays in AppView. Narrow, temporary credentials permit direct image and video uploads under [ADR 017](docs/adr/017-direct-image-upload-service-token-handoff.md) and [ADR 012](docs/adr/012-ephemeral-video-service-token-handoff.md).
 
