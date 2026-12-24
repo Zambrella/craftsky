@@ -22,6 +22,7 @@
 	import Avatar from '#lib/Avatar.svelte';
 	import CompactIdentity from '../social/CompactIdentity.svelte';
 	import InstagramExportPicker from './InstagramExportPicker.svelte';
+	import InstagramShare from './InstagramShare.svelte';
 	import InstagramPosts from './InstagramPosts.svelte';
 	import { clearInstagramPostSession } from './instagram-post-session';
 	import type { Session } from './model';
@@ -72,7 +73,7 @@
 	type Data = {
 		account: { integrationAvailable: boolean; account: Account | null };
 		verification: { verification: Verification | null };
-		imports: Page<InstagramImport>;
+		imports: Page<InstagramImport> | null;
 		suggestions: Page<InstagramSuggestion>;
 	};
 	let available = $state(true),
@@ -80,6 +81,14 @@
 		verification = $state<Verification | null>(null),
 		imports = $state<InstagramImport[]>([]),
 		suggestions = $state<InstagramSuggestion[]>([]);
+	let historyUnavailable = $state(false);
+	let hasImport = $state(false);
+	let paused = $derived(
+		imports.length > 0 &&
+			imports.every((item) =>
+				['inactive', 'membershipInactive'].includes(item.state)
+			)
+	);
 	let pendingSuggestion = $state<{
 		id: string;
 		action: SuggestionAction;
@@ -118,6 +127,20 @@
 				? loadSuggestionPage()
 				: { items: [] }
 		]);
+		// Existing suggestions already establish that an import took place.
+		if (a.account && view === 'suggestions' && !s.items.length) {
+			try {
+				return {
+					account: a,
+					verification: v,
+					imports: await api.instagram.imports(),
+					suggestions: s
+				};
+			} catch (error) {
+				void reportFailure(error, 'settings.Instagram.load');
+				return { account: a, verification: v, imports: null, suggestions: s };
+			}
+		}
 		return { account: a, verification: v, imports: i, suggestions: s };
 	}
 	async function loadSuggestionPage(): Promise<Page<InstagramSuggestion>> {
@@ -138,8 +161,10 @@
 		if (!account && view) void goto(instagramPath, { replaceState: true });
 		discoverable = account?.discoverable ?? discoverable;
 		applyVerification(data.verification.verification);
-		imports = data.imports.items;
-		importCursor = data.imports.cursor || null;
+		historyUnavailable = data.imports === null;
+		imports = data.imports?.items ?? [];
+		hasImport = imports.length > 0 || data.suggestions.items.length > 0;
+		importCursor = data.imports?.cursor || null;
 		suggestions = data.suggestions.items;
 		suggestionCursor = data.suggestions.cursor || null;
 	}
@@ -625,6 +650,7 @@
 				</a>
 			{/each}
 		</nav>
+		<InstagramShare {api} owner={session.did} />
 	{:else if !viewTitle && view}
 		<p>Choose a page in <a href={instagramPath}>Instagram settings</a>.</p>
 	{:else if view === 'posts' && account}
@@ -774,11 +800,25 @@
 					</div>
 				</div>
 			{:else}
-				{@render instagramEmpty(
-					'instagramMatch',
-					'No possible CraftSky accounts yet.',
-					'Import the accounts you follow on Instagram to look for matches.'
-				)}
+				{#if historyUnavailable}
+					<p>Your Instagram imports didn't load.</p>
+					<button onclick={load}>Try again</button>
+				{:else if paused}
+					{@render instagramEmpty(
+						'instagramMatch',
+						'No possible CraftSky accounts yet.',
+						'Reactivate a paused import to resume matching.'
+					)}
+					<a href={instagramPath + '/following'}>View imports</a>
+				{:else}
+					{@render instagramEmpty(
+						'instagramMatch',
+						'No possible CraftSky accounts yet.',
+						hasImport
+							? 'Check back later for new matches.'
+							: 'Import the accounts you follow on Instagram to look for matches.'
+					)}
+				{/if}
 			{/each}{#if suggestionCursor}<LoadMore
 					loading={loadingSuggestions}
 					disabled={work.busy || !!work.retry}
@@ -786,6 +826,9 @@
 					onclick={moreSuggestions}
 				/>{/if}
 		</section>
+		{#if !suggestionCursor && (suggestions.length || hasImport || historyUnavailable)}
+			<InstagramShare {api} owner={session.did} />
+		{/if}
 	{/if}
 	{#if account && view === 'account'}<button
 			class="danger revoke-verification"
@@ -829,6 +872,9 @@
 	.linked-account p :global(svg) {
 		flex: none;
 		color: var(--primary);
+	}
+	.instagram-tools {
+		margin-bottom: 16px;
 	}
 	.instagram-tools .settings-tile + .settings-tile {
 		border-top: 1px solid var(--hairline);

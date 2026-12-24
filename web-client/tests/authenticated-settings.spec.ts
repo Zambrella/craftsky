@@ -516,6 +516,60 @@ test('moderation history shows the affected content reference and its reviewed p
 		page.getByRole('link', { name: 'Appeal by email', exact: true })
 	).toHaveAttribute('href', /^mailto:moderation@craftsky.social\?/);
 });
+test('Instagram suggestions recover import history and link to paused imports', async ({
+	page
+}) => {
+	await page.route('**/migrations/instagram/account', (route) =>
+		route.fulfill({
+			json: {
+				integrationAvailable: true,
+				account: { state: 'active', username: 'alice', discoverable: true }
+			}
+		})
+	);
+	let unavailable = true;
+	let state = 'active';
+	await page.route('**/migrations/instagram/imports', (route) =>
+		unavailable
+			? route.fulfill({ status: 503, json: { error: 'unavailable' } })
+			: route.fulfill({
+					json: {
+						items: [
+							{
+								importId: 'saved',
+								state,
+								sourceType: 'instagramJson',
+								followingCount: 2,
+								createdAt: '2026-11-02T12:00:00Z'
+							}
+						]
+					}
+				})
+	);
+	await page.goto('/settings/instagram/suggestions');
+	const share = page.getByRole('button', { name: 'Share profile card' });
+	await expect(
+		page.getByText("Your Instagram imports didn't load.")
+	).toBeVisible();
+	await expect(page.getByText(/Import the accounts you follow/)).toHaveCount(0);
+	await expect(share).toBeVisible();
+	unavailable = false;
+	await page.getByRole('button', { name: 'Try again' }).click();
+	const waiting = page.getByText('Check back later for new matches.');
+	await expect(waiting).toBeVisible();
+	state = 'membershipInactive';
+	await page.reload();
+	await expect(
+		page.getByText('Reactivate a paused import to resume matching.')
+	).toBeVisible();
+	await expect(waiting).toHaveCount(0);
+	await expect(share).toBeVisible();
+	await page.getByRole('link', { name: 'View imports' }).click();
+	await expect(
+		page.getByRole('button', { name: 'Reactivate import' })
+	).toBeVisible();
+});
+
 test('Instagram verification, automatic export import and following a match complete through real controls', async ({
 	page
 }) => {
@@ -627,11 +681,18 @@ test('Instagram verification, automatic export import and following a match comp
 	await expect(page).toHaveURL(/\/settings\/instagram$/);
 	const suggestions = page.getByRole('link', { name: /Suggested accounts/ });
 	await expect(suggestions).toContainText('2');
+	const share = page.getByRole('button', { name: 'Share profile card' });
+	await share.click();
+	await expect(
+		page.getByRole('dialog', { name: 'Your share card' })
+	).toBeVisible();
+	await page.getByRole('button', { name: 'Close share card' }).click();
 	await suggestions.click();
 	await expect(page).toHaveURL(/\/settings\/instagram\/suggestions$/);
 	await expect(
 		page.getByRole('heading', { name: 'Suggested accounts', exact: true })
 	).toBeVisible();
+	await expect(share).toBeVisible();
 	const matches = page.getByRole('region', { name: 'Suggested accounts' });
 	const bob = matches.getByRole('link', { name: 'Bob Maker @bob.test' });
 	const carol = matches.getByRole('link', { name: 'Carol Maker @carol.test' });
@@ -681,11 +742,10 @@ test('Instagram verification, automatic export import and following a match comp
 		matches.getByText('No possible CraftSky accounts yet.', { exact: true })
 	).toBeVisible();
 	await expect(
-		matches.getByText(
-			'Import the accounts you follow on Instagram to look for matches.',
-			{ exact: true }
-		)
+		matches.getByText('Check back later for new matches.', { exact: true })
 	).toBeVisible();
+	await page.reload();
+	await expect(share).toBeVisible();
 	await expect(matches.locator('svg path')).toHaveAttribute(
 		'd',
 		nativeIconPaths.userFocus.regular

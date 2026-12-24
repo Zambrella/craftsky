@@ -6041,6 +6041,42 @@ abstract class AppLocalizations {
   /// **'Importing creates private suggestions only. You choose whether to follow each account.'**
   String get instagramImportSuggestionDisclosure;
 
+  /// No description provided for @instagramShareTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Help your Instagram followers find you'**
+  String get instagramShareTitle;
+
+  /// No description provided for @instagramShareDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Share your profile card on Instagram so your followers can find you on CraftSky.'**
+  String get instagramShareDescription;
+
+  /// No description provided for @instagramShareAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Share profile card'**
+  String get instagramShareAction;
+
+  /// No description provided for @instagramSuggestionsPausedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reactivate a paused import to resume matching.'**
+  String get instagramSuggestionsPausedHint;
+
+  /// No description provided for @instagramViewImports.
+  ///
+  /// In en, this message translates to:
+  /// **'View imports'**
+  String get instagramViewImports;
+
+  /// No description provided for @instagramSuggestionsImportedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Check back later for new matches.'**
+  String get instagramSuggestionsImportedHint;
+
   /// No description provided for @instagramSuggestionsTitle.
   ///
   /// In en, this message translates to:

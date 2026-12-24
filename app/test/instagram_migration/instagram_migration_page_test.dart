@@ -27,6 +27,8 @@ import 'package:craftsky_app/instagram_migration/widgets/instagram_post_import_r
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
+import 'package:craftsky_app/profile/models/profile.dart';
+import 'package:craftsky_app/profile/providers/profile_repository_provider.dart';
 import 'package:craftsky_app/projects/providers/preferred_project_crafts_provider.dart';
 import 'package:craftsky_app/router/route_locations.dart';
 import 'package:craftsky_app/router/router.dart';
@@ -46,6 +48,7 @@ import 'package:image/image.dart' as image;
 import 'package:material_ui/material_ui.dart';
 
 import '../fakes/recording_messenger.dart';
+import '../profile/fakes/fake_profile_repository.dart';
 import '../test_support/deterministic_pump.dart';
 
 void main() {
@@ -1466,6 +1469,114 @@ void main() {
     },
   );
 
+  for (final paused in [false, true]) {
+    testWidgets('Empty suggestions recover saved imports (paused: $paused)', (
+      tester,
+    ) async {
+      final router = _instagramRouter();
+      addTearDown(router.dispose);
+      final pending = Completer<InstagramImportPage>();
+      final saved = InstagramImportPage(
+        items: [
+          InstagramImportSummary(
+            importId: 'saved',
+            state: paused
+                ? InstagramImportState.membershipInactive
+                : InstagramImportState.active,
+            sourceType: InstagramImportSourceType.instagramJson,
+            followingCount: 2,
+            createdAt: DateTime.utc(2026, 7, 22),
+          ),
+        ],
+        cursor: null,
+      );
+      await _pumpMigrationRouter(
+        tester,
+        router,
+        _Repository(
+          status: _verifiedImportRepository([]).status,
+          imports: saved,
+          onListImports: () =>
+              pending.isCompleted ? Future.syncValue(saved) : pending.future,
+        ),
+      );
+      await tester.tap(find.byKey(const Key('instagram-suggestions-open')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final firstUse = find.text(
+        'Import the accounts you follow on Instagram to look for matches.',
+      );
+      expect(firstUse, findsNothing);
+      pending.completeError(StateError('history unavailable'));
+      await tester.pumpAndSettle();
+      expect(firstUse, findsNothing);
+      expect(find.text("Your Instagram imports didn't load."), findsOneWidget);
+      expect(find.text('Share profile card'), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Share profile card'), findsOneWidget);
+      expect(
+        find.text('Check back later for new matches.'),
+        paused ? findsNothing : findsOneWidget,
+      );
+      if (paused) {
+        expect(
+          find.text('Reactivate a paused import to resume matching.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('View imports'));
+        await tester.pumpAndSettle();
+        expect(find.text('Reactivate import'), findsOneWidget);
+      }
+    });
+  }
+
+  for (final imported in [false, true]) {
+    testWidgets(
+      'Empty suggestions show share only after import (imported: $imported)',
+      (tester) async {
+        final router = _instagramRouter();
+        addTearDown(router.dispose);
+        await _pumpMigrationRouter(
+          tester,
+          router,
+          _Repository(
+            status: _verifiedImportRepository([]).status,
+            imports: InstagramImportPage(
+              items: [
+                if (imported)
+                  InstagramImportSummary(
+                    importId: 'import-a',
+                    state: InstagramImportState.active,
+                    sourceType: InstagramImportSourceType.instagramJson,
+                    followingCount: 1,
+                    createdAt: DateTime.utc(2026, 7, 22),
+                  ),
+              ],
+              cursor: null,
+            ),
+          ),
+        );
+        await tester.tap(find.byKey(const Key('instagram-suggestions-open')));
+        await tester.pumpAndSettle();
+        final share = find.text('Share profile card');
+        expect(share, imported ? findsOneWidget : findsNothing);
+        if (imported) {
+          expect(
+            find.text('Check back later for new matches.'),
+            findsOneWidget,
+          );
+          await tester.ensureVisible(share);
+          await tester.pumpAndSettle();
+          await tester.tap(share);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(find.text('Your share card'), findsOneWidget);
+        }
+      },
+    );
+  }
+
   testWidgets(
     'IT-016 verified landing links to separate tasks and keeps native controls',
     (tester) async {
@@ -1539,6 +1650,7 @@ void main() {
       expect(following, findsOneWidget);
       expect(posts, findsOneWidget);
       expect(suggestions, findsOneWidget);
+      expect(find.text('Share profile card'), findsOneWidget);
       expect(
         tester.getTopLeft(following).dy,
         lessThan(tester.getTopLeft(posts).dy),
@@ -1618,6 +1730,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, 'Suggested accounts'), findsOneWidget);
       expect(find.text('Suggested Maker'), findsOneWidget);
+      expect(find.text('Share profile card'), findsNothing);
       expect(find.text('Your imports'), findsNothing);
       expect(find.byType(Switch), findsNothing);
     },
@@ -1730,6 +1843,15 @@ Future<void> _pumpMigrationRouter(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        profileRepositoryProvider.overrideWithValue(
+          FakeProfileRepository(
+            onFetchMe: () async => Profile(
+              did: 'did:plc:alice',
+              handle: 'alice.test',
+              crafts: const [],
+            ),
+          ),
+        ),
         secureSessionRegistryStorageProvider.overrideWithValue(
           _RegistryStorage(initial),
         ),
@@ -1853,6 +1975,7 @@ final class _RegistryStorage implements SessionRegistryStorage {
 final class _Repository implements InstagramMigrationRepository {
   const new({
     required this.imports,
+    this.onListImports,
     this.suggestions,
     this.status = const InstagramAccountStatus(
       integrationAvailable: false,
@@ -1868,6 +1991,7 @@ final class _Repository implements InstagramMigrationRepository {
   });
 
   final InstagramImportPage imports;
+  final Future<InstagramImportPage> Function()? onListImports;
   final InstagramSuggestionPage? suggestions;
   final InstagramAccountStatus status;
   final Future<InstagramImportCreateResult> Function(
@@ -1919,7 +2043,7 @@ final class _Repository implements InstagramMigrationRepository {
 
   @override
   Future<InstagramImportPage> listImports({int? limit, String? cursor}) async =>
-      imports;
+      onListImports == null ? imports : await onListImports!();
 
   @override
   Future<InstagramSuggestionPage> listSuggestions({
