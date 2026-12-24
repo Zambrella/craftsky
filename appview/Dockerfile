@@ -62,5 +62,5 @@ COPY migrations /app/migrations
 COPY pre-deploy.sh /app/pre-deploy.sh
 COPY backfill-launch-plus.sh /app/backfill-launch-plus.sh
 EXPOSE 8080
-ENTRYPOINT ["/app/appview"]
+ENTRYPOINT ["/bin/sh", "-ec", "if [ \"$1\" = prod ]; then /bin/sh /app/pre-deploy.sh startup; fi; exec /app/appview \"$@\"", "appview"]
 CMD ["prod"]

@@ -165,7 +165,15 @@ The AppView service uses Render Postgres's direct internal URL. Do not replace
 it with `connectionPoolString` or enable transaction-mode PgBouncer because
 owner lifecycle fences use session advisory locks.
 
-The pre-deploy command runs `/app/pre-deploy.sh` with `/bin/sh` to run ping,
+For the write-through indexing cutover from schema 154, pre-deploy checks
+dependencies and clean migration status, then defers migration to production
+container startup. The singleton disk must remain attached. Only after Render
+stops the old workers may startup run migrations 155–157 and verify clean
+status before executing AppView. Keep maintenance active on failure and recover
+forward. Never restart the old binary against the upgraded schema. From schema
+157 onward, normal pre-deploy migrations resume.
+
+Normally the pre-deploy command runs `/app/pre-deploy.sh` with `/bin/sh` to run ping,
 migrations, and migration status in sequence. The script compares the database
 version with the highest migration shipped in the image and fails pre-deploy if
 it is missing or dirty. Docker pre-deploy commands do not interpret `&&` unless
