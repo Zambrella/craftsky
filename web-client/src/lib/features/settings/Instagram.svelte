@@ -22,6 +22,7 @@
 	import Avatar from '#lib/Avatar.svelte';
 	import CompactIdentity from '../social/CompactIdentity.svelte';
 	import InstagramExportPicker from './InstagramExportPicker.svelte';
+	import InstagramShare from './InstagramShare.svelte';
 	import InstagramPosts from './InstagramPosts.svelte';
 	import { clearInstagramPostSession } from './instagram-post-session';
 	import type { Session } from './model';
@@ -80,6 +81,7 @@
 		verification = $state<Verification | null>(null),
 		imports = $state<InstagramImport[]>([]),
 		suggestions = $state<InstagramSuggestion[]>([]);
+	let hasImport = $state(false);
 	let pendingSuggestion = $state<{
 		id: string;
 		action: SuggestionAction;
@@ -118,6 +120,19 @@
 				? loadSuggestionPage()
 				: { items: [] }
 		]);
+		// Existing suggestions already establish that an import took place.
+		if (a.account && view === 'suggestions' && !s.items.length) {
+			try {
+				return {
+					account: a,
+					verification: v,
+					imports: await api.instagram.imports(),
+					suggestions: s
+				};
+			} catch (error) {
+				void reportFailure(error, 'settings.Instagram.load');
+			}
+		}
 		return { account: a, verification: v, imports: i, suggestions: s };
 	}
 	async function loadSuggestionPage(): Promise<Page<InstagramSuggestion>> {
@@ -139,6 +154,7 @@
 		discoverable = account?.discoverable ?? discoverable;
 		applyVerification(data.verification.verification);
 		imports = data.imports.items;
+		hasImport = imports.length > 0 || data.suggestions.items.length > 0;
 		importCursor = data.imports.cursor || null;
 		suggestions = data.suggestions.items;
 		suggestionCursor = data.suggestions.cursor || null;
@@ -625,6 +641,7 @@
 				</a>
 			{/each}
 		</nav>
+		<InstagramShare {api} owner={session.did} />
 	{:else if !viewTitle && view}
 		<p>Choose a page in <a href={instagramPath}>Instagram settings</a>.</p>
 	{:else if view === 'posts' && account}
@@ -777,7 +794,9 @@
 				{@render instagramEmpty(
 					'instagramMatch',
 					'No possible CraftSky accounts yet.',
-					'Import the accounts you follow on Instagram to look for matches.'
+					hasImport
+						? 'Check back later for new matches.'
+						: 'Import the accounts you follow on Instagram to look for matches.'
 				)}
 			{/each}{#if suggestionCursor}<LoadMore
 					loading={loadingSuggestions}
@@ -786,6 +805,9 @@
 					onclick={moreSuggestions}
 				/>{/if}
 		</section>
+		{#if !suggestionCursor && (suggestions.length || hasImport)}
+			<InstagramShare {api} owner={session.did} />
+		{/if}
 	{/if}
 	{#if account && view === 'account'}<button
 			class="danger revoke-verification"
@@ -829,6 +851,9 @@
 	.linked-account p :global(svg) {
 		flex: none;
 		color: var(--primary);
+	}
+	.instagram-tools {
+		margin-bottom: 16px;
 	}
 	.instagram-tools .settings-tile + .settings-tile {
 		border-top: 1px solid var(--hairline);

@@ -3472,6 +3472,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Importing creates private suggestions only. You choose whether to follow each account.';
 
   @override
+  String get instagramShareTitle => 'Help your Instagram followers find you';
+
+  @override
+  String get instagramShareDescription =>
+      'Share your profile card on Instagram so your followers can find you on CraftSky.';
+
+  @override
+  String get instagramShareAction => 'Share profile card';
+
+  @override
+  String get instagramSuggestionsImportedHint =>
+      'Check back later for new matches.';
+
+  @override
   String get instagramSuggestionsTitle => 'Suggested accounts';
 
   @override

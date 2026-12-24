@@ -15,6 +15,8 @@ import 'package:craftsky_app/instagram_migration/services/instagram_export_file_
 import 'package:craftsky_app/instagram_migration/services/instagram_import_parser.dart';
 import 'package:craftsky_app/instagram_migration/widgets/instagram_export_help_button.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
+import 'package:craftsky_app/profile/providers/profile_repository_provider.dart';
+import 'package:craftsky_app/profile/sharing/profile_share_card_dialog.dart';
 import 'package:craftsky_app/profile/widgets/compact_profile_identity.dart';
 import 'package:craftsky_app/profile/widgets/profile_avatar.dart';
 import 'package:craftsky_app/router/router.dart';
@@ -49,6 +51,7 @@ enum _InstagramAction {
   follow,
   dismiss,
   more,
+  share,
 }
 
 enum InstagramMigrationView { landing, following, suggestions, account }
@@ -196,6 +199,8 @@ class _InstagramMigrationBody extends ConsumerWidget {
         ...switch (view) {
           InstagramMigrationView.landing => [
             _LinkedInstagramLanding(lease: lease, account: account),
+            SizedBox(height: spacing.sp4),
+            _InstagramShareCard(lease: lease),
           ],
           InstagramMigrationView.following => [
             if (account.allowsImport) ...[
@@ -339,6 +344,63 @@ class _LinkedInstagramLanding extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _InstagramShareCard extends ConsumerWidget {
+  const new({required this.lease});
+
+  final ActiveAccountLease lease;
+
+  Future<void> _open(BuildContext context, WidgetRef ref) async {
+    try {
+      final profile = await ref.read(profileRepositoryProvider).fetchMe();
+      if (!context.mounted ||
+          !_current(ref, lease) ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
+      if (profile.did == lease.session.account.did) {
+        await showProfileShareCard(context, profile);
+      }
+    } on Object {
+      if (context.mounted && _current(ref, lease)) {
+        context.showError(AppLocalizations.of(context).profileShareCardFailed);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final spacing = theme.extension<SpacingTheme>()!;
+    final l10n = AppLocalizations.of(context);
+    return CraftskyCard(
+      padding: EdgeInsets.all(spacing.sp4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.instagramShareTitle, style: theme.textTheme.titleMedium),
+          SizedBox(height: spacing.sp2),
+          Text(l10n.instagramShareDescription),
+          SizedBox(height: spacing.sp3),
+          AsyncActionBuilder(
+            builder: (context, action) => FilledButton(
+              onPressed: action.isBusy
+                  ? null
+                  : () => action.run(
+                      _InstagramAction.share,
+                      () => _open(context, ref),
+                    ),
+              child: ActionProgress(
+                isLoading: action.isBusy,
+                child: Text(l10n.instagramShareAction),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1128,7 +1190,13 @@ class _SuggestionsCard extends ConsumerWidget {
     final spacing = theme.extension<SpacingTheme>()!;
     final l10n = AppLocalizations.of(context);
     final suggestions = ref.watch(instagramSuggestionsProvider(lease));
-    return CraftskyCard(
+    final page = suggestions.asData?.value;
+    final hasImport =
+        page != null &&
+        page.items.isEmpty &&
+        ref.watch(instagramImportsProvider(lease)).value?.items.isNotEmpty ==
+            true;
+    final card = CraftskyCard(
       key: const Key('instagram-suggestions-card'),
       padding: EdgeInsets.all(spacing.sp4),
       clipBehavior: Clip.none,
@@ -1156,7 +1224,9 @@ class _SuggestionsCard extends ConsumerWidget {
                   CraftskyEmptyState(
                     icon: CraftskyIcons.findPeople,
                     title: l10n.instagramSuggestionsEmpty,
-                    subtitle: l10n.instagramSuggestionsEmptyHint,
+                    subtitle: hasImport
+                        ? l10n.instagramSuggestionsImportedHint
+                        : l10n.instagramSuggestionsEmptyHint,
                   )
                 else
                   for (final suggestion in value.items)
@@ -1197,6 +1267,19 @@ class _SuggestionsCard extends ConsumerWidget {
           ),
         ],
       ),
+    );
+    if (page == null ||
+        page.cursor != null ||
+        (page.items.isEmpty && !hasImport)) {
+      return card;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        SizedBox(height: spacing.sp4),
+        _InstagramShareCard(lease: lease),
+      ],
     );
   }
 }
