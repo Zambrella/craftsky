@@ -1,5 +1,11 @@
 # AppView Changelog
 
+## 1.12.0 - 2026-12-24
+
+- Index confirmed PDS writes immediately and reconcile Tap observations and pending writes.
+- Support native OAuth completion and cancellation retries.
+- Run the indexing migration after the prior singleton stops.
+
 ## 1.11.1 - 2026-12-21
 
 - fix(web): stage verified Worker builds for Wrangler preview uploads
