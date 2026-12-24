@@ -3514,6 +3514,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get instagramShareAction => 'Share profile card';
 
   @override
+  String get instagramSuggestionsPausedHint =>
+      'Reactivate a paused import to resume matching.';
+
+  @override
+  String get instagramViewImports => 'View imports';
+
+  @override
   String get instagramSuggestionsImportedHint =>
       'Check back later for new matches.';
 

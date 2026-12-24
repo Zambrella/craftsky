@@ -1191,11 +1191,9 @@ class _SuggestionsCard extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final suggestions = ref.watch(instagramSuggestionsProvider(lease));
     final page = suggestions.asData?.value;
-    final hasImport =
-        page != null &&
-        page.items.isEmpty &&
-        ref.watch(instagramImportsProvider(lease)).value?.items.isNotEmpty ==
-            true;
+    final history = page != null && page.items.isEmpty
+        ? ref.watch(instagramImportsProvider(lease))
+        : null;
     final card = CraftskyCard(
       key: const Key('instagram-suggestions-card'),
       padding: EdgeInsets.all(spacing.sp4),
@@ -1220,13 +1218,40 @@ class _SuggestionsCard extends ConsumerWidget {
             ),
             data: (value) => Column(
               children: [
-                if (value.items.isEmpty)
-                  CraftskyEmptyState(
-                    icon: CraftskyIcons.findPeople,
-                    title: l10n.instagramSuggestionsEmpty,
-                    subtitle: hasImport
-                        ? l10n.instagramSuggestionsImportedHint
-                        : l10n.instagramSuggestionsEmptyHint,
+                if (history != null)
+                  history.when(
+                    loading: () => const StitchProgressIndicator(),
+                    error: (_, _) => _InlineRetry(
+                      message: l10n.instagramImportsLoadError,
+                      onRetry: () => ref
+                          .read(instagramImportsProvider(lease).notifier)
+                          .refresh(),
+                    ),
+                    data: (imports) {
+                      final paused =
+                          imports.items.isNotEmpty &&
+                          imports.items.every(
+                            (item) =>
+                                item.state ==
+                                InstagramImportState.membershipInactive,
+                          );
+                      return CraftskyEmptyState(
+                        icon: CraftskyIcons.findPeople,
+                        title: l10n.instagramSuggestionsEmpty,
+                        subtitle: imports.items.isEmpty
+                            ? l10n.instagramSuggestionsEmptyHint
+                            : paused
+                            ? l10n.instagramSuggestionsPausedHint
+                            : l10n.instagramSuggestionsImportedHint,
+                        actionLabel: paused ? l10n.instagramViewImports : null,
+                        onAction: paused
+                            ? () => unawaited(
+                                const InstagramFollowingImportRoute()
+                                    .push<void>(context),
+                              )
+                            : null,
+                      );
+                    },
                   )
                 else
                   for (final suggestion in value.items)
@@ -1270,7 +1295,9 @@ class _SuggestionsCard extends ConsumerWidget {
     );
     if (page == null ||
         page.cursor != null ||
-        (page.items.isEmpty && !hasImport)) {
+        (history != null &&
+            !history.hasError &&
+            history.value?.items.isNotEmpty != true)) {
       return card;
     }
     return Column(

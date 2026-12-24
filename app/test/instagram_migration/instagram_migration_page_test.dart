@@ -1469,6 +1469,68 @@ void main() {
     },
   );
 
+  for (final paused in [false, true]) {
+    testWidgets('Empty suggestions recover saved imports (paused: $paused)', (
+      tester,
+    ) async {
+      final router = _instagramRouter();
+      addTearDown(router.dispose);
+      final pending = Completer<InstagramImportPage>();
+      final saved = InstagramImportPage(
+        items: [
+          InstagramImportSummary(
+            importId: 'saved',
+            state: paused
+                ? InstagramImportState.membershipInactive
+                : InstagramImportState.active,
+            sourceType: InstagramImportSourceType.instagramJson,
+            followingCount: 2,
+            createdAt: DateTime.utc(2026, 7, 22),
+          ),
+        ],
+        cursor: null,
+      );
+      await _pumpMigrationRouter(
+        tester,
+        router,
+        _Repository(
+          status: _verifiedImportRepository([]).status,
+          imports: saved,
+          onListImports: () =>
+              pending.isCompleted ? Future.syncValue(saved) : pending.future,
+        ),
+      );
+      await tester.tap(find.byKey(const Key('instagram-suggestions-open')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final firstUse = find.text(
+        'Import the accounts you follow on Instagram to look for matches.',
+      );
+      expect(firstUse, findsNothing);
+      pending.completeError(StateError('history unavailable'));
+      await tester.pumpAndSettle();
+      expect(firstUse, findsNothing);
+      expect(find.text("Your Instagram imports didn't load."), findsOneWidget);
+      expect(find.text('Share profile card'), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Share profile card'), findsOneWidget);
+      expect(
+        find.text('Check back later for new matches.'),
+        paused ? findsNothing : findsOneWidget,
+      );
+      if (paused) {
+        expect(
+          find.text('Reactivate a paused import to resume matching.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('View imports'));
+        await tester.pumpAndSettle();
+        expect(find.text('Reactivate import'), findsOneWidget);
+      }
+    });
+  }
+
   for (final imported in [false, true]) {
     testWidgets(
       'Empty suggestions show share only after import (imported: $imported)',
@@ -1913,6 +1975,7 @@ final class _RegistryStorage implements SessionRegistryStorage {
 final class _Repository implements InstagramMigrationRepository {
   const new({
     required this.imports,
+    this.onListImports,
     this.suggestions,
     this.status = const InstagramAccountStatus(
       integrationAvailable: false,
@@ -1928,6 +1991,7 @@ final class _Repository implements InstagramMigrationRepository {
   });
 
   final InstagramImportPage imports;
+  final Future<InstagramImportPage> Function()? onListImports;
   final InstagramSuggestionPage? suggestions;
   final InstagramAccountStatus status;
   final Future<InstagramImportCreateResult> Function(
@@ -1979,7 +2043,7 @@ final class _Repository implements InstagramMigrationRepository {
 
   @override
   Future<InstagramImportPage> listImports({int? limit, String? cursor}) async =>
-      imports;
+      onListImports == null ? imports : await onListImports!();
 
   @override
   Future<InstagramSuggestionPage> listSuggestions({

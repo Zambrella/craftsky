@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import type { CraftskyAPI, Profile } from '#lib/api/client.ts';
-	import ProfileShareCard from '../social/ProfileShareCard.svelte';
+	import ShareCardDialog from '../social/ShareCardDialog.svelte';
 	import { Work } from './work.svelte';
 
 	let { api, owner }: { api: CraftskyAPI; owner: string } = $props();
@@ -35,7 +35,7 @@
 </section>
 
 {#if profile && profile.did === owner}
-	<ProfileShareCard
+	<ShareCardDialog
 		{profile}
 		returnFocus={trigger}
 		onClose={() => (profile = undefined)}

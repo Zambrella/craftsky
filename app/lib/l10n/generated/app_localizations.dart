@@ -6059,6 +6059,18 @@ abstract class AppLocalizations {
   /// **'Share profile card'**
   String get instagramShareAction;
 
+  /// No description provided for @instagramSuggestionsPausedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reactivate a paused import to resume matching.'**
+  String get instagramSuggestionsPausedHint;
+
+  /// No description provided for @instagramViewImports.
+  ///
+  /// In en, this message translates to:
+  /// **'View imports'**
+  String get instagramViewImports;
+
   /// No description provided for @instagramSuggestionsImportedHint.
   ///
   /// In en, this message translates to:
