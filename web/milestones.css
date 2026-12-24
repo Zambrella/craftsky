@@ -1,0 +1,165 @@
+header, main, footer {
+  width: min(1060px, 90%);
+  margin: auto;
+}
+header, footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 0;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  font: 2rem var(--font-display);
+  text-decoration: none;
+  color: var(--ink);
+}
+.intro {
+  text-align: center;
+  padding: clamp(24px, 4vw, 52px) 0;
+  border-block: 2px solid;
+}
+h1, h2 {
+  font: 400 1rem/1.05 var(--font-display);
+  margin: 0;
+}
+h1 { font-size: min(8vw, 5.5rem); letter-spacing: -.04em; }
+em, li strong { color: var(--cobalt); }
+.intro p { font-size: 1.3rem; margin: 16px 0 6px; }
+.counter {
+  background: var(--cobalt);
+  color: white;
+  border: 2px solid var(--ink);
+  outline: 2px dashed white;
+  outline-offset: -11px;
+  border-radius: 32px;
+  box-shadow: 6px 6px var(--ink);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 32px;
+  align-items: center;
+  padding: 24px 32px;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.counter > div:not(.track) { grid-column: 1; grid-row: 2; }
+
+.counter button, .counter noscript { grid-column: 1 / -1; }
+#count {
+  color: var(--butter);
+  display: block;
+  font: 400 3.5rem/1.1 var(--font-display);
+  overflow-wrap: anywhere;
+}
+#spoken-count, progress {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.track {
+  grid-column: 2;
+  grid-row: 1;
+  height: 32px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 20px;
+  box-shadow: 0 3px var(--ink);
+  overflow: hidden;
+}
+.track::before {
+  content: '';
+  display: block;
+  height: 100%;
+  width: var(--filled, 0%);
+  border-radius: inherit;
+  background: linear-gradient(-45deg, var(--butter) 25%, #ffe696 25% 50%,
+    var(--butter) 50% 75%, #ffe696 75%) 0 0 / 32px 32px;
+  box-shadow: inset -2px 0 var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .track::before { animation: fill-flow 2s linear infinite; }
+  @keyframes fill-flow {
+    to { background-position: 32px 0; }
+  }
+}
+#summary { font-size: 1rem; }
+button {
+  background: transparent;
+  color: white;
+  font: inherit;
+  text-decoration: underline;
+  border: none;
+  cursor: pointer;
+  outline-color: white;
+}
+.goals { max-width: 840px; margin: 28px auto 52px; }
+ol { list-style: none; padding: 0; margin: 24px 0; }
+li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 24px;
+  padding: 28px 0;
+  position: relative;
+}
+li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 39px;
+  top: 108px;
+  height: calc(100% - 80px);
+  border-left: 2px dashed;
+}
+.badge svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+li .badge {
+  width: 80px;
+  height: 80px;
+  padding: 17px;
+  border-radius: 50%;
+  border: 2px solid;
+  background: var(--lilac);
+  transform: rotate(-10deg);
+}
+li:nth-child(2) .badge { background: var(--butter); transform: rotate(10deg); }
+li:nth-child(3) .badge { background: var(--sky); }
+li:nth-child(4) .badge { background: var(--red-soft); }
+h2 { font-size: 2rem; margin: 4px 0 8px; }
+li span {
+  align-self: start;
+  border-radius: 20px;
+  background: var(--paper-2);
+  font-weight: 700;
+  padding: 5px 14px;
+  font-size: .95rem;
+}
+li span:empty { display: none; }
+[data-state="next"] span { background: var(--butter); }
+[data-state="reached"] span { background: var(--cobalt); color: white; }
+footer { border-top: 2px solid; gap: 16px; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .brand { font-size: 1.4rem; }
+  .brand img { width: 32px; height: 32px; }
+  .btn { font-size: .9rem; padding: 8px 12px; }
+  h1 { font-size: min(14vw, 4rem); }
+  .intro p { font-size: 1.1rem; }
+  .counter { display: block; padding: 22px 16px; }
+  .track { margin: 14px 0 6px; }
+  .goals { margin: 20px auto; }
+  li { grid-template-columns: auto 1fr; gap: 12px; padding: 18px 0; }
+  li .badge { width: 52px; height: 52px; padding: 10px; }
+  li:not(:last-child)::before { left: 25px; top: 70px; height: calc(100% - 52px); }
+  li span { grid-column: 2; justify-self: start; }
+  h2 { font-size: 1.6rem; }
+}
