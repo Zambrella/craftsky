@@ -1297,6 +1297,54 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get profileSettingsAction;
 
+  /// Post menu action to preview and share a project card.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as image'**
+  String get projectShareGraphicAction;
+
+  /// Preview heading for a project image.
+  ///
+  /// In en, this message translates to:
+  /// **'Your project card'**
+  String get projectShareGraphic;
+
+  /// Shown when sharing a project image fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t share your project card. Please try again.'**
+  String get projectShareGraphicFailed;
+
+  /// Badge on a finished knitting project cover.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished knit'**
+  String get projectCardFinishedKnit;
+
+  /// Maker credit on project cover.
+  ///
+  /// In en, this message translates to:
+  /// **'by @{handle}'**
+  String projectCardMaker(String handle);
+
+  /// Pattern on project cover.
+  ///
+  /// In en, this message translates to:
+  /// **'Pattern · {name}'**
+  String projectCardPattern(String name);
+
+  /// Pattern and designer on project cover.
+  ///
+  /// In en, this message translates to:
+  /// **'Pattern · {name} by {designer}'**
+  String projectCardDesignedPattern(String name, String designer);
+
+  /// Project cover photo unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load this photo. Please try again.'**
+  String get projectCardLoadFailed;
+
   /// Profile context-menu action opening the downloadable QR profile card.
   ///
   /// In en, this message translates to:

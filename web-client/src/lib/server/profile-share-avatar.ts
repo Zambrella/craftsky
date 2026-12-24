@@ -1,10 +1,24 @@
-const maximumBytes = 2 * 1024 * 1024;
+export function projectSharePhoto(
+	source: string | null,
+	fetcher: typeof fetch = fetch
+) {
+	return shareImage(source, fetcher, 'feed_fullsize', 10 * 1024 * 1024);
+}
 
 /** Only the public Bluesky avatar CDN is allowed; never forward caller credentials. */
 export async function profileShareAvatar(
 	source: string | null,
 	fetcher: typeof fetch = fetch
 ): Promise<Response> {
+	return shareImage(source, fetcher, 'avatar', 2 * 1024 * 1024);
+}
+
+async function shareImage(
+	source: string | null,
+	fetcher: typeof fetch,
+	kind: 'avatar' | 'feed_fullsize',
+	maximumBytes: number
+) {
 	const unavailable = (status: number) =>
 		new Response(null, { status, headers: { 'cache-control': 'no-store' } });
 	let target: URL;
@@ -19,7 +33,8 @@ export async function profileShareAvatar(
 		target.password ||
 		target.search ||
 		target.hash ||
-		!/^\/img\/avatar\/plain\/did:(?:plc|web):[A-Za-z0-9._:%-]+\/[A-Za-z0-9]+@(jpeg|png|webp|gif)$/.test(
+		!target.pathname.startsWith('/img/' + kind + '/') ||
+		!/^\/img\/(?:avatar|feed_fullsize)\/plain\/did:(?:plc|web):[A-Za-z0-9._:%-]+\/[A-Za-z0-9]+@(jpeg|png|webp|gif)$/.test(
 			target.pathname
 		)
 	)

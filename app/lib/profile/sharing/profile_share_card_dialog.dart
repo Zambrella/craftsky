@@ -7,10 +7,13 @@ import 'package:craftsky_app/profile/sharing/profile_share_card.dart';
 import 'package:craftsky_app/profile/sharing/profile_share_card_image.dart';
 import 'package:craftsky_app/profile/sharing/profile_share_card_share.dart';
 import 'package:craftsky_app/profile/sharing/share_card_motion.dart';
+import 'package:craftsky_app/projects/widgets/project_share_card.dart';
 import 'package:craftsky_app/shared/image/image_cache_providers.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:craftsky_app/shared/observability/error_reporter_provider.dart';
+import 'package:craftsky_app/shared/sharing/copy_link_menu_item.dart';
 import 'package:craftsky_app/shared/sharing/native_share_origin.dart';
+import 'package:craftsky_app/shared/sharing/record_links.dart';
 import 'package:craftsky_app/theme/brand_colors.dart';
 import 'package:craftsky_app/theme/chunky_button.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
@@ -18,6 +21,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<void> showProfileShareCard(BuildContext context, Profile profile) =>
+    _showCard(context, ProfileShareCardDialog(profile: profile));
+
+Future<void> showProjectShareCard(
+  BuildContext context,
+  ProjectCover cover, {
+  required String link,
+}) => _showCard(context, ProfileShareCardDialog.project(cover, link: link));
+
+Future<void> _showCard(BuildContext context, Widget dialog) =>
     showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -26,7 +38,7 @@ Future<void> showProfileShareCard(BuildContext context, Profile profile) =>
       transitionDuration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 320),
-      pageBuilder: (_, _, _) => ProfileShareCardDialog(profile: profile),
+      pageBuilder: (_, _, _) => dialog,
       transitionBuilder: (_, animation, _, child) => FadeTransition(
         opacity: animation,
         child: child,
@@ -34,9 +46,18 @@ Future<void> showProfileShareCard(BuildContext context, Profile profile) =>
     );
 
 class ProfileShareCardDialog extends ConsumerStatefulWidget {
-  const new({required this.profile, super.key});
+  const new({required Profile this.profile, super.key})
+    : cover = null,
+      link = null;
+  const new project(
+    ProjectCover this.cover, {
+    required String this.link,
+    super.key,
+  }) : profile = null;
 
-  final Profile profile;
+  final Profile? profile;
+  final ProjectCover? cover;
+  final String? link;
 
   @override
   ConsumerState<ProfileShareCardDialog> createState() =>
@@ -46,10 +67,38 @@ class ProfileShareCardDialog extends ConsumerStatefulWidget {
 class _ProfileShareCardDialogState
     extends ConsumerState<ProfileShareCardDialog> {
   ImageProvider<Object>? _avatar;
+  ImageInfo? _photo;
+  Completer<ImageInfo?>? _pending;
+  bool _loading = false;
+  @override
+  void dispose() {
+    final pending = _pending;
+    if (pending != null && !pending.isCompleted) pending.complete(null);
+    _photo?.dispose();
+    super.dispose();
+  }
+
   final GlobalKey _artworkKey = GlobalKey();
   Future<void>? _preparation;
   bool _sharing = false;
+  bool _copying = false;
+  bool _copyFailed = false;
   bool _shareFailed = false;
+
+  Future<void> _copyLink() async {
+    setState(() {
+      _copying = true;
+      _copyFailed = false;
+    });
+    final copied = await copyLinkToClipboard(
+      widget.link ?? RecordLinks.profile(widget.profile!.did),
+    );
+    if (!mounted) return;
+    setState(() {
+      _copying = false;
+      _copyFailed = !copied;
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -58,17 +107,37 @@ class _ProfileShareCardDialogState
   }
 
   Future<void> _prepare() async {
-    final url = widget.profile.avatar;
+    final cover = widget.cover;
+    final url = cover?.url ?? widget.profile!.avatar;
     if (url == null || url.isEmpty) return;
     final provider = CachedNetworkImageProvider(
       url,
-      cacheManager: ref.read(profileImageCacheManagerProvider),
+      cacheManager: ref.read(
+        cover == null
+            ? profileImageCacheManagerProvider
+            : feedImageCacheManagerProvider,
+      ),
     );
-    final avatar = await _resolvedImage(
+    _loading = true;
+    final pending = _pending = Completer<ImageInfo?>();
+    final result = await _resolvedImage(
+      pending,
       provider,
       createLocalImageConfiguration(context),
     );
-    if (mounted) setState(() => _avatar = avatar);
+    if (!mounted) {
+      result?.dispose();
+      return;
+    }
+    setState(() {
+      _loading = false;
+      if (cover != null) {
+        _photo = result;
+      } else if (result != null) {
+        _avatar = provider;
+        result.dispose();
+      }
+    });
   }
 
   Future<void> _share(BuildContext buttonContext) async {
@@ -81,14 +150,20 @@ class _ProfileShareCardDialogState
     try {
       await _preparation;
       if (!mounted) return;
-      await Future.wait([
-        precacheImage(const AssetImage(shareCardLogo), context),
-        precacheImage(const AssetImage(shareCardTransparentLogo), context),
-      ]);
-      final bytes = await captureProfileShareCard(_artworkKey);
+      final project = widget.cover != null;
+      if (!project) {
+        await Future.wait([
+          precacheImage(const AssetImage(shareCardLogo), context),
+          precacheImage(const AssetImage(shareCardTransparentLogo), context),
+        ]);
+      }
+      final bytes = project
+          ? await captureShareCard(_artworkKey, width: 1080)
+          : await captureProfileShareCard(_artworkKey);
       if (!mounted || !buttonContext.mounted) return;
-      await shareProfileCardImage(
+      await shareCardImage(
         bytes,
+        project: project,
         origin: nativeShareOrigin(buttonContext),
       );
     } on Object catch (error, stack) {
@@ -96,11 +171,17 @@ class _ProfileShareCardDialogState
       await GuardedErrorReporter(reporter).captureException(
         error,
         stackTrace: stack,
-        context: const ReportContext(
-          feature: 'ProfileShareCard',
-          operation: 'profile.share_card.share',
-          classification: 'profile.share_card.share_failed',
-        ),
+        context: widget.cover != null
+            ? const ReportContext(
+                feature: 'ProjectShareCard',
+                operation: 'project.share_card.share',
+                classification: 'project.share_card.share_failed',
+              )
+            : const ReportContext(
+                feature: 'ProfileShareCard',
+                operation: 'profile.share_card.share',
+                classification: 'profile.share_card.share_failed',
+              ),
       );
     } finally {
       if (mounted) setState(() => _sharing = false);
@@ -110,6 +191,7 @@ class _ProfileShareCardDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final needsPhoto = widget.cover != null && _photo == null;
     return PopScope(
       canPop: !_sharing,
       child: Material(
@@ -128,7 +210,9 @@ class _ProfileShareCardDialogState
                       children: [
                         Expanded(
                           child: Text(
-                            l10n.profileShareCardTitle,
+                            widget.cover == null
+                                ? l10n.profileShareCardTitle
+                                : l10n.projectShareGraphic,
                             style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(color: BrandColors.paper),
                           ),
@@ -148,25 +232,46 @@ class _ProfileShareCardDialogState
                       ],
                     ),
                     const SizedBox(height: 20),
-                    ShareCardMotion(
-                      enabled: !_sharing,
-                      builder: (_, frames) => DecoratedBox(
-                        decoration: const BoxDecoration(
-                          boxShadow: [
-                            BoxShadow(
-                              color: BrandColors.ink,
-                              offset: Offset(6, 7),
-                            ),
-                          ],
-                        ),
-                        child: ProfileShareCard(
-                          profile: widget.profile,
+                    if (widget.cover case final cover?)
+                      if (_photo case final photo?)
+                        ProjectShareCard(
+                          cover: cover,
+                          photo: photo.image,
                           artworkKey: _artworkKey,
-                          avatar: _avatar,
-                          frames: frames,
+                        )
+                      else
+                        AspectRatio(
+                          aspectRatio: 4 / 5,
+                          child: Center(
+                            child: Text(
+                              _loading
+                                  ? l10n.profileShareCardLoading
+                                  : l10n.projectCardLoadFailed,
+                              style: const TextStyle(color: BrandColors.paper),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        )
+                    else
+                      ShareCardMotion(
+                        enabled: !_sharing,
+                        builder: (_, frames) => DecoratedBox(
+                          decoration: const BoxDecoration(
+                            boxShadow: [
+                              BoxShadow(
+                                color: BrandColors.ink,
+                                offset: Offset(6, 7),
+                              ),
+                            ],
+                          ),
+                          child: ProfileShareCard(
+                            profile: widget.profile!,
+                            artworkKey: _artworkKey,
+                            avatar: _avatar,
+                            frames: frames,
+                          ),
                         ),
                       ),
-                    ),
                     const SizedBox(height: 28),
                     Builder(
                       builder: (buttonContext) => ChunkyButton(
@@ -174,8 +279,14 @@ class _ProfileShareCardDialogState
                         backgroundColor: BrandColors.paper,
                         disabledBackgroundColor: BrandColors.paper,
                         foregroundColor: BrandColors.ink,
-                        onPressed: _sharing
+                        onPressed: _sharing || (needsPhoto && _loading)
                             ? null
+                            : needsPhoto
+                            ? () {
+                                setState(() {
+                                  _preparation = _prepare();
+                                });
+                              }
                             : () => unawaited(_share(buttonContext)),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -189,8 +300,10 @@ class _ProfileShareCardDialogState
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                _sharing
+                                _sharing || (needsPhoto && _loading)
                                     ? l10n.profileShareCardLoading
+                                    : needsPhoto
+                                    ? l10n.retryButton
                                     : l10n.profileShareAction,
                               ),
                             ),
@@ -198,12 +311,34 @@ class _ProfileShareCardDialogState
                         ),
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: BrandColors.paper,
+                      ),
+                      icon: const Icon(CraftskyIcons.link, size: 20),
+                      label: Text(l10n.recordCopyLinkAction),
+                      onPressed: _sharing || _copying
+                          ? null
+                          : () => unawaited(_copyLink()),
+                    ),
+                    if (_copyFailed)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          l10n.recordCopyLinkFailed,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: BrandColors.paper),
+                        ),
+                      ),
                     if (_shareFailed) ...[
                       const SizedBox(height: 12),
                       Semantics(
                         liveRegion: true,
                         child: Text(
-                          l10n.profileShareCardFailed,
+                          widget.cover == null
+                              ? l10n.profileShareCardFailed
+                              : l10n.projectShareGraphicFailed,
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: BrandColors.paper),
                         ),
@@ -220,28 +355,30 @@ class _ProfileShareCardDialogState
   }
 }
 
-Future<ImageProvider<Object>?> _resolvedImage(
+Future<ImageInfo?> _resolvedImage(
+  Completer<ImageInfo?> result,
   ImageProvider<Object> provider,
   ImageConfiguration configuration,
 ) async {
-  final result = Completer<bool>();
   final stream = provider.resolve(configuration);
   final listener = ImageStreamListener(
     (info, _) {
-      info.dispose();
-      if (!result.isCompleted) result.complete(true);
+      if (result.isCompleted) {
+        info.dispose();
+      } else {
+        result.complete(info);
+      }
     },
     onError: (_, _) {
-      if (!result.isCompleted) result.complete(false);
+      if (!result.isCompleted) result.complete(null);
     },
   );
   stream.addListener(listener);
   try {
-    final loaded = await result.future.timeout(
+    return await result.future.timeout(
       const Duration(seconds: 10),
-      onTimeout: () => false,
+      onTimeout: () => null,
     );
-    return loaded ? provider : null;
   } finally {
     stream.removeListener(listener);
   }

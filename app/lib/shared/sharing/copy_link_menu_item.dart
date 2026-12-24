@@ -36,13 +36,22 @@ CraftskyContextMenuItem copyLinkMenuItem(BuildContext context, String url) {
 
 Future<void> copyRecordLink(BuildContext context, String url) async {
   final l10n = AppLocalizations.of(context);
+  final copied = await copyLinkToClipboard(url);
+  if (!context.mounted) return;
+  if (copied) {
+    context.showInfo(l10n.recordLinkCopied);
+  } else {
+    context.showError(l10n.recordCopyLinkFailed);
+  }
+}
+
+Future<bool> copyLinkToClipboard(String url) async {
   try {
     await Clipboard.setData(ClipboardData(text: url));
   } on PlatformException {
-    if (context.mounted) context.showError(l10n.recordCopyLinkFailed);
-    return;
+    return false;
   }
-  if (context.mounted) context.showInfo(l10n.recordLinkCopied);
+  return true;
 }
 
 CraftskyContextMenuItem shareLinkMenuItem(BuildContext context, String url) {

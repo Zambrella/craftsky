@@ -12,7 +12,7 @@
 	import { notify } from './toasts.svelte';
 	import { dragScroll } from '#lib/drag-scroll.ts';
 	import ProfileLinkIcon from './ProfileLinkIcon.svelte';
-	import ProfileShareCard from './ProfileShareCard.svelte';
+	import ShareCardDialog from './ShareCardDialog.svelte';
 	import RichText from './RichText.svelte';
 	import { confirmExternalLink } from './prompt';
 	import { contextMenu } from './context-menu';
@@ -872,7 +872,7 @@
 	</div>{/if}
 
 {#if shareCard && shareCard.did === profile?.did}
-	<ProfileShareCard
+	<ShareCardDialog
 		profile={shareCard}
 		returnFocus={shareReturnFocus}
 		onClose={() => (shareCard = undefined)}

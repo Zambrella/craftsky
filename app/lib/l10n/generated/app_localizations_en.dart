@@ -724,6 +724,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileSettingsAction => 'Settings';
 
   @override
+  String get projectShareGraphicAction => 'Share as image';
+
+  @override
+  String get projectShareGraphic => 'Your project card';
+
+  @override
+  String get projectShareGraphicFailed =>
+      'Couldn’t share your project card. Please try again.';
+
+  @override
+  String get projectCardFinishedKnit => 'Finished knit';
+
+  @override
+  String projectCardMaker(String handle) {
+    return 'by @$handle';
+  }
+
+  @override
+  String projectCardPattern(String name) {
+    return 'Pattern · $name';
+  }
+
+  @override
+  String projectCardDesignedPattern(String name, String designer) {
+    return 'Pattern · $name by $designer';
+  }
+
+  @override
+  String get projectCardLoadFailed =>
+      'Couldn’t load this photo. Please try again.';
+
+  @override
   String get profileShareCardAction => 'Share card';
 
   @override
