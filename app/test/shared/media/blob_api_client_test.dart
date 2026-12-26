@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:craftsky_app/feed/composer/composer_media_uploader.dart';
+import 'package:craftsky_app/feed/composer/composer_submission_failure.dart';
 import 'package:craftsky_app/feed/data/post_api_client.dart';
 import 'package:craftsky_app/feed/providers/composer_image_state.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
+import 'package:craftsky_app/shared/api/providers/error_mapping_interceptor.dart';
 import 'package:craftsky_app/shared/media/blob_api_client.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
@@ -56,6 +58,7 @@ ResponseBody jsonResponse(Object body, [int status = 200]) =>
 void main() {
   ({BlobApiClient client, _Adapter appview, _Adapter pds}) setup({
     Map<String, dynamic>? auth,
+    ResponseBody Function()? authorize,
     Future<ResponseBody> Function(
       RequestOptions,
       Stream<Uint8List>?,
@@ -69,7 +72,7 @@ void main() {
         'https://appview.example/v1/blobs/images/authorization',
       );
       expect(options.method, 'POST');
-      return jsonResponse(auth ?? authorization());
+      return authorize?.call() ?? jsonResponse(auth ?? authorization());
     });
     final pds = _Adapter(
       upload ??
@@ -99,6 +102,7 @@ void main() {
         },
       ),
     )..httpClientAdapter = appview;
+    dio.interceptors.add(const ErrorMappingInterceptor());
     final client = BlobApiClient(
       dio,
       now: () => now,
@@ -107,6 +111,66 @@ void main() {
     addTearDown(client.dispose);
     addTearDown(() => dio.close(force: true));
     return (client: client, appview: appview, pds: pds);
+  }
+
+  ComposerImageDraft preparedPhoto() => ComposerImageDraft(
+    id: 'one',
+    fileName: 'private.jpg',
+    mimeType: 'image/jpeg',
+    altText: '',
+    phase: ImageReady(
+      bytes: Uint8List.fromList(bytes),
+      mimeType: 'image/jpeg',
+      width: 1,
+      height: 1,
+      sha256: sha256.convert(bytes).toString(),
+    ),
+  );
+
+  for (final seconds in [4, 30]) {
+    test(
+      'authorization respects 503 Retry-After of $seconds seconds',
+      () async {
+        var calls = 0;
+        final delays = <Duration>[];
+        final fixture = setup(
+          authorize: () {
+            if (++calls > 1) return jsonResponse(authorization());
+            return jsonResponse({'error': 'unavailable'}, 503)
+              ..headers['retry-after'] = ['$seconds'];
+          },
+        );
+        final uploader = ComposerMediaUploader(
+          wait: (delay) async => delays.add(delay),
+        );
+        final result = uploader.materializeImmediate(
+          composerId: 'composer',
+          images: [preparedPhoto()],
+          ownershipIsCurrent: () => true,
+          upload: fixture.client.uploadImage,
+        );
+        if (seconds > 5) {
+          await expectLater(
+            result,
+            throwsA(
+              isA<ComposerSubmissionFailure>().having(
+                (error) => error.photoFailure,
+                'category',
+                PhotoFailure.authorization,
+              ),
+            ),
+          );
+          expect(calls, 1);
+          expect(delays, isEmpty);
+          expect(fixture.pds.calls, 0);
+        } else {
+          expect((await result)!.single.blob.link, cidFor(bytes));
+          expect(calls, 2);
+          expect(delays, [Duration(seconds: seconds)]);
+          expect(fixture.pds.calls, 1);
+        }
+      },
+    );
   }
 
   test(
@@ -125,21 +189,7 @@ void main() {
       final uploader = ComposerMediaUploader(wait: (_) async {});
       final images = await uploader.materializeImmediate(
         composerId: 'composer',
-        images: [
-          ComposerImageDraft(
-            id: 'one',
-            fileName: 'private.jpg',
-            mimeType: 'image/jpeg',
-            altText: '',
-            phase: ImageReady(
-              bytes: Uint8List.fromList(bytes),
-              mimeType: 'image/jpeg',
-              width: 1,
-              height: 1,
-              sha256: sha256.convert(bytes).toString(),
-            ),
-          ),
-        ],
+        images: [preparedPhoto()],
         ownershipIsCurrent: () => true,
         upload: fixture.client.uploadImage,
       );

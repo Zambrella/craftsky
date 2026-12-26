@@ -119,7 +119,7 @@ class ErrorMappingInterceptor extends Interceptor {
       transportFailure: err.type.name,
       requestElapsedMs: _timers[err.requestOptions]?.elapsedMilliseconds,
       retryAfterSeconds:
-          statusCode == 429 &&
+          const {408, 429, 500, 502, 503, 504}.contains(statusCode) &&
               retryAfter != null &&
               retryAfter > 0 &&
               retryAfter <= 2147483647

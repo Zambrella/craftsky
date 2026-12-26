@@ -263,7 +263,7 @@ export class APITransport {
 						'CraftSky returned an unreadable response.',
 						headerRequestId,
 						undefined,
-						undefined,
+						retryAfter,
 						{ cause }
 					);
 				}

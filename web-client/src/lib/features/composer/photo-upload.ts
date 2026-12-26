@@ -30,8 +30,7 @@ export async function uploadPhoto<T>(
 			signal.throwIfAborted();
 			const transient =
 				error instanceof APIError
-					? [0, 408, 500, 502, 503, 504].includes(error.status) &&
-						error.code !== 'invalid_response'
+					? [0, 408, 500, 502, 503, 504].includes(error.status)
 					: error instanceof DOMException && error.name === 'TimeoutError';
 			const delay = Math.max(
 				attempt,

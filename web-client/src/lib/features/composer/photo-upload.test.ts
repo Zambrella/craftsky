@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { APIError } from '#lib/api/transport.ts';
+import { APIError, CraftskyAPI } from '#lib/api/client.ts';
 import { photoOperation, uploadPhoto } from './photo-upload';
 
 afterEach(() => {
@@ -66,3 +66,36 @@ test('exhaustion preserves the cause and distinguishes safe diagnostic operation
 		'composer.photo.pds'
 	);
 });
+
+test.each([502, 503, 504, 200])(
+	'HTML response with status %i retries only transient failures',
+	async (status) => {
+		vi.useFakeTimers();
+		const fetcher = vi
+			.fn()
+			.mockResolvedValueOnce(
+				new Response('<html>gateway</html>', {
+					status,
+					headers: { 'Content-Type': 'text/html' }
+				})
+			)
+			.mockResolvedValueOnce(Response.json({ cid: 'uploaded' }));
+		const api = new CraftskyAPI(fetcher);
+		const signal = new AbortController().signal;
+		const work = uploadPhoto(
+			() => api.media.image(new Blob(['photo']), 'image/jpeg', signal),
+			signal
+		);
+		if (status === 200) {
+			await expect(work).rejects.toMatchObject({
+				status,
+				code: 'invalid_response'
+			});
+			expect(fetcher).toHaveBeenCalledTimes(1);
+		} else {
+			await vi.advanceTimersByTimeAsync(1000);
+			await expect(work).resolves.toMatchObject({ cid: 'uploaded' });
+			expect(fetcher).toHaveBeenCalledTimes(2);
+		}
+	}
+);

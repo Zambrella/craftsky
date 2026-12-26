@@ -609,6 +609,14 @@
 						'This draft was not found for your account.'
 					);
 				next = { ...value, langs: composerLanguages(value.langs) };
+				// Unreferenced PDS uploads may expire between editor sessions.
+				// Keep an unresolved write and its media frozen for confirmation.
+				if (!next.pending) {
+					for (const image of next.images) {
+						if (image.blob && image.existingIndex === undefined)
+							delete image.uploaded;
+					}
+				}
 			} else if (scheduled) {
 				const item = await ownedApi.schedules.get(scheduled);
 				if (seq !== generation || destroyed) return;
