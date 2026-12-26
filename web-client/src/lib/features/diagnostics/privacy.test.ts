@@ -35,7 +35,7 @@ const makeError = () => {
 	error.stack = `TypeError: ${canary}\n at failure (https://app.craftsky.social/_app/immutable/chunks/view.XYZ123.js?proof=${canary}:12:4)`;
 	return error;
 };
-it('serializes reviewed messaging operations without private context', async () => {
+it('serializes reviewed messaging and photo operations without private context', async () => {
 	const bodies: string[] = [];
 	const inner: Transport = {
 		send: async (envelope) => {
@@ -48,7 +48,11 @@ it('serializes reviewed messaging operations without private context', async () 
 	for (const operation of [
 		'messages.markRead',
 		'messages.reaction',
-		'messages.notificationPreferences'
+		'messages.notificationPreferences',
+		'composer.photo.upload',
+		'composer.photo.pds',
+		'composer.photo.connection',
+		'composer.photo.timeout'
 	]) {
 		await transport.send([
 			{ event_id: 'a'.repeat(32), sent_at: new Date().toISOString() },

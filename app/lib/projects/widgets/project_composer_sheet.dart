@@ -3017,7 +3017,9 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                   ),
                 );
           context.showError(
-            failure.imageUploadTimedOut
+            failure.photoNumber != null
+                ? l10n.postPhotoUploadFailed(failure.photoNumber!)
+                : failure.imageUploadTimedOut
                 ? l10n.postImageUploadTimeout
                 : unresolved
                 ? l10n.postEditUnresolved

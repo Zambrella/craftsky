@@ -2,16 +2,108 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:craftsky_app/feed/composer/composer_media_uploader.dart';
+import 'package:craftsky_app/feed/composer/composer_submission_failure.dart';
 import 'package:craftsky_app/feed/composer/link_preview_candidate.dart';
 import 'package:craftsky_app/feed/composer/link_preview_controller.dart';
 import 'package:craftsky_app/feed/models/link_preview.dart';
 import 'package:craftsky_app/feed/providers/composer_image_state.dart';
+import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/media/uploaded_image_blob.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'only the failed photo is retried with fresh tokens and backoff',
+    () async {
+      final delays = <Duration>[];
+      final tokens = <CancelToken>{};
+      final calls = <String>[];
+      final uploader = ComposerMediaUploader(wait: (d) async => delays.add(d));
+      await uploader.materializeImmediate(
+        composerId: 'id',
+        images: [_image('1', 'a'), _image('2', 'b')],
+        ownershipIsCurrent: () => true,
+        upload:
+            ({required bytes, required mimeType, required cancelToken}) async {
+              calls.add(String.fromCharCodes(bytes));
+              tokens.add(cancelToken);
+              if (calls.length == 2) {
+                throw const ApiNetworkError('image_upload_unavailable');
+              }
+              if (calls.length == 3) {
+                throw const ApiBadRequest(
+                  'image_upload_failed',
+                  details: ApiFailureDetails(statusCode: 503),
+                );
+              }
+              return _uploaded('cid', bytes.length);
+            },
+      );
+      expect(calls, ['a', 'b', 'b', 'b']);
+      expect(tokens, hasLength(4));
+      expect(delays, [const Duration(seconds: 1), const Duration(seconds: 2)]);
+    },
+  );
+
+  test(
+    'a rejected second photo keeps its position and original cause',
+    () async {
+      const rejection = ApiBadRequest(
+        'image_upload_failed',
+        details: ApiFailureDetails(statusCode: 413),
+      );
+      var calls = 0;
+      await expectLater(
+        ComposerMediaUploader().materializeImmediate(
+          composerId: 'id',
+          images: [_image('1', 'a'), _image('2', 'b')],
+          ownershipIsCurrent: () => true,
+          upload:
+              ({
+                required bytes,
+                required mimeType,
+                required cancelToken,
+              }) async {
+                if (++calls > 1) throw rejection;
+                return _uploaded('cid', bytes.length);
+              },
+        ),
+        throwsA(
+          isA<ComposerSubmissionFailure>()
+              .having((e) => e.photoNumber, 'position', 2)
+              .having((e) => e.photoFailure, 'category', PhotoFailure.pds)
+              .having((e) => e.diagnosticCause, 'original', same(rejection)),
+        ),
+      );
+      expect(calls, 2);
+    },
+  );
+
+  test('account change during backoff prevents retry', () async {
+    var current = true;
+    var calls = 0;
+    await expectLater(
+      ComposerMediaUploader(
+        wait: (_) async {
+          current = false;
+        },
+      ).materializeImmediate(
+        composerId: 'id',
+        images: [_image('1', 'a')],
+        ownershipIsCurrent: () => current,
+        upload:
+            ({required bytes, required mimeType, required cancelToken}) async {
+              calls++;
+              throw const ApiNetworkError('image_upload_unavailable');
+            },
+      ),
+      throwsStateError,
+    );
+    expect(calls, 1);
+  });
+
   test('UT-004 editing mixes retained and new images without reuploading '
       'retained media', () async {
     final uploader = ComposerMediaUploader();
@@ -120,6 +212,7 @@ void main() {
   test('gives every actual upload an independent timeout token', () async {
     final tokens = <CancelToken>[];
     final uploader = ComposerMediaUploader(
+      wait: (_) async {},
       transferBudget: const Duration(milliseconds: 5),
     );
 
@@ -136,10 +229,18 @@ void main() {
           return Future.syncValue(_uploaded('cid-b', bytes.length));
         },
       ),
-      throwsA(isA<ComposerImageUploadTimeout>()),
+      throwsA(
+        isA<ComposerSubmissionFailure>()
+            .having(
+              (e) => e.diagnosticCause,
+              'cause',
+              isA<ComposerImageUploadTimeout>(),
+            )
+            .having((e) => e.exhausted, 'exhausted', true),
+      ),
     );
-    expect(tokens, hasLength(1));
-    expect(tokens.single.isCancelled, isTrue);
+    expect(tokens.toSet(), hasLength(3));
+    expect(tokens.every((token) => token.isCancelled), isTrue);
   });
 
   test(

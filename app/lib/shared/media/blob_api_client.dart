@@ -197,6 +197,10 @@ class BlobApiClient {
       }
       final details = ApiFailureDetails(
         statusCode: error.response?.statusCode,
+        transportFailure: error.type.name,
+        retryAfterSeconds: int.tryParse(
+          error.response?.headers['retry-after']?.firstOrNull ?? '',
+        ),
         method: 'POST',
         cause: error,
         stackTrace: stack,

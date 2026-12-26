@@ -1,5 +1,4 @@
 import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
-import 'package:craftsky_app/feed/composer/composer_media_uploader.dart';
 import 'package:craftsky_app/feed/composer/composer_ownership.dart';
 import 'package:craftsky_app/feed/composer/composer_submission_coordinator.dart';
 import 'package:craftsky_app/feed/composer/submission_screen_awake.dart';
@@ -9,10 +8,67 @@ import 'package:craftsky_app/feed/models/video_upload_limits.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
+import 'package:craftsky_app/shared/observability/sentry_error_reporter.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+
+import '../../test_support/serialized_sentry_transport.dart';
 
 void main() {
+  test(
+    'exhaustion sends one classified issue without private upload data',
+    () async {
+      final transport = SerializedTransport();
+      await Sentry.init((options) {
+        configureDiagnosticOptions(options);
+        options
+          ..dsn = 'https://public@example.invalid/1'
+          ..transport = transport;
+      });
+      addTearDown(Sentry.close);
+      final coordinator = ComposerSubmissionCoordinator(
+        screenAwake: _RecordingScreenAwake([]),
+        reporter: const SentryErrorReporter(),
+      );
+      await coordinator.run(
+        kind: ComposerSubmissionKind.project,
+        presentOverlay: () async {},
+        ownershipIsCurrent: () => true,
+        saveOriginSnapshot: () async {},
+        operation: () async => throw ComposerSubmissionFailure(
+          photoNumber: 2,
+          photoFailure: PhotoFailure.pds,
+          exhausted: true,
+          diagnosticCause: const ApiBadRequest(
+            'image_upload_failed',
+            details: ApiFailureDetails(
+              statusCode: 503,
+              method: 'POST',
+              fields: {'image': 'PRIVATE_PHOTO'},
+            ),
+          ),
+          diagnosticStack: StackTrace.fromString(
+            '#0 uploadPhoto (package:craftsky_app/upload.dart:1:2)',
+          ),
+        ),
+        didSucceed: () => false,
+        deleteOriginAfterSuccess: () async {},
+        onRunningChanged: ({required running}) {},
+        onFailure: (failure) => expect(failure.photoNumber, 2),
+      );
+      await transport.issueReceived.future.timeout(const Duration(seconds: 3));
+      final wire = transport.payloads
+          .where((item) => item.contains('"exception"'))
+          .single;
+      expect(wire, contains('composer.photo.pds'));
+      expect(wire, contains('project.submit'));
+      expect(wire, contains('503'));
+      expect(wire, contains('uploadPhoto'));
+      expect(wire, isNot(contains('PRIVATE_PHOTO')));
+    },
+  );
+
   test('only image timeouts select the image retry message', () {
     for (final cause in [
       ComposerImageUploadTimeout('image transfer timed out', Duration.zero),

@@ -3127,6 +3127,12 @@ abstract class AppLocalizations {
   /// **'Posted.'**
   String get postCreateSuccess;
 
+  /// Identifies the photo in display order that failed to upload.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t upload photo {number}. Try posting again or replace this photo.'**
+  String postPhotoUploadFailed(int number);
+
   /// Shown when a composer image upload times out.
   ///
   /// In en, this message translates to:

@@ -44,6 +44,7 @@
 		type DraftMedia,
 		type PendingWrite
 	} from '../drafts/store.ts';
+	import { photoOperation, uploadPhoto } from './photo-upload.ts';
 	import {
 		projectValidationLabel,
 		buildDraftFacets,
@@ -242,6 +243,7 @@
 	let mediaTasks = $state<string[]>([]);
 	let mediaEdits = $state<string[]>([]);
 	let error = $state('');
+	let photoError = $state('');
 	let notice = $state('');
 	let progress = $state('');
 	let stored = $state('');
@@ -549,6 +551,7 @@
 		blueskyMessage = '';
 		closing = false;
 		const seq = ++generation;
+		photoError = '';
 		const ownedApi = api;
 		controller.abort();
 		controller = new AbortController();
@@ -606,6 +609,14 @@
 						'This draft was not found for your account.'
 					);
 				next = { ...value, langs: composerLanguages(value.langs) };
+				// Unreferenced PDS uploads may expire between editor sessions.
+				// Keep an unresolved write and its media frozen for confirmation.
+				if (!next.pending) {
+					for (const image of next.images) {
+						if (image.blob && image.existingIndex === undefined)
+							delete image.uploaded;
+					}
+				}
 			} else if (scheduled) {
 				const item = await ownedApi.schedules.get(scheduled);
 				if (seq !== generation || destroyed) return;
@@ -1607,6 +1618,8 @@
 		]);
 		const resolveMention = async (handle: string) =>
 			(await ownedApi.search.resolveMention(handle, signal)).did;
+		photoError = '';
+		const sourcePhotos = draft.images.map((image) => image.blob);
 		const working = $state.snapshot(draft as unknown) as Draft;
 		const savedCaption = working.edit?.editable ?? working.scheduleBaseline;
 		if (working.text !== savedCaption?.text) {
@@ -1735,7 +1748,45 @@
 			} else {
 				for (let index = 0; index < working.images.length; index++) {
 					progress = `Uploading image ${index + 1} of ${working.images.length}…`;
-					await immediateImage(working.images[index], signal);
+					const image = working.images[index];
+					if (image.uploaded || image.existingIndex !== undefined) continue;
+					const bytes = image.blob;
+					if (!bytes)
+						throw new UserFacingError(
+							`Photo ${index + 1} is missing. Please add it again.`
+						);
+					try {
+						const result = await uploadPhoto(
+							() => ownedApi.media.image(bytes, image.mime, signal),
+							signal
+						);
+						signal.throwIfAborted();
+						if (seq !== generation || destroyed) return;
+						image.uploaded = result.blob;
+						const original = draft.images[index];
+						if (
+							original?.id === image.id &&
+							original.blob === sourcePhotos[index]
+						)
+							original.uploaded = result.blob;
+					} catch (cause) {
+						if (signal.aborted || seq !== generation || destroyed) throw cause;
+						const operation = photoOperation(cause);
+						// Exhausted network failures would otherwise be treated as ordinary offline events.
+						void reportFailure(
+							operation === 'composer.photo.connection'
+								? new Error('Photo upload retries exhausted', { cause })
+								: cause,
+							operation
+						);
+						const help =
+							cause instanceof APIError &&
+							[401, 403, 429].includes(cause.status)
+								? apiErrorMessage(cause)
+								: 'Try posting again or replace this photo.';
+						photoError = `Couldn’t upload photo ${index + 1}. ${help}`;
+						return;
+					}
 				}
 				if (working.externalImage) {
 					await immediateImage(working.externalImage, signal);
@@ -2146,7 +2197,10 @@
 									disabled={locked}
 									{canAddVideo}
 									onadd={addAttachments}
-									onchange={(images) => (draft.images = images)}
+									onchange={(images) => {
+										photoError = '';
+										draft.images = images;
+									}}
 									onBusyChange={mediaBusy}
 									onEditingChange={mediaEditing}
 								/>{/if}
@@ -2414,7 +2468,12 @@
 				</fieldset>
 			</div>
 			<footer class="composer-actions">
-				<span class="muted" role="status">{progress || stored}</span>
+				{#if photoError}<div class="composer-error" role="alert">
+						{photoError}
+					</div>
+				{:else}<span class="muted" role="status">
+						{progress || stored}
+					</span>{/if}
 				<div class="toolbar">
 					{#if draft.scheduleId && !draft.pending}<button
 							type="button"
