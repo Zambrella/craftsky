@@ -1350,6 +1350,8 @@
   "postCreateSuccess": "Posted.",
   "@postCreateSuccess": { "description": "Snackbar shown after successfully creating a post." },
 
+  "postPhotoUploadFailed": "Couldn’t upload photo {number}. Try posting again or replace this photo.",
+  "@postPhotoUploadFailed": {"description": "Identifies the photo in display order that failed to upload.", "placeholders": {"number": {"type": "int"}}},
   "postImageUploadTimeout": "An image took too long to upload. Please try again.",
   "@postImageUploadTimeout": { "description": "Shown when a composer image upload times out." },
   "postCreateError": "Couldn't post.",

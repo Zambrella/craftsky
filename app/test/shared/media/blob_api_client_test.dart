@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:craftsky_app/feed/composer/composer_media_uploader.dart';
 import 'package:craftsky_app/feed/data/post_api_client.dart';
+import 'package:craftsky_app/feed/providers/composer_image_state.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/media/blob_api_client.dart';
 import 'package:crypto/crypto.dart';
@@ -106,6 +108,47 @@ void main() {
     addTearDown(() => dio.close(force: true));
     return (client: client, appview: appview, pds: pds);
   }
+
+  test(
+    'a transient PDS error repeats authorization before sending bytes again',
+    () async {
+      var attempts = 0;
+      final fixture = setup(
+        upload: (options, stream, _) async {
+          expect(await stream!.expand((chunk) => chunk).toList(), bytes);
+          if (++attempts == 1) {
+            return jsonResponse({'message': 'PRIVATE_FAILURE'}, 503);
+          }
+          return jsonResponse(uploadBody());
+        },
+      );
+      final uploader = ComposerMediaUploader(wait: (_) async {});
+      final images = await uploader.materializeImmediate(
+        composerId: 'composer',
+        images: [
+          ComposerImageDraft(
+            id: 'one',
+            fileName: 'private.jpg',
+            mimeType: 'image/jpeg',
+            altText: '',
+            phase: ImageReady(
+              bytes: Uint8List.fromList(bytes),
+              mimeType: 'image/jpeg',
+              width: 1,
+              height: 1,
+              sha256: sha256.convert(bytes).toString(),
+            ),
+          ),
+        ],
+        ownershipIsCurrent: () => true,
+        upload: fixture.client.uploadImage,
+      );
+      expect(images!.single.blob.link, cidFor(bytes));
+      expect(fixture.appview.calls, 2);
+      expect(fixture.pds.calls, 2);
+      expect(fixture.pds.last!.headers, isEmpty);
+    },
+  );
 
   test('authorizes through AppView and uploads only to the PDS', () async {
     final fixture = setup();

@@ -1748,3 +1748,64 @@ test('project composers share ten hashtag slots and repaint when an earlier tag 
 	await expect(pattern).toHaveValue('#tenth #overflow #TAG0');
 	await expectOverflowIsHighlighted();
 });
+
+test('photo upload exhaustion identifies the photo and keeps completed uploads', async ({
+	page
+}) => {
+	let attempts = 0;
+	let posts = 0;
+	await page.route('**/api/appview/v1/blobs/images', async (route) => {
+		attempts++;
+		if (attempts >= 2 && attempts <= 4)
+			return route.fulfill({
+				status: 502,
+				json: { error: 'pds_write_failed', message: 'PRIVATE_CANARY' }
+			});
+		return route.continue();
+	});
+	await page.route('**/api/appview/v1/posts', async (route) => {
+		posts++;
+		return route.continue();
+	});
+	await page.goto('/compose');
+	await page
+		.getByRole('textbox', {
+			name: 'What would you like to share?',
+			exact: true
+		})
+		.fill('Photo retry test');
+	await page.locator('input[type=file][multiple]').setInputFiles([
+		{
+			name: 'first.png',
+			mimeType: 'image/png',
+			buffer: await imageFixture(page)
+		},
+		{
+			name: 'second.png',
+			mimeType: 'image/png',
+			buffer: await imageFixture(page, 12, 14)
+		}
+	]);
+	const descriptions = page.getByRole('textbox', {
+		name: 'Image description',
+		exact: true
+	});
+	await descriptions.nth(0).fill('First photo');
+	await descriptions.nth(1).fill('Second photo');
+	await page.getByRole('button', { name: 'Done', exact: true }).click();
+	const post = page.getByRole('button', { name: 'Post', exact: true });
+	await post.click();
+	await expect(
+		page.getByText(
+			'Couldn’t upload photo 2. Try posting again or replace this photo.'
+		)
+	).toBeVisible({ timeout: 10000 });
+	await page
+		.locator('footer.composer-actions')
+		.screenshot({ path: test.info().outputPath('photo-upload-error.png') });
+	expect(attempts).toBe(4);
+	expect(posts).toBe(0);
+	await post.click();
+	await expect.poll(() => posts).toBe(1);
+	expect(attempts).toBe(5);
+});

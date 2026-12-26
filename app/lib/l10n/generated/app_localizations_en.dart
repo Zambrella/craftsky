@@ -1762,6 +1762,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postCreateSuccess => 'Posted.';
 
   @override
+  String postPhotoUploadFailed(int number) {
+    return 'Couldn’t upload photo $number. Try posting again or replace this photo.';
+  }
+
+  @override
   String get postImageUploadTimeout =>
       'An image took too long to upload. Please try again.';
 

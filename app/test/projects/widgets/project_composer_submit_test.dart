@@ -32,6 +32,7 @@ import 'package:craftsky_app/projects/widgets/project_bluesky_editor.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_detail_page.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
 import 'package:craftsky_app/projects/widgets/project_pattern_editor.dart';
+import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/media/uploaded_image_blob.dart';
 import 'package:craftsky_app/shared/messaging/messenger_scope.dart';
 import 'package:craftsky_app/shared/rich_text/data/facet_suggestion_repository.dart';
@@ -913,6 +914,7 @@ void main() {
       final finishDeletion = Completer<void>();
       drafts.deleteGate = finishDeletion.future;
       final upload = _ImmediatePostApiClient();
+      final messenger = RecordingMessenger();
       var createCalls = 0;
       final submittedImageCounts = <int>[];
 
@@ -947,7 +949,7 @@ void main() {
             ),
           ],
           child: MessengerScope(
-            messenger: RecordingMessenger(),
+            messenger: messenger,
             child: MaterialApp(
               theme: AppTheme.lightThemeData,
               localizationsDelegates: appLocalizationsDelegates,
@@ -995,11 +997,25 @@ void main() {
       tester
           .widget<ChunkyButton>(find.widgetWithText(ChunkyButton, 'Post'))
           .onPressed!();
+      await _pumpUntil(
+        tester,
+        () => messenger.calls.any((call) => call.$1 == 'error'),
+      );
+      expect(
+        messenger.calls.last.$2,
+        'Couldn’t upload photo 2. Try posting again or replace this photo.',
+      );
+      expect(createCalls, 0);
+      expect(drafts.deletedIds, isEmpty);
+      await tester.pumpAndSettle();
+      tester
+          .widget<ChunkyButton>(find.widgetWithText(ChunkyButton, 'Post'))
+          .onPressed!();
       await _pumpUntil(tester, () => createCalls == 1);
       await tester.pumpAndSettle();
 
       expect(createCalls, 1);
-      expect(drafts.expectedRevisions, [1]);
+      expect(drafts.expectedRevisions, [1, 2]);
       expect(drafts.deletedIds, isEmpty);
       expect(find.byType(ProjectComposerSheet), findsOneWidget);
 
@@ -1014,8 +1030,8 @@ void main() {
 
       expect(createCalls, 2);
       expect(submittedImageCounts, [8, 8]);
-      expect(upload.uploadCalls, 8);
-      expect(drafts.expectedRevisions, [1, 2]);
+      expect(upload.uploadCalls, 9);
+      expect(drafts.expectedRevisions, [1, 2, 3]);
       expect(drafts.deletedIds, [origin.id]);
       expect(find.byType(ProjectComposerSheet), findsNothing);
     },
@@ -1090,6 +1106,12 @@ final class _ImmediatePostApiClient extends PostApiClient {
     CancelToken? cancelToken,
   }) async {
     uploadCalls += 1;
+    if (uploadCalls == 2) {
+      throw const ApiBadRequest(
+        'image_upload_failed',
+        details: ApiFailureDetails(statusCode: 413),
+      );
+    }
     return UploadedImageBlob(
       blob: UploadedBlob(
         type: 'blob',

@@ -1,17 +1,18 @@
 import 'dart:async';
 
-import 'package:craftsky_app/feed/composer/composer_media_uploader.dart';
 import 'package:craftsky_app/feed/composer/composer_ownership.dart';
+import 'package:craftsky_app/feed/composer/composer_submission_failure.dart';
 import 'package:craftsky_app/feed/composer/submission_screen_awake.dart';
 import 'package:craftsky_app/feed/composer/video_publication_coordinator.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
-import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_outcome.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderException;
 import 'package:logging/logging.dart';
+
+export 'composer_submission_failure.dart';
 
 typedef SubmissionStep = Future<void> Function();
 typedef SubmissionRunningChanged = void Function({required bool running});
@@ -20,26 +21,6 @@ typedef SubmissionOwnershipCheck = bool Function();
 enum ComposerSubmissionKind { post, project }
 
 final _log = Logger('ComposerSubmission');
-
-/// Content-free error passed across the UI failure boundary.
-final class ComposerSubmissionFailure
-    implements Exception, DiagnosticFailureCause {
-  const new({this.diagnosticCause, this.diagnosticStack});
-
-  @override
-  final Object? diagnosticCause;
-  @override
-  final StackTrace? diagnosticStack;
-
-  bool get imageUploadTimedOut => switch (diagnosticCause) {
-    ComposerImageUploadTimeout() ||
-    ApiNetworkError(message: 'image_upload_timeout') => true,
-    _ => false,
-  };
-
-  @override
-  String toString() => 'ComposerSubmissionFailure';
-}
 
 /// Owns the lifecycle shared by standard and project composer submissions.
 final class ComposerSubmissionCoordinator {
@@ -113,15 +94,29 @@ final class ComposerSubmissionCoordinator {
       operation: kind == ComposerSubmissionKind.post
           ? 'post.submit'
           : 'project.submit',
-      classification: 'composer.submit.failed',
-      outcome: error is VideoPublicationException && error.expectedRejection
+      classification: failure.photoFailure == null
+          ? 'composer.submit.failed'
+          : 'composer.photo.${failure.photoFailure!.name}',
+      safeDiagnostics: {
+        if (failure.exhausted) 'outcome': 'exhausted',
+        if (failure.photoFailure != null && error is ApiException) ...{
+          'httpStatus': ?error.details.statusCode,
+          'appViewRequestId': ?error.details.requestId,
+        },
+      },
+      outcome: failure.exhausted
+          ? DiagnosticOutcome.terminal
+          : error is VideoPublicationException && error.expectedRejection
           ? DiagnosticOutcome.expected
           : DiagnosticOutcome.automatic,
       workflow: accountDid == null
           ? null
           : PrivateOperationalFailureContext(accountDid: accountDid),
     );
-    final message = DiagnosticMessage('Submission failed', context: context);
+    final message = DiagnosticMessage(
+      failure.photoFailure?.logMessage ?? 'Submission failed',
+      context: context,
+    );
     if (isExpectedDiagnostic(error, context)) {
       _log.warning(message, error, failure.diagnosticStack);
       return;
