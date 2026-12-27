@@ -69,14 +69,15 @@ final class NotificationSeenCoordinator {
   final String? Function()? _accountDid;
   final _consumedRenderTokens = <int>{};
 
-  Future<void> afterSuccessfulRender(int token) async {
-    if (!_consumedRenderTokens.add(token)) return;
+  Future<bool> afterSuccessfulRender(int token) async {
+    if (!_consumedRenderTokens.add(token)) return true;
     final accountDid = _accountDid?.call();
     var markingSeen = true;
     try {
       await _repository.markSeen();
       markingSeen = false;
       await _refreshCount();
+      return true;
     } on Object catch (error, stack) {
       _consumedRenderTokens.remove(token);
       // Count-refresh failures publish AsyncError through their own provider.
@@ -90,6 +91,7 @@ final class NotificationSeenCoordinator {
           accountDid: accountDid,
         );
       }
+      return false;
     }
   }
 }

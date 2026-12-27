@@ -28,12 +28,16 @@ class NotificationsPage extends ConsumerStatefulWidget {
   ConsumerState<NotificationsPage> createState() => _NotificationsPageState();
 }
 
+final class _MarkSeenFailed implements Exception {
+  const new();
+}
+
 class _NotificationsPageState extends ConsumerState<NotificationsPage> {
   GoRouter? _router;
   bool _visible = true;
   final _waitingForSeen = <AccountSessionLease?>{};
   AccountSessionLease? _renderOwner;
-  Future<void> Function()? _acknowledge;
+  Future<bool> Function()? _acknowledge;
   VoidCallback? _invalidate;
 
   @override
@@ -76,19 +80,42 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     if (_visible != visible) setState(() => _visible = visible);
   }
 
-  Future<void> _finishVisit() async {
+  Future<void> _refresh(AccountSessionLease? owner) async {
+    final list = owner == null
+        ? notificationsProvider.future
+        : accountNotificationsProvider(owner.account).future;
+    if (_acknowledge == null || _renderOwner != owner) {
+      final reload = ref.refresh(list);
+      await reload;
+      return;
+    }
+
+    // Finishing the visit already invalidates the list after marking all seen.
+    final acknowledged = await _finishVisit();
+    if (!mounted ||
+        ref.read(sessionRegistryProvider).value?.activeLease?.session !=
+            owner) {
+      return;
+    }
+    await ref.read(list);
+    // The refresh control retracts without a check on a failed callback.
+    if (!acknowledged) throw const _MarkSeenFailed();
+  }
+
+  Future<bool> _finishVisit() async {
     final acknowledge = _acknowledge;
     final invalidate = _invalidate;
     final owner = _renderOwner;
     _acknowledge = null;
     _invalidate = null;
-    if (acknowledge == null) return;
+    if (acknowledge == null) return false;
     _waitingForSeen.add(owner);
     try {
       // The coordinator reports mark-seen failures and its provider owns
       // repository-resolution failures.
-      await AsyncValue.guard(acknowledge);
+      final result = await AsyncValue.guard(acknowledge);
       invalidate?.call();
+      return result.value ?? false;
     } finally {
       _waitingForSeen.remove(owner);
       if (mounted) setState(() {});
@@ -150,9 +177,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     final category = ref.watch(notificationFilterProvider);
     return Scaffold(
       body: YarnRefreshScrollView(
-        onRefresh: () => owner == null
-            ? ref.refresh(notificationsProvider.future)
-            : ref.refresh(accountNotificationsProvider(owner.account).future),
+        onRefresh: () => _refresh(owner),
         headerSliverCount: 1,
         slivers: [
           SliverAppBar(
