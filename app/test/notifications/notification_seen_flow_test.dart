@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:craftsky_app/auth/models/session_registry.dart' as auth;
+import 'package:craftsky_app/auth/providers/secure_token_storage.dart';
+import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
 import 'package:craftsky_app/bootstrap.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/notifications/data/notification_repository.dart';
@@ -12,15 +15,84 @@ import 'package:craftsky_app/notifications/providers/notification_new_count_prov
 import 'package:craftsky_app/notifications/providers/notification_repository_provider.dart';
 import 'package:craftsky_app/notifications/providers/notifications_provider.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
+import 'package:craftsky_app/theme/yarn_refresh_scroll_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../test_support/notification_text.dart';
+import '../test_support/session_registry_storage.dart';
 
 void main() {
   setUpAll(initializeMappers);
+
+  testWidgets(
+    'failed mark-seen reloads the signed-in list without a success check',
+    (tester) async {
+      final registry = auth.SessionRegistry.empty().upsertAndActivate(
+        token: 'test-token',
+        did: 'did:plc:alice',
+        handle: 'alice.test',
+      );
+      final seen = Completer<void>();
+      final newness = _RecordingNewnessRepository()..seenResult = seen.future;
+      final list = _QueuedNotificationRepository([
+        Future.syncValue(const NotificationPage(items: [])),
+        Future.syncValue(
+          NotificationPage(items: [_follow('new', isNew: true)]),
+        ),
+      ]);
+      final container = ProviderContainer.test(
+        overrides: [
+          secureSessionRegistryStorageProvider.overrideWithValue(
+            InMemorySessionRegistryStorage(registry),
+          ),
+          accountNotificationRepositoryProvider.overrideWith(
+            (ref, account) async => list,
+          ),
+          accountNotificationNewnessRepositoryProvider.overrideWith(
+            (ref, account) async => newness,
+          ),
+        ],
+      );
+      await container.read(sessionRegistryProvider.future);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.lightThemeData,
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const NotificationsPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No notifications yet.'), findsOneWidget);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(newness.seenCalls, 1);
+      final graphic = find.byKey(const Key('yarn-refresh-graphic'));
+      expect(graphic, findsOneWidget);
+      seen.completeError(Exception('mark seen failed'));
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (graphic.evaluate().isNotEmpty) {
+          final state =
+              tester.state(graphic) as YarnRefreshGraphicStateForTesting;
+          expect(state.successOpacity, 0);
+        }
+      }
+      await tester.pumpAndSettle();
+      expect(notificationText('Alice followed you'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('new-notification-highlight')),
+        findsOneWidget,
+      );
+      expect(newness.countCalls, 0);
+    },
+  );
 
   testWidgets(
     'pull to refresh marks all seen before reloading a filtered list',
