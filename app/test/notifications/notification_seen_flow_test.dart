@@ -22,6 +22,50 @@ import '../test_support/notification_text.dart';
 void main() {
   setUpAll(initializeMappers);
 
+  testWidgets(
+    'pull to refresh marks all seen before reloading a filtered list',
+    (tester) async {
+      final newness = _RecordingNewnessRepository();
+      final container = ProviderContainer.test(
+        overrides: [
+          notificationRepositoryProvider.overrideWithValue(
+            _VisitRepository(newness),
+          ),
+          notificationNewnessRepositoryProvider.overrideWithValue(newness),
+        ],
+      );
+      container
+          .read(notificationFilterProvider.notifier)
+          .select(NotificationCategory.follow);
+      await container.read(notificationNewCountProvider.future);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.lightThemeData,
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const NotificationsPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final highlight = find.byKey(
+        const ValueKey('new-notification-highlight'),
+      );
+      expect(highlight, findsOneWidget);
+      expect(newness.seenCalls, 0);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
+      await tester.pumpAndSettle();
+
+      expect(newness.seenCalls, 1);
+      expect(newness.countCalls, 2);
+      expect(notificationText('Alice followed you'), findsOneWidget);
+      expect(highlight, findsNothing);
+    },
+  );
+
   testWidgets('a filtered visit acknowledges newness only on departure', (
     tester,
   ) async {
@@ -118,7 +162,7 @@ void main() {
     },
   );
   testWidgets(
-    'new highlights survive refresh and filters, '
+    'new highlights survive automatic reloads and filters, '
     'and clear after leaving a retained tab',
     (tester) async {
       final newness = _RecordingNewnessRepository();

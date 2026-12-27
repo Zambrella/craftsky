@@ -76,6 +76,26 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     if (_visible != visible) setState(() => _visible = visible);
   }
 
+  Future<void> _refresh(AccountSessionLease? owner) async {
+    final list = owner == null
+        ? notificationsProvider.future
+        : accountNotificationsProvider(owner.account).future;
+    if (_acknowledge == null || _renderOwner != owner) {
+      final reload = ref.refresh(list);
+      await reload;
+      return;
+    }
+
+    // Finishing the visit already invalidates the list after marking all seen.
+    await _finishVisit();
+    if (!mounted ||
+        ref.read(sessionRegistryProvider).value?.activeLease?.session !=
+            owner) {
+      return;
+    }
+    await ref.read(list);
+  }
+
   Future<void> _finishVisit() async {
     final acknowledge = _acknowledge;
     final invalidate = _invalidate;
@@ -150,9 +170,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     final category = ref.watch(notificationFilterProvider);
     return Scaffold(
       body: YarnRefreshScrollView(
-        onRefresh: () => owner == null
-            ? ref.refresh(notificationsProvider.future)
-            : ref.refresh(accountNotificationsProvider(owner.account).future),
+        onRefresh: () => _refresh(owner),
         headerSliverCount: 1,
         slivers: [
           SliverAppBar(

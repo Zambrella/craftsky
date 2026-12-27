@@ -224,6 +224,9 @@ void main() {
         ProviderScope(
           overrides: [
             testMemberBrowsingOverride,
+            notificationNewnessRepositoryProvider.overrideWithValue(
+              _ReadNotifications(),
+            ),
             notificationRepositoryProvider.overrideWithValue(repo),
           ],
           child: const _TestApp(home: NotificationsPage()),
@@ -412,6 +415,9 @@ void main() {
       ProviderScope(
         overrides: [
           testMemberBrowsingOverride,
+          notificationNewnessRepositoryProvider.overrideWithValue(
+            _ReadNotifications(),
+          ),
           notificationRepositoryProvider.overrideWithValue(repo),
         ],
         child: const _TestApp(home: NotificationsPage()),
@@ -1747,6 +1753,14 @@ class _FakeNotificationRepository implements NotificationRepository {
     int? limit,
     NotificationCategory? category,
   }) async => page;
+}
+
+class _ReadNotifications implements NotificationNewnessRepository {
+  @override
+  Future<int> count() async => 0;
+
+  @override
+  Future<void> markSeen() async {}
 }
 
 class _QueueNotificationRepository implements NotificationRepository {
