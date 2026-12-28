@@ -84,12 +84,21 @@ func NewProjectBlueskyService(pool *pgxpool.Pool, owners *ownerlifecycle.Store, 
 }
 
 func projectBlueskyCommandResult(ctx context.Context, primary pdscommands.CommandResult, bluesky ProjectBlueskyCrossPoster, attempt BlueskyCrossPostAttempt) pdscommands.CommandResult {
+	// Only the accepting request holds the single-use reservation. If local
+	// indexing lags, settle the share now and preserve the primary 202. A
+	// later ready replay reads the receipt without dispatching again.
+	if primary.State != pdscommands.CommandAccepted && !(primary.AcceptedPendingIndex && attempt.Reservation.Token != uuid.Nil) {
+		return primary
+	}
 	result := BlueskyCrossPostResult{Status: blueskyFailed}
 	if attempt.Reservation.unavailable {
 		result.Status = blueskyUnconfirmed
 	} else if bluesky != nil {
 		ctx = observability.WithPrivateDiagnosticContext(ctx, attempt.Owner, "")
 		result = bluesky.Publish(ctx, attempt)
+	}
+	if primary.AcceptedPendingIndex {
+		return primary
 	}
 	if result.Status == blueskyInFlight {
 		return pdscommands.CommandResult{TerminalResult: pdscommands.TerminalResult{State: pdscommands.CommandAmbiguous}, RetryAfterSeconds: 1}

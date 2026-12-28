@@ -193,6 +193,33 @@ func TestBlueskyCrossPostDurableAttempt(t *testing.T) {
 			t.Fatalf("replay lost the receipt or wrote again: %+v, calls=%d", got, calls.Load())
 		}
 	})
+	t.Run("accepted project awaiting indexing shares once and keeps polling", func(t *testing.T) {
+		upstream = respond(http.StatusOK, success, true)
+		before := calls.Load()
+		attempt := reserveBlueskyFixture(t, pool, &service, accepted)
+		pending := pdscommands.CommandResult{
+			TerminalResult:    pdscommands.TerminalResult{State: pdscommands.CommandAmbiguous},
+			RetryAfterSeconds: 1,
+		}
+		projectBlueskyCommandResult(ctx, pending, &service, attempt)
+		if calls.Load() != before {
+			t.Fatal("unknown PDS outcome allowed a share")
+		}
+		pending.AcceptedPendingIndex = true
+		got := projectBlueskyCommandResult(ctx, pending, &service, attempt)
+		if calls.Load() != before+1 || got.State != pdscommands.CommandAmbiguous || got.RetryAfterSeconds != 1 || len(got.ResponseBody) != 0 {
+			t.Fatalf("pending projection: writes=%d, result=%+v", calls.Load()-before, got)
+		}
+		attempt.Reservation = BlueskyCrossPostReservation{}
+		projectBlueskyCommandResult(ctx, pending, &service, attempt)
+		ready := pdscommands.CommandResult{TerminalResult: pdscommands.TerminalResult{
+			State: pdscommands.CommandAccepted, HTTPStatus: http.StatusCreated, ResponseBody: json.RawMessage(`{}`),
+		}}
+		got = projectBlueskyCommandResult(ctx, ready, &service, attempt)
+		if calls.Load() != before+1 || got.HTTPStatus != http.StatusCreated || !bytes.Contains(got.ResponseBody, []byte(`"status":"posted"`)) {
+			t.Fatalf("indexed replay: writes=%d, result=%+v", calls.Load()-before, got)
+		}
+	})
 	t.Run("guest opt-out allows an explicit share and still requires sign-in", func(t *testing.T) {
 		upstream = respond(http.StatusOK, success, true)
 		attempt := reserveBlueskyFixture(t, pool, &service, accepted)

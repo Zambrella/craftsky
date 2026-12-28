@@ -426,7 +426,7 @@ func CreatePostHandler(
 				WriteCommandError(w, runID, err, r.Context())
 				return
 			}
-			if req.BlueskyCrossPost != nil && result.State == pdscommands.CommandAccepted {
+			if req.BlueskyCrossPost != nil {
 				result = projectBlueskyCommandResult(r.Context(), result, bluesky, BlueskyCrossPostAttempt{
 					Owner: did, OwnerGeneration: ownerGeneration, SessionID: sessionID, OperationKey: operationKey,
 					Reservation: shareReservation, Intent: *req.BlueskyCrossPost,

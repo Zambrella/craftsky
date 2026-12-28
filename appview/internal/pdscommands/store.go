@@ -111,7 +111,10 @@ type TerminalResult struct {
 }
 
 type CommandResult struct {
-	observed *observedResult
+	// AcceptedPendingIndex distinguishes a committed write awaiting projection
+	// from a write whose PDS outcome is still unknown. Both return HTTP 202.
+	AcceptedPendingIndex bool `json:"-"`
+	observed             *observedResult
 	// DiagnosticCause exists only for this dispatch; never persist or serialize it.
 	DiagnosticCause error `json:"-"`
 	TerminalResult
@@ -1028,7 +1031,7 @@ func (store *Store) readyResult(ctx context.Context, commandID uuid.UUID, result
 		}
 		if err != nil || !ready {
 			finish("pending")
-			return CommandResult{TerminalResult: TerminalResult{State: CommandAmbiguous}, RetryAfterSeconds: 1, DiagnosticCause: err}, nil
+			return CommandResult{TerminalResult: TerminalResult{State: CommandAmbiguous}, RetryAfterSeconds: 1, AcceptedPendingIndex: true, DiagnosticCause: err}, nil
 		}
 		finish("ready")
 	}
