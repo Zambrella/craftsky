@@ -10,6 +10,360 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String collectionProjectCount(int count) {
+    return '$count projects selected';
+  }
+
+  @override
+  String get collectionLeaveCollectionPrompt => 'Leave collection?';
+
+  @override
+  String get collectionDiscardChangesPrompt => 'Discard changes?';
+
+  @override
+  String get collectionPendingExitMessage =>
+      'Your change may already have been saved. Leaving will stop you from retrying it here.';
+
+  @override
+  String get collectionDiscardMessage =>
+      'Your changes to this collection won’t be saved.';
+
+  @override
+  String get collectionLeave => 'Leave';
+
+  @override
+  String get collectionDiscard => 'Discard';
+
+  @override
+  String get collectionStay => 'Stay';
+
+  @override
+  String get collectionKeepEditing => 'Keep editing';
+
+  @override
+  String get collectionDeleteCollectionPrompt => 'Delete collection?';
+
+  @override
+  String get collectionDeleteMessage =>
+      'This removes the collection from your public repository. Your projects will stay.';
+
+  @override
+  String get collectionDelete => 'Delete';
+
+  @override
+  String get collectionPermissionError =>
+      'Sign in again and check your collection permissions.';
+
+  @override
+  String get collectionLimitError =>
+      'Collection limit reached. You can still edit existing collections.';
+
+  @override
+  String get collectionRevisionConflict =>
+      'This collection changed. Reopen it before editing.';
+
+  @override
+  String get collectionValidationError =>
+      'Check the collection details and selected projects.';
+
+  @override
+  String get collectionSaveError =>
+      'Save not confirmed. Retry without changing your choices.';
+
+  @override
+  String get collectionAccountChanged =>
+      'Account changed. Reopen the collection.';
+
+  @override
+  String get collectionConfirmChange => 'Confirm change';
+
+  @override
+  String get collectionUnknownOutcome =>
+      'The change could not be confirmed. Retry the same request to check its outcome.';
+
+  @override
+  String get collectionDeleting => 'Deleting…';
+
+  @override
+  String get collectionSaving => 'Saving…';
+
+  @override
+  String get collectionRetrySameDeletion => 'Retry same deletion';
+
+  @override
+  String get collectionRetrySameSave => 'Retry same save';
+
+  @override
+  String get collectionNewCollection => 'New collection';
+
+  @override
+  String get collectionEditCollection => 'Edit collection';
+
+  @override
+  String get collectionEdit => 'Edit';
+
+  @override
+  String get collectionPreview => 'Preview';
+
+  @override
+  String get collectionSave => 'Save';
+
+  @override
+  String get collectionDiscardEditsAndReload => 'Discard edits and reload';
+
+  @override
+  String get collectionIntroduction =>
+      'A collection groups your projects into a gallery on your profile. You can share it with a single link.';
+
+  @override
+  String get collectionName => 'Name';
+
+  @override
+  String get collectionDescription => 'Description';
+
+  @override
+  String get collectionProjects => 'Projects';
+
+  @override
+  String get collectionChooseProjectsForYourCollection =>
+      'Choose projects for your collection';
+
+  @override
+  String get collectionOneSelected => '1 project selected';
+
+  @override
+  String get collectionCoverFallback =>
+      'Cover unavailable. Showing the automatic cover.';
+
+  @override
+  String get collectionHorizontalFocus => 'Horizontal focus';
+
+  @override
+  String get collectionVerticalFocus => 'Vertical focus';
+
+  @override
+  String get collectionAutomaticCover => 'Automatic cover';
+
+  @override
+  String get collectionDeleteCollection => 'Delete collection';
+
+  @override
+  String get collectionVideo => 'Video';
+
+  @override
+  String get collectionTitle => 'Collection';
+
+  @override
+  String get collectionMoreCollectionActions => 'More collection actions';
+
+  @override
+  String get collectionViewMakerProfile => 'View maker profile';
+
+  @override
+  String get collectionEditorLoadError =>
+      'Could not load the collection. Try again.';
+
+  @override
+  String get collectionReportCollection => 'Report collection';
+
+  @override
+  String get collectionGalleryLoadError => 'Collection unavailable. Try again';
+
+  @override
+  String get collectionCreateAShareImage => 'Create a share image';
+
+  @override
+  String get collectionEmptyGallery =>
+      'Only you can see this empty collection. Add a project to show it on your profile.';
+
+  @override
+  String collectionCardCount(int count) {
+    return 'Projects · $count of 4';
+  }
+
+  @override
+  String collectionEditTile(int index, String name) {
+    return 'Edit project $index, $name';
+  }
+
+  @override
+  String get collectionExportError => 'Refresh this collection and try again.';
+
+  @override
+  String get collectionEditProjects => 'Edit projects';
+
+  @override
+  String get collectionChooseImagesHelp =>
+      'Choose up to four. The first photo gets the most space.';
+
+  @override
+  String get collectionProject => 'Project';
+
+  @override
+  String get collectionMoveEarlier => 'Move earlier';
+
+  @override
+  String get collectionMoveLater => 'Move later';
+
+  @override
+  String get collectionRemove => 'Remove';
+
+  @override
+  String get collectionAdd => 'Add';
+
+  @override
+  String get collectionDone => 'Done';
+
+  @override
+  String get collectionCopyLink => 'Copy link';
+
+  @override
+  String get collectionShareImage => 'Share image';
+
+  @override
+  String get collectionShareCardPreview => 'Share card preview';
+
+  @override
+  String get collectionPost45 => 'Post · 4:5';
+
+  @override
+  String get collectionStory916 => 'Story · 9:16';
+
+  @override
+  String get collectionShareCollection => 'Share collection';
+
+  @override
+  String get collectionProfileUnavailable => 'Profile unavailable';
+
+  @override
+  String get collectionLoading => 'Loading…';
+
+  @override
+  String get collectionNoProjectPhotosAvailable =>
+      'No project photos available.';
+
+  @override
+  String collectionSelectedCount(int count) {
+    return '$count of 200 selected';
+  }
+
+  @override
+  String get collectionSearchError =>
+      'Could not load projects. Try searching again.';
+
+  @override
+  String get collectionOther => 'Other';
+
+  @override
+  String get collectionUnavailableProject => 'Unavailable project';
+
+  @override
+  String get collectionChoosePhoto => 'Choose photo';
+
+  @override
+  String get collectionFindYourProjects => 'Find your projects';
+
+  @override
+  String get collectionCoverHelp =>
+      'The first project sets the collection cover.';
+
+  @override
+  String get collectionMoreProjects => 'More projects';
+
+  @override
+  String get collectionNoMatchingProjectsFound => 'No matching projects found.';
+
+  @override
+  String collectionPhotoIndex(int index, int total) {
+    return 'Photo $index of $total';
+  }
+
+  @override
+  String get collectionUseForCover => 'Use for cover';
+
+  @override
+  String collectionPublicationStatus(String name, String status) {
+    return 'Your project is published. $name · $status';
+  }
+
+  @override
+  String get collectionPublicationRefreshError =>
+      'Refresh the project to check the latest status.';
+
+  @override
+  String get collectionRetryLoadingCollections => 'Retry loading collections';
+
+  @override
+  String get collectionAddingProject => 'Adding project…';
+
+  @override
+  String get collectionFull => 'Collection is full';
+
+  @override
+  String get collectionUnavailable => 'Collection unavailable';
+
+  @override
+  String get collectionAdditionNotConfirmed => 'Addition not confirmed';
+
+  @override
+  String get collectionRefresh => 'Refresh';
+
+  @override
+  String get collectionRetryAddition => 'Retry addition';
+
+  @override
+  String get collectionDismiss => 'Dismiss';
+
+  @override
+  String get collectionPartOf => 'Part of';
+
+  @override
+  String get collectionAddToCollections => 'Add to collections';
+
+  @override
+  String get collectionCancel => 'Cancel';
+
+  @override
+  String get collectionMembershipFull =>
+      'A collection is full. Remove a project and try again.';
+
+  @override
+  String get collectionMembershipConflict =>
+      'A collection changed. Review the latest selections.';
+
+  @override
+  String get collectionMembershipUnknown =>
+      'Save not confirmed. Check your collections before trying again.';
+
+  @override
+  String get collectionPartialSave => 'Check which collections were saved.';
+
+  @override
+  String get collectionCheckTheSavedOrderAnd =>
+      'Check the saved order and try again.';
+
+  @override
+  String get collectionRetryCollections => 'Retry collections';
+
+  @override
+  String get collectionArrangeCollections => 'Arrange collections';
+
+  @override
+  String get collectionEmpty => 'Empty';
+
+  @override
+  String get collectionDestinationsTitle => 'Collections';
+
+  @override
+  String get collectionNoDestinations =>
+      'You don’t have any collections yet. Create one on your profile to group your projects.';
+
+  @override
+  String collectionDestinationCount(int count) {
+    return 'Collections ($count)';
+  }
+
+  @override
   String postQuoteUseCurrentImage(int current, int total) {
     return 'Use current image ($current of $total)';
   }

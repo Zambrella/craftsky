@@ -48,6 +48,7 @@ export const nativeIconAliases: Record<string, string> = {
 	history: 'clockCounterClockwise',
 	openFile: 'fileArrowUp',
 	importCollection: 'stack',
+	collections: 'stack',
 	people: 'users',
 	businessIdentity: 'identificationBadge',
 	publish: 'uploadSimple',

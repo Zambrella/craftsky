@@ -8,6 +8,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/rivo/uniseg"
 
+	"social.craftsky/appview/internal/collections"
 	"social.craftsky/appview/internal/languages"
 	craftskylex "social.craftsky/appview/internal/lexicon/craftsky"
 	lexiconschema "social.craftsky/appview/internal/lexicon/schema"
@@ -39,16 +40,17 @@ const (
 )
 
 var recordKeyPolicies = map[syntax.NSID]recordKeyPolicy{
-	"social.craftsky.actor.profile":    recordKeySelf,
-	"social.craftsky.feed.post":        recordKeyTID,
-	"social.craftsky.feed.like":        recordKeyTID,
-	"social.craftsky.feed.repost":      recordKeyTID,
-	"social.craftsky.business.profile": recordKeySelf,
-	"social.craftsky.business.event":   recordKeyTID,
-	"app.bsky.actor.profile":           recordKeySelf,
-	"app.bsky.actor.link":              recordKeyTID,
-	"app.bsky.graph.follow":            recordKeyTID,
-	"app.bsky.graph.block":             recordKeyTID,
+	"social.craftsky.project.collection": recordKeyTID,
+	"social.craftsky.actor.profile":      recordKeySelf,
+	"social.craftsky.feed.post":          recordKeyTID,
+	"social.craftsky.feed.like":          recordKeyTID,
+	"social.craftsky.feed.repost":        recordKeyTID,
+	"social.craftsky.business.profile":   recordKeySelf,
+	"social.craftsky.business.event":     recordKeyTID,
+	"app.bsky.actor.profile":             recordKeySelf,
+	"app.bsky.actor.link":                recordKeyTID,
+	"app.bsky.graph.follow":              recordKeyTID,
+	"app.bsky.graph.block":               recordKeyTID,
 }
 
 func Validate(event tap.Event) Result {
@@ -89,6 +91,19 @@ func validRecordKey(policy recordKeyPolicy, rkey syntax.RecordKey) bool {
 
 func validateRecordBody(event tap.Event) Result {
 	switch event.Collection {
+	case "social.craftsky.project.collection":
+		if err := lexiconschema.ValidateCraftskyRecord(event.Record, event.Collection.String()); err != nil {
+			result := invalid("invalid_lexicon")
+			result.Cause = err
+			return result
+		}
+		var record craftskylex.ProjectCollection
+		if err := json.Unmarshal(event.Record, &record); err != nil {
+			return invalid("malformed_record")
+		}
+		if !validTimestamp(record.CreatedAt) || collections.ValidateRecord(&record) != nil {
+			return semanticInvalid("invalid_collection")
+		}
 	case "social.craftsky.actor.profile":
 		if err := lexiconschema.ValidateCraftskyRecord(event.Record, event.Collection.String()); err != nil {
 			result := invalid("invalid_lexicon")

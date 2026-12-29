@@ -8,7 +8,9 @@ export function publicReportPath(
 	if (!query.size && path === 'feedback/reports') return path;
 	if (
 		query.size ||
-		!/^(posts\/[^/]+\/[^/]+|profiles\/[^/]+)\/reports$/.test(path)
+		!/^((?:posts|collections)\/[^/]+\/[^/]+|profiles\/[^/]+)\/reports$/.test(
+			path
+		)
 	)
 		throw new TypeError('Invalid public report request');
 	return publicReadPath(path.slice(0, -'/reports'.length)) + '/reports';

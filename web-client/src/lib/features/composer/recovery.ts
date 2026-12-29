@@ -54,6 +54,7 @@ export class ComposerRecovery {
 			blueskyCaption: value.blueskyCaption,
 			kind: value.kind,
 			project: value.project,
+			collectionKeys: value.collectionKeys,
 			projectUpdateSource: value.projectUpdateSource,
 			projectReviewedThrough: value.projectReviewedThrough,
 			projectLinks: value.projectLinks,

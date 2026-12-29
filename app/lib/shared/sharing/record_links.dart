@@ -24,6 +24,10 @@ abstract final class RecordLinks {
   static String profile(Did did) =>
       _origin.resolve(UserProfileRoute(did: did).location).toString();
 
+  static String collection(String did, String rkey) => _origin
+      .resolve(CollectionRoute(did: did, rkey: rkey).location)
+      .toString();
+
   static String event(Did did, RecordKey rkey) => _origin
       .resolve(BusinessEventRoute(did: did.value, rkey: rkey.value).location)
       .toString();

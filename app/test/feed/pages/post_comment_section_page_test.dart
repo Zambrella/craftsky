@@ -26,6 +26,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../fakes/recording_messenger.dart';
 import '../../test_support/deterministic_pump.dart';
+import '../../test_support/empty_collections.dart';
 import '../../test_support/member_browsing_context.dart';
 import '../fakes/fake_post_repository.dart';
 
@@ -97,6 +98,7 @@ Future<void> _pumpCommentSection(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        emptyCollectionsOverride,
         testMemberBrowsingOverride,
         activeLanguagePreferencesProvider.overrideWith(
           (ref) => const LanguagePreferences(

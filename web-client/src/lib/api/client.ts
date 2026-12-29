@@ -1,3 +1,12 @@
+import type {
+	Collection,
+	CollectionPublicationTarget,
+	Identity,
+	RecordData,
+	Media
+} from '../features/collections/model';
+const galleryPath = (id: Identity) =>
+	'/v1/collections/' + segment(id.did) + '/' + segment(id.rkey);
 import {
 	APITransport,
 	pageQuery,
@@ -340,6 +349,79 @@ export class CraftskyAPI {
 				'DELETE',
 				`${postPath(did, rkey)}/pin`
 			)
+	};
+	readonly collections = {
+		report: (id: Identity, body: T.ReportSubmission) =>
+			this.transport.request<T.ReportResult>(
+				'POST',
+				galleryPath(id) + '/reports',
+				{ body }
+			),
+		resolve: (id: Identity, make: string, action: string) =>
+			this.transport.request<void>('POST', galleryPath(id) + '/publication', {
+				body: { make, action },
+				response: 'empty'
+			}),
+		memberships: (did: string, post: string, cursor?: string) =>
+			this.transport.get<
+				T.Page<Collection> & {
+					pending?: CollectionPublicationTarget[];
+					project?: import('../features/collections/model').Tile;
+				}
+			>('/v1/profiles/' + segment(did) + '/collections', { cursor, post }),
+		list: (did: string, cursor?: string) =>
+			this.transport.page<Collection>(
+				'/v1/profiles/' + segment(did) + '/collections',
+				{ cursor }
+			),
+		get: async (
+			id: Identity,
+			initial?: Collection,
+			view: 'gallery' | 'edit' = 'gallery'
+		) => {
+			const first =
+				initial ??
+				(await this.transport.get<Collection>(galleryPath(id), { view }));
+			let cursor = first.cursor;
+			const items = [...(first.items ?? [])];
+			while (cursor) {
+				const next = await this.transport.get<Collection>(galleryPath(id), {
+					cursor
+				});
+				if (
+					next.did !== first.did ||
+					next.rkey !== first.rkey ||
+					!next.items?.length ||
+					items.length + next.items.length > 200
+				)
+					throw new Error('Invalid collection page');
+				items.push(...next.items);
+				cursor = next.cursor;
+			}
+			return { ...first, items, cursor: undefined };
+		},
+		choices: (q: string, cursor?: string) =>
+			this.transport.page<T.ProjectTarget & { choices: Media[] }>(
+				'/v1/profiles/me/project-suggestions',
+				{ q, cursor, forCollection: true }
+			),
+		save: (body: RecordData, operationKey: string, old?: Collection) =>
+			this.transport.request<Identity & { cid: string }>(
+				old ? 'PUT' : 'POST',
+				old ? galleryPath(old) : '/v1/collections',
+				{
+					body,
+					operationKey,
+					expectedCid: old?.cid,
+					validate: stringFields('did', 'rkey', 'cid')
+				}
+			),
+		remove: (old: Collection, operationKey: string) =>
+			this.transport.request<void>('DELETE', galleryPath(old), {
+				operationKey,
+				expectedCid: old.cid,
+				response: 'empty'
+			})
 	};
 	readonly profiles = {
 		projectSuggestions: (

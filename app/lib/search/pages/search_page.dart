@@ -28,6 +28,7 @@ import 'package:craftsky_app/search/providers/profile_search_provider.dart';
 import 'package:craftsky_app/search/providers/project_search_provider.dart';
 import 'package:craftsky_app/search/providers/recent_searches_provider.dart';
 import 'package:craftsky_app/search/providers/search_suggestions_provider.dart';
+import 'package:craftsky_app/search/widgets/search_input_row.dart';
 import 'package:craftsky_app/search/widgets/search_result_post_card.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
 import 'package:craftsky_app/shared/browsing/browsing_context.dart';
@@ -37,7 +38,6 @@ import 'package:craftsky_app/shared/widgets/auto_paginated_list_view.dart';
 import 'package:craftsky_app/shared/widgets/craft_icon.dart';
 import 'package:craftsky_app/shared/widgets/craftsky_empty_state.dart';
 import 'package:craftsky_app/shared/widgets/craftsky_skeleton.dart';
-import 'package:craftsky_app/theme/brand_text_field.dart';
 import 'package:craftsky_app/theme/craftsky_divider.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:craftsky_app/theme/theme_extensions.dart';
@@ -420,39 +420,16 @@ class _SearchInputHeader extends StatelessWidget {
           spacing.sp4,
           spacing.sp2,
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: BrandTextField(
-                label: l10n.searchTitle,
-                showLabel: false,
-                textFieldKey: const ValueKey('search-input'),
-                controller: controller,
-                focusNode: focusNode,
-                hintText: l10n.searchHint,
-                prefixIcon: const Icon(CraftskyIcons.search),
-                suffixIcon: draftQuery.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: l10n.searchClearAction,
-                        icon: const Icon(CraftskyIconsBold.clear),
-                        onPressed: onClear,
-                      ),
-                textInputAction: TextInputAction.search,
-                autocorrect: false,
-                enableSuggestions: false,
-                onChanged: onChanged,
-                onSubmitted: onSubmitted,
-              ),
-            ),
-            if (focusNode.hasFocus) ...[
-              SizedBox(width: spacing.sp2),
-              TextButton(
-                onPressed: onCancel,
-                child: Text(l10n.searchCancelAction),
-              ),
-            ],
-          ],
+        child: SearchInputRow(
+          label: l10n.searchTitle,
+          hint: l10n.searchHint,
+          controller: controller,
+          focusNode: focusNode,
+          draftQuery: draftQuery,
+          onClear: onClear,
+          onChanged: onChanged,
+          onSubmitted: onSubmitted,
+          onCancel: onCancel,
         ),
       ),
     );

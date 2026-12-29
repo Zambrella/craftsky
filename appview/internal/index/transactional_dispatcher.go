@@ -327,7 +327,8 @@ func validateProjectionRecord(event tap.Event) error {
 		}
 		return errors.New(result.Reason)
 	}
-	if event.Collection == craftskyProfileNSID {
+	// The shared source validator already checks the schema and semantics for these records.
+	if event.Collection == craftskyProfileNSID || event.Collection == "social.craftsky.project.collection" {
 		return nil
 	}
 	switch event.Collection {

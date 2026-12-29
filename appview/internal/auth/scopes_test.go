@@ -25,7 +25,7 @@ func TestOAuthScopesRequireGranularConsent(t *testing.T) {
 	}
 }
 
-const resolvedCraftskyRepoScope = "repo?collection=social.craftsky.actor.profile&collection=social.craftsky.feed.post&collection=social.craftsky.feed.like&collection=social.craftsky.feed.repost&collection=social.craftsky.business.profile&collection=social.craftsky.business.event"
+const resolvedCraftskyRepoScope = "repo?collection=social.craftsky.actor.profile&collection=social.craftsky.feed.post&collection=social.craftsky.feed.like&collection=social.craftsky.feed.repost&collection=social.craftsky.business.profile&collection=social.craftsky.business.event&collection=social.craftsky.project.collection"
 
 func TestResolvedPermissionSetGrantCoversRequiredAuthority(t *testing.T) {
 	required := DefaultScopes()
@@ -36,6 +36,7 @@ func TestResolvedPermissionSetGrantCoversRequiredAuthority(t *testing.T) {
 	}
 	for _, invalid := range []string{
 		strings.Replace(raw, "&collection=social.craftsky.business.event", "", 1),
+		strings.Replace(raw, "&collection=social.craftsky.project.collection", "", 1),
 		strings.Replace(raw, resolvedCraftskyRepoScope, resolvedCraftskyRepoScope+"&action=create&action=update", 1),
 		strings.Replace(raw, "social.craftsky.business.event", "other.example.event", 1),
 		strings.Replace(raw, resolvedCraftskyRepoScope, resolvedCraftskyRepoScope+"&unknown=parameter", 1),

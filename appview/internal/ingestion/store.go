@@ -564,7 +564,7 @@ func (store *Store) initialProjectionOutcome(ctx context.Context, tx pgx.Tx, eve
 		// Public business records are independent source data. Membership and
 		// private account type affect serving, never durable ingestion.
 		return tap.Applied(), nil
-	case "social.craftsky.feed.post", "social.craftsky.feed.like", "social.craftsky.feed.repost",
+	case "social.craftsky.project.collection", "social.craftsky.feed.post", "social.craftsky.feed.like", "social.craftsky.feed.repost",
 		"app.bsky.actor.profile", "app.bsky.actor.link", "app.bsky.graph.follow", "app.bsky.graph.block":
 	default:
 		return tap.Outcome{}, fmt.Errorf("unsupported Tap collection %s", event.Collection)

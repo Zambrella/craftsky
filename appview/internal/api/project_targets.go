@@ -17,14 +17,15 @@ import (
 )
 
 type ProjectTarget struct {
-	PostRef     *PostAddress   `json:"postRef"`
-	MakeURI     syntax.ATURI   `json:"makeUri"`
-	DisplayName string         `json:"displayName"`
-	CraftType   string         `json:"craftType"`
-	Status      *string        `json:"status,omitempty"`
-	Thumbnail   *PostImageView `json:"thumbnail,omitempty"`
-	PublishedAt time.Time      `json:"publishedAt"`
-	Post        *PostResponse  `json:"post,omitempty"`
+	Choices     []CollectionImage `json:"choices,omitempty"`
+	PostRef     *PostAddress      `json:"postRef"`
+	MakeURI     syntax.ATURI      `json:"makeUri"`
+	DisplayName string            `json:"displayName"`
+	CraftType   string            `json:"craftType"`
+	Status      *string           `json:"status,omitempty"`
+	Thumbnail   *PostImageView    `json:"thumbnail,omitempty"`
+	PublishedAt time.Time         `json:"publishedAt"`
+	Post        *PostResponse     `json:"post,omitempty"`
 }
 
 var projectCraftLabels = func() json.RawMessage {

@@ -98,9 +98,38 @@ createServer((req, res) => {
 	const path = decodeURIComponent(
 		url.pathname.slice('/v1/public/'.length)
 	).replace(/^profiles\/@/, 'profiles/');
+	const media = {
+		source: post.uri,
+		image: {
+			cid: 'knit',
+			thumb: 'https://cdn.bsky.app/knit.jpg',
+			fullsize: 'https://cdn.bsky.app/knit.jpg',
+			alt: 'Blue jumper',
+			aspectRatio: { width: 4, height: 5 }
+		}
+	};
+	const gallery = {
+		did: author.did,
+		rkey: '3kabcde234567',
+		name: 'Winter knits',
+		count: 1,
+		cover: media,
+		x: 5000,
+		y: 5000
+	};
+	if (path === 'profiles/did:plc:alice/collections')
+		return send(200, { items: [gallery] });
+	if (path === 'collections/did:plc:alice/3kabcde234567')
+		return send(200, {
+			...gallery,
+			description: 'Made by hand',
+			items: [{ makeUri: post.uri, postUri: post.uri, title: 'Jumper', media }]
+		});
 	if (
 		req.method === 'POST' &&
-		/^(feedback|posts\/[^/]+\/[^/]+|profiles\/[^/]+)\/reports$/.test(path)
+		/^(feedback|(?:posts|collections)\/[^/]+\/[^/]+|profiles\/[^/]+)\/reports$/.test(
+			path
+		)
 	) {
 		return send(201, { reportId: 'guest-report', status: 'accepted' });
 	}

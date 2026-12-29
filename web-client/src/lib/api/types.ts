@@ -298,6 +298,7 @@ export interface PostPayload {
 	images?: CreatePostImage[];
 	facets?: Facet[];
 	project?: Project;
+	collectionKeys?: string[];
 	projectUpdateSource?: ProjectUpdateSource;
 	blueskyCrossPost?: { text: string; facets?: Facet[] };
 	reply?: { root: StrongRef; parent: StrongRef };

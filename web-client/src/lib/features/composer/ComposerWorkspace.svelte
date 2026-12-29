@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CollectionSelector from '../collections/Selector.svelte';
 	import { executePublication } from './publication';
 	import type { DiagnosticOperation } from '../diagnostics/privacy';
 	import {
@@ -258,6 +259,20 @@
 	let context = $state<Post>();
 	const blueskyEditorId = $props.id();
 	let blueskyTrigger = $state<HTMLButtonElement>();
+	let collectionsTrigger = $state<HTMLButtonElement>();
+	const collectionsId = blueskyEditorId + '-collections';
+	const collectionsMarker = $derived(
+		JSON.stringify([collectionsId, session.id, session.did, draft.id])
+	);
+	const canChooseCollections = $derived(
+		draft.kind === 'project' &&
+			!draft.projectUpdateSource &&
+			!draft.edit &&
+			!draft.instagramImport
+	);
+	const inCollections = $derived(
+		canChooseCollections && page.state.projectDetail === collectionsMarker
+	);
 	let wasInBlueskyEditor = false;
 	const blueskyEditorMarker = $derived(
 		JSON.stringify([blueskyEditorId, session.id, session.did, draft.id])
@@ -436,6 +451,17 @@
 			!draft.pending
 		)
 			untrack(() => previews?.update(text, suppressed, dismissed));
+	});
+	$effect(() => {
+		if (inCollections) {
+			const trigger = collectionsTrigger;
+			return () => {
+				void tick().then(() => {
+					if (!inCollections && trigger?.isConnected)
+						trigger.focus({ preventScroll: true });
+				});
+			};
+		}
 	});
 	$effect(() => {
 		const open = inBlueskyEditor;
@@ -640,6 +666,11 @@
 					text: str(payload.text),
 					langs: composerLanguages(payload.langs),
 					sponsored: payload.sponsored === true,
+					collectionKeys: Array.isArray(payload.collectionKeys)
+						? payload.collectionKeys.filter(
+								(v): v is string => typeof v === 'string'
+							)
+						: [],
 					crafts: Array.isArray(payload.crafts)
 						? payload.crafts.map(record)
 						: undefined,
@@ -2380,7 +2411,47 @@
 									</span>
 								{/if}
 							</button>{/if}
+						{#if canChooseCollections}
+							{@const count = draft.collectionKeys?.length ?? 0}
+							<button
+								type="button"
+								class="project-link-control collections-control"
+								bind:this={collectionsTrigger}
+								aria-label="Collections"
+								title={count ? 'Collections (' + count + ')' : 'Collections'}
+								aria-expanded={inCollections}
+								aria-controls={inCollections
+									? collectionsId + '-page'
+									: undefined}
+								disabled={locked || blueskyBusy || mediaEdits.length > 0}
+								onclick={() =>
+									pushState('', {
+										...page.state,
+										projectDetail: collectionsMarker
+									})}
+							>
+								<Icon name="collections" />
+								{#if count}<span class="composer-count-badge">
+										{count}
+									</span>{/if}
+							</button>
+						{/if}
 					</div>
+					{#if inCollections}
+						<ComposerDetailPage
+							id={collectionsId}
+							title="Collections"
+							focusTitle
+							onback={() => history.back()}
+						>
+							<CollectionSelector
+								{api}
+								did={draft.owner}
+								selection={draft.collectionKeys}
+								change={(keys) => (draft.collectionKeys = keys)}
+							/>
+						</ComposerDetailPage>
+					{/if}
 					{#if inBlueskyEditor && canCrossPost}{@render blueskyPage()}{/if}
 					{#if canChooseSchedule && scheduleFull}<p class="schedule-warning">
 							You can't schedule another post because you already have 3
@@ -2638,6 +2709,7 @@
 {/snippet}
 
 <style>
+	.collections-control,
 	.bluesky-control {
 		position: relative;
 		color: var(--ink);

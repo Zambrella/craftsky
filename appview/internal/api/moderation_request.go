@@ -81,13 +81,16 @@ func DecodeSyntheticModerationRequest(body io.Reader, cfg ModerationRequestConfi
 			rkey = &rkeyValue
 			subjectURI = &uriValue
 		}
-	case string(ModerationSubjectEvent), string(ModerationSubjectProfileLink):
+	case string(ModerationSubjectEvent), string(ModerationSubjectProfileLink), string(ModerationSubjectCollection):
 		subjectType = ModerationSubjectType(req.Subject.Type)
 		parsedRkey, err := syntax.ParseTID(req.Subject.Rkey)
 		if err != nil {
 			fields["subject.rkey"] = fmt.Sprintf("not a valid record key: %s", err)
 		} else if didErr == nil {
 			collectionValue := businessEventNSID.String()
+			if subjectType == ModerationSubjectCollection {
+				collectionValue = collectionNSID
+			}
 			if subjectType == ModerationSubjectProfileLink {
 				collectionValue = "app.bsky.actor.link"
 			}
@@ -103,7 +106,7 @@ func DecodeSyntheticModerationRequest(body io.Reader, cfg ModerationRequestConfi
 			fields["subject.rkey"] = "must be omitted for account subjects"
 		}
 	default:
-		fields["subject.type"] = "must be post, event, profileLink, or account"
+		fields["subject.type"] = "must be post, event, collection, profileLink, or account"
 	}
 
 	value := ModerationValue(req.Value)

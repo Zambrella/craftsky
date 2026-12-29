@@ -2203,7 +2203,9 @@ for (const width of [390, 1280]) {
 		const card = page.locator('.product-card');
 		await expect(card).toBeVisible();
 		await expect(card.locator('.image-counter')).toHaveText(/1\s*\/\s*4/);
-		const bounds = await card.locator('.gallery').boundingBox();
+		const gallery = card.locator('.gallery');
+		await gallery.scrollIntoViewIfNeeded();
+		const bounds = await gallery.boundingBox();
 		expect(bounds!.height).toBeGreaterThan(240);
 		expect(bounds!.width).toBeGreaterThan(300);
 		await page.mouse.move(

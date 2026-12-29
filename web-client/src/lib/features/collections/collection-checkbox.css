@@ -1,0 +1,38 @@
+input.collection-checkbox[type='checkbox'] {
+	appearance: none;
+	width: 18px;
+	height: 18px;
+	border: 2px solid var(--ink-2);
+	border-radius: 2px;
+	background: transparent;
+	margin: 0 15px;
+	position: relative;
+	flex: none;
+	cursor: pointer;
+}
+/* Keep a 48px tap target around the 18px checkbox. */
+input.collection-checkbox[type='checkbox']::before {
+	content: '';
+	position: absolute;
+	inset: -17px;
+}
+input.collection-checkbox[type='checkbox']:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+input.collection-checkbox[type='checkbox']:checked {
+	background: var(--primary);
+	border-color: var(--primary);
+}
+input.collection-checkbox[type='checkbox']:checked::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: var(--on-primary, white);
+	clip-path: polygon(0 50%, 10% 40%, 36% 66%, 90% 12%, 100% 22%, 36% 86%);
+}
+@media (forced-colors: active) {
+	input.collection-checkbox[type='checkbox'] {
+		appearance: auto;
+	}
+}

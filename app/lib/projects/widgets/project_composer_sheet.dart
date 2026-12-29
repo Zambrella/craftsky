@@ -70,6 +70,7 @@ import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/providers/preferred_project_crafts_provider.dart';
 import 'package:craftsky_app/projects/providers/project_bluesky_consent_provider.dart';
 import 'package:craftsky_app/projects/widgets/project_bluesky_editor.dart';
+import 'package:craftsky_app/projects/widgets/project_collection_control.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_detail_page.dart';
 import 'package:craftsky_app/projects/widgets/project_craft_fields.dart';
 import 'package:craftsky_app/projects/widgets/project_facet_field.dart';
@@ -231,6 +232,10 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
   late final Map<String, dynamic> _initialFormValues;
   late final Project? _existingScheduledProject = _readScheduledProject();
   ProjectUpdateSource? _projectUpdateSource;
+  final _collectionKeys = <String>{};
+  late final Set<String> _initialCollectionKeys;
+  bool get _collectionsChanged =>
+      !setEquals(_collectionKeys, _initialCollectionKeys);
   late final AtUri? _initialPreviousProjectUpdate;
   Project? _sourceProject;
   AtUri? _reviewedLatestProjectUpdate;
@@ -320,6 +325,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
   late ComposerDraftSession _origin;
   ActiveAccountLease? get _draftOwner =>
       _blueskyDraftOwner ?? widget.draftOwner;
+
   bool get _canShareToBluesky =>
       widget.publishedEdit == null &&
       widget.scheduledPost == null &&
@@ -355,6 +361,14 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         (draftContent is ProjectDraftContent
             ? draftContent.updateProjectSnapshot
             : null);
+    if (widget.scheduledPost?.payload['collectionKeys']
+        case final List<dynamic> keys) {
+      _collectionKeys.addAll(keys.whereType<String>());
+    }
+    if (draftContent is ProjectDraftContent && widget.scheduledPost == null) {
+      _collectionKeys.addAll(draftContent.collectionKeys);
+    }
+    _initialCollectionKeys = Set.unmodifiable(_collectionKeys);
     final scheduleSource = widget.scheduledPost?.payload['projectUpdateSource'];
     _projectUpdateSource =
         widget.updateSeed?.update ??
@@ -715,6 +729,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           formValues: formValues,
           initialFormValues: _initialFormValues,
         ) ||
+        _collectionsChanged ||
         _projectUpdateSource?.previousUri != _initialPreviousProjectUpdate ||
         !listEquals(_languages?.values, _initialLanguages) ||
         _scheduleChoice != _initialScheduleChoice ||
@@ -967,6 +982,26 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                                           menuContext,
                                           scheduleEnabled:
                                               capacity.scheduleEnabled,
+                                        )
+                                      : null,
+                                  collectionControl:
+                                      activeLease != null &&
+                                          widget.publishedEdit == null &&
+                                          _projectUpdateSource == null &&
+                                          _instagramImport == null
+                                      ? ProjectCollectionControl(
+                                          owner: activeLease,
+                                          selected: _collectionKeys,
+                                          onChanged: controlsEnabled
+                                              ? (keys) {
+                                                  if (!mounted) return;
+                                                  setState(() {
+                                                    _collectionKeys
+                                                      ..clear()
+                                                      ..addAll(keys);
+                                                  });
+                                                }
+                                              : null,
                                         )
                                       : null,
                                   showBluesky: _canShareToBluesky,
@@ -1467,6 +1502,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       sponsored: _sponsored,
       blueskyCaption: _blueskyCaption,
       schedule: schedule,
+      collectionKeys: _collectionKeys.toList(),
       formValues: _combinedFormValues(saved: true),
       images: imagesState.images,
       video: _draftVideoWrite(),
@@ -1553,6 +1589,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           formValues: formValues,
           initialFormValues: _initialFormValues,
         ) ||
+        _collectionsChanged ||
         _projectUpdateSource?.previousUri != _initialPreviousProjectUpdate ||
         !listEquals(_languages?.values, _initialLanguages) ||
         _scheduleChoice != _initialScheduleChoice ||
@@ -2777,6 +2814,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
             reply: args.reply,
             project: args.project,
             projectUpdateSource: _projectUpdateSource,
+            collectionKeys: List.unmodifiable(_collectionKeys),
             images: images,
             facets: args.facets,
             ownership: submissionOwner,
@@ -2875,6 +2913,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
             sponsored: sponsored,
             project: project,
             projectUpdateSource: _projectUpdateSource,
+            collectionKeys: List.unmodifiable(_collectionKeys),
             video: video,
             facets: facets,
             ownership: owner,
@@ -2904,6 +2943,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
               sponsored: sponsored,
               project: project,
               projectUpdateSource: _projectUpdateSource,
+              collectionKeys: List.unmodifiable(_collectionKeys),
               video: video,
               facets: facets,
               ownership: owner,
@@ -3265,6 +3305,8 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       'facets': ?args.facets,
       'project': project,
       'projectUpdateSource': ?_projectUpdateSource?.toMap(),
+      if (_collectionKeys.isNotEmpty && _projectUpdateSource == null)
+        'collectionKeys': _collectionKeys.toList(),
       'media': media,
     };
   }

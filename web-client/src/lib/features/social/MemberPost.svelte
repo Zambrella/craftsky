@@ -68,6 +68,7 @@
 		pinned = false,
 		savedAt,
 		savedFolderId,
+		onAddToCollections,
 		onRemove = () => {},
 		onMoved = () => {}
 	}: {
@@ -82,6 +83,7 @@
 		pinned?: boolean;
 		savedAt?: string;
 		savedFolderId?: string | null;
+		onAddToCollections?: () => void;
 		onRemove?: () => void;
 		onMoved?: (folderId: string | null) => void;
 	} = $props();
@@ -961,6 +963,14 @@
 									>
 										<Icon name="projectUpdate" />Project update
 									</a>{/if}
+								{#if onAddToCollections}
+									<button
+										disabled={busy || !!retry}
+										onclick={onAddToCollections}
+									>
+										<Icon name="collections" />Add to collections
+									</button>
+								{/if}
 								{#if pinSlot(post)}<button
 										disabled={busy || !!retry || pins.isPending(post)}
 										onclick={togglePin}

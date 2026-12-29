@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:craftsky_app/app_dependencies.dart';
 import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
+import 'package:craftsky_app/collections/collection_api.dart';
 import 'package:craftsky_app/feed/models/post_page.dart';
 import 'package:craftsky_app/feed/providers/post_repository_provider.dart';
 import 'package:craftsky_app/feed/widgets/post_image_gallery.dart';
@@ -458,6 +459,8 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              collectionListProvider(profile.did)
+                  .overrideWith((_) async => <Json>[]),
               testMemberBrowsingOverride,
               authSessionProvider.overrideWith(SignedInAuthSession.new),
               profileRepositoryProvider.overrideWithValue(repo),
@@ -1127,6 +1130,8 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              collectionListProvider(profile.did)
+                  .overrideWith((_) async => <Json>[]),
               testMemberBrowsingOverride,
               authSessionProvider.overrideWith(SignedInAuthSession.new),
               profileRepositoryProvider.overrideWithValue(repo),

@@ -56,14 +56,34 @@
 .native-context-menu :is(.menu-backdrop, .link-menu-backdrop) {
 	display: none;
 }
+dialog.craftsky-sheet {
+	position: fixed;
+	inset: auto 0 0;
+	margin: 0 auto;
+	width: 100%;
+	max-width: none;
+	max-height: min(90dvh, calc(100dvh - 48px));
+	border: 1.5px solid var(--ink);
+	border-radius: 22px 22px 0 0;
+}
+dialog.craftsky-sheet::backdrop {
+	background: rgb(0 0 0 / 54%);
+}
+@media (min-width: 901px) {
+	dialog.craftsky-sheet {
+		left: var(--app-content-left, 0px);
+		right: auto;
+		width: var(--app-content-width, 100%);
+	}
+}
 @media (max-width: 900px) {
 	.native-context-menu .menu-items {
 		inset: auto 0 0 !important;
 		width: 100%;
 		max-width: none;
 		max-height: calc(100dvh - 48px) !important;
-		padding: 14px 0 max(24px, env(safe-area-inset-bottom));
 		border-radius: 22px 22px 0 0;
+		padding: 14px 0 max(24px, env(safe-area-inset-bottom));
 	}
 	.native-context-menu :is(.menu-backdrop, .link-menu-backdrop) {
 		display: block;
@@ -84,6 +104,15 @@
 }
 @media (max-width: 900px) and (prefers-color-scheme: dark) {
 	:root:not([data-theme='light']) .native-context-menu .menu-items {
+		border: 0;
+	}
+}
+
+:root[data-theme='dark'] dialog.craftsky-sheet {
+	border: 0;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) dialog.craftsky-sheet {
 		border: 0;
 	}
 }

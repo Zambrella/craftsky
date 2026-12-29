@@ -417,6 +417,12 @@ RouteBase get $authenticatedShellRoute => ShellRouteData.$route(
       ],
     ),
     GoRouteData.$route(
+      path: '/profiles/:did/collections/:rkey',
+      name: 'collection',
+      hasOverriddenOnExit: false,
+      factory: $CollectionRoute._fromState,
+    ),
+    GoRouteData.$route(
       path: '/posts/:did/:rkey',
       name: 'post-thread',
       hasOverriddenOnExit: false,
@@ -1430,6 +1436,33 @@ mixin $BlockedAccountsRoute on GoRouteData {
   void replace(BuildContext context) => context.replace(location);
 }
 
+mixin $CollectionRoute on GoRouteData {
+  static CollectionRoute _fromState(GoRouterState state) => CollectionRoute(
+    did: state.pathParameters['did']!,
+    rkey: state.pathParameters['rkey']!,
+  );
+
+  CollectionRoute get _self => this as CollectionRoute;
+
+  @override
+  String get location => GoRouteData.$location(
+    '/profiles/${Uri.encodeComponent(_self.did)}/collections/${Uri.encodeComponent(_self.rkey)}',
+  );
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
 mixin $PostThreadRoute on GoRouteData {
   static PostThreadRoute _fromState(GoRouterState state) => PostThreadRoute(
     did: state.pathParameters['did']!,
@@ -1972,4 +2005,4 @@ final class GoRouterProvider
   }
 }
 
-String _$goRouterHash() => r'246ef567d54a6aa382bb0cb8816f03de258a5eb7';
+String _$goRouterHash() => r'96c6fa40c8c1ded3d3bafcda1f3fd17e56213dc7';

@@ -6,6 +6,7 @@
 	let {
 		subject,
 		busy = false,
+		submitError = '',
 		showContactEmail = false,
 		onRetry,
 		onSubmit,
@@ -13,6 +14,7 @@
 	}: {
 		subject: string;
 		busy?: boolean;
+		submitError?: string;
 		showContactEmail?: boolean;
 		onRetry?: () => unknown;
 		onSubmit: (value: ReportSubmission) => void;
@@ -166,6 +168,7 @@
 							to contact you about your report.
 						</p>{/if}
 				{/if}{/if}
+			{#if submitError}<p role="alert">{submitError}</p>{/if}
 			{#if onRetry}<button
 					type="button"
 					disabled={busy}

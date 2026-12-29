@@ -1830,6 +1830,8 @@ createServer(async (req, res) => {
 						? owners.bob
 						: owners.alice;
 		const sub = match?.[2];
+		if (method === 'GET' && sub === 'collections')
+			return send(200, { items: [] });
 		if (sub === 'pins') return send(200, {});
 		if (sub && ['posts', 'projects', 'comments', 'reposts'].includes(sub))
 			return send(200, {

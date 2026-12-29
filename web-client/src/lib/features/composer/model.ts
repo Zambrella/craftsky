@@ -774,6 +774,13 @@ export function postPayload(draft: Draft, facets: Facet[]): PostPayload {
 		payload.instagramImport = { ...draft.instagramImport };
 	if (draft.kind === 'project' && draft.project)
 		payload.project = projectWrite(draft.project) as unknown as Project;
+	if (
+		payload.project &&
+		!draft.projectUpdateSource &&
+		!draft.instagramImport &&
+		draft.collectionKeys?.length
+	)
+		payload.collectionKeys = [...draft.collectionKeys];
 	if (payload.project && draft.projectUpdateSource)
 		payload.projectUpdateSource = draft.projectUpdateSource;
 	if (draft.reply) payload.reply = draft.reply;

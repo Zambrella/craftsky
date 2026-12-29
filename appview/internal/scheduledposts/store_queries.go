@@ -723,7 +723,7 @@ const selectPublicationTombstoneSQL = `
 `
 
 const selectScheduledPostForFinalizationSQL = `
-	SELECT operation_id, request_hash, status, lease_token, payload_version
+	SELECT operation_id, request_hash, status, lease_token, payload_version,payload_bytes
 	FROM scheduled_posts
 	WHERE owner_did=$1 AND id=$2 AND owner_generation=$3
 	FOR UPDATE

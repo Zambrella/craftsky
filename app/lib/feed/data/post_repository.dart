@@ -35,6 +35,7 @@ abstract interface class PostRepository {
     String? quoteImageCid,
     Project? project,
     ProjectUpdateSource? projectUpdateSource,
+    List<String> collectionKeys = const [],
     List<CreatePostImage>? images,
     CreatePostExternal? external,
     CreatePostVideo? video,

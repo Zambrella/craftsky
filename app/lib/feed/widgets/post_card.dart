@@ -115,6 +115,7 @@ class PostCard extends ConsumerWidget {
     this.onRevealPost,
     this.onReposterTap,
     this.onDelete,
+    this.onAddToCollections,
     this.onReport,
     this.deleteTooltip,
     this.deleteLabel,
@@ -155,6 +156,7 @@ class PostCard extends ConsumerWidget {
   final VoidCallback? onRevealPost;
   final VoidCallback? onReposterTap;
   final VoidCallback? onDelete;
+  final VoidCallback? onAddToCollections;
   final VoidCallback? onReport;
   final String? deleteTooltip;
   final String? deleteLabel;
@@ -775,6 +777,9 @@ class PostCard extends ConsumerWidget {
                                   ),
                                 )
                               : null,
+                          onAddToCollections: isViewerOwned && !guest
+                              ? onAddToCollections
+                              : null,
                           onDelete: guest ? null : onDelete,
                           sharePost: isViewerOwned && post.project != null
                               ? post
@@ -1301,6 +1306,7 @@ class _PostCardMenu extends StatelessWidget {
     required this.pinLocked,
     required this.onPinToggle,
     required this.onDelete,
+    required this.onAddToCollections,
     required this.onEdit,
     required this.sharePost,
     required this.imageSelection,
@@ -1327,6 +1333,7 @@ class _PostCardMenu extends StatelessWidget {
   final bool pinLocked;
   final VoidCallback? onPinToggle;
   final VoidCallback? onDelete;
+  final VoidCallback? onAddToCollections;
   final VoidCallback? onEdit;
   final Post? sharePost;
   final ValueNotifier<int> imageSelection;
@@ -1409,6 +1416,12 @@ class _PostCardMenu extends StatelessWidget {
                   text: l10n.projectUpdateLabel,
                   icon: CraftskyIcons.projectUpdate,
                   onPressed: onProjectUpdate,
+                ),
+              if (onAddToCollections != null)
+                CraftskyContextMenuItem(
+                  text: l10n.collectionAddToCollections,
+                  icon: CraftskyIcons.collections,
+                  onPressed: onAddToCollections,
                 ),
               if (pinLabel != null)
                 CraftskyContextMenuItem(

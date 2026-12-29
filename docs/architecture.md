@@ -27,6 +27,15 @@ service-status Worker. Instagram features live in the clients and AppView.
 Published CraftSky records use the `social.craftsky.*` namespace. Profiles can mirror Bluesky or use independent identity fields and links on
 `social.craftsky.actor.profile/self`. AppView selects one source for display
 and keeps the shared guest visibility label separate. See [ADR 033](adr/033-independent-profiles.md).
+[Project Collections](adr/034-project-collections.md) are public, owner-curated
+records in `social.craftsky.project.collection`. AppView indexes ordered make
+references and resolves each project and photograph under the current viewer's
+policy. Only an explicit owner action with a matching revision can delete a
+collection through the feature. Its projects remain intact. Publication targets
+and per-destination recovery state stay in Postgres. The publication worker
+applies membership changes after post acceptance through the mediated PDS
+commands and checks the owner's lifecycle generation.
+
 The social graph continues to use shared Bluesky records.
 The [Lexicons](../lexicon/README.md) define public record shapes; changes require
 an ADR and regenerated types.

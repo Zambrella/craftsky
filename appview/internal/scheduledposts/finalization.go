@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"social.craftsky/appview/internal/collections"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -91,13 +92,14 @@ func (s *Store) FinalizePublication(
 	var status Status
 	var leaseToken uuid.UUID
 	var payloadVersion int64
+	var privatePayload []byte
 	err = tx.QueryRow(
 		ctx,
 		selectScheduledPostForFinalizationSQL,
 		params.Claim.OwnerDID,
 		params.Claim.ID,
 		params.Claim.OwnerGeneration,
-	).Scan(&operationID, &requestHash, &status, &leaseToken, &payloadVersion)
+	).Scan(&operationID, &requestHash, &status, &leaseToken, &payloadVersion, &privatePayload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return FinalizePublicationResult{}, ErrWorkerLeaseLost
 	}
@@ -134,6 +136,13 @@ func (s *Store) FinalizePublication(
 	}
 	rows.Close()
 
+	payload, err := DecodePayload(privatePayload)
+	if err != nil {
+		return FinalizePublicationResult{}, err
+	}
+	if err = collections.QueuePublication(ctx, tx, params.Claim.OwnerDID, params.Claim.OwnerGeneration, params.PublicationURI, payload.CollectionKeys); err != nil {
+		return FinalizePublicationResult{}, err
+	}
 	expiresAt := PublicationTombstoneExpiresAt(params.PublishedAt)
 	if _, err := tx.Exec(
 		ctx,

@@ -49,6 +49,10 @@ type AddressedDeleteCommandRequest struct {
 }
 
 type AddressedPutCommandRequest struct {
+	// AuthorizeDispatch runs in the transaction recording each fresh write
+	// attempt. Returning an error rolls back the attempt before the PDS write.
+	AuthorizeDispatch func(context.Context, pgx.Tx) error
+
 	Owner           syntax.DID
 	OwnerGeneration int64
 	SessionID       string
@@ -555,11 +559,11 @@ func (service *AddressedCommandService) putFenced(
 		if err != nil {
 			return CommandResult{}, err
 		}
-		attempt, err := service.store.BeginDispatch(ctx, command.ID, ExactPlan{
+		attempt, err := service.store.beginDispatch(ctx, command.ID, ExactPlan{
 			Version: command.ActivePlanVersion + attemptNumber, FingerprintVersion: 1,
 			Fingerprint: dispatchFingerprint, RepositoryCID: head, RepositoryRevision: headRevision,
 			RemoteDeadline: service.now().UTC().Add(30 * time.Second), Steps: []DispatchStep{step},
-		})
+		}, request.AuthorizeDispatch)
 		if err != nil {
 			if errors.Is(err, ErrIllegalTransition) {
 				return service.store.Result(ctx, command.ID)

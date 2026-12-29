@@ -27,7 +27,9 @@ import (
 	"syscall"
 	"time"
 
+	"social.craftsky/appview/internal/api"
 	"social.craftsky/appview/internal/app"
+	"social.craftsky/appview/internal/auth"
 	"social.craftsky/appview/internal/buildinfo"
 	"social.craftsky/appview/internal/index"
 	"social.craftsky/appview/internal/ingestion"
@@ -505,7 +507,13 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	projectBackfillDone := startBatchWorker(consumerCtx, batchProcessorFunc(func(ctx context.Context) (int, error) {
 		return index.BackfillProjectProjectionBatch(ctx, deps.DB, 32)
 	}), deps.Logger, time.Minute, "project_projection", "backfill")
+	var additions scheduledBatchProcessor
+	if deps.PDSAddressedCommands != nil && deps.DB != nil {
+		additions = api.CollectionProcessor{Store: api.NewPostStoreWithPlayback(deps.DB, nil, deps.VideoPlayback), Commands: deps.PDSAddressedCommands, Sessions: auth.NewBackgroundSessionSelector(deps.DB)}
+	}
+	collectionDone := startBatchWorker(consumerCtx, additions, deps.Logger, 5*time.Second, "collection_publication", "add")
 	workerDone := []<-chan struct{}{
+		collectionDone,
 		projectBackfillDone,
 		safetyEmailDone,
 		bunnyCleanupDone,

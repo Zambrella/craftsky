@@ -37,6 +37,7 @@
 			{api}
 			id={data.profile.did}
 			initial={{
+				collections: data.collections,
 				profile: publicProfileForDisplay(data.profile),
 				posts: {
 					...data.posts,

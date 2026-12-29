@@ -1,3 +1,4 @@
+import type { Collection } from '#lib/features/collections/model.ts';
 import { publicProfileForDisplay } from '#lib/api/public-client.ts';
 import { profileTabs } from '#lib/features/social/presentation.ts';
 import { authenticatedPage } from '#lib/server/auth/page.ts';
@@ -36,6 +37,11 @@ export const load: PageServerLoad = async ({ params, url, fetch, cookies }) => {
 	)
 		error(400, 'Invalid profile tab');
 	const query = new URLSearchParams({ cursor });
+	// A temporary gallery failure must not make a public profile unavailable.
+	const collections = publicAPI<Page<Collection>>(
+		fetch,
+		`profiles/${encodeURIComponent(profile.did)}/collections`
+	).catch(() => undefined);
 	const posts = ['posts', 'projects', 'comments', 'reposts'].includes(
 		selectedTab
 	)
@@ -47,6 +53,7 @@ export const load: PageServerLoad = async ({ params, url, fetch, cookies }) => {
 			: { items: [] };
 	return {
 		authenticated: null,
+		collections: await collections,
 		profile,
 		posts,
 		events,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:craftsky_app/auth/models/auth_state.dart';
 import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
+import 'package:craftsky_app/collections/memberships.dart';
 import 'package:craftsky_app/feed/models/post.dart' as craftsky_post;
 import 'package:craftsky_app/feed/models/post_comment_section.dart';
 import 'package:craftsky_app/feed/providers/create_post_provider.dart';
@@ -692,6 +693,13 @@ class _CommentSectionBodyState extends ConsumerState<_CommentSectionBody> {
                     post: widget.section.post,
                     initialImageCid: widget.initialImageCid,
                     allowProfilePinAction: true,
+                    onAddToCollections:
+                        root.project != null && root.reply == null
+                        ? ProjectCollections.menuAction(context, ref, (
+                            did: root.author.did.value,
+                            rkey: root.rkey.value,
+                          ))
+                        : null,
                     projectVariant: ProjectCardVariant.detail,
                     replyTooltip: l10n.postCommentAction,
                     replyRequiresAccount: true,
@@ -715,6 +723,14 @@ class _CommentSectionBodyState extends ConsumerState<_CommentSectionBody> {
                     onDelete: _deleteIfViewerOwned(widget.section.post),
                     onReport: _reportIfViewerNotOwner(widget.section.post),
                   ),
+                  if (root.project != null && root.reply == null)
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: spacing.sp4),
+                      child: ProjectCollections(
+                        did: root.author.did.value,
+                        rkey: root.rkey.value,
+                      ),
+                    ),
                   if (root.likeCount > 0 ||
                       root.repostCount > 0 ||
                       root.quoteCount > 0)

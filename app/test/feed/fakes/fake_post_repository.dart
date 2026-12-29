@@ -206,6 +206,7 @@ class FakePostRepository implements PostRepository {
   PostRef? lastCreateQuote;
   String? lastCreateQuoteImageCid;
   CreatePostExternal? lastCreateExternal;
+  List<String> lastCollectionKeys = const [];
   CreatePostVideo? lastCreateVideo;
   List<String>? lastCreateLangs;
   bool? lastCreateSponsored;
@@ -239,6 +240,7 @@ class FakePostRepository implements PostRepository {
     String? quoteImageCid,
     Project? project,
     ProjectUpdateSource? projectUpdateSource,
+    List<String> collectionKeys = const [],
     List<CreatePostImage>? images,
     CreatePostExternal? external,
     CreatePostVideo? video,
@@ -252,6 +254,7 @@ class FakePostRepository implements PostRepository {
     lastCreateQuote = quote;
     lastCreateQuoteImageCid = quoteImageCid;
     lastCreateExternal = external;
+    lastCollectionKeys = collectionKeys;
     lastCreateVideo = video;
     lastCreateLangs = List.unmodifiable(langs);
     lastCreateSponsored = sponsored;

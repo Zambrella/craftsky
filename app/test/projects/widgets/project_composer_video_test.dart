@@ -1,9 +1,13 @@
 import 'dart:typed_data';
 
+import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/auth/models/session_registry.dart';
 import 'package:craftsky_app/auth/providers/secure_token_storage.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart'
     show sessionRegistryProvider;
+import 'package:craftsky_app/collections/collection_api.dart';
+import 'package:craftsky_app/drafts/composer/draft_composer_hydrator.dart';
+import 'package:craftsky_app/drafts/models/local_post_draft.dart';
 import 'package:craftsky_app/feed/composer/video_publication_coordinator.dart';
 import 'package:craftsky_app/feed/models/create_post_video.dart';
 import 'package:craftsky_app/feed/models/post.dart';
@@ -28,6 +32,91 @@ import '../../fakes/recording_messenger.dart';
 import '../../feed/fakes/fake_post_repository.dart';
 
 void main() {
+  testWidgets('restored collection changes alone guard project draft exit', (
+    tester,
+  ) async {
+    final registry = SessionRegistry.empty().upsertAndActivate(
+      token: 'session-token',
+      did: 'did:plc:alice',
+      handle: 'alice.example',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          secureSessionRegistryStorageProvider.overrideWithValue(
+            _RegistryStorage(registry),
+          ),
+          activeLanguagePreferencesProvider.overrideWith(
+            (ref) => const LanguagePreferences(
+              primaryLanguage: 'en',
+              contentLanguages: ['en'],
+            ),
+          ),
+          collectionListProvider('did:plc:alice').overrideWith(
+            (ref) async => [
+              {'rkey': '3kabcde234567', 'name': 'Knits'},
+            ],
+          ),
+        ],
+        child: MessengerScope(
+          messenger: RecordingMessenger(),
+          child: MaterialApp(
+            theme: AppTheme.lightThemeData,
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ProjectComposerSheet(
+              composerId: 'restored',
+              draftSeed: LocalPostDraftSeed(
+                draft: LocalPostDraft(
+                  id: 'restored',
+                  owner: AccountKey('did:plc:alice'),
+                  kind: LocalPostDraftKind.project,
+                  createdAt: DateTime.utc(2026),
+                  updatedAt: DateTime.utc(2026),
+                  content: const ProjectDraftContent(
+                    body: '',
+                    languages: ['en'],
+                    knownProjectFieldValues: {},
+                    collectionKeys: ['3kabcde234567'],
+                  ),
+                  schedule: const DraftScheduleIntent.now(),
+                  media: const [],
+                ),
+                media: const [],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MaterialApp)),
+    );
+    await container.read(sessionRegistryProvider.future);
+    await tester.pumpAndSettle();
+    bool canPop() =>
+        tester.widget<PopScope<Post?>>(find.byType(PopScope<Post?>)).canPop;
+    expect(canPop(), isTrue);
+    for (final restored in [false, true]) {
+      final trigger = find.byKey(const Key('composer-collections-control'));
+      await tester.ensureVisible(trigger);
+      await tester.tap(trigger);
+      await tester.pumpAndSettle();
+      expect(find.text('Collections'), findsOneWidget);
+      expect(
+        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        !restored,
+      );
+      await tester.ensureVisible(find.text('Knits'));
+      await tester.tap(find.text('Knits'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(canPop(), restored);
+    }
+  });
+
   testWidgets('AT-013 project composer accepts video as its required media', (
     tester,
   ) async {
@@ -140,6 +229,11 @@ void main() {
           composerImagesProvider('project-video-publish').overrideWithValue(
             const ComposerImagesState(images: []),
           ),
+          collectionListProvider('did:plc:alice').overrideWith(
+            (ref) async => [
+              {'rkey': '3kabcde234567', 'name': 'Knits'},
+            ],
+          ),
           postRepositoryProvider.overrideWithValue(repository),
         ],
         child: MessengerScope(
@@ -187,6 +281,18 @@ void main() {
       await _goNext(tester);
     }
     expect(_bodyTextField(), findsOneWidget);
+    await tester.ensureVisible(
+      find.byKey(const Key('composer-collections-control')),
+    );
+    await tester.tap(find.byKey(const Key('composer-collections-control')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Knits'));
+    await tester.tap(find.text('Knits'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('composer-details-done')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Collections (1)'), findsOneWidget);
+    await tester.ensureVisible(_bodyTextField());
     await tester.enterText(_bodyTextField(), 'Finished my project');
     await _pumpUntilPostEnabled(tester);
 
@@ -201,6 +307,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(attempts, 2);
+    expect(repository.lastCollectionKeys, ['3kabcde234567']);
     expect(repository.lastCreateVideo?.jobId, 'job-project');
     expect(repository.lastCreateVideo?.blob.cid, 'bafyvideo');
   });

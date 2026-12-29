@@ -320,6 +320,51 @@ async function newProject(page: import('@playwright/test').Page) {
 	};
 }
 
+test('project collections open from the toolbar and retain multiple selections', async ({
+	page
+}) => {
+	await page.route('**/api/appview/v1/profiles/*/collections*', (route) =>
+		route.fulfill({
+			json: {
+				items: [
+					{ name: 'Knits', rkey: '3kabcde234567' },
+					{ name: 'Gifts', rkey: '3kabcde234568' }
+				]
+			}
+		})
+	);
+	const { description, share } = await newProject(page);
+	const trigger = page.getByRole('button', {
+		name: 'Collections',
+		exact: true
+	});
+	await expect(share).toBeVisible();
+	await trigger.click();
+	const picker = page.getByRole('region', { name: 'Collections', exact: true });
+	const name = picker.getByText('Knits', { exact: true });
+	const checkbox = picker.getByLabel('Knits');
+	await expect(name).toHaveCSS('font-weight', '400');
+	const textBox = (await name.boundingBox())!;
+	const checkBox = (await checkbox.boundingBox())!;
+	expect(checkBox.x).toBeGreaterThan(textBox.x + textBox.width);
+	expect(checkBox.y + checkBox.height / 2).toBeCloseTo(
+		textBox.y + textBox.height / 2,
+		0
+	);
+	await name.click();
+	await expect(checkbox).toBeChecked();
+	await picker.getByLabel('Gifts').check();
+	await picker.getByRole('button', { name: 'Done' }).click();
+	await expect(trigger).toHaveText('2');
+	await expect(description).toHaveValue('Notes on the wool scarf');
+	await trigger.click();
+	await expect(picker.getByLabel('Knits')).toBeChecked();
+	await picker.getByLabel('Gifts').uncheck();
+	await page.goBack();
+	await expect(trigger).toHaveText('1');
+	await expect(trigger).toBeFocused();
+});
+
 test('an invalid pattern link is marked in the editor and blocks publishing', async ({
 	page
 }) => {

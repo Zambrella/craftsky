@@ -3,6 +3,7 @@ package accountdeletion
 import "github.com/bluesky-social/indigo/atproto/syntax"
 
 var craftskyRecordCollections = [...]syntax.NSID{
+	"social.craftsky.project.collection",
 	"social.craftsky.feed.post",
 	"social.craftsky.feed.like",
 	"social.craftsky.feed.repost",

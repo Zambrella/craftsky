@@ -12,6 +12,7 @@ import (
 )
 
 type Payload struct {
+	CollectionKeys      []string                      `json:"collectionKeys,omitempty"`
 	Kind                PostKind                      `json:"kind"`
 	Text                string                        `json:"text"`
 	Sponsored           bool                          `json:"sponsored"`

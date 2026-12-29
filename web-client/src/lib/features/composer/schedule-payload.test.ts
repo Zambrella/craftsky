@@ -160,3 +160,29 @@ it('keeps explicit regular crafts through draft restore and both publication pat
 		)
 	).toMatchObject({ crafts });
 });
+
+it('retains private collection targets only on new project publication', async () => {
+	const draft = newDraft('did:plc:maker', 'project');
+	draft.text = 'Knits';
+	draft.project = {
+		common: { craftType: 'social.craftsky.feed.defs#knitting' }
+	};
+	draft.collectionKeys = ['3kabcde234567'];
+	const { postPayload } = await import('./model');
+	const schedule = () =>
+		buildSchedulePayload(
+			draft,
+			dependencies(),
+			new AbortController().signal,
+			() => {},
+			[]
+		);
+	expect(postPayload(draft, []).collectionKeys).toEqual(draft.collectionKeys);
+	expect((await schedule()).collectionKeys).toEqual(draft.collectionKeys);
+	draft.projectUpdateSource = {
+		makeUri: 'at://did:plc:maker/social.craftsky.feed.post/first',
+		previousUri: 'at://did:plc:maker/social.craftsky.feed.post/previous'
+	};
+	expect(postPayload(draft, []).collectionKeys).toBeUndefined();
+	expect((await schedule()).collectionKeys).toBeUndefined();
+});

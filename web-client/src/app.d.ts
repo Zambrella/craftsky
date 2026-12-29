@@ -8,6 +8,7 @@ declare global {
 			advancedFilters?: boolean;
 			projectDetail?: string;
 			photoDetails?: string;
+			collectionCard?: string;
 			videoDetails?: string;
 		}
 	}
