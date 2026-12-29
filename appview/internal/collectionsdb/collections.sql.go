@@ -11,12 +11,85 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bindPublicationRevision = `-- name: BindPublicationRevision :execrows
+UPDATE collection_publication_targets SET expected_cid=$1::text
+WHERE operation_key=$2 AND state='pending' AND expected_cid IS NULL
+`
+
+type BindPublicationRevisionParams struct {
+	Cid          string
+	OperationKey pgtype.UUID
+}
+
+func (q *Queries) BindPublicationRevision(ctx context.Context, arg BindPublicationRevisionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, bindPublicationRevision, arg.Cid, arg.OperationKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const claimPublication = `-- name: ClaimPublication :one
+UPDATE collection_publication_targets t
+SET due_at=now()+interval '2 minutes', attempts=t.attempts+1
+WHERE t.operation_key=(
+ SELECT q.operation_key FROM collection_publication_targets q
+ JOIN owner_lifecycles o ON o.owner_did=q.owner_did
+  AND o.generation=q.owner_generation AND o.state='active'
+ WHERE q.state='pending' AND q.due_at<=now()
+ ORDER BY q.due_at LIMIT 1 FOR UPDATE OF q SKIP LOCKED
+)
+RETURNING t.owner_did,t.owner_generation,t.make_uri,t.target_key,t.operation_key,
+ coalesce(t.expected_cid,'')::text AS expected,t.attempts
+`
+
+type ClaimPublicationRow struct {
+	OwnerDid        string
+	OwnerGeneration int64
+	MakeUri         string
+	TargetKey       string
+	OperationKey    pgtype.UUID
+	Expected        string
+	Attempts        int32
+}
+
+func (q *Queries) ClaimPublication(ctx context.Context) (ClaimPublicationRow, error) {
+	row := q.db.QueryRow(ctx, claimPublication)
+	var i ClaimPublicationRow
+	err := row.Scan(
+		&i.OwnerDid,
+		&i.OwnerGeneration,
+		&i.MakeUri,
+		&i.TargetKey,
+		&i.OperationKey,
+		&i.Expected,
+		&i.Attempts,
+	)
+	return i, err
+}
+
 const clearCollectionItems = `-- name: ClearCollectionItems :exec
 DELETE FROM collection_items WHERE collection_uri=$1
 `
 
 func (q *Queries) ClearCollectionItems(ctx context.Context, collectionUri string) error {
 	_, err := q.db.Exec(ctx, clearCollectionItems, collectionUri)
+	return err
+}
+
+const finishPublication = `-- name: FinishPublication :exec
+UPDATE collection_publication_targets SET state=$2,due_at=now()+interval '10 seconds'
+WHERE operation_key=$1 AND attempts=$3 AND state='pending'
+`
+
+type FinishPublicationParams struct {
+	OperationKey pgtype.UUID
+	State        string
+	Attempts     int32
+}
+
+func (q *Queries) FinishPublication(ctx context.Context, arg FinishPublicationParams) error {
+	_, err := q.db.Exec(ctx, finishPublication, arg.OperationKey, arg.State, arg.Attempts)
 	return err
 }
 
@@ -83,6 +156,44 @@ func (q *Queries) OccupiedCollectionSlots(ctx context.Context, arg OccupiedColle
 	return count, err
 }
 
+const pendingPublications = `-- name: PendingPublications :many
+SELECT target_key,state FROM collection_publication_targets
+WHERE owner_did=$1 AND owner_generation=$2 AND make_uri=$3
+ AND state NOT IN ('complete','dismissed')
+ORDER BY target_key
+`
+
+type PendingPublicationsParams struct {
+	OwnerDid        string
+	OwnerGeneration int64
+	MakeUri         string
+}
+
+type PendingPublicationsRow struct {
+	TargetKey string
+	State     string
+}
+
+func (q *Queries) PendingPublications(ctx context.Context, arg PendingPublicationsParams) ([]PendingPublicationsRow, error) {
+	rows, err := q.db.Query(ctx, pendingPublications, arg.OwnerDid, arg.OwnerGeneration, arg.MakeUri)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendingPublicationsRow
+	for rows.Next() {
+		var i PendingPublicationsRow
+		if err := rows.Scan(&i.TargetKey, &i.State); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const populateCollectionItems = `-- name: PopulateCollectionItems :exec
 INSERT INTO collection_items(collection_uri,ordinal,make_uri)
 SELECT c.uri, (i.n-1)::integer,
@@ -132,6 +243,31 @@ func (q *Queries) ProjectCollection(ctx context.Context, arg ProjectCollectionPa
 	return result.RowsAffected(), nil
 }
 
+const queuePublication = `-- name: QueuePublication :exec
+INSERT INTO collection_publication_targets(owner_did,owner_generation,make_uri,target_key,operation_key)
+VALUES($1,$2,$3,$4,$5)
+ON CONFLICT(owner_did,owner_generation,make_uri,target_key) DO NOTHING
+`
+
+type QueuePublicationParams struct {
+	OwnerDid        string
+	OwnerGeneration int64
+	MakeUri         string
+	TargetKey       string
+	OperationKey    pgtype.UUID
+}
+
+func (q *Queries) QueuePublication(ctx context.Context, arg QueuePublicationParams) error {
+	_, err := q.db.Exec(ctx, queuePublication,
+		arg.OwnerDid,
+		arg.OwnerGeneration,
+		arg.MakeUri,
+		arg.TargetKey,
+		arg.OperationKey,
+	)
+	return err
+}
+
 const readCollectionRecords = `-- name: ReadCollectionRecords :many
 SELECT uri, rkey, cid, raw_record, position FROM project_collections c
 WHERE c.owner_did = $1 AND c.raw_record IS NOT NULL AND NOT appview_owner_is_terminal(c.owner_did) AND  NOT EXISTS(
@@ -143,13 +279,17 @@ WHERE c.owner_did = $1 AND c.raw_record IS NOT NULL AND NOT appview_owner_is_ter
     AND neg.subject_uri=mo.subject_uri AND neg.source_did=mo.source_did AND neg.value=mo.value
     AND neg.action='negate' AND neg.indexed_at>mo.indexed_at AND (neg.expires_at IS NULL OR neg.expires_at>now()))
  )
- AND ($2::text='' OR c.rkey=$2)
- AND ($3::text='' OR (c.position,c.uri)>($4::bigint,$3))
+ AND ($2::text='' OR EXISTS (
+    SELECT FROM collection_items ci WHERE ci.collection_uri=c.uri AND ci.make_uri=$2
+ ))
+ AND ($3::text='' OR c.rkey=$3)
+ AND ($4::text='' OR (c.position,c.uri)>($5::bigint,$4))
 ORDER BY c.position,c.uri LIMIT 21
 `
 
 type ReadCollectionRecordsParams struct {
 	OwnerDid      string
+	Member        string
 	Target        string
 	AfterUri      string
 	AfterPosition int64
@@ -166,6 +306,7 @@ type ReadCollectionRecordsRow struct {
 func (q *Queries) ReadCollectionRecords(ctx context.Context, arg ReadCollectionRecordsParams) ([]ReadCollectionRecordsRow, error) {
 	rows, err := q.db.Query(ctx, readCollectionRecords,
 		arg.OwnerDid,
+		arg.Member,
 		arg.Target,
 		arg.AfterUri,
 		arg.AfterPosition,
@@ -192,4 +333,39 @@ func (q *Queries) ReadCollectionRecords(ctx context.Context, arg ReadCollectionR
 		return nil, err
 	}
 	return items, nil
+}
+
+const resolvePublication = `-- name: ResolvePublication :execrows
+UPDATE collection_publication_targets
+SET state=CASE WHEN $1::boolean THEN 'dismissed' ELSE 'pending' END,
+ operation_key=CASE WHEN state='retry' THEN operation_key ELSE $2::uuid END,
+ expected_cid=CASE WHEN state='retry' THEN expected_cid ELSE NULL END,
+ attempts=0,due_at=now()
+WHERE owner_did=$3 AND owner_generation=$4
+ AND make_uri=$5 AND target_key=$6
+ AND state IN ('full','missing','unavailable','retry')
+`
+
+type ResolvePublicationParams struct {
+	Dismiss         bool
+	NewKey          pgtype.UUID
+	OwnerDid        string
+	OwnerGeneration int64
+	MakeUri         string
+	TargetKey       string
+}
+
+func (q *Queries) ResolvePublication(ctx context.Context, arg ResolvePublicationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resolvePublication,
+		arg.Dismiss,
+		arg.NewKey,
+		arg.OwnerDid,
+		arg.OwnerGeneration,
+		arg.MakeUri,
+		arg.TargetKey,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

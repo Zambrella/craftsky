@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Icon from '../shell/Icon.svelte';
 	import type { CraftskyAPI } from '../../api/client';
 	import { collectionPath, key, type Collection, type Tile } from './model';
 	import { goto } from '$app/navigation';
@@ -11,6 +12,8 @@
 		busy = $state(false),
 		message = $state(''),
 		selected = $state<string[]>([]);
+	let loading = $state(true),
+		failed = $state(false);
 	let pending = $state<{ rkey: string; state: string }[]>([]);
 	async function resolve(rkey: string, action: string) {
 		busy = true;
@@ -28,20 +31,29 @@
 		}
 	}
 	async function load() {
+		loading = true;
+		failed = false;
+		message = '';
+		let project: Tile | undefined;
+		let jobs: typeof pending = [];
 		let cursor: string | undefined;
 		const all: Collection[] = [];
 		try {
 			do {
 				const page = await api.collections.memberships(did, post, cursor);
-				seed = page.project;
-				pending = page.pending ?? [];
+				project ??= page.project;
+				jobs = page.pending ?? [];
 				all.push(...page.items);
 				cursor = page.cursor ?? undefined;
 			} while (cursor);
+			seed = project;
+			pending = jobs;
 			rows = all;
 			selected = all.filter((row) => row.contains).map((row) => row.rkey);
 		} catch {
-			message = 'Collections unavailable.';
+			failed = true;
+		} finally {
+			loading = false;
 		}
 	}
 	onMount(() => {
@@ -57,7 +69,16 @@
 				const add = selected.includes(row.rkey);
 				if (add === !!row.contains) continue;
 				const old = await api.collections.get(row);
-				if (!old.record || old.cid !== row.cid) throw Error();
+				if (!old.record || old.cid !== row.cid) {
+					failed = true;
+					message = 'A collection changed. Reload before editing.';
+					return;
+				}
+				if (add && old.record.items.length >= 200) {
+					message =
+						row.name + ' is full. Remove a project before adding another.';
+					return;
+				}
 				const body = old.record;
 				if (add) body.items.push({ make });
 				else {
@@ -82,6 +103,12 @@
 	}
 </script>
 
+{#if failed}<p role="alert">
+		Collections unavailable. <button onclick={load}>
+			Retry loading collections
+		</button>
+	</p>
+{:else if loading}<p role="status">Loading collections…</p>{/if}
 {#each pending as job}
 	<p>
 		Your project is published. {rows.find((c) => c.rkey === job.rkey)?.name ??
@@ -92,31 +119,40 @@
 				: job.state === 'missing'
 					? 'Collection unavailable'
 					: 'Addition not confirmed'}
-		{#if job.state === 'pending'}<button disabled={busy} onclick={load}>
+		{#if job.state === 'pending'}<button
+				disabled={busy || loading}
+				onclick={load}
+			>
 				Refresh
 			</button>{:else}
-			<button disabled={busy} onclick={() => resolve(job.rkey, 'retry')}>
+			<button
+				disabled={busy || loading}
+				onclick={() => resolve(job.rkey, 'retry')}
+			>
 				Retry addition
 			</button><button
-				disabled={busy}
+				disabled={busy || loading}
 				onclick={() => resolve(job.rkey, 'dismiss')}
 			>
 				Dismiss
 			</button>{/if}
 	</p>
 {/each}
-{#if pending.length && message}<p role="alert">{message}</p>{/if}
+{#if !open && message}<p role="alert">{message}</p>{/if}
 {#if rows.some((row) => row.contains)}<nav aria-label="Part of">
 		Part of
 		{#each rows.filter((row) => row.contains) as row}<a
 				href={collectionPath(row)}
 			>
-				{row.name}
+				<Icon name="collections" size={18} />
+				<span>{row.name}</span>
 			</a>{/each}
 	</nav>{/if}
 {#if seed}
-	<button onclick={() => (open = !open)}>Add to collections</button>
-	{#if open}<fieldset disabled={busy}>
+	<button disabled={busy || loading} onclick={() => (open = !open)}>
+		Add to collections
+	</button>
+	{#if open}<fieldset disabled={busy || loading}>
 			<legend>Your collections</legend>
 			{#each rows as row}<label>
 					<input
@@ -137,11 +173,27 @@
 {/if}
 
 <style>
-	nav,
+	nav {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px 12px;
+		margin: 12px 16px;
+	}
+	nav a {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--primary);
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+	nav a :global(svg) {
+		flex: none;
+	}
 	fieldset {
 		padding: 12px;
 	}
-	a,
 	button {
 		margin: 6px;
 		text-decoration: underline;

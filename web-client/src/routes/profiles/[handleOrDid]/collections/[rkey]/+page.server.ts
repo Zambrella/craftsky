@@ -17,7 +17,11 @@ export const load: PageServerLoad = async ({
 	const id = encodeURIComponent(params.handleOrDid);
 	const collection = await publicAPI<Collection>(
 		fetch,
-		'collections/' + id + '/' + encodeURIComponent(params.rkey)
+		'collections/' +
+			id +
+			'/' +
+			encodeURIComponent(params.rkey) +
+			'?view=gallery'
 	);
 	const profile = await publicAPI<Profile>(
 		fetch,

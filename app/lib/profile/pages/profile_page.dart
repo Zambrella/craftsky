@@ -910,10 +910,13 @@ class _ProfileScrollViewState extends ConsumerState<_ProfileScrollView> {
                 ),
               ),
             SliverToBoxAdapter(
-              child: CollectionStrip(
-                key: ValueKey(widget.profile.did),
-                did: widget.profile.did,
-                owner: widget.isOwnProfile,
+              child: ProfileEntranceFade(
+                stage: ProfileEntranceStage.bio,
+                child: CollectionStrip(
+                  key: ValueKey(widget.profile.did),
+                  did: widget.profile.did,
+                  owner: widget.isOwnProfile,
+                ),
               ),
             ),
             SliverPersistentHeader(

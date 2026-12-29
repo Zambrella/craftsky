@@ -54,25 +54,41 @@ func (m *CollectionMake) selectImage(choice *collections.Photo) (CollectionImage
 // CollectionMedia checks both the current destination and each historical
 // source. Omitting the viewer always selects the more restrictive guest policy.
 func (s *PostStore) CollectionMedia(ctx context.Context, owner, viewer syntax.DID, makes []string) (map[string]*CollectionMake, error) {
+	return s.collectionMedia(ctx, owner, viewer, makes, nil)
+}
+
+// With a non-nil selection, only fetch the leading eligible photo source,
+// deliberately selected historical sources and fallback video candidates.
+// An editor needs the complete history to offer alternate photos.
+func (s *PostStore) collectionMedia(ctx context.Context, owner, viewer syntax.DID, makes, selected []string) (map[string]*CollectionMake, error) {
+	if len(makes) == 0 {
+		return map[string]*CollectionMake{}, nil
+	}
 	if viewer == "" {
 		ctx = withReadAudience(ctx, GuestAudience)
 	}
 	policy := projectHistoryPolicy(ctx) + postUnwarnedPredicate
-	rows, err := s.pool.Query(ctx, `
+	query := `
  WITH visible AS MATERIALIZED (
- SELECT cp.make_uri,p.uri AS destination,`+projectTargetLabel("$4")+` AS title
+ SELECT cp.make_uri,p.uri AS destination,` + projectTargetLabel("$4") + ` AS title
  FROM craftsky_current_projects cp
  JOIN craftsky_posts p ON p.uri=cp.uri AND p.did=cp.did
  JOIN craftsky_project_posts pp ON pp.uri=p.uri
- WHERE cp.did=$1 AND cp.make_uri=ANY($3::text[])`+policy+`
- )
- SELECT v.make_uri,v.destination,v.title,p.uri,p.images,p.record->'embed'
+ WHERE cp.did=$1 AND cp.make_uri=ANY($3::text[])` + policy + `
+ ), candidates AS (
+ SELECT v.make_uri,v.destination,v.title,p.uri,p.images,p.record->'embed' AS embed,
+ row_number() OVER (PARTITION BY v.make_uri ORDER BY
+ (p.images->0 IS NOT NULL) DESC,(p.uri=v.destination) DESC, ` + projectTargetOrder + ` DESC,p.uri COLLATE "C" DESC) AS rank
  FROM visible v
  JOIN craftsky_project_memberships m ON m.make_uri=v.make_uri AND m.did=$1 AND m.top_level
  JOIN craftsky_posts p ON p.uri=m.uri AND p.did=m.did
- WHERE true `+policy+`
- ORDER BY v.make_uri, (p.uri=v.destination) DESC, `+projectTargetOrder+` DESC,p.uri COLLATE "C" DESC`,
-		owner, viewer, makes, projectCraftLabels)
+ WHERE true ` + policy + `
+ AND (p.images->0 IS NOT NULL OR p.record->'embed'->>'$type'='app.bsky.embed.video')
+ )
+ SELECT make_uri,destination,title,uri,images,embed FROM candidates
+ WHERE $5::text[] IS NULL OR rank=1 OR uri=ANY($5::text[]) OR embed->>'$type'='app.bsky.embed.video'
+ ORDER BY make_uri,rank`
+	rows, err := s.pool.Query(ctx, query, owner, viewer, makes, projectCraftLabels, selected)
 	if err != nil {
 		return nil, err
 	}
@@ -234,6 +250,11 @@ func CollectionReadHandler(s *PostStore, resolver HandleResolver, guest bool) ht
 		}
 		missing := func() { envelope.WriteError(w, 404, "not_found", "Collection unavailable.", run, nil) }
 		target := r.PathValue("rkey")
+		mode := r.URL.Query().Get("view")
+		if mode != "" && (target == "" || (mode != "gallery" && mode != "edit") || r.URL.Query().Get("cursor") != "") {
+			envelope.WriteError(w, 400, "invalid_request", "Check the collection view.", run, nil)
+			return
+		}
 		raw := r.PathValue("did")
 		if target == "" {
 			raw = strings.TrimPrefix(r.PathValue("handleOrDid"), "@")
@@ -272,6 +293,10 @@ func CollectionReadHandler(s *PostStore, resolver HandleResolver, guest bool) ht
 				return
 			}
 			member = source.MakeURI.String()
+			// Owners also need unselected destinations in the membership picker.
+			if viewer != owner {
+				args.Member = member
+			}
 		}
 		// Scan bounded batches until one more visible summary proves continuation.
 		// A base64 cursor must never identify an excluded record.
@@ -297,7 +322,21 @@ func CollectionReadHandler(s *PostStore, resolver HandleResolver, guest bool) ht
 			if member != "" {
 				keys = append(keys, member)
 			}
-			media, err := s.CollectionMedia(ctx, owner, viewer, keys)
+			var selected []string
+			if (target == "" && (member == "" || owner != viewer)) || mode == "gallery" || viewer != owner {
+				selected = []string{}
+				for _, rec := range parsed {
+					for _, item := range rec.Items {
+						if item.Photo != nil {
+							selected = append(selected, postURI(owner, item.Photo.Source).String())
+						}
+					}
+					if rec.Cover != nil && rec.Cover.Photo != nil {
+						selected = append(selected, postURI(owner, rec.Cover.Photo.Source).String())
+					}
+				}
+			}
+			media, err := s.collectionMedia(ctx, owner, viewer, keys, selected)
 			if err != nil {
 				WriteCommandError(w, run, err, ctx)
 				return
@@ -325,7 +364,14 @@ func CollectionReadHandler(s *PostStore, resolver HandleResolver, guest bool) ht
 					continue
 				}
 				if target != "" {
-					if !view.paginate(r.URL.Query().Get("cursor"), row.Uri+"|"+row.Cid.String+"|"+viewer.String()) {
+					// Compact galleries are bounded by the 200-entry record limit.
+					// Legacy readers can still page through the revision-bound view.
+					if mode == "gallery" {
+						for i := range view.Items {
+							view.Items[i].Choices = nil
+						}
+					}
+					if mode == "" && !view.paginate(r.URL.Query().Get("cursor"), row.Uri+"|"+row.Cid.String+"|"+viewer.String()) {
 						envelope.WriteError(w, 400, "invalid_cursor", "Refresh the collection.", run, nil)
 						return
 					}

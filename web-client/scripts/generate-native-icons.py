@@ -30,6 +30,7 @@ aliases = {
     "external": "arrowSquareOut", "link": "link", "unlink": "linkBreak", "pin": "pushPin", "shield": "shieldCheck",
     "eventAvailable": "calendarCheck", "upcoming": "calendar", "history": "clockCounterClockwise",
     "openFile": "fileArrowUp", "importCollection": "stack",
+    "collections": "stack",
     "people": "users", "businessIdentity": "identificationBadge", "publish": "uploadSimple",
     "calendar": "calendarBlank", "image": "imageSquare", "mail": "envelope",
     "location": "mapPin", "logout": "signOut", "moon": "moon", "globe": "globe",

@@ -73,6 +73,9 @@ func TestCollectionGalleryFiltersBeforeCover(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM moderation_cases WHERE subject_type='collection' AND subject_cid_snapshot='c' AND subject_did=$1`, did).Scan(&cases); err != nil || cases != 1 || ack.Code != 201 {
 		t.Fatal(ack.Code, ack.Body.String(), cases, err)
 	}
+	if _, err := pool.Exec(ctx, "INSERT INTO collection_items(collection_uri,ordinal,make_uri) SELECT uri,1,$1 FROM project_collections", uri); err != nil {
+		t.Fatal(err)
+	}
 	h := api.CollectionReadHandler(api.NewPostStore(pool), nil, true)
 	membership := httptest.NewRequest("GET", "/v1/public/profiles/"+did+"/collections?post="+key, nil)
 	membership.SetPathValue("handleOrDid", did)
@@ -109,6 +112,12 @@ SELECT 'hide-collection','did:plc:labeler','collection',owner_did,uri,'social.cr
 	if w = read(); w.Code != 404 || strings.Contains(w.Body.String(), "Knits") {
 		t.Fatal(w.Code, w.Body.String())
 	}
+}
+
+type unavailableSession struct{}
+
+func (unavailableSession) Select(context.Context, syntax.DID) (string, error) {
+	return "", context.DeadlineExceeded
 }
 
 type collectionSession struct{}
@@ -154,6 +163,17 @@ func TestCollectionPublicationIndependentTargets(t *testing.T) {
 	var complete, missing int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER(WHERE state='complete'),count(*) FILTER(WHERE state='missing') FROM collection_publication_targets`).Scan(&complete, &missing); err != nil || complete != 1 || missing != 1 || writer.putCalls != 1 {
 		t.Fatal(complete, missing, writer.putCalls, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE collection_publication_targets SET attempts=5,state='pending',due_at=now() WHERE state='complete'"); err != nil {
+		t.Fatal(err)
+	}
+	worker.Sessions = unavailableSession{}
+	if _, err := worker.ProcessBatch(ctx); err == nil {
+		t.Fatal("expected session failure")
+	}
+	var state string
+	if err := pool.QueryRow(ctx, "SELECT state FROM collection_publication_targets WHERE attempts=6").Scan(&state); err != nil || state != "retry" {
+		t.Fatalf("expected retry, got %q %v", state, err)
 	}
 }
 
@@ -202,5 +222,54 @@ func TestCollectionHiddenProfileHasNoCursor(t *testing.T) {
 	}
 	if cursor != "" {
 		t.Fatal("unexpected continuation")
+	}
+}
+
+func TestCollectionCompactGallery(t *testing.T) {
+	pool, _ := publicReadFixture(t)
+	ctx := t.Context()
+	const owner = "did:plc:public"
+	const key = "3kabcde234567"
+	items := make([]map[string]string, 200)
+	uris := make([]string, len(items))
+	for i := range items {
+		items[i] = map[string]string{"make": syntax.NewTIDNow(uint(i)).String()}
+		uris[i] = seedSearchProject(t, pool, owner, items[i]["make"], "test", api.ProjectCraftTypeKnitting, "Scarf", time.Now())
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO image_subject_states(subject_uri,subject_kind,source_cid,visibility_state) SELECT uri,'post',cid,'clear' FROM craftsky_posts WHERE uri=ANY($1)", uris); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE craftsky_posts SET images='[{"cid":"bafkimage","mime":"image/jpeg","size":42,"alt":"Scarf"},{"cid":"bafkother","mime":"image/jpeg","size":42,"alt":"Other"}]' WHERE uri=ANY($1)`, uris); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := json.Marshal(map[string]any{"name": "Large", "items": items})
+	if _, err := pool.Exec(ctx, `INSERT INTO project_collections(uri,owner_did,rkey,source_revision,position,cid,raw_record) VALUES ('at://did:plc:public/social.craftsky.project.collection/3kabcde234567','did:plc:public','3kabcde234567','r',100,'c',$1)`, rec); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"gallery", "edit"} {
+		r := httptest.NewRequest("GET", "/?view="+mode, nil)
+		r.SetPathValue("did", owner)
+		r.SetPathValue("rkey", key)
+		w := httptest.NewRecorder()
+		api.CollectionReadHandler(api.NewPostStore(pool), nil, false).ServeHTTP(w, r.WithContext(middleware.WithDID(ctx, owner)))
+		var page struct {
+			Items []struct {
+				Choices []api.CollectionImage
+				Media   *api.CollectionImage
+			}
+			Cursor string
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != 200 || len(page.Items) != 200 || page.Cursor != "" {
+			t.Fatalf("%s got %d, %d items %v", mode, w.Code, len(page.Items), err)
+		}
+		wantChoices := 0
+		if mode == "edit" {
+			wantChoices = 2
+		}
+		for i, item := range page.Items {
+			if item.Media == nil || len(item.Choices) != wantChoices {
+				t.Fatalf("%s item %d: media=%v choices=%d", mode, i, item.Media != nil, len(item.Choices))
+			}
+		}
 	}
 }

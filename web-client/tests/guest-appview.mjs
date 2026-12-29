@@ -127,7 +127,9 @@ createServer((req, res) => {
 		});
 	if (
 		req.method === 'POST' &&
-		/^(feedback|posts\/[^/]+\/[^/]+|profiles\/[^/]+)\/reports$/.test(path)
+		/^(feedback|(?:posts|collections)\/[^/]+\/[^/]+|profiles\/[^/]+)\/reports$/.test(
+			path
+		)
 	) {
 		return send(201, { reportId: 'guest-report', status: 'accepted' });
 	}

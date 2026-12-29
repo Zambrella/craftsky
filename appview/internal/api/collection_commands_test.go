@@ -89,4 +89,18 @@ func TestCollectionCreateCommand(t *testing.T) {
 	if w.Code != 201 {
 		t.Fatalf("replay: %d %s", w.Code, w.Body.String())
 	}
+	for _, state := range []pdscommands.CommandState{pdscommands.CommandAmbiguous, pdscommands.CommandDispatching, pdscommands.CommandPrepared} {
+		replay.replay.Result.State = state
+		req := authedReq("POST", "/v1/collections", string(commands.request.Intent), owner)
+		req.Header.Set("Idempotency-Key", commands.request.OperationKey.String())
+		res := httptest.NewRecorder()
+		api.SaveCollectionHandler(api.NewPostStore(pool), replay, nil, "production").ServeHTTP(res, req)
+		want := 201
+		if state == pdscommands.CommandPrepared {
+			want = 400
+		}
+		if res.Code != want {
+			t.Errorf("%s: got %d want %d", state, res.Code, want)
+		}
+	}
 }

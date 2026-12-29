@@ -144,6 +144,7 @@ abstract final class DraftManifestCodec {
           :final body,
           :final languages,
           :final knownProjectFieldValues,
+          :final collectionKeys,
           :final projectUpdateSource,
           :final updateProjectSnapshot,
           :final sponsored,
@@ -154,6 +155,7 @@ abstract final class DraftManifestCodec {
             'body': body,
             'languages': languages,
             'knownProjectFieldValues': knownProjectFieldValues,
+            if (collectionKeys.isNotEmpty) 'collectionKeys': collectionKeys,
             'projectUpdateSource': ?projectUpdateSource?.toMap(),
             'updateProjectSnapshot': ?updateProjectSnapshot?.toMap(),
             'sponsored': sponsored,
@@ -180,6 +182,9 @@ abstract final class DraftManifestCodec {
       'project' => ProjectDraftContent(
         body: content['body']! as String,
         languages: List.unmodifiable(languages),
+        collectionKeys: List<String>.unmodifiable(
+          (content['collectionKeys'] as List? ?? const []).cast<String>(),
+        ),
         knownProjectFieldValues: Map.unmodifiable(
           content['knownProjectFieldValues']! as Map<String, Object?>,
         ),

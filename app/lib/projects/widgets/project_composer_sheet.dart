@@ -234,6 +234,9 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
   late final Project? _existingScheduledProject = _readScheduledProject();
   ProjectUpdateSource? _projectUpdateSource;
   final _collectionKeys = <String>{};
+  late final Set<String> _initialCollectionKeys;
+  bool get _collectionsChanged =>
+      !setEquals(_collectionKeys, _initialCollectionKeys);
   late final AtUri? _initialPreviousProjectUpdate;
   Project? _sourceProject;
   AtUri? _reviewedLatestProjectUpdate;
@@ -332,16 +335,20 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
             loading: () => const SizedBox.shrink(),
             error: (_, _) => TextButton(
               onPressed: () => ref.invalidate(provider),
-              child: const Text('Retry loading collections'),
+              child: Text(
+                AppLocalizations.of(context).collectionRetryLoadingCollections,
+              ),
             ),
             data: (list) => list.isEmpty
                 ? const SizedBox.shrink()
                 : ExpansionTile(
-                    title: Text('Collections (${_collectionKeys.length})'),
+                    title: Text(
+                      AppLocalizations.of(context)
+                          .collectionDestinationCount(_collectionKeys.length),
+                    ),
                     children: [
-                      const Text(
-                        'Projects are added after publication. Check the '
-                        'published project for additions that need attention.',
+                      Text(
+                        AppLocalizations.of(context).collectionPublicationHelp,
                       ),
                       for (final row in list)
                         CheckboxListTile(
@@ -401,6 +408,10 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         case final List<dynamic> keys) {
       _collectionKeys.addAll(keys.whereType<String>());
     }
+    if (draftContent is ProjectDraftContent && widget.scheduledPost == null) {
+      _collectionKeys.addAll(draftContent.collectionKeys);
+    }
+    _initialCollectionKeys = Set.unmodifiable(_collectionKeys);
     final scheduleSource = widget.scheduledPost?.payload['projectUpdateSource'];
     _projectUpdateSource =
         widget.updateSeed?.update ??
@@ -761,6 +772,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           formValues: formValues,
           initialFormValues: _initialFormValues,
         ) ||
+        _collectionsChanged ||
         _projectUpdateSource?.previousUri != _initialPreviousProjectUpdate ||
         !listEquals(_languages?.values, _initialLanguages) ||
         _scheduleChoice != _initialScheduleChoice ||
@@ -1521,6 +1533,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       sponsored: _sponsored,
       blueskyCaption: _blueskyCaption,
       schedule: schedule,
+      collectionKeys: _collectionKeys.toList(),
       formValues: _combinedFormValues(saved: true),
       images: imagesState.images,
       video: _draftVideoWrite(),
@@ -1607,6 +1620,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
           formValues: formValues,
           initialFormValues: _initialFormValues,
         ) ||
+        _collectionsChanged ||
         _projectUpdateSource?.previousUri != _initialPreviousProjectUpdate ||
         !listEquals(_languages?.values, _initialLanguages) ||
         _scheduleChoice != _initialScheduleChoice ||
@@ -2930,6 +2944,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
             sponsored: sponsored,
             project: project,
             projectUpdateSource: _projectUpdateSource,
+            collectionKeys: List.unmodifiable(_collectionKeys),
             video: video,
             facets: facets,
             ownership: owner,
@@ -2959,6 +2974,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
               sponsored: sponsored,
               project: project,
               projectUpdateSource: _projectUpdateSource,
+              collectionKeys: List.unmodifiable(_collectionKeys),
               video: video,
               facets: facets,
               ownership: owner,

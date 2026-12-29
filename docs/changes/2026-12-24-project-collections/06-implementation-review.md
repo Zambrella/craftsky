@@ -56,3 +56,13 @@ The latest focused Flutter run passed ten tests and static analysis. Web checks 
 Before release, finish IR-004 and the partial cases in 05, including diagnostic sink checks, cost measurements with long histories and real account transitions. Sparse profiles can require scanning several batches. The clients still fetch gallery pages eagerly.
 
 The disposable disk-backed database rerun was interrupted during slow migrations. A complete rerun on a fresh RAM-backed PostgreSQL instance passed, including the 22-record fixture. The guest received neither rows nor a cursor. The owner received 20 then two distinct records without a trailing cursor. Both temporary databases were removed.
+
+## December 29 follow-up
+
+- The Flutter project composer retains destinations through draft restoration, dirty checks and immediate video publication. Membership loading failures expose a retry on both clients.
+- Previously dispatched creation commands can reconcile after a project disappears. Prepared commands still check eligibility. Publication retries use the original operation and CID after transient failures. The sixth failed attempt exposes owner recovery when the database is writable.
+- Profile membership lookups for visitors use the indexed make reference. The compact gallery returns one display image per eligible make and retains unavailable placeholders for the owner. The owner editor requests historical choices separately. Existing cursor reads remain supported.
+- Web arrangement loads the remaining pages before accepting a move. Report success uses the shared confirmation. Failed reports retain the form.
+- The product decisions in FR-002, FR-008, FR-010 and FR-011 supersede the earlier manual cover, export warning and QR proposals. The record format stays unchanged.
+
+Local tests do not establish live PDS interoperability, production grant availability or physical device delivery.

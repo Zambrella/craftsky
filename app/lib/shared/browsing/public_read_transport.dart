@@ -112,6 +112,7 @@ final class PublicReadRequest {
     }
     final allowed = <String>{
       if (paged) ...['limit', 'cursor'],
+      if (area == 'collections' && query['view'] == 'gallery') 'view',
       if (profile && parts.last == 'collections') 'post',
       if (post && parts.last == 'project-history') 'direction',
       if (search) 'q',

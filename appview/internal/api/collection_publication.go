@@ -7,6 +7,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"net/http"
 	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/auth"
@@ -18,15 +19,6 @@ import (
 	"social.craftsky/appview/internal/pdscommands"
 )
 
-type collectionJob struct {
-	owner      syntax.DID
-	generation int64
-	makeURI    syntax.ATURI
-	key        string
-	operation  uuid.UUID
-	expected   string
-	attempts   int
-}
 type CollectionProcessor struct {
 	Store    *PostStore
 	Commands AddressedPutCommandExecutor
@@ -38,30 +30,29 @@ type CollectionProcessor struct {
 // Claim briefly, then release the transaction before taking the normal PDS
 // session and owner fences. A crashed dispatch reuses its exact key and CID.
 func (p CollectionProcessor) ProcessBatch(ctx context.Context) (int, error) {
-	var j collectionJob
-	err := p.Store.pool.QueryRow(ctx, `UPDATE collection_publication_targets t SET due_at=now()+interval '2 minutes',attempts=t.attempts+1
-WHERE operation_key=(SELECT operation_key FROM collection_publication_targets q JOIN owner_lifecycles o ON o.owner_did=q.owner_did AND o.generation=q.owner_generation AND o.state='active'
-WHERE q.state='pending' AND q.due_at<=now() ORDER BY q.due_at LIMIT 1 FOR UPDATE OF q SKIP LOCKED)
-RETURNING owner_did,owner_generation,make_uri,target_key,operation_key,coalesce(expected_cid,''),attempts`).Scan(&j.owner, &j.generation, &j.makeURI, &j.key, &j.operation, &j.expected, &j.attempts)
+	q := collectionsdb.New(p.Store.pool)
+	j, err := q.ClaimPublication(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}
 	if err != nil {
 		return 0, err
 	}
-	state, err := p.apply(ctx, j)
-	if err != nil {
-		return 0, err
+	state, applyErr := p.apply(ctx, j)
+	if applyErr != nil {
+		state = "pending"
 	}
-	if state == "pending" && j.attempts >= 6 {
+	if state == "pending" && j.Attempts >= 6 {
 		state = "retry"
 	}
-	_, err = p.Store.pool.Exec(ctx, `UPDATE collection_publication_targets SET state=$2,due_at=now()+interval '10 seconds' WHERE operation_key=$1 AND attempts=$3 AND state='pending'`, j.operation, state, j.attempts)
-	return 1, err
+	finishErr := q.FinishPublication(ctx, collectionsdb.FinishPublicationParams{OperationKey: j.OperationKey, State: state, Attempts: j.Attempts})
+	return 1, errors.Join(applyErr, finishErr)
 }
-func (p CollectionProcessor) apply(ctx context.Context, j collectionJob) (string, error) {
+
+func (p CollectionProcessor) apply(ctx context.Context, j collectionsdb.ClaimPublicationRow) (string, error) {
+	owner, makeURI := syntax.DID(j.OwnerDid), syntax.ATURI(j.MakeUri)
 	s := p.Store
-	records, err := collectionsdb.New(s.pool).ReadCollectionRecords(ctx, collectionsdb.ReadCollectionRecordsParams{OwnerDid: j.owner.String(), Target: j.key})
+	records, err := collectionsdb.New(s.pool).ReadCollectionRecords(ctx, collectionsdb.ReadCollectionRecordsParams{OwnerDid: owner.String(), Target: j.TargetKey})
 	if err != nil {
 		return "", err
 	}
@@ -69,49 +60,49 @@ func (p CollectionProcessor) apply(ctx context.Context, j collectionJob) (string
 		return "missing", nil
 	}
 	row := records[0]
-	current, _, err := parseCollection(j.owner, row)
+	current, _, err := parseCollection(owner, row)
 	if err != nil {
 		return "unavailable", nil
 	}
 	for _, e := range current.Items {
-		if e.Make == j.makeURI.RecordKey().String() {
+		if e.Make == makeURI.RecordKey().String() {
 			return "complete", nil
 		}
 	}
 	if len(current.Items) >= collections.MaxProjects {
 		return "full", nil
 	}
-	media, err := s.CollectionMedia(ctx, j.owner, j.owner, []string{j.makeURI.String()})
+	media, err := s.CollectionMedia(ctx, owner, owner, []string{makeURI.String()})
 	if err != nil {
 		return "", err
 	}
-	if _, ok := media[j.makeURI.String()].selectImage(nil); !ok {
+	if _, ok := media[makeURI.String()].selectImage(nil); !ok {
 		return "pending", nil
 	}
-	session, err := p.Sessions.Select(ctx, j.owner)
+	session, err := p.Sessions.Select(ctx, owner)
 	if errors.Is(err, auth.ErrNoUsableBackgroundSession) {
 		return "retry", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	if j.expected == "" {
-		j.expected = row.Cid.String
-		tag, err := s.pool.Exec(ctx, `UPDATE collection_publication_targets SET expected_cid=$2 WHERE operation_key=$1 AND state='pending' AND expected_cid IS NULL`, j.operation, j.expected)
-		if err != nil || tag.RowsAffected() != 1 {
+	if j.Expected == "" {
+		j.Expected = row.Cid.String
+		count, err := collectionsdb.New(s.pool).BindPublicationRevision(ctx, collectionsdb.BindPublicationRevisionParams{Cid: j.Expected, OperationKey: j.OperationKey})
+		if err != nil || count != 1 {
 			return "pending", err
 		}
 	}
-	intent, _ := json.Marshal(map[string]string{"makeUri": j.makeURI.String(), "collection": row.Uri})
+	intent, _ := json.Marshal(map[string]string{"makeUri": makeURI.String(), "collection": row.Uri})
 	result, err := p.Commands.Put(ctx, pdscommands.AddressedPutCommandRequest{
-		Owner: j.owner, OwnerGeneration: j.generation, SessionID: session, OperationKind: "collection.addPublished", OperationKey: j.operation, URI: syntax.ATURI(row.Uri), ExpectedCID: syntax.CID(j.expected), StrictExpectedCID: true, Intent: intent,
+		Owner: owner, OwnerGeneration: j.OwnerGeneration, SessionID: session, OperationKind: "collection.addPublished", OperationKey: uuid.UUID(j.OperationKey.Bytes), URI: syntax.ATURI(row.Uri), ExpectedCID: syntax.CID(j.Expected), StrictExpectedCID: true, Intent: intent,
 		BuildRecord: func(old pdscommands.AuthoritativeRecord) (json.RawMessage, error) {
 			var rec craftsky.ProjectCollection
 			if json.Unmarshal(old.Record, &rec) != nil || collections.ValidateRecord(&rec) != nil {
 				return nil, collections.ErrInvalidSelection
 			}
 			for _, e := range rec.Items {
-				if e.Make == j.makeURI.RecordKey().String() {
+				if e.Make == makeURI.RecordKey().String() {
 					return old.Record, nil
 				}
 			}
@@ -120,7 +111,7 @@ func (p CollectionProcessor) apply(ctx context.Context, j collectionJob) (string
 			if json.Unmarshal(old.Record, &raw) != nil || json.Unmarshal(raw["items"], &items) != nil {
 				return nil, collections.ErrInvalidSelection
 			}
-			entry, _ := json.Marshal(craftsky.ProjectCollection_Item{Make: j.makeURI.RecordKey().String()})
+			entry, _ := json.Marshal(craftsky.ProjectCollection_Item{Make: makeURI.RecordKey().String()})
 			raw["items"], _ = json.Marshal(append(items, entry))
 			body, err := json.Marshal(raw)
 			if err != nil || schema.ValidateCraftskyRecord(body, collectionNSID) != nil {
@@ -154,11 +145,15 @@ type collectionPending struct {
 
 func (s *PostStore) pendingCollections(ctx context.Context, owner syntax.DID, makeURI string) ([]collectionPending, error) {
 	generation, _ := middleware.GetOwnerGeneration(ctx)
-	rows, err := s.pool.Query(ctx, `SELECT target_key,state FROM collection_publication_targets WHERE owner_did=$1 AND owner_generation=$2 AND make_uri=$3 AND state NOT IN ('complete','dismissed') ORDER BY target_key`, owner, generation, makeURI)
+	rows, err := collectionsdb.New(s.pool).PendingPublications(ctx, collectionsdb.PendingPublicationsParams{OwnerDid: owner.String(), OwnerGeneration: generation, MakeUri: makeURI})
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[collectionPending])
+	pending := make([]collectionPending, len(rows))
+	for i, row := range rows {
+		pending[i] = collectionPending{Rkey: row.TargetKey, State: row.State}
+	}
+	return pending, nil
 }
 func CollectionRecoveryHandler(s *PostStore) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -179,14 +174,14 @@ func CollectionRecoveryHandler(s *PostStore) http.Handler {
 			envelope.WriteError(w, 400, "invalid_request", "Check the selected project.", run, nil)
 			return
 		}
-		tag, err := s.pool.Exec(ctx, `UPDATE collection_publication_targets SET state=CASE WHEN $5='dismiss' THEN 'dismissed' ELSE 'pending' END,
-operation_key=CASE WHEN state='retry' THEN operation_key ELSE $6 END,expected_cid=CASE WHEN state='retry' THEN expected_cid ELSE NULL END,
-attempts=0,due_at=now() WHERE owner_did=$1 AND owner_generation=$2 AND make_uri=$3 AND target_key=$4 AND state IN ('full','missing','unavailable','retry')`, owner, generation, postURI(owner, req.Make), key, req.Action, uuid.New())
+		count, err := collectionsdb.New(s.pool).ResolvePublication(ctx, collectionsdb.ResolvePublicationParams{
+			OwnerDid: owner.String(), OwnerGeneration: generation, MakeUri: postURI(owner, req.Make).String(), TargetKey: key, Dismiss: req.Action == "dismiss", NewKey: pgtype.UUID{Bytes: uuid.New(), Valid: true},
+		})
 		if err != nil {
 			WriteCommandError(w, run, err, ctx)
 			return
 		}
-		if tag.RowsAffected() != 1 {
+		if count != 1 {
 			envelope.WriteError(w, 409, "conflict", "Refresh this project and try again.", run, nil)
 			return
 		}

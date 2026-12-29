@@ -195,8 +195,9 @@ func SaveCollectionHandler(store *PostStore, create AppendCommandExecutor, edit 
 		var result pdscommands.CommandResult
 		if r.Method == http.MethodPost {
 			status = http.StatusCreated
-			// Replaying a completed command must not depend on today's project
-			// visibility. Execute still checks the fingerprint and owner generation.
+			// A dispatched create may already exist on the PDS. Allow Execute to
+			// verify identity, generation and intent before reconciling it even
+			// if the original projects have since become unavailable.
 			var prior *pdscommands.ReplayCommand
 			if lookup, ok := create.(commandReplayLookup); ok {
 				prior, err = lookup.LookupCommand(ctx, owner, "collection.create", key)
@@ -205,7 +206,7 @@ func SaveCollectionHandler(store *PostStore, create AppendCommandExecutor, edit 
 					return
 				}
 			}
-			if prior == nil || (prior.Result.State != pdscommands.CommandAccepted && prior.Result.State != pdscommands.CommandRejected) {
+			if prior == nil || prior.Result.State == pdscommands.CommandPrepared {
 				err = store.validateSelection(ctx, owner, &rec, nil)
 			}
 			if err != nil {

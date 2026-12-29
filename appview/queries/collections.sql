@@ -46,6 +46,51 @@ WHERE c.owner_did = sqlc.arg(owner_did) AND c.raw_record IS NOT NULL AND NOT app
     AND neg.subject_uri=mo.subject_uri AND neg.source_did=mo.source_did AND neg.value=mo.value
     AND neg.action='negate' AND neg.indexed_at>mo.indexed_at AND (neg.expires_at IS NULL OR neg.expires_at>now()))
  )
+ AND (sqlc.arg(member)::text='' OR EXISTS (
+    SELECT FROM collection_items ci WHERE ci.collection_uri=c.uri AND ci.make_uri=sqlc.arg(member)
+ ))
  AND (sqlc.arg(target)::text='' OR c.rkey=sqlc.arg(target))
  AND (sqlc.arg(after_uri)::text='' OR (c.position,c.uri)>(sqlc.arg(after_position)::bigint,sqlc.arg(after_uri)))
 ORDER BY c.position,c.uri LIMIT 21;
+
+-- name: QueuePublication :exec
+INSERT INTO collection_publication_targets(owner_did,owner_generation,make_uri,target_key,operation_key)
+VALUES($1,$2,$3,$4,$5)
+ON CONFLICT(owner_did,owner_generation,make_uri,target_key) DO NOTHING;
+
+-- name: ClaimPublication :one
+UPDATE collection_publication_targets t
+SET due_at=now()+interval '2 minutes', attempts=t.attempts+1
+WHERE t.operation_key=(
+ SELECT q.operation_key FROM collection_publication_targets q
+ JOIN owner_lifecycles o ON o.owner_did=q.owner_did
+  AND o.generation=q.owner_generation AND o.state='active'
+ WHERE q.state='pending' AND q.due_at<=now()
+ ORDER BY q.due_at LIMIT 1 FOR UPDATE OF q SKIP LOCKED
+)
+RETURNING t.owner_did,t.owner_generation,t.make_uri,t.target_key,t.operation_key,
+ coalesce(t.expected_cid,'')::text AS expected,t.attempts;
+
+-- name: FinishPublication :exec
+UPDATE collection_publication_targets SET state=$2,due_at=now()+interval '10 seconds'
+WHERE operation_key=$1 AND attempts=$3 AND state='pending';
+
+-- name: BindPublicationRevision :execrows
+UPDATE collection_publication_targets SET expected_cid=sqlc.arg(cid)::text
+WHERE operation_key=sqlc.arg(operation_key) AND state='pending' AND expected_cid IS NULL;
+
+-- name: PendingPublications :many
+SELECT target_key,state FROM collection_publication_targets
+WHERE owner_did=$1 AND owner_generation=$2 AND make_uri=$3
+ AND state NOT IN ('complete','dismissed')
+ORDER BY target_key;
+
+-- name: ResolvePublication :execrows
+UPDATE collection_publication_targets
+SET state=CASE WHEN sqlc.arg(dismiss)::boolean THEN 'dismissed' ELSE 'pending' END,
+ operation_key=CASE WHEN state='retry' THEN operation_key ELSE sqlc.arg(new_key)::uuid END,
+ expected_cid=CASE WHEN state='retry' THEN expected_cid ELSE NULL END,
+ attempts=0,due_at=now()
+WHERE owner_did=sqlc.arg(owner_did) AND owner_generation=sqlc.arg(owner_generation)
+ AND make_uri=sqlc.arg(make_uri) AND target_key=sqlc.arg(target_key)
+ AND state IN ('full','missing','unavailable','retry');

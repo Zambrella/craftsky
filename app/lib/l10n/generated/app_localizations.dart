@@ -91,6 +91,630 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en')];
 
+  /// No description provided for @collectionProjectCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} projects selected'**
+  String collectionProjectCount(int count);
+
+  /// No description provided for @collectionLeaveCollectionPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave collection?'**
+  String get collectionLeaveCollectionPrompt;
+
+  /// No description provided for @collectionDiscardChangesPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes?'**
+  String get collectionDiscardChangesPrompt;
+
+  /// No description provided for @collectionPendingExitMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your change may already have been saved. Leaving will stop you from retrying it here.'**
+  String get collectionPendingExitMessage;
+
+  /// No description provided for @collectionDiscardMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes to this collection won’t be saved.'**
+  String get collectionDiscardMessage;
+
+  /// No description provided for @collectionLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get collectionLeave;
+
+  /// No description provided for @collectionDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get collectionDiscard;
+
+  /// No description provided for @collectionStay.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay'**
+  String get collectionStay;
+
+  /// No description provided for @collectionKeepEditing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get collectionKeepEditing;
+
+  /// No description provided for @collectionDeleteCollectionPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete collection?'**
+  String get collectionDeleteCollectionPrompt;
+
+  /// No description provided for @collectionDeleteMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the collection from your public repository. Your projects will stay.'**
+  String get collectionDeleteMessage;
+
+  /// No description provided for @collectionDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get collectionDelete;
+
+  /// No description provided for @collectionPermissionError.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again and check your collection permissions.'**
+  String get collectionPermissionError;
+
+  /// No description provided for @collectionLimitError.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection limit reached. You can still edit existing collections.'**
+  String get collectionLimitError;
+
+  /// No description provided for @collectionRevisionConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'This collection changed. Reopen it before editing.'**
+  String get collectionRevisionConflict;
+
+  /// No description provided for @collectionValidationError.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the collection details and selected projects.'**
+  String get collectionValidationError;
+
+  /// No description provided for @collectionSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Save not confirmed. Retry without changing your choices.'**
+  String get collectionSaveError;
+
+  /// No description provided for @collectionAccountChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Account changed. Reopen the collection.'**
+  String get collectionAccountChanged;
+
+  /// No description provided for @collectionConfirmChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm change'**
+  String get collectionConfirmChange;
+
+  /// No description provided for @collectionUnknownOutcome.
+  ///
+  /// In en, this message translates to:
+  /// **'The change could not be confirmed. Retry the same request to check its outcome.'**
+  String get collectionUnknownOutcome;
+
+  /// No description provided for @collectionDeleting.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting…'**
+  String get collectionDeleting;
+
+  /// No description provided for @collectionSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get collectionSaving;
+
+  /// No description provided for @collectionRetrySameDeletion.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry same deletion'**
+  String get collectionRetrySameDeletion;
+
+  /// No description provided for @collectionRetrySameSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry same save'**
+  String get collectionRetrySameSave;
+
+  /// No description provided for @collectionNewCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'New collection'**
+  String get collectionNewCollection;
+
+  /// No description provided for @collectionEditCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit collection'**
+  String get collectionEditCollection;
+
+  /// No description provided for @collectionEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get collectionEdit;
+
+  /// No description provided for @collectionPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get collectionPreview;
+
+  /// No description provided for @collectionSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get collectionSave;
+
+  /// No description provided for @collectionDiscardEditsAndReload.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard edits and reload'**
+  String get collectionDiscardEditsAndReload;
+
+  /// No description provided for @collectionIntroduction.
+  ///
+  /// In en, this message translates to:
+  /// **'A collection groups your projects into a gallery on your profile. You can share it with a single link.'**
+  String get collectionIntroduction;
+
+  /// No description provided for @collectionName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get collectionName;
+
+  /// No description provided for @collectionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get collectionDescription;
+
+  /// No description provided for @collectionProjects.
+  ///
+  /// In en, this message translates to:
+  /// **'Projects'**
+  String get collectionProjects;
+
+  /// No description provided for @collectionChooseProjectsForYourCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose projects for your collection'**
+  String get collectionChooseProjectsForYourCollection;
+
+  /// No description provided for @collectionOneSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'1 project selected'**
+  String get collectionOneSelected;
+
+  /// No description provided for @collectionCoverFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover unavailable. Showing the automatic cover.'**
+  String get collectionCoverFallback;
+
+  /// No description provided for @collectionHorizontalFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'Horizontal focus'**
+  String get collectionHorizontalFocus;
+
+  /// No description provided for @collectionVerticalFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'Vertical focus'**
+  String get collectionVerticalFocus;
+
+  /// No description provided for @collectionAutomaticCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic cover'**
+  String get collectionAutomaticCover;
+
+  /// No description provided for @collectionDeleteCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete collection'**
+  String get collectionDeleteCollection;
+
+  /// No description provided for @collectionVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get collectionVideo;
+
+  /// No description provided for @collectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection'**
+  String get collectionTitle;
+
+  /// No description provided for @collectionMoreCollectionActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More collection actions'**
+  String get collectionMoreCollectionActions;
+
+  /// No description provided for @collectionViewMakerProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'View maker profile'**
+  String get collectionViewMakerProfile;
+
+  /// No description provided for @collectionEditorLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the collection. Try again.'**
+  String get collectionEditorLoadError;
+
+  /// No description provided for @collectionReportCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Report collection'**
+  String get collectionReportCollection;
+
+  /// No description provided for @collectionGalleryLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection unavailable. Try again'**
+  String get collectionGalleryLoadError;
+
+  /// No description provided for @collectionCreateAShareImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a share image'**
+  String get collectionCreateAShareImage;
+
+  /// No description provided for @collectionEmptyGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Only you can see this empty collection. Add a project to show it on your profile.'**
+  String get collectionEmptyGallery;
+
+  /// No description provided for @collectionCardCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Projects · {count} of 4'**
+  String collectionCardCount(int count);
+
+  /// No description provided for @collectionEditTile.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit project {index}, {name}'**
+  String collectionEditTile(int index, String name);
+
+  /// No description provided for @collectionExportError.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh this collection and try again.'**
+  String get collectionExportError;
+
+  /// No description provided for @collectionEditProjects.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit projects'**
+  String get collectionEditProjects;
+
+  /// No description provided for @collectionChooseImagesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose up to four. The first photo gets the most space.'**
+  String get collectionChooseImagesHelp;
+
+  /// No description provided for @collectionProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Project'**
+  String get collectionProject;
+
+  /// No description provided for @collectionMoveEarlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Move earlier'**
+  String get collectionMoveEarlier;
+
+  /// No description provided for @collectionMoveLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Move later'**
+  String get collectionMoveLater;
+
+  /// No description provided for @collectionRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get collectionRemove;
+
+  /// No description provided for @collectionAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get collectionAdd;
+
+  /// No description provided for @collectionDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get collectionDone;
+
+  /// No description provided for @collectionCopyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get collectionCopyLink;
+
+  /// No description provided for @collectionShareImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Share image'**
+  String get collectionShareImage;
+
+  /// No description provided for @collectionShareCardPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Share card preview'**
+  String get collectionShareCardPreview;
+
+  /// No description provided for @collectionPost45.
+  ///
+  /// In en, this message translates to:
+  /// **'Post · 4:5'**
+  String get collectionPost45;
+
+  /// No description provided for @collectionStory916.
+  ///
+  /// In en, this message translates to:
+  /// **'Story · 9:16'**
+  String get collectionStory916;
+
+  /// No description provided for @collectionShareCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Share collection'**
+  String get collectionShareCollection;
+
+  /// No description provided for @collectionProfileUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile unavailable'**
+  String get collectionProfileUnavailable;
+
+  /// No description provided for @collectionLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get collectionLoading;
+
+  /// No description provided for @collectionNoProjectPhotosAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No project photos available.'**
+  String get collectionNoProjectPhotosAvailable;
+
+  /// No description provided for @collectionSelectedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of 200 selected'**
+  String collectionSelectedCount(int count);
+
+  /// No description provided for @collectionSearchError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load projects. Try searching again.'**
+  String get collectionSearchError;
+
+  /// No description provided for @collectionOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get collectionOther;
+
+  /// No description provided for @collectionUnavailableProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable project'**
+  String get collectionUnavailableProject;
+
+  /// No description provided for @collectionChoosePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose photo'**
+  String get collectionChoosePhoto;
+
+  /// No description provided for @collectionFindYourProjects.
+  ///
+  /// In en, this message translates to:
+  /// **'Find your projects'**
+  String get collectionFindYourProjects;
+
+  /// No description provided for @collectionCoverHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The first project sets the collection cover.'**
+  String get collectionCoverHelp;
+
+  /// No description provided for @collectionMoreProjects.
+  ///
+  /// In en, this message translates to:
+  /// **'More projects'**
+  String get collectionMoreProjects;
+
+  /// No description provided for @collectionNoMatchingProjectsFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching projects found.'**
+  String get collectionNoMatchingProjectsFound;
+
+  /// No description provided for @collectionPhotoIndex.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo {index} of {total}'**
+  String collectionPhotoIndex(int index, int total);
+
+  /// No description provided for @collectionUseForCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Use for cover'**
+  String get collectionUseForCover;
+
+  /// No description provided for @collectionPublicationStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Your project is published. {name} · {status}'**
+  String collectionPublicationStatus(String name, String status);
+
+  /// No description provided for @collectionPublicationRefreshError.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh the project to check the latest status.'**
+  String get collectionPublicationRefreshError;
+
+  /// No description provided for @collectionRetryLoadingCollections.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry loading collections'**
+  String get collectionRetryLoadingCollections;
+
+  /// No description provided for @collectionAddingProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding project…'**
+  String get collectionAddingProject;
+
+  /// No description provided for @collectionFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection is full'**
+  String get collectionFull;
+
+  /// No description provided for @collectionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection unavailable'**
+  String get collectionUnavailable;
+
+  /// No description provided for @collectionAdditionNotConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Addition not confirmed'**
+  String get collectionAdditionNotConfirmed;
+
+  /// No description provided for @collectionRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get collectionRefresh;
+
+  /// No description provided for @collectionRetryAddition.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry addition'**
+  String get collectionRetryAddition;
+
+  /// No description provided for @collectionDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get collectionDismiss;
+
+  /// No description provided for @collectionPartOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Part of'**
+  String get collectionPartOf;
+
+  /// No description provided for @collectionAddToCollections.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to collections'**
+  String get collectionAddToCollections;
+
+  /// No description provided for @collectionCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get collectionCancel;
+
+  /// No description provided for @collectionMembershipFull.
+  ///
+  /// In en, this message translates to:
+  /// **'A collection is full. Remove a project and try again.'**
+  String get collectionMembershipFull;
+
+  /// No description provided for @collectionMembershipConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'A collection changed. Review the latest selections.'**
+  String get collectionMembershipConflict;
+
+  /// No description provided for @collectionMembershipUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Save not confirmed. Check your collections before trying again.'**
+  String get collectionMembershipUnknown;
+
+  /// No description provided for @collectionPartialSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Check which collections were saved.'**
+  String get collectionPartialSave;
+
+  /// No description provided for @collectionCheckTheSavedOrderAnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the saved order and try again.'**
+  String get collectionCheckTheSavedOrderAnd;
+
+  /// No description provided for @collectionRetryCollections.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry collections'**
+  String get collectionRetryCollections;
+
+  /// No description provided for @collectionArrangeCollections.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrange collections'**
+  String get collectionArrangeCollections;
+
+  /// No description provided for @collectionEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty'**
+  String get collectionEmpty;
+
+  /// No description provided for @collectionDestinationCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Collections ({count})'**
+  String collectionDestinationCount(int count);
+
+  /// No description provided for @collectionPublicationHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Projects are added after publication. Check the published project for additions that need attention.'**
+  String get collectionPublicationHelp;
+
   /// No description provided for @postQuoteUseCurrentImage.
   ///
   /// In en, this message translates to:

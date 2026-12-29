@@ -114,6 +114,8 @@ export function publicReadPath(
 		(profile && parts.length === 3) ||
 		(post && parts.length === 4);
 	const allowed = new Set(paged ? ['cursor', 'limit'] : []);
+	if (area === 'collections' && query.get('view') === 'gallery')
+		allowed.add('view');
 	if (profile && record === 'collections' && query.has('post')) {
 		if (!/^[234567a-z]{13}$/.test(query.get('post')!)) return invalid();
 		allowed.add('post');

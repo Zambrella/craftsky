@@ -1,18 +1,55 @@
 import 'package:craftsky_app/collections/collection_api.dart';
 import 'package:craftsky_app/collections/gallery.dart';
+import 'package:craftsky_app/collections/memberships.dart';
 import 'package:craftsky_app/collections/strip.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/profile/widgets/profile_bio.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/shared/sharing/record_links.dart';
 import 'package:craftsky_app/theme/app_theme.dart';
+import 'package:craftsky_app/theme/craftsky_icons.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+class _MembershipApi extends CollectionApi {
+  new() : super(Dio());
+  int calls = 0;
+  @override
+  Future<Json> memberships(GalleryId id) async {
+    if (++calls == 1) throw const FormatException();
+    return {
+      'items': [
+        {'name': 'Knits', 'rkey': '3kabcde234567', 'contains': true},
+      ],
+    };
+  }
+}
+
 void main() {
   const did = 'did:plc:alice';
   const rkey = '3kabcde234567';
+  testWidgets('project memberships recover from a failed load', (tester) async {
+    final api = _MembershipApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [collectionApiProvider.overrideWithValue(api)],
+        child: const MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ProjectCollections(did: did, rkey: rkey),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Retry loading collections'));
+    await tester.pumpAndSettle();
+    expect(find.text('Knits'), findsOneWidget);
+    expect(find.byIcon(CraftskyIcons.collections), findsOneWidget);
+  });
   test('share URL round trips the typed collection route', () {
     const route = CollectionRoute(did: did, rkey: rkey);
     final url = Uri.parse(RecordLinks.collection(did, rkey));
@@ -103,6 +140,8 @@ void main() {
           ),
         ],
         child: MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.lightThemeData,
           home: const Scaffold(
             body: SizedBox(

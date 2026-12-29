@@ -1,6 +1,7 @@
 import 'package:craftsky_app/collections/collection_api.dart';
 import 'package:craftsky_app/collections/editor.dart';
 import 'package:craftsky_app/collections/gallery.dart';
+import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/shared/api/pds_mutation_contract.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,16 +21,16 @@ class _CollectionStripState extends ConsumerState<CollectionStrip> {
   Future<void> move(List<Json> list, int from, int to) async {
     setState(() => busy = true);
     final api = ref.read(collectionApiProvider);
-    final sorted = [...list]
+    final sorted = list.map(CollectionSummary.new).toList()
       ..removeAt(from)
-      ..insert(to, list[from]);
+      ..insert(to, CollectionSummary(list[from]));
     try {
       for (final (i, row) in sorted.indexed) {
         final old = await api.get((
           did: widget.did,
-          rkey: row['rkey'] as String,
+          rkey: row.key,
         ));
-        if (old['cid'] != row['cid']) throw StateError('Changed');
+        if (old['cid'] != row.revision) throw StateError('Changed');
         final data = old['record'] as Json;
         if (data['position'] != i) {
           await api.write(
@@ -42,7 +43,11 @@ class _CollectionStripState extends ConsumerState<CollectionStrip> {
     } on Object {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Check the saved order and try again.')),
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).collectionCheckTheSavedOrderAnd,
+            ),
+          ),
         );
       }
     } finally {
@@ -63,7 +68,9 @@ class _CollectionStripState extends ConsumerState<CollectionStrip> {
           error: (_, _) => widget.owner
               ? TextButton(
                   onPressed: () => ref.invalidate(provider),
-                  child: const Text('Retry collections'),
+                  child: Text(
+                    AppLocalizations.of(context).collectionRetryCollections,
+                  ),
                 )
               : const SizedBox.shrink(),
           data: (list) {
@@ -76,7 +83,12 @@ class _CollectionStripState extends ConsumerState<CollectionStrip> {
                     onPressed: busy
                         ? null
                         : () => setState(() => arranging = !arranging),
-                    child: Text(arranging ? 'Done' : 'Arrange collections'),
+                    child: Text(
+                      arranging
+                          ? AppLocalizations.of(context).collectionDone
+                          : AppLocalizations.of(context)
+                                .collectionArrangeCollections,
+                    ),
                   ),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -88,10 +100,12 @@ class _CollectionStripState extends ConsumerState<CollectionStrip> {
                         _CollectionTile(
                           onTap: () => editCollection(context, widget.did),
                           cover: const Icon(Icons.add_circle_outline, size: 36),
-                          title: 'New collection',
+                          title: AppLocalizations.of(context)
+                              .collectionNewCollection,
                           isNew: true,
                         ),
-                      for (final (i, row) in list.indexed)
+                      for (final (i, row)
+                          in list.map(CollectionSummary.new).indexed)
                         SizedBox(
                           width: 108,
                           child: Column(
@@ -99,28 +113,35 @@ class _CollectionStripState extends ConsumerState<CollectionStrip> {
                               _CollectionTile(
                                 onTap: () => CollectionRoute(
                                   did: widget.did,
-                                  rkey: row['rkey'] as String,
+                                  rkey: row.key,
                                 ).push<void>(context),
-                                cover: row['cover'] == null
-                                    ? const Center(child: Text('Empty'))
+                                cover: row.cover == null
+                                    ? Center(
+                                        child: Text(
+                                          AppLocalizations.of(context)
+                                              .collectionEmpty,
+                                        ),
+                                      )
                                     : CollectionImage(
-                                        row['cover'] as Json,
-                                        cover: row,
+                                        row.cover!.json,
+                                        cover: row.json,
                                       ),
-                                title: row['name'] as String,
+                                title: row.name,
                               ),
                               if (arranging)
                                 Row(
                                   children: [
                                     IconButton(
-                                      tooltip: 'Move earlier',
+                                      tooltip: AppLocalizations.of(context)
+                                          .collectionMoveEarlier,
                                       onPressed: busy || i == 0
                                           ? null
                                           : () => move(list, i, i - 1),
                                       icon: const Icon(Icons.arrow_back),
                                     ),
                                     IconButton(
-                                      tooltip: 'Move later',
+                                      tooltip: AppLocalizations.of(context)
+                                          .collectionMoveLater,
                                       onPressed: busy || i == list.length - 1
                                           ? null
                                           : () => move(list, i, i + 1),
@@ -142,7 +163,7 @@ class _CollectionStripState extends ConsumerState<CollectionStrip> {
 }
 
 class _CollectionTile extends StatelessWidget {
-  const _CollectionTile({
+  const new({
     required this.onTap,
     required this.cover,
     required this.title,

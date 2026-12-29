@@ -152,16 +152,16 @@ Scenario: Keep a favourite photograph
   And the video tile shows a thumbnail with a play indicator
 ```
 
-### AT-010 — Position a cover
+### AT-010 — Use the first eligible project as the cover
 
 FR-008 · AC-007 · Member journeys
 
 ```gherkin
-Scenario: Position a cover
+Scenario: Use the first eligible project as the cover
   Given A and B use automatic defaults
-  When the maker moves B first, verifies B becomes the cover, then selects an older A photo and moves its crop to the right
-  Then another client shows the selected right-hand landmark even after a reorder
-  And removing A or losing the source photograph restores the first eligible tile
+  When the maker moves B first and chooses an older B photo
+  Then another client shows that photo on the profile without manual cover controls
+  And removing B makes A the cover
 ```
 
 ### AT-011 — Restore an empty collection
@@ -231,8 +231,8 @@ FR-010, FR-011 · AC-012 · Member journeys
 ```gherkin
 Scenario: Share a custom card
   Given a maker has five eligible tiles including a video thumbnail
-  When they preview the first four, replace one with the fifth, reorder and export both formats
-  Then each export shows the chosen order, title, maker name, avatar, handle, branding and a QR code resolving to the same collection
+  When they open Create a share image below the description, replace one of the first four in Edit projects, reorder, tap Done and export both formats
+  Then each export shows the chosen order, title, maker name, avatar, handle, branding and a bottom-aligned footer without a QR code
   And the gallery order stays unchanged and a new export starts from the first four
 ```
 
@@ -291,8 +291,8 @@ NFR-003 · AC-018 · Member journeys
 ```gherkin
 Scenario: Resolve a concurrent edit
   Given web and mobile open the same revision
-  When web saves a new cover and mobile submits an older reordered copy
-  Then mobile offers conflict recovery without reverting the saved cover
+  When web changes the first project photo and mobile submits an older reordered copy
+  Then mobile offers conflict recovery without reverting the saved photo
   And reapplying the order against refreshed data preserves both changes
 ```
 
@@ -315,7 +315,7 @@ NFR-004 · AC-019 · Member journeys
 ```gherkin
 Scenario: Operate without dragging
   Given a maker uses keyboard or accessible mobile controls
-  When they create, reorder both levels, adjust a crop, browse and share
+  When they create, reorder both levels, choose a project photo, browse and share
   Then each task completes without dragging, with labelled actions and predictable focus
   And at large text sizes actions remain reachable and tile alternatives identify the projects
 ```
@@ -373,7 +373,7 @@ FR-010, NFR-005 · AC-012, AC-020 · Member journeys
 ```gherkin
 Scenario: Switch accounts before file delivery
   Given a guest-restricted owner opens a card preview
-  Then the owner sees that the exported image is visible to recipients even if the link requires sign-in
+  Then the preview and copy action are available without a guest warning
   When the active DID changes while the image is rendering
   Then the preview clears and the pending result cannot reach download or sharing
   And the new account cannot reopen the previous owner’s export
@@ -408,7 +408,7 @@ Repeat each path with available space and no eligible media. No membership is cr
 | UT-003 | FR-008 | AC-007 | Cover crop | Portrait and landscape fixtures with corner markers, extreme positions, swapped first item. | Crop stays in bounds, manual landmark persists and automatic selection follows order. | Flutter and web geometry |
 | UT-004 | RULE-001 | AC-014 | Unicode and links (ASM-002) | 49/50/51 and 499/500/501 graphemes, combining accents, family emoji, IME, paste, whitespace, unsafe schemes and byte limits ±1. | Both clients and server agree on saved values, preserve whole clusters, reject oversize or blank names and never activate unsafe links. | Go, Dart and web validators |
 | UT-005 | RULE-002 | AC-015 | Distinct membership | Two updates of A, B, a foreign make, ordinary post and media-free make. | Only one A and B qualify, with independent membership in another collection. Refuse invalid additions. | Go membership rules |
-| UT-006 | FR-010, FR-011 | AC-012 | Card layout (ASM-003) | 1, 2, 3, 4 and 5 eligible images, absent avatar or display name, long title, each ratio. | Render up to four without empty cells, use existing identity fallbacks, preserve legible attribution and QR area. | Flutter raster and web canvas |
+| UT-006 | FR-010, FR-011 | AC-012 | Card layout (ASM-003) | 1, 2, 3, 4 and 5 eligible images, absent avatar or display name, long title, each ratio. | Render up to four without empty cells, use existing identity fallbacks, preserve legible attribution and footer spacing. | Flutter raster and web canvas |
 | UT-007 | NFR-002 | AC-017 | Sparse pages | A hidden run crossing a cursor boundary with visible items afterwards. | Continuation reaches all visible items in order exactly once, with no hidden entries in counts. | Go pagination |
 
 ## 5. Integration test cases
@@ -421,7 +421,7 @@ Repeat each path with available space and no eligible media. No membership is cr
 | IT-004 | FR-004, NFR-003 | AC-004 | Scheduled publishing (ASM-004) | Schedule with two selections, inspect public reads, remove one destination, advance clock and replay the worker. Repeat with cancellation. | No early public membership or leaked selections. Recheck eligibility, keep successful addition once, record the failed target for recovery. Cancellation writes neither. | Go scheduledposts |
 | IT-005 | FR-013, RULE-003, RULE-006 | AC-008, AC-011 | Viewer isolation (EC-002) | Warm as owner, then read as guest and member with all items withheld only for that viewer. Repeat in reverse order. | No inaccessible collection in summaries, Part of, gallery or metadata. Owner still sees intact membership and the stored record is unchanged. | Go public reads and SSR |
 | IT-006 | FR-009, RULE-006 | AC-011 | Policy matrix | Independently toggle guest opt-out, either block direction, warning, account hold, collection hold, project hold and historical photo removal. Inspect fresh JSON, HTML, preview tags and media requests. | Apply existing audience policy before selecting tiles, counts, links and covers. No withheld canaries, URLs or image fetches. Eligible siblings remain where policy permits. | Go privacy and web guest |
-| IT-007 | FR-010, FR-011 | AC-012 | Validate real files | Capture shared and downloaded bytes for both clients and ratios using UT-006 fixtures. Decode image and QR independently. | Width × 5 equals height × 4 or width × 16 equals height × 9 respectively. Verify selected colour landmarks, attribution and exact canonical QR destination. No gallery mutation. | Flutter raster and Playwright |
+| IT-007 | FR-010, FR-011 | AC-012 | Validate real files | Capture shared and downloaded bytes for both clients and ratios using UT-006 fixtures. Decode the PNG and check the copied link separately. | Width × 5 equals height × 4 or width × 16 equals height × 9 respectively. Verify selected colour landmarks, attribution and sanitised filename and canonical copied link. No gallery mutation. | Flutter raster and Playwright |
 | IT-008 | FR-012, NFR-005 | AC-013 | Deletion boundary | Snapshot disposable repo. Try cancel, wrong owner, wrong namespace and stale session, then confirm valid deletion and replay the result. | Only the named owned collection is deleted once. Diff proves other records and blobs unchanged. Projection, quota, Part of and links converge. | Go API, PDS spy and index |
 | IT-009 | NFR-001, RULE-005 | AC-016 | Repository rebuild | Save ordered collections via AppView. Rebuild clean projections with collection before posts and vice versa, duplicate events, absent root, surviving update and late stale upsert after deletion. | One record per surviving collection, no media copies, same orders, selected photos, crop and current destinations. No resurrection or duplicate tiles. | Go index and Postgres |
 | IT-010 | NFR-001 | AC-016 | Worst-case capacity | Encode 200 distinct longest supported references with individual historical selections, maximum text and crop. Validate, write and read back through disposable provider. | Record fits approved schema and provider limits with no truncation. Compare decoded fields and record actual byte size. Failure blocks schema sign-off. | Go codec and provider |
@@ -463,8 +463,8 @@ Reset fixtures between variants. Use synthetic accounts, unique media fingerprin
 | ID | Requirements | Criteria | Focus | Setup and action | Expected result | Target |
 |---|---|---|---|---|---|---|
 | MAN-001 | BR-002, FR-009 | AC-010 | Real link delivery | Tap the same external link from messaging on iOS and Android when terminated and backgrounded, then without the app. | Installed clients reach the intended gallery in both states. Uninstalled devices reach the web page. Inspect a fresh unfurled link for safe metadata. | Device and messaging client |
-| MAN-002 | FR-010, FR-011 | AC-012 | Export legibility | Share each format through native share sheets and web download, scan from another phone and inspect compressed output. | QR opens correct destination, text and credit remain readable and crops match preview. | Physical devices |
-| MAN-003 | NFR-004 | AC-019 | Assistive technology | Repeat AT-023 with VoiceOver, TalkBack and desktop keyboard plus screen reader at enlarged text. | Order announcements, crop alternatives, gallery focus and recovery are understandable without visual or drag cues. | Device and browser |
+| MAN-002 | FR-010, FR-011 | AC-012 | Export legibility | Share each format through native share sheets and web download, open the copied link on another phone and inspect compressed output. | Copied link opens correct destination, text and credit remain readable and crops match preview. | Physical devices |
+| MAN-003 | NFR-004 | AC-019 | Assistive technology | Repeat AT-023 with VoiceOver, TalkBack and desktop keyboard plus screen reader at enlarged text. | Order announcements, photo selection controls, gallery focus and recovery are understandable without visual or drag cues. | Device and browser |
 
 ## 9. Test gaps and risks
 

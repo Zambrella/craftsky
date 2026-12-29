@@ -28,3 +28,5 @@ The [implementation review](../2026-12-24-project-collections/06-implementation-
 The [composer checks](../2026-12-24-project-collections/05-implementation-plan.md#composer-consistency-27-december-2026) cover shared inputs, the Projects screen with a single searchable list and inline ordering, preview, keyboard behaviour and confirmation before discarding edits.
 
 The [photo picker revision](../2026-12-24-project-collections/05-implementation-plan.md#project-photo-selection-27-december-2026) uses Choose photo without a reset button and temporarily supersedes manual cover editing. The first visible project supplies the cover.
+
+The December 29 revision aligns the requirements and acceptance cases with the first eligible cover, dedicated project picker and single-page share image editor. The gallery uses a compact read for up to 200 tiles. Owner editing loads alternative photographs separately. See the [review follow-up](../2026-12-24-project-collections/06-implementation-review.md#december-29-follow-up).

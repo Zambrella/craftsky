@@ -23,6 +23,7 @@ abstract final class CraftskyIcons {
   static const IconData camera = PhosphorIconsRegular.camera;
   static const IconData check = PhosphorIconsRegular.check;
   static const IconData chooseImage = PhosphorIconsRegular.imageSquare;
+  static const IconData collections = PhosphorIconsRegular.stack;
   static const IconData clear = PhosphorIconsFill.xCircle;
   static const IconData clearCache = PhosphorIconsRegular.broom;
   static const IconData close = PhosphorIconsRegular.x;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reportConfirmation } from '../moderation/report-confirmation';
 	import { notify } from '../social/toasts.svelte';
 	import ReportForm from '../moderation/ReportForm.svelte';
 	import type { ReportSubmission } from '../../api/client';
@@ -37,19 +38,23 @@
 				.then((result) => (view = result))
 				.catch(() => (message = 'Could not load more projects.'));
 	});
+	let reportError = $state('');
 	let reportOpen = $state(false),
 		busy = $state(false);
 	async function report(value: ReportSubmission) {
 		busy = true;
+		reportError = '';
 		try {
 			await api.collections.report(id, value);
-			message = 'Thank you. Your report has been received.';
+			message = '';
+			notify(reportConfirmation, false, true);
 		} catch {
-			message = 'Could not submit your report. Please try again.';
+			reportError = 'Could not submit your report. Please try again.';
+			return;
 		} finally {
-			reportOpen = false;
 			busy = false;
 		}
+		reportOpen = false;
 	}
 	async function share(copy: boolean) {
 		try {
@@ -61,7 +66,10 @@
 			}
 		} catch (e) {
 			if (!(e instanceof Error && e.name === 'AbortError'))
-				message = 'Could not share. Try copying the address from your browser.';
+				notify(
+					'Could not share. Try copying the address from your browser.',
+					true
+				);
 		}
 	}
 </script>
@@ -119,10 +127,14 @@
 				</p>{/if}
 			{#if reportOpen}<ReportForm
 					subject="collection"
+					submitError={reportError}
 					{busy}
 					showContactEmail={api.audience === 'guest'}
 					onSubmit={report}
-					onCancel={() => (reportOpen = false)}
+					onCancel={() => {
+						reportOpen = false;
+						reportError = '';
+					}}
 				/>{/if}
 			{#if gallery.record && gallery.count}<button
 					class="create-card"

@@ -1,7 +1,9 @@
 import 'package:craftsky_app/collections/collection_api.dart';
 import 'package:craftsky_app/collections/editor.dart';
+import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/shared/api/pds_mutation_contract.dart';
+import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show FutureProviderFamily;
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ final FutureProviderFamily<Json, GalleryId> _memberships = FutureProvider
     .autoDispose
     .family<Json, GalleryId>(
       (ref, id) => ref.watch(collectionApiProvider).memberships(id),
+      retry: (_, _) => null,
     );
 
 class ProjectCollections extends ConsumerWidget {
@@ -19,8 +22,9 @@ class ProjectCollections extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = _memberships((did: did, rkey: rkey));
-    final result = ref.watch(provider).asData?.value;
-    final list = rows(result);
+    final state = ref.watch(provider);
+    final result = state.isReloading ? null : state.value;
+    final list = rows(result).map(CollectionSummary.new).toList();
     final seed = result?['project'] as Json?;
     Future<void> resolve(String key, String action) async {
       try {
@@ -35,8 +39,10 @@ class ProjectCollections extends ConsumerWidget {
       } on Object {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Refresh the project to check the latest status.'),
+            SnackBar(
+              content: Text(
+                AppLocalizations.of(context).collectionPublicationRefreshError,
+              ),
             ),
           );
         }
@@ -46,38 +52,62 @@ class ProjectCollections extends ConsumerWidget {
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        for (final job in rows(result, 'pending'))
+        if (state.isLoading) const LinearProgressIndicator(),
+        if (state.hasError)
+          TextButton(
+            onPressed: () => ref.invalidate(provider),
+            child: Text(
+              AppLocalizations.of(context).collectionRetryLoadingCollections,
+            ),
+          ),
+        for (final job in rows(
+          result,
+          'pending',
+        ).map(CollectionPublicationTarget.new))
           Builder(
             builder: (_) {
-              final key = job['rkey'] as String;
+              final key = job.key;
               final name =
-                  list.where((row) => row['rkey'] == key).firstOrNull?['name']
-                      as String? ??
-                  'Collection';
-              final status = switch (job['state']) {
-                'pending' => 'Adding project…',
-                'full' => 'Collection is full',
-                'missing' => 'Collection unavailable',
-                _ => 'Addition not confirmed',
+                  list.where((row) => row.key == key).firstOrNull?.name ??
+                  AppLocalizations.of(context).collectionTitle;
+              final status = switch (job.state) {
+                'pending' => AppLocalizations.of(
+                  context,
+                ).collectionAddingProject,
+                'full' => AppLocalizations.of(context).collectionFull,
+                'missing' => AppLocalizations.of(context).collectionUnavailable,
+                _ => AppLocalizations.of(
+                  context,
+                ).collectionAdditionNotConfirmed,
               };
               return Column(
                 children: [
-                  Text('Your project is published. $name · $status'),
-                  if (job['state'] == 'pending')
+                  Text(
+                    AppLocalizations.of(context)
+                        .collectionPublicationStatus(name, status),
+                  ),
+                  if (job.state == 'pending')
                     TextButton(
                       onPressed: () => ref.invalidate(provider),
-                      child: const Text('Refresh'),
+                      child: Text(
+                        AppLocalizations.of(context).collectionRefresh,
+                      ),
                     )
                   else
                     Wrap(
                       children: [
                         TextButton(
                           onPressed: () => resolve(key, 'retry'),
-                          child: const Text('Retry addition'),
+                          child: Text(
+                            AppLocalizations.of(context)
+                                .collectionRetryAddition,
+                          ),
                         ),
                         TextButton(
                           onPressed: () => resolve(key, 'dismiss'),
-                          child: const Text('Dismiss'),
+                          child: Text(
+                            AppLocalizations.of(context).collectionDismiss,
+                          ),
                         ),
                       ],
                     ),
@@ -85,43 +115,49 @@ class ProjectCollections extends ConsumerWidget {
               );
             },
           ),
-        if (list.any((row) => row['contains'] == true)) const Text('Part of'),
-        for (final row in list.where((row) => row['contains'] == true))
-          TextButton(
+        if (list.any((row) => row.containsProject))
+          Text(AppLocalizations.of(context).collectionPartOf),
+        for (final row in list.where((row) => row.containsProject))
+          TextButton.icon(
             onPressed: () => CollectionRoute(
               did: did,
-              rkey: row['rkey'] as String,
+              rkey: row.key,
             ).push<void>(context),
-            child: Text(row['name'] as String),
+            icon: const Icon(CraftskyIcons.collections, size: 18),
+            label: Text(row.name),
           ),
         if (seed != null)
           TextButton(
-            child: const Text('Add to collections'),
+            child: Text(
+              AppLocalizations.of(context).collectionAddToCollections,
+            ),
             onPressed: () async {
               final api = ref.read(collectionApiProvider);
               final selected = {
                 for (final row in list)
-                  if (row['contains'] == true) row['rkey'] as String,
+                  if (row.containsProject) row.key,
               };
               final make = recordKey(seed['makeUri'] as String);
               final action = await showDialog<String>(
                 context: context,
                 builder: (context) => StatefulBuilder(
                   builder: (context, update) => AlertDialog(
-                    title: const Text('Add to collections'),
+                    title: Text(
+                      AppLocalizations.of(context).collectionAddToCollections,
+                    ),
                     content: SingleChildScrollView(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           for (final row in list)
                             CheckboxListTile(
-                              title: Text(row['name'] as String),
-                              value: selected.contains(row['rkey']),
+                              title: Text(row.name),
+                              value: selected.contains(row.key),
                               onChanged: (yes) => update(() {
                                 if (yes == true) {
-                                  selected.add(row['rkey'] as String);
+                                  selected.add(row.key);
                                 } else {
-                                  selected.remove(row['rkey']);
+                                  selected.remove(row.key);
                                 }
                               }),
                             ),
@@ -131,15 +167,21 @@ class ProjectCollections extends ConsumerWidget {
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(context, 'create'),
-                        child: const Text('New collection'),
+                        child: Text(
+                          AppLocalizations.of(context).collectionNewCollection,
+                        ),
                       ),
                       TextButton(
                         onPressed: () => Navigator.pop(context),
-                        child: const Text('Cancel'),
+                        child: Text(
+                          AppLocalizations.of(context).collectionCancel,
+                        ),
                       ),
                       TextButton(
                         onPressed: () => Navigator.pop(context, 'save'),
-                        child: const Text('Save'),
+                        child: Text(
+                          AppLocalizations.of(context).collectionSave,
+                        ),
                       ),
                     ],
                   ),
@@ -156,33 +198,40 @@ class ProjectCollections extends ConsumerWidget {
                   return;
                 }
                 for (final row in list) {
-                  final add = selected.contains(row['rkey']);
-                  if (add == (row['contains'] == true)) continue;
-                  final id = (did: did, rkey: row['rkey'] as String);
-                  final old = await api.get(id);
-                  if (old['cid'] != row['cid']) throw StateError('Changed');
-                  final data = old['record'] as Json;
-                  data['items'] = [
-                    ...rows(data).where((e) => e['make'] != make),
-                    if (add) {'make': make},
-                  ];
-                  if (!add && (data['cover'] as Json?)?['make'] == make) {
-                    data.remove('cover');
+                  final add = selected.contains(row.key);
+                  if (add == (row.containsProject)) continue;
+                  final id = (did: did, rkey: row.key);
+                  final old = ProjectCollection(await api.get(id));
+                  if (!old.editable || old.summary.revision != row.revision) {
+                    throw const _MembershipConflict();
+                  }
+                  if (add && old.entries.length >= 200) {
+                    throw const _MembershipFull();
                   }
                   await api.write(
                     operation: newPdsMutationOperationKey(),
-                    old: old,
-                    record: data,
+                    old: old.json,
+                    record: old.withMembership(make, include: add),
                   );
                   if (context.mounted) ref.invalidate(collectionProvider(id));
                 }
-              } on Object {
+              } on Object catch (cause) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Check which collections were saved.',
-                      ),
+                    SnackBar(
+                      content: Text(switch (cause) {
+                        _MembershipFull() => AppLocalizations.of(
+                          context,
+                        ).collectionMembershipFull,
+                        _MembershipConflict() => AppLocalizations.of(
+                          context,
+                        ).collectionMembershipConflict,
+                        PdsMutationAmbiguousException() ||
+                        PdsMutationUnresolvedException() => AppLocalizations.of(
+                          context,
+                        ).collectionMembershipUnknown,
+                        _ => AppLocalizations.of(context).collectionPartialSave,
+                      }),
                     ),
                   );
                 }
@@ -198,4 +247,12 @@ class ProjectCollections extends ConsumerWidget {
       ],
     );
   }
+}
+
+class _MembershipConflict implements Exception {
+  const new();
+}
+
+class _MembershipFull implements Exception {
+  const new();
 }

@@ -3,6 +3,7 @@ import 'package:craftsky_app/collections/cover.dart';
 import 'package:craftsky_app/collections/editor.dart';
 import 'package:craftsky_app/collections/report.dart';
 import 'package:craftsky_app/collections/share_card.dart';
+import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/profile/widgets/profile_bio.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/shared/atproto/identifiers.dart';
@@ -21,11 +22,8 @@ class CollectionImage extends StatelessWidget {
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
-    final image = media['image'] as Json;
-    final dimensions = image['aspectRatio'] as Json?;
-    final ratio =
-        ((dimensions?['width'] as num?) ?? 1) /
-        ((dimensions?['height'] as num?) ?? 1);
+    final asset = CollectionMedia(media);
+    final ratio = asset.ratio;
     double focal(double size, String axis) => size <= 1
         ? 0
         : 2 *
@@ -40,20 +38,20 @@ class CollectionImage extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             Image.network(
-              image['thumb'] as String,
+              asset.thumbnail,
               fit: BoxFit.cover,
               alignment: Alignment(focal(ratio, 'x'), focal(1 / ratio, 'y')),
-              semanticLabel: image['alt'] as String?,
+              semanticLabel: asset.alt,
               errorBuilder: (_, _, _) =>
                   const Icon(Icons.broken_image_outlined),
             ),
-            if (media['video'] == true)
-              const Align(
+            if (asset.video)
+              Align(
                 alignment: Alignment.bottomLeft,
                 child: Icon(
                   Icons.play_circle_fill,
                   color: Colors.white,
-                  semanticLabel: 'Video',
+                  semanticLabel: AppLocalizations.of(context).collectionVideo,
                 ),
               ),
             if (onTap != null)
@@ -82,28 +80,24 @@ class CollectionGrid extends StatelessWidget {
           : 2;
       final heights = List<double>.filled(count, 0);
       final columns = List.generate(count, (_) => <Widget>[]);
-      for (final (i, tile) in tiles.indexed) {
-        final media = tile['media'] as Json?;
+      for (final (i, tile) in tiles.map(CollectionTile.new).indexed) {
+        final media = tile.media;
         if (media == null) continue;
         final index = heights.indexOf(heights.reduce((a, b) => a < b ? a : b));
-        final ratio = (media['image'] as Json)['aspectRatio'] as Json?;
-        heights[index] +=
-            ((ratio?['height'] as num?) ?? 1) /
-                ((ratio?['width'] as num?) ?? 1) +
-            12 * count / constraints.maxWidth;
+        heights[index] += 1 / media.ratio + 12 * count / constraints.maxWidth;
         columns[index].add(
           Padding(
             padding: const EdgeInsets.all(5),
             child: Semantics(
               sortKey: OrdinalSortKey(i.toDouble()),
-              label: tile['title'] as String?,
+              label: tile.title,
               child: CollectionImage(
-                media,
+                media.json,
                 onTap: did == null
                     ? null
                     : () => PostThreadRoute(
                         did: did!,
-                        rkey: recordKey(tile['postUri'] as String),
+                        rkey: recordKey(tile.postUri),
                       ).push<void>(context),
               ),
             ),
@@ -128,34 +122,68 @@ class CollectionGallery extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = collectionProvider((did: did, rkey: rkey));
     final gallery = ref.watch(provider);
+    final view = gallery.asData?.value;
     final url = RecordLinks.collection(did, rkey);
     void viewMaker() =>
         UserProfileRoute(did: Did.parse(did)).push<void>(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Collection'),
+        title: Text(AppLocalizations.of(context).collectionTitle),
         actions: [
-          if (gallery.asData?.value case final data?)
+          if (view != null)
             CraftskyContextMenuButton(
-              tooltip: 'More collection actions',
+              tooltip: AppLocalizations.of(context)
+                  .collectionMoreCollectionActions,
               groups: [
                 CraftskyContextMenuGroup(
                   items: [
                     CraftskyContextMenuItem(
-                      text: 'View maker profile',
+                      text: AppLocalizations.of(context)
+                          .collectionViewMakerProfile,
                       icon: CraftskyIcons.profile,
                       onPressed: viewMaker,
                     ),
-                    if (data['record'] != null)
+                    if (ProjectCollection(view).editable)
                       CraftskyContextMenuItem(
-                        text: 'Edit collection',
+                        text: AppLocalizations.of(context)
+                            .collectionEditCollection,
                         icon: CraftskyIcons.edit,
-                        onPressed: () =>
-                            editCollection(context, did, old: data),
+                        onPressed: () async {
+                          final api = ref.read(collectionApiProvider);
+                          try {
+                            final latest = await api.editView((
+                              did: did,
+                              rkey: rkey,
+                            ));
+                            if (!context.mounted ||
+                                !identical(
+                                  api,
+                                  ref.read(collectionApiProvider),
+                                )) {
+                              return;
+                            }
+                            if (latest['record'] == null) {
+                              ref.invalidate(provider);
+                              return;
+                            }
+                            await editCollection(context, did, old: latest);
+                          } on Object {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    AppLocalizations.of(context)
+                                        .collectionEditorLoadError,
+                                  ),
+                                ),
+                              );
+                            }
+                          }
+                        },
                       ),
                   ],
                 ),
-                if ((data['count'] as int? ?? 0) > 0)
+                if (ProjectCollection(view).count > 0)
                   CraftskyContextMenuGroup(
                     items: linkSharingMenuItems(
                       context,
@@ -163,11 +191,12 @@ class CollectionGallery extends ConsumerWidget {
                       canSendViaChat: false,
                     ),
                   ),
-                if (data['record'] == null)
+                if (!ProjectCollection(view).editable)
                   CraftskyContextMenuGroup(
                     items: [
                       CraftskyContextMenuItem(
-                        text: 'Report collection',
+                        text: AppLocalizations.of(context)
+                            .collectionReportCollection,
                         icon: CraftskyIcons.report,
                         onPressed: () => Navigator.of(context).push<void>(
                           MaterialPageRoute(
@@ -187,7 +216,9 @@ class CollectionGallery extends ConsumerWidget {
         error: (_, _) => Center(
           child: TextButton(
             onPressed: () => ref.invalidate(provider),
-            child: const Text('Collection unavailable. Try again'),
+            child: Text(
+              AppLocalizations.of(context).collectionGalleryLoadError,
+            ),
           ),
         ),
         data: (data) => RefreshIndicator(
@@ -197,22 +228,23 @@ class CollectionGallery extends ConsumerWidget {
             padding: const EdgeInsets.all(12),
             children: [
               Text(
-                data['name'] as String,
+                ProjectCollection(data).summary.name,
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
-              if (data['handle'] case final String handle
+              if (ProjectCollection(data).handle case final String handle
                   when handle.isNotEmpty)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(onPressed: viewMaker, child: Text(handle)),
                 ),
-              if (data['description'] case final String description
-                  when description.isNotEmpty)
+              if (ProjectCollection(data).description
+                  case final String description when description.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: ProfileBio(description: description),
                 ),
-              if (data['record'] != null && data['count'] != 0)
+              if (ProjectCollection(data).editable &&
+                  ProjectCollection(data).count > 0)
                 TextButton(
                   onPressed: () => Navigator.push<void>(
                     context,
@@ -220,12 +252,13 @@ class CollectionGallery extends ConsumerWidget {
                       builder: (_) => CollectionCard(view: data),
                     ),
                   ),
-                  child: const Text('Create a share image'),
+                  child: Text(
+                    AppLocalizations.of(context).collectionCreateAShareImage,
+                  ),
                 ),
-              if (data['count'] == 0)
-                const Text(
-                  'Only you can see this empty collection. '
-                  'Add a project to show it on your profile.',
+              if (ProjectCollection(data).count == 0)
+                Text(
+                  AppLocalizations.of(context).collectionEmptyGallery,
                 ),
               CollectionGrid(tiles: rows(data), did: did),
             ],

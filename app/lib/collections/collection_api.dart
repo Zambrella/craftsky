@@ -1,3 +1,4 @@
+import 'package:craftsky_app/collections/models.dart';
 import 'package:craftsky_app/shared/api/api_unwrap.dart';
 import 'package:craftsky_app/shared/api/pds_mutation_contract.dart';
 import 'package:craftsky_app/shared/api/providers/dio_provider.dart';
@@ -5,10 +6,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show FutureProviderFamily;
 
-typedef Json = Map<String, dynamic>;
-List<Json> rows(Json? data, [String field = 'items']) =>
-    (data?[field] as List? ?? const []).cast<Json>();
-String recordKey(String uri) => uri.split('/').last;
+export 'package:craftsky_app/collections/models.dart';
+
 String _segment(String value) => Uri.encodeComponent(value);
 
 final Provider<CollectionApi> collectionApiProvider = Provider(
@@ -18,7 +17,7 @@ final FutureProviderFamily<List<Json>, String> collectionListProvider =
     FutureProvider.autoDispose.family<List<Json>, String>(
       (ref, did) => ref.watch(collectionApiProvider).list(did),
     );
-typedef GalleryId = ({String did, String rkey});
+
 final FutureProviderFamily<Json, GalleryId> collectionProvider = FutureProvider
     .autoDispose
     .family<Json, GalleryId>(
@@ -33,8 +32,10 @@ class CollectionApi {
   Future<Json> _read(String path, [Json? query]) => unwrapApi(
     () async => (await client.get<Json>(path, queryParameters: query)).data!,
   );
-  Future<Json> get(GalleryId id) async {
-    final first = await _read(path(id));
+  Future<Json> get(GalleryId id) => _get(id, 'gallery');
+  Future<Json> editView(GalleryId id) => _get(id, 'edit');
+  Future<Json> _get(GalleryId id, String view) async {
+    final first = await _read(path(id), {'view': view});
     final items = [...rows(first)];
     var cursor = first['cursor'] as String?;
     while (cursor != null && cursor.isNotEmpty) {

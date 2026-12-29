@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:craftsky_app/collections/collection_api.dart';
 import 'package:craftsky_app/collections/cover.dart';
 import 'package:craftsky_app/collections/gallery.dart';
+import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_detail_page.dart';
 import 'package:craftsky_app/router/responsive_modal_navigation.dart';
@@ -21,6 +22,10 @@ import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+part 'collection_mutation.dart';
+part 'photo_picker.dart';
+part 'project_picker.dart';
 
 // Keep saved covers while the first project supplies the cover.
 bool get _manualCovers => false;
@@ -66,8 +71,7 @@ class _EditorState extends ConsumerState<_Editor> {
   bool? retry;
   bool conflict = false;
   bool preview = false;
-  String operation = '';
-  String payload = '';
+  final mutation = _CollectionMutation();
   late final CollectionApi api = ref.read(collectionApiProvider);
   late final int position;
   @override
@@ -99,8 +103,8 @@ class _EditorState extends ConsumerState<_Editor> {
 
   String get draftSnapshot {
     List<Object?> item(Json entry) {
-      final photo = entry['photo'] as Json?;
-      return [entry['make'], photo?['source'], photo?['image']];
+      final value = CollectionEntry(entry);
+      return [value.make, value.photo?.source, value.photo?.image];
     }
 
     return jsonEncode([
@@ -119,13 +123,18 @@ class _EditorState extends ConsumerState<_Editor> {
       final pending = retry != null;
       final discard = await showCraftskyDestructiveConfirmDialog(
         context,
-        title: pending ? 'Leave collection?' : 'Discard changes?',
+        title: pending
+            ? AppLocalizations.of(context).collectionLeaveCollectionPrompt
+            : AppLocalizations.of(context).collectionDiscardChangesPrompt,
         message: pending
-            ? 'Your change may already have been saved. '
-                  'Leaving will stop you from retrying it here.'
-            : 'Your changes to this collection won’t be saved.',
-        confirmLabel: pending ? 'Leave' : 'Discard',
-        cancelLabel: pending ? 'Stay' : 'Keep editing',
+            ? AppLocalizations.of(context).collectionPendingExitMessage
+            : AppLocalizations.of(context).collectionDiscardMessage,
+        confirmLabel: pending
+            ? AppLocalizations.of(context).collectionLeave
+            : AppLocalizations.of(context).collectionDiscard,
+        cancelLabel: pending
+            ? AppLocalizations.of(context).collectionStay
+            : AppLocalizations.of(context).collectionKeepEditing,
       );
       if (discard && mounted && ModalRoute.of(context)?.isCurrent == true) {
         Navigator.of(context).pop();
@@ -161,18 +170,14 @@ class _EditorState extends ConsumerState<_Editor> {
     if (remove) {
       final confirmed = await showCraftskyDestructiveConfirmDialog(
         context,
-        title: 'Delete collection?',
-        message:
-            'This removes the collection from your public repository. '
-            'Your projects will stay.',
-        confirmLabel: 'Delete',
+        title: AppLocalizations.of(context).collectionDeleteCollectionPrompt,
+        message: AppLocalizations.of(context).collectionDeleteMessage,
+        confirmLabel: AppLocalizations.of(context).collectionDelete,
       );
       if (!mounted || !confirmed) return;
     }
     if (!identical(api, ref.read(collectionApiProvider))) return;
-    final data = retry != null
-        ? jsonDecode(payload) as Json?
-        : remove
+    final record = remove
         ? null
         : <String, dynamic>{
             'name': name.text.trim(),
@@ -181,18 +186,13 @@ class _EditorState extends ConsumerState<_Editor> {
             'position': position,
             'cover': ?cover,
           };
-    final text = retry != null ? payload : jsonEncode(data);
-    if (payload != text) {
-      payload = text;
-      operation = newPdsMutationOperationKey();
-    }
     setState(() {
       busy = true;
       deleting = remove;
       error = null;
     });
     try {
-      await api.write(operation: operation, old: widget.old, record: data);
+      await mutation.submit(api, widget.old, record, replay: retry != null);
       if (!mounted) return;
       ref.invalidate(collectionListProvider(widget.did));
       if (widget.old case final Json old when !remove) {
@@ -205,24 +205,30 @@ class _EditorState extends ConsumerState<_Editor> {
       if (mounted) setState(() => retry = remove);
     } on PdsMutationUnresolvedException {
       if (mounted) setState(() => retry = remove);
+    } on ApiUnauthorized {
+      if (mounted) {
+        setState(
+          () => error = AppLocalizations.of(context).collectionPermissionError,
+        );
+      }
     } on ApiBadRequest catch (e) {
       retry = null;
       conflict = widget.old != null && e.details.statusCode == 409;
       if (mounted) {
         setState(
           () => error = e.code == 'collection_limit'
-              ? 'Collection limit reached. You can still edit '
-                    'existing collections.'
+              ? AppLocalizations.of(context).collectionLimitError
+              : e.details.statusCode == 403
+              ? AppLocalizations.of(context).collectionPermissionError
               : e.details.statusCode == 409
-              ? 'This collection changed. Reopen it before editing.'
-              : 'Check the collection details and selected projects.',
+              ? AppLocalizations.of(context).collectionRevisionConflict
+              : AppLocalizations.of(context).collectionValidationError,
         );
       }
     } on Object {
       if (mounted) {
         setState(
-          () => error =
-              'Save not confirmed. Retry without changing your choices.',
+          () => error = AppLocalizations.of(context).collectionSaveError,
         );
       }
     } finally {
@@ -236,8 +242,10 @@ class _EditorState extends ConsumerState<_Editor> {
   @override
   Widget build(BuildContext context) {
     if (ref.watch(browsingContextProvider).viewerDid != widget.did) {
-      return const Scaffold(
-        body: Center(child: Text('Account changed. Reopen the collection.')),
+      return Scaffold(
+        body: Center(
+          child: Text(AppLocalizations.of(context).collectionAccountChanged),
+        ),
       );
     }
     return PopScope<bool>(
@@ -250,23 +258,26 @@ class _EditorState extends ConsumerState<_Editor> {
   Widget _buildEditor(BuildContext context) {
     if (retry case final bool deletion) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Confirm change')),
+        appBar: AppBar(
+          title: Text(AppLocalizations.of(context).collectionConfirmChange),
+        ),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const Text(
-                'The change could not be confirmed. '
-                'Retry the same request to check its outcome.',
+              Text(
+                AppLocalizations.of(context).collectionUnknownOutcome,
               ),
               TextButton(
                 onPressed: busy ? null : () => save(remove: deletion),
                 child: Text(
                   busy
-                      ? (deletion ? 'Deleting…' : 'Saving…')
+                      ? (deletion
+                            ? AppLocalizations.of(context).collectionDeleting
+                            : AppLocalizations.of(context).collectionSaving)
                       : deletion
-                      ? 'Retry same deletion'
-                      : 'Retry same save',
+                      ? AppLocalizations.of(context).collectionRetrySameDeletion
+                      : AppLocalizations.of(context).collectionRetrySameSave,
                 ),
               ),
             ],
@@ -288,7 +299,9 @@ class _EditorState extends ConsumerState<_Editor> {
       backgroundColor: theme.extension<BrandSwatchTheme>()!.paper,
       appBar: AppBar(
         title: Text(
-          widget.old == null ? 'New collection' : 'Edit collection',
+          widget.old == null
+              ? AppLocalizations.of(context).collectionNewCollection
+              : AppLocalizations.of(context).collectionEditCollection,
           style: theme.textTheme.titleLarge,
         ),
         actions: [
@@ -300,13 +313,19 @@ class _EditorState extends ConsumerState<_Editor> {
                     if (scroll.hasClients) scroll.jumpTo(0);
                     setState(() => preview = !preview);
                   },
-            child: Text(preview ? 'Edit' : 'Preview'),
+            child: Text(
+              preview
+                  ? AppLocalizations.of(context).collectionEdit
+                  : AppLocalizations.of(context).collectionPreview,
+            ),
           ),
         ],
       ),
       body: FormActionLayout(
         keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
-        label: busy && !deleting ? 'Saving…' : 'Save',
+        label: busy && !deleting
+            ? AppLocalizations.of(context).collectionSaving
+            : AppLocalizations.of(context).collectionSave,
         actionKey: const Key('collection-save'),
         onPressed: canSave ? save : null,
         contentBuilder: (_, clearance) => SafeArea(
@@ -337,7 +356,10 @@ class _EditorState extends ConsumerState<_Editor> {
                         ..invalidate(collectionListProvider(widget.did));
                       Navigator.pop(context, false);
                     },
-                    child: const Text('Discard edits and reload'),
+                    child: Text(
+                      AppLocalizations.of(context)
+                          .collectionDiscardEditsAndReload,
+                    ),
                   ),
                 if (error != null)
                   Text(
@@ -361,14 +383,13 @@ class _EditorState extends ConsumerState<_Editor> {
                 ] else ...[
                   if (widget.old == null) ...[
                     Text(
-                      'A collection groups your projects into a gallery on '
-                      'your profile. You can share it with a single link.',
+                      AppLocalizations.of(context).collectionIntroduction,
                       style: theme.textTheme.bodyMedium,
                     ),
                     SizedBox(height: spacing.sp4),
                   ],
                   CraftskyTextInput(
-                    label: 'Name',
+                    label: AppLocalizations.of(context).collectionName,
                     controller: name,
                     required: true,
                     textCapitalization: TextCapitalization.words,
@@ -379,7 +400,7 @@ class _EditorState extends ConsumerState<_Editor> {
                   ),
                   SizedBox(height: spacing.sp4),
                   CraftskyMultilineTextInput(
-                    label: 'Description',
+                    label: AppLocalizations.of(context).collectionDescription,
                     controller: description,
                     onChanged: (_) => setState(() {}),
                     maxLength: RecordTextLimits.collectionDescription.graphemes,
@@ -389,26 +410,32 @@ class _EditorState extends ConsumerState<_Editor> {
                   ProjectDetailActionTile(
                     focusNode: projectsFocus,
                     icon: CraftskyIcons.projects,
-                    title: 'Projects',
+                    title: AppLocalizations.of(context).collectionProjects,
                     subtitle: switch (entries.length) {
-                      0 => 'Choose projects for your collection',
-                      1 => '1 project selected',
-                      final count => '$count projects selected',
+                      0 => AppLocalizations.of(
+                        context,
+                      ).collectionChooseProjectsForYourCollection,
+                      1 => AppLocalizations.of(context).collectionOneSelected,
+                      final count => AppLocalizations.of(
+                        context,
+                      ).collectionProjectCount(count),
                     },
                     enabled: !busy,
                     onTap: openProjects,
                   ),
                   if (_manualCovers && cover != null) ...[
                     if (selectedCover == null)
-                      const Text(
-                        'Cover unavailable. Showing the automatic cover.',
+                      Text(
+                        AppLocalizations.of(context).collectionCoverFallback,
                       )
                     else
                       for (final axis in ['x', 'y'])
                         Semantics(
                           label: axis == 'x'
-                              ? 'Horizontal focus'
-                              : 'Vertical focus',
+                              ? AppLocalizations.of(context)
+                                    .collectionHorizontalFocus
+                              : AppLocalizations.of(context)
+                                    .collectionVerticalFocus,
                           child: Slider(
                             value: (cover![axis] as num).toDouble(),
                             max: 10000,
@@ -418,7 +445,9 @@ class _EditorState extends ConsumerState<_Editor> {
                         ),
                     TextButton(
                       onPressed: () => setState(() => cover = null),
-                      child: const Text('Automatic cover'),
+                      child: Text(
+                        AppLocalizations.of(context).collectionAutomaticCover,
+                      ),
                     ),
                   ],
                   if (widget.old != null)
@@ -428,431 +457,16 @@ class _EditorState extends ConsumerState<_Editor> {
                       ),
                       onPressed: () => save(remove: true),
                       child: Text(
-                        busy && deleting ? 'Deleting…' : 'Delete collection',
+                        busy && deleting
+                            ? AppLocalizations.of(context).collectionDeleting
+                            : AppLocalizations.of(context)
+                                  .collectionDeleteCollection,
                       ),
                     ),
                 ],
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Projects {
-  final pool = <String, Json>{};
-  final entries = <Json>[];
-  Json? cover;
-
-  Json? media(Json entry) {
-    final choices = rows(pool[entry['make']], 'choices');
-    final photo = entry['photo'] as Json?;
-    return exactPhoto(choices, photo) ??
-        choices.where((m) => m['video'] != true).firstOrNull ??
-        choices.firstOrNull;
-  }
-}
-
-class _ProjectPicker extends ConsumerStatefulWidget {
-  const new({required this.did, required this.projects});
-  final String did;
-  final _Projects projects;
-
-  @override
-  ConsumerState<_ProjectPicker> createState() => _ProjectPickerState();
-}
-
-class _ProjectPickerState extends ConsumerState<_ProjectPicker> {
-  Map<String, Json> get pool => widget.projects.pool;
-  List<Json> get entries => widget.projects.entries;
-  String? error;
-  final search = TextEditingController();
-  final searchFocus = FocusNode();
-  final results = <String>{};
-  String? cursor;
-  String? filter;
-  String? expanded;
-  String query = '';
-  Timer? debounce;
-  bool loading = false;
-  int request = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(find());
-  }
-
-  @override
-  void dispose() {
-    debounce?.cancel();
-    searchFocus.dispose();
-    search.dispose();
-    super.dispose();
-  }
-
-  Future<void> find([String? next]) async {
-    debounce?.cancel();
-    final text = next == null ? search.text.trim() : query;
-    final token = ++request;
-    setState(() {
-      loading = true;
-      error = null;
-    });
-    try {
-      final page = await ref.read(collectionApiProvider).choices(text, next);
-      if (!mounted || request != token) return;
-      setState(() {
-        if (next == null) {
-          results.clear();
-          query = text;
-          filter = null;
-        }
-        for (final item in rows(page)) {
-          final key = recordKey(item['makeUri'] as String);
-          results.add(key);
-          pool[key] = {...item, 'title': item['displayName']};
-        }
-        cursor = page['cursor'] as String?;
-      });
-    } on Object {
-      if (mounted && request == token) {
-        setState(() => error = 'Could not load projects. Try searching again.');
-      }
-    } finally {
-      if (mounted && request == token) setState(() => loading = false);
-    }
-  }
-
-  void toggle(String make) => setState(() {
-    final index = entries.indexWhere((e) => e['make'] == make);
-    if (index >= 0) {
-      if (expanded == make) expanded = null;
-      entries.removeAt(index);
-      if (widget.projects.cover?['make'] == make) {
-        widget.projects.cover = null;
-      }
-    } else if (entries.length < 200) {
-      entries.add({'make': make});
-    }
-  });
-
-  String craftName(String value) {
-    final label = ProjectOptionCatalogs.projectValueLabel(value);
-    if (label != value) return label;
-    final token = value.split('#').last;
-    if (token.isEmpty) return 'Other';
-    return token[0].toUpperCase() + token.substring(1);
-  }
-
-  void move(String make, String target) => setState(() {
-    final from = entries.indexWhere((e) => e['make'] == make);
-    final to = entries.indexWhere((e) => e['make'] == target);
-    entries.insert(to, entries.removeAt(from));
-  });
-
-  Widget projectRow(
-    String make,
-    Json? entry, {
-    int? dragIndex,
-  }) {
-    final tile = pool[make];
-    final image = widget.projects.media(entry ?? {'make': make});
-    final title = tile?['title'] as String? ?? 'Unavailable project';
-    final checked = entry != null;
-    final enabled = checked || entries.length < 200;
-    final photos = rows(
-      tile,
-      'choices',
-    ).where((m) => m['video'] != true).toList();
-    final canChoose =
-        checked && (photos.length > 1 || (_manualCovers && photos.isNotEmpty));
-    final open = canChoose && expanded == make;
-    final theme = Theme.of(context);
-    return Column(
-      key: ValueKey(make),
-      children: [
-        Row(
-          children: [
-            Checkbox(
-              semanticLabel: title,
-              value: checked,
-              onChanged: enabled ? (_) => toggle(make) : null,
-            ),
-            Expanded(
-              child: InkWell(
-                onTap: !enabled
-                    ? null
-                    : !checked
-                    ? () => toggle(make)
-                    : canChoose
-                    ? () => setState(() => expanded = open ? null : make)
-                    : null,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: [
-                      if (image != null) ...[
-                        SizedBox.square(
-                          dimension: 48,
-                          child: CollectionImage(image, cover: const {}),
-                        ),
-                        const SizedBox(width: 10),
-                      ],
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(title, style: theme.textTheme.titleSmall),
-                            if (canChoose)
-                              Text(
-                                'Choose photo',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      if (canChoose)
-                        Icon(
-                          open ? Icons.expand_less : Icons.expand_more,
-                          size: 20,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            if (dragIndex != null)
-              ReorderableDragStartListener(
-                index: dragIndex,
-                child: const SizedBox.square(
-                  dimension: 48,
-                  child: Icon(Icons.drag_handle),
-                ),
-              ),
-          ],
-        ),
-        if (open) photoOptions(make, entry, photos),
-        const CraftskyDivider(),
-      ],
-    );
-  }
-
-  Widget photoOptions(String make, Json item, List<Json> photos) {
-    final colors = Theme.of(context).colorScheme;
-    final current = widget.projects.media(item);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: GridView.builder(
-        shrinkWrap: true,
-        primary: false,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 120,
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 8,
-        ),
-        itemCount: photos.length,
-        itemBuilder: (context, index) {
-          final choice = photos[index];
-          final active = identical(current, choice);
-          final photo = {
-            'source': recordKey(choice['source'] as String),
-            'image': (choice['image'] as Json)['cid'],
-          };
-          return Semantics(
-            button: true,
-            selected: active,
-            label: 'Photo ${index + 1} of ${photos.length}',
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => setState(() => item['photo'] = photo),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CollectionImage(choice, cover: const {}),
-                  if (active) ...[
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: colors.primary, width: 3),
-                      ),
-                    ),
-                    PositionedDirectional(
-                      top: 6,
-                      end: 6,
-                      child: CircleAvatar(
-                        radius: 12,
-                        backgroundColor: colors.primary,
-                        child: Icon(
-                          CraftskyIconsBold.check,
-                          color: colors.onPrimary,
-                          size: 16,
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (_manualCovers)
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: TextButton(
-                        onPressed: () => setState(
-                          () => widget.projects.cover = {
-                            'make': make,
-                            'photo': photo,
-                            'x': 5000,
-                            'y': 5000,
-                          },
-                        ),
-                        child: const Text('Use for cover'),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (ref.watch(browsingContextProvider).viewerDid != widget.did) {
-      return const Scaffold(
-        body: Center(child: Text('Account changed. Reopen the collection.')),
-      );
-    }
-    final theme = Theme.of(context);
-    final spacing = theme.extension<SpacingTheme>()!;
-    final selected = {for (final item in entries) item['make'] as String: item};
-    final crafts = results
-        .map((id) => pool[id]?['craftType'])
-        .whereType<String>()
-        .toSet();
-    bool matchesCraft(String id) =>
-        filter == null || pool[id]?['craftType'] == filter;
-    final pinned = selected.keys
-        .where(
-          (id) =>
-              matchesCraft(id) &&
-              (query.isEmpty ||
-                  results.contains(id) ||
-                  (pool[id]?['title'] as String? ?? '').toLowerCase().contains(
-                    query.toLowerCase(),
-                  )),
-        )
-        .toList();
-    final available = results.where(
-      (id) => !selected.containsKey(id) && matchesCraft(id),
-    );
-    return ProjectComposerDetailPage(
-      title: 'Projects',
-      errorText: error,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListenableBuilder(
-            listenable: searchFocus,
-            builder: (context, _) => SearchInputRow(
-              label: 'Find your projects',
-              hint: 'Find your projects',
-              controller: search,
-              focusNode: searchFocus,
-              draftQuery: search.text,
-              onClear: () {
-                search.clear();
-                searchFocus.requestFocus();
-                unawaited(find());
-              },
-              onCancel: () {
-                searchFocus.unfocus();
-                search.clear();
-                unawaited(find());
-              },
-              onChanged: (_) {
-                debounce?.cancel();
-                request++;
-                setState(() => loading = true);
-                debounce = Timer(const Duration(milliseconds: 300), find);
-              },
-              onSubmitted: (_) => find(),
-            ),
-          ),
-          SizedBox(height: spacing.sp2),
-          if (crafts.length > 1)
-            Wrap(
-              spacing: spacing.sp2,
-              children: [
-                for (final craft in crafts)
-                  FilterChip(
-                    label: Text(craftName(craft)),
-                    selected: filter == craft,
-                    onSelected: (yes) =>
-                        setState(() => filter = yes ? craft : null),
-                  ),
-              ],
-            ),
-          SizedBox(height: spacing.sp2),
-          Text(
-            '${entries.length} of 200 selected',
-            style: theme.textTheme.labelLarge,
-          ),
-          if (!_manualCovers && entries.isNotEmpty)
-            Text(
-              'The first project sets the collection cover.',
-              style: theme.textTheme.bodySmall,
-            ),
-        ],
-      ),
-      scrollBuilder: (padding, header) => ReorderableListView.builder(
-        padding: padding,
-        header: header,
-        buildDefaultDragHandles: false,
-        itemCount: pinned.length,
-        onReorderItem: (from, to) {
-          if (from != to) move(pinned[from], pinned[to]);
-        },
-        itemBuilder: (_, i) => CallbackShortcuts(
-          key: ValueKey(pinned[i]),
-          bindings: {
-            if (i > 0)
-              const SingleActivator(
-                LogicalKeyboardKey.arrowUp,
-                alt: true,
-              ): () =>
-                  move(pinned[i], pinned[i - 1]),
-            if (i + 1 < pinned.length)
-              const SingleActivator(
-                LogicalKeyboardKey.arrowDown,
-                alt: true,
-              ): () =>
-                  move(pinned[i], pinned[i + 1]),
-          },
-          child: projectRow(
-            pinned[i],
-            selected[pinned[i]],
-            dragIndex: pinned.length > 1 ? i : null,
-          ),
-        ),
-        footer: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final make in available) projectRow(make, null),
-            if (loading)
-              const LinearProgressIndicator()
-            else if (cursor != null)
-              TextButton(
-                onPressed: () => find(cursor),
-                child: const Text('More projects'),
-              )
-            else if (pinned.isEmpty && available.isEmpty && error == null)
-              const Text('No matching projects found.'),
-          ],
         ),
       ),
     );

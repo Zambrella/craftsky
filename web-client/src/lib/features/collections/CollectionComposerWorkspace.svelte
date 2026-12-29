@@ -30,7 +30,11 @@
 					failed = true;
 					return;
 				}
-				const collection = await api.collections.get({ did, rkey: edit });
+				const collection = await api.collections.get(
+					{ did, rkey: edit },
+					undefined,
+					'edit'
+				);
 				if (!collection.record) {
 					failed = true;
 					return;

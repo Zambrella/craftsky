@@ -717,9 +717,12 @@ class _CommentSectionBodyState extends ConsumerState<_CommentSectionBody> {
                     onReport: _reportIfViewerNotOwner(widget.section.post),
                   ),
                   if (root.project != null && root.reply == null)
-                    ProjectCollections(
-                      did: root.author.did.value,
-                      rkey: root.rkey.value,
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: spacing.sp4),
+                      child: ProjectCollections(
+                        did: root.author.did.value,
+                        rkey: root.rkey.value,
+                      ),
                     ),
                   if (root.likeCount > 0 ||
                       root.repostCount > 0 ||

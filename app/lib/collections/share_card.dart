@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:craftsky_app/collections/card_layout.dart';
 import 'package:craftsky_app/collections/collection_api.dart';
+import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/profile/data/profile_api_client.dart';
 import 'package:craftsky_app/profile/models/profile.dart';
 import 'package:craftsky_app/profile/sharing/profile_share_card_share.dart';
@@ -25,10 +26,11 @@ class CollectionCard extends ConsumerStatefulWidget {
 
 class _CardState extends ConsumerState<CollectionCard> {
   final GlobalKey artwork = GlobalKey();
-  late final List<Json> available = rows(widget.view)
-      .where((e) => e['media'] != null)
+  late final collection = ProjectCollection(widget.view);
+  late final List<CollectionTile> available = collection.tiles
+      .where((e) => e.media != null)
       .toList();
-  late final List<Json> selection = available.take(4).toList();
+  late final List<CollectionTile> selection = available.take(4).toList();
   late final CollectionApi api = ref.read(collectionApiProvider);
   late final Future<Profile> maker = ProfileApiClient(api.client)
       .getMyProfile();
@@ -39,29 +41,30 @@ class _CardState extends ConsumerState<CollectionCard> {
   double height = 450;
   bool busy = false;
   String? message;
-  String photo(Json item) =>
-      ((item['media'] as Json)['image'] as Json)['fullsize'] as String;
+  String photo(CollectionTile item) => item.media!.fullsize;
   bool get active =>
       mounted &&
       ref.read(browsingContextProvider).viewerDid == id.did &&
       identical(api, ref.read(collectionApiProvider));
   Future<bool> validate() async {
     if (!active) return false;
-    final current = await api.get(id);
-    return active &&
-        current['record'] != null &&
-        current['cid'] == widget.view['cid'] &&
-        current['did'] == id.did &&
-        selection.every(
-          (item) => rows(current).any(
-            (e) =>
-                e['makeUri'] == item['makeUri'] &&
-                e['media'] != null &&
-                photo(e) == photo(item) &&
-                (e['media'] as Json)['source'] ==
-                    (item['media'] as Json)['source'],
-          ),
-        );
+    final current = ProjectCollection(await api.get(id));
+    final revision = collection.summary.revision;
+    if (!active ||
+        !current.editable ||
+        revision == null ||
+        current.summary.revision != revision ||
+        current.json['did'] != id.did ||
+        current.summary.key != id.rkey) {
+      return false;
+    }
+    final media = {for (final tile in current.tiles) tile.makeUri: tile.media};
+    return selection.every((tile) {
+      final now = media[tile.makeUri];
+      return now != null &&
+          now.source == tile.media!.source &&
+          now.cid == tile.media!.cid;
+    });
   }
 
   Future<void> copyLink() async {
@@ -106,7 +109,7 @@ class _CardState extends ConsumerState<CollectionCard> {
           bytes.buffer.asUint8List(),
           origin: origin,
           project: false,
-          collectionName: widget.view['name'] as String,
+          collectionName: collection.summary.name,
           checkDelivery: validate,
         );
       } finally {
@@ -115,7 +118,7 @@ class _CardState extends ConsumerState<CollectionCard> {
     } on Object {
       if (mounted) {
         setState(
-          () => message = 'Refresh this collection and try again.',
+          () => message = AppLocalizations.of(context).collectionExportError,
         );
       }
     } finally {
@@ -172,7 +175,7 @@ class _CardState extends ConsumerState<CollectionCard> {
                           child: Align(
                             alignment: Alignment.bottomLeft,
                             child: Text(
-                              widget.view['name'] as String,
+                              collection.summary.name,
                               style: const TextStyle(
                                 fontFamily: 'DMSerifDisplay',
                                 fontSize: 29,
@@ -269,7 +272,7 @@ class _CardState extends ConsumerState<CollectionCard> {
     );
   }
 
-  Widget thumbnail(Json tile) => ClipRRect(
+  Widget thumbnail(CollectionTile tile) => ClipRRect(
     borderRadius: BorderRadius.circular(12),
     child: Image.network(
       photo(tile),
@@ -298,12 +301,12 @@ class _CardState extends ConsumerState<CollectionCard> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Edit projects',
+                    AppLocalizations.of(context).collectionEditProjects,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Choose up to four. The first photo gets the most space.',
+                  Text(
+                    AppLocalizations.of(context).collectionChooseImagesHelp,
                   ),
                   const SizedBox(height: 8),
                   Flexible(
@@ -326,24 +329,29 @@ class _CardState extends ConsumerState<CollectionCard> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  tile['title'] as String? ?? 'Project',
+                                  tile.title ??
+                                      AppLocalizations.of(context)
+                                          .collectionProject,
                                 ),
                               ),
                               if (i < draft.length) ...[
                                 IconButton(
-                                  tooltip: 'Move earlier',
+                                  tooltip: AppLocalizations.of(context)
+                                      .collectionMoveEarlier,
                                   onPressed: i == 0 ? null : () => move(-1),
                                   icon: const Icon(Icons.arrow_upward),
                                 ),
                                 IconButton(
-                                  tooltip: 'Move later',
+                                  tooltip: AppLocalizations.of(context)
+                                      .collectionMoveLater,
                                   onPressed: i == draft.length - 1
                                       ? null
                                       : () => move(1),
                                   icon: const Icon(Icons.arrow_downward),
                                 ),
                                 IconButton(
-                                  tooltip: 'Remove',
+                                  tooltip: AppLocalizations.of(context)
+                                      .collectionRemove,
                                   onPressed: draft.length == 1
                                       ? null
                                       : () => refresh(() => draft.removeAt(i)),
@@ -351,7 +359,8 @@ class _CardState extends ConsumerState<CollectionCard> {
                                 ),
                               ] else
                                 IconButton(
-                                  tooltip: 'Add',
+                                  tooltip: AppLocalizations.of(context)
+                                      .collectionAdd,
                                   onPressed: draft.length == 4
                                       ? null
                                       : () => refresh(() => draft.add(tile)),
@@ -365,7 +374,7 @@ class _CardState extends ConsumerState<CollectionCard> {
                   ),
                   ChunkyButton(
                     onPressed: () => Navigator.pop(context, true),
-                    child: const Text('Done'),
+                    child: Text(AppLocalizations.of(context).collectionDone),
                   ),
                 ],
               ),
@@ -412,7 +421,13 @@ class _CardState extends ConsumerState<CollectionCard> {
               size: 20,
             ),
             const SizedBox(width: 6),
-            Flexible(child: Text(copy ? 'Copy link' : 'Share image')),
+            Flexible(
+              child: Text(
+                copy
+                    ? AppLocalizations.of(context).collectionCopyLink
+                    : AppLocalizations.of(context).collectionShareImage,
+              ),
+            ),
           ],
         ),
       ),
@@ -429,7 +444,7 @@ class _CardState extends ConsumerState<CollectionCard> {
   Widget preview(Profile profile, BoxConstraints bounds) => Center(
     child: Semantics(
       image: true,
-      label: 'Share card preview',
+      label: AppLocalizations.of(context).collectionShareCardPreview,
       child: Container(
         constraints: BoxConstraints(
           maxHeight: (bounds.maxHeight - 350).clamp(
@@ -463,7 +478,10 @@ class _CardState extends ConsumerState<CollectionCard> {
           button: true,
           excludeSemantics: true,
           onTap: edit,
-          label: 'Edit project ${i + 1}, ${tile['title'] ?? 'Project'}',
+          label: AppLocalizations.of(context).collectionEditTile(
+            i + 1,
+            tile.title ?? AppLocalizations.of(context).collectionProject,
+          ),
           child: GestureDetector(
             onTap: edit,
             child: SizedBox.square(
@@ -504,16 +522,16 @@ class _CardState extends ConsumerState<CollectionCard> {
         const SizedBox(height: 18),
         SegmentedButton<double>(
           showSelectedIcon: false,
-          segments: const [
+          segments: [
             ButtonSegment(
               value: 450,
-              label: Text('Post · 4:5'),
-              icon: Icon(Icons.crop_portrait),
+              label: Text(AppLocalizations.of(context).collectionPost45),
+              icon: const Icon(Icons.crop_portrait),
             ),
             ButtonSegment(
               value: 640,
-              label: Text('Story · 9:16'),
-              icon: Icon(Icons.stay_current_portrait),
+              label: Text(AppLocalizations.of(context).collectionStory916),
+              icon: const Icon(Icons.stay_current_portrait),
             ),
           ],
           selected: {height},
@@ -524,13 +542,14 @@ class _CardState extends ConsumerState<CollectionCard> {
           children: [
             Flexible(
               child: Text(
-                'Projects · ${selection.length} of 4',
+                AppLocalizations.of(context)
+                    .collectionCardCount(selection.length),
                 style: theme.textTheme.titleSmall,
               ),
             ),
             TextButton(
               onPressed: edit,
-              child: const Text('Edit projects'),
+              child: Text(AppLocalizations.of(context).collectionEditProjects),
             ),
           ],
         ),
@@ -547,7 +566,9 @@ class _CardState extends ConsumerState<CollectionCard> {
       return const SizedBox.shrink();
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Share collection')),
+      appBar: AppBar(
+        title: Text(AppLocalizations.of(context).collectionShareCollection),
+      ),
       body: FutureBuilder<Profile>(
         future: maker,
         builder: (context, snapshot) {
@@ -555,12 +576,18 @@ class _CardState extends ConsumerState<CollectionCard> {
           if (profile == null || profile.did != id.did) {
             return Center(
               child: Text(
-                snapshot.hasError ? 'Profile unavailable' : 'Loading…',
+                snapshot.hasError
+                    ? AppLocalizations.of(context).collectionProfileUnavailable
+                    : AppLocalizations.of(context).collectionLoading,
               ),
             );
           }
           if (selection.isEmpty) {
-            return const Center(child: Text('No project photos available.'));
+            return Center(
+              child: Text(
+                AppLocalizations.of(context).collectionNoProjectPhotosAvailable,
+              ),
+            );
           }
           return SafeArea(
             child: AbsorbPointer(

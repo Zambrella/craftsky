@@ -21,15 +21,18 @@
 		busy = $state(false),
 		error = $state(''),
 		arranging = $state(false);
-	async function load(next?: string) {
+	async function load(next?: string, all = false) {
 		busy = true;
 		error = '';
 		try {
+			let staged = next ? [...rows] : [];
 			do {
 				const page = await api.collections.list(did, next);
-				rows = next ? [...rows, ...page.items] : page.items;
-				next = cursor = page.cursor ?? undefined;
-			} while (next && !rows.length);
+				staged.push(...page.items);
+				next = page.cursor ?? undefined;
+			} while (next && (all || !staged.length));
+			rows = staged;
+			cursor = next;
 		} catch {
 			error = 'Could not load collections.';
 		} finally {
@@ -39,6 +42,10 @@
 	onMount(() => {
 		if (!snapshot || (!rows.length && cursor)) void load(cursor);
 	});
+	async function arrange() {
+		if (!arranging && cursor) await load(cursor, true);
+		if (!cursor && !busy) arranging = !arranging;
+	}
 	async function reorder(from: number, to: number) {
 		busy = true;
 		error = '';
@@ -58,9 +65,10 @@
 			}
 			rows = sorted;
 			arranging = false;
-			await load();
+			await load(undefined, true);
 		} catch {
-			await load();
+			arranging = false;
+			await load(undefined, true);
 			error = 'Order may have changed. Check the saved order and try again.';
 		} finally {
 			busy = false;
@@ -68,12 +76,9 @@
 	}
 </script>
 
-{#if owner || rows.length || cursor}
+{#if owner || rows.length || cursor || error}
 	<section aria-label="Collections">
-		{#if owner && rows.length > 1}<button
-				disabled={busy}
-				onclick={() => (arranging = !arranging)}
-			>
+		{#if owner && rows.length > 1}<button disabled={busy} onclick={arrange}>
 				{arranging ? 'Done' : 'Arrange collections'}
 			</button>{/if}
 		<div class="strip">
@@ -126,7 +131,8 @@
 				</button>{/if}
 		</div>
 		{#if error}<p role="alert">
-				{error} <button onclick={() => load()}>Retry</button>
+				{error}
+				<button onclick={() => load(undefined, arranging)}>Retry</button>
 			</p>{/if}
 	</section>
 {/if}

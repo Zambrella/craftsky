@@ -505,3 +505,63 @@ test('a project-linked composer restores the selected project on reload', async 
 	await page.getByRole('button', { name: 'Close editor' }).click();
 	await expect(page).toHaveURL('/profile');
 });
+
+test('arranging loads all pages before enabling moves', async ({ page }) => {
+	const items = Array.from({ length: 21 }, (_, i) => ({
+		did: account.did,
+		rkey: String(i),
+		name: 'Gallery ' + i,
+		count: 0
+	}));
+	await page.route('**/api/appview/v1/profiles/*/collections*', (route) =>
+		route.fulfill({
+			json: new URL(route.request().url()).searchParams.has('cursor')
+				? { items: items.slice(20) }
+				: { items: items.slice(0, 20), cursor: 'next' }
+		})
+	);
+	await page.goto('/profiles/alice.test');
+	await page.getByRole('button', { name: 'Arrange collections' }).click();
+	await expect(
+		page.getByRole('button', { name: 'Move Gallery 20 earlier' })
+	).toBeEnabled();
+	await expect(
+		page.getByRole('button', { name: 'More collections' })
+	).toHaveCount(0);
+});
+
+test('membership failures have an explicit retry', async ({ page }) => {
+	await fetch('http://127.0.0.1:19847/__test/control', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ visual: true })
+	});
+	let available = false;
+	await page.route('**/api/appview/v1/profiles/*/collections*', (route) =>
+		route.fulfill(
+			available
+				? {
+						json: {
+							items: [
+								{
+									name: 'Knits',
+									contains: true,
+									did: account.did,
+									rkey: '3kabcde234567'
+								}
+							]
+						}
+					}
+				: { status: 503, json: { error: 'unavailable' } }
+		)
+	);
+	await page.goto('/posts/did%3Aplc%3Aalice/visual-cardigan');
+	const retry = page.getByRole('button', { name: 'Retry loading collections' });
+	await expect(retry).toBeVisible();
+	available = true;
+	await retry.click();
+	await expect(
+		page.getByRole('link', { name: 'Knits', exact: true })
+	).toBeVisible();
+	await expect(retry).toHaveCount(0);
+});

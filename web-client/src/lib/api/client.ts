@@ -373,9 +373,14 @@ export class CraftskyAPI {
 				'/v1/profiles/' + segment(did) + '/collections',
 				{ cursor }
 			),
-		get: async (id: Identity, initial?: Collection) => {
+		get: async (
+			id: Identity,
+			initial?: Collection,
+			view: 'gallery' | 'edit' = 'gallery'
+		) => {
 			const first =
-				initial ?? (await this.transport.get<Collection>(galleryPath(id)));
+				initial ??
+				(await this.transport.get<Collection>(galleryPath(id), { view }));
 			let cursor = first.cursor;
 			const items = [...(first.items ?? [])];
 			while (cursor) {

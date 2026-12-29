@@ -2,6 +2,7 @@ package scheduledposts
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"testing"
 	"time"
@@ -24,7 +25,10 @@ func TestPublicationCompletionReusesHeldEffectConnection(t *testing.T) {
 	ctx := context.Background()
 	owner := syntax.DID("did:plc:alice")
 	now := time.Date(2026, 8, 14, 12, 0, 0, 0, time.UTC)
-	created, err := store.Create(ctx, capacityCreateParams(owner, 70, now))
+	params := capacityCreateParams(owner, 70, now)
+	params.PayloadBytes = []byte(`{"kind":"project","text":"private","collectionKeys":["3kabcde234567","3kabcde234566"]}`)
+	params.PayloadHash = sha256.Sum256(params.PayloadBytes)
+	created, err := store.Create(ctx, params)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,6 +51,10 @@ func TestPublicationCompletionReusesHeldEffectConnection(t *testing.T) {
 	}
 	if err := guard.Release(ctx); err != nil {
 		t.Fatal(err)
+	}
+	var queued int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM collection_publication_targets WHERE owner_did=$1 AND make_uri=$2 AND state='pending'", owner, uri).Scan(&queued); err != nil || queued != 2 {
+		t.Fatalf("after schedule cleanup: got %d jobs, %v", queued, err)
 	}
 	if _, err := store.Get(ctx, owner, created.ID); !errors.Is(err, ErrScheduleNotFound) {
 		t.Fatalf("finalized schedule remained: %v", err)

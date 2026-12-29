@@ -1966,7 +1966,7 @@ dialog > button {
 }
 
 /* Keep anchored sheets above navigation even when their trigger is sticky. */
-:is(.workspace-heading, .workspace-header):has(.native-context-menu[open]) {
+:is(.workspace-heading, .workspace-header, .page-appbar):has(.native-context-menu[open]) {
 	z-index: 50;
 }
 
