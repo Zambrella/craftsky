@@ -291,7 +291,7 @@ projects:
               - key: TAP_DATABASE_URL
                 value: sqlite:///data/tap.db
               - key: TAP_COLLECTION_FILTERS
-                value: social.craftsky.actor.profile,social.craftsky.feed.post,social.craftsky.feed.like,social.craftsky.feed.repost,social.craftsky.business.profile,social.craftsky.business.event,app.bsky.actor.profile,app.bsky.actor.link,app.bsky.graph.follow,app.bsky.graph.block
+                value: social.craftsky.actor.profile,social.craftsky.feed.post,social.craftsky.feed.like,social.craftsky.feed.repost,social.craftsky.business.profile,social.craftsky.business.event,social.craftsky.project.collection,app.bsky.actor.profile,app.bsky.actor.link,app.bsky.graph.follow,app.bsky.graph.block
               - key: TAP_SIGNAL_COLLECTION
                 value: social.craftsky.actor.profile
               - key: TAP_LOG_LEVEL

@@ -42,6 +42,10 @@ func registerPublicPageRoutes(mux Registrar, middleware v1Middleware, store *api
 	} {
 		mux.Handle("GET "+route.path, middleware.wrap(mustPolicy("GET", route.path), publicPageAdmission(limiter, slots, api.PublicBrowsingHandler(store, resolver, route.resource))))
 	}
+	readCollection := api.PublicCollectionsHandler(store, resolver)
+	mux.Handle("GET /v1/public/profiles/{handleOrDid}/collections", middleware.wrap(mustPolicy("GET", "/v1/public/profiles/{handleOrDid}/collections"), publicPageAdmission(limiter, slots, readCollection)))
+	mux.Handle("GET /v1/public/collections/{did}/{rkey}", middleware.wrap(mustPolicy("GET", "/v1/public/collections/{did}/{rkey}"), publicPageAdmission(limiter, slots, readCollection)))
+
 	path := "/v1/public/posts/{did}/{rkey}/video-captions/{captionCid}"
 	mux.Handle("GET "+path, middleware.wrap(mustPolicy("GET", path), publicPageAdmission(limiter, slots, captions)))
 	path = "/v1/public/posts/{did}/{rkey}/project-history"
@@ -56,6 +60,7 @@ func registerPublicReportRoutes(mux Registrar, middleware v1Middleware, store ap
 	for _, route := range []struct{ path, resource string }{
 		{"/v1/public/feedback/reports", "feedback"},
 		{"/v1/public/posts/{did}/{rkey}/reports", "post"},
+		{"/v1/public/collections/{did}/{rkey}/reports", "collection"},
 		{"/v1/public/profiles/{handleOrDid}/reports", "profile"},
 	} {
 		mux.Handle("POST "+route.path, middleware.wrap(mustPolicy("POST", route.path), publicPageAdmission(limiter, slots, api.PublicReportHandler(store, resolver, reports, route.resource))))

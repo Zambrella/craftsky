@@ -211,25 +211,20 @@ Future<void> showCraftskyContextMenu(
   await selected?.onPressed?.call();
 }
 
-/// Opens a sheet for actions without a persistent anchor.
-Future<void> showCraftskyContextSheet(
+/// Shared surface for action menus and content-sized interactive sheets.
+Future<T?> showCraftskyBottomSheet<T>(
   BuildContext context, {
-  required List<CraftskyContextMenuGroup> groups,
-}) async {
-  // A source row can disappear while the root menu remains open.
-  final navigator = Navigator.of(context, rootNavigator: true);
+  required WidgetBuilder builder,
+}) {
   final theme = Theme.of(context);
   final radii = theme.extension<RadiusTheme>()!;
   final swatches = theme.extension<BrandSwatchTheme>()!;
   final radius = BorderRadius.vertical(top: Radius.circular(radii.r4));
 
-  var selectedAction = Future<void>.value();
-  await showModalBottomSheet<void>(
+  return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height * 0.9,
-    ),
+    constraints: const BoxConstraints(),
     useSafeArea: true,
     useRootNavigator: true,
     backgroundColor: swatches.paper3,
@@ -241,6 +236,26 @@ Future<void> showCraftskyContextSheet(
           ? BorderSide.none
           : BorderSide(color: theme.colorScheme.onSurface, width: 1.5),
     ),
+    // Recompute on rotation while the sheet is open.
+    builder: (context) => ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
+      child: builder(context),
+    ),
+  );
+}
+
+/// Opens a sheet for actions without a persistent anchor.
+Future<void> showCraftskyContextSheet(
+  BuildContext context, {
+  required List<CraftskyContextMenuGroup> groups,
+}) async {
+  // A source row can disappear while the root menu remains open.
+  final navigator = Navigator.of(context, rootNavigator: true);
+  var selectedAction = Future<void>.value();
+  await showCraftskyBottomSheet<void>(
+    context,
     builder: (_) => _CraftskyContextMenuSheet(
       groups: groups,
       onSelected: (item) {

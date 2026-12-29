@@ -50,6 +50,7 @@ final class PublicReadRequest {
                   'comments',
                   'reposts',
                   'events',
+                  'collections',
                 ].contains(parts[2])));
     final post =
         area == 'posts' &&
@@ -72,7 +73,9 @@ final class PublicReadRequest {
         parts[1].startsWith('did:') &&
         parts[3] == 'video-captions';
     final event =
-        area == 'events' && parts.length == 3 && parts[1].startsWith('did:');
+        (area == 'events' || area == 'collections') &&
+        parts.length == 3 &&
+        parts[1].startsWith('did:');
     if (!advanced &&
         !feed &&
         !search &&
@@ -95,6 +98,7 @@ final class PublicReadRequest {
         ..remove('focus');
     }
     final paged =
+        area == 'collections' ||
         advanced ||
         feed ||
         search ||
@@ -108,6 +112,7 @@ final class PublicReadRequest {
     }
     final allowed = <String>{
       if (paged) ...['limit', 'cursor'],
+      if (profile && parts.last == 'collections') 'post',
       if (post && parts.last == 'project-history') 'direction',
       if (search) 'q',
       if (advanced) ...['criteria', 'fromInstant', 'untilInstant'],
@@ -233,8 +238,9 @@ final class PublicReadInterceptor extends Interceptor {
     try {
       if (options.method == 'POST' &&
           options.queryParameters.isEmpty &&
-          RegExp(r'^/v1/(posts/[^/]+/[^/]+|profiles/[^/]+)/reports$')
-              .hasMatch(options.path)) {
+          RegExp(
+            r'^/v1/((?:posts|collections)/[^/]+/[^/]+|profiles/[^/]+)/reports$',
+          ).hasMatch(options.path)) {
         final parent = PublicReadRequest.resolve(
           options.path.substring(0, options.path.length - '/reports'.length),
           'GET',

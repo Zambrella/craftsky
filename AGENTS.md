@@ -129,6 +129,7 @@ Project-scoped skills are stored in `.agents/skills/`:
   - One exception is the explicit permanent CraftSky account-deletion flow approved by the authenticated owner after fresh PDS OAuth reauthentication and exact-handle confirmation. Its deletion worker may list and delete only that owner's records in registered `social.craftsky.*` record collections.
   - The exception does not permit deleting/deactivating the DID or PDS account, deleting another namespace, directly deleting blobs, exposing PDS credentials to Flutter, or adding a reusable generic PDS-delete facility. Public AppView removal still converges through the existing Tap/indexer delete handlers.
 - An authenticated owner may explicitly remove their own `app.bsky.actor.link` record while saving profile links. The record must be owned by that DID and referenced by their current profile, and removal of the reference must succeed before or atomically with record deletion. This narrow exception does not authorize moderation cleanup, deletion in another namespace, or a generic PDS-delete endpoint.
+- An authenticated owner may explicitly confirm deletion of one of their own `social.craftsky.project.collection` records at the expected revision through the collection action ([ADR 034](docs/adr/034-project-collections.md)). This never authorises deleting projects, media or other records, automatic cleanup or a generic PDS delete endpoint.
 - Don't bypass the lexicon. Records written to a PDS must validate against the lexicon schema or the App View will drop them on index.
 
 <!-- bunny-cli:start -->

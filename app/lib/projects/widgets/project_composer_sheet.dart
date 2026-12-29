@@ -6,6 +6,8 @@ import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
 import 'package:craftsky_app/auth/providers/auth_controller.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
 import 'package:craftsky_app/auth/providers/unsaved_work_guard_provider.dart';
+import 'package:craftsky_app/collections/collection_api.dart'
+    show collectionListProvider;
 import 'package:craftsky_app/drafts/composer/composer_draft_session.dart';
 import 'package:craftsky_app/drafts/composer/draft_composer_hydrator.dart';
 import 'package:craftsky_app/drafts/composer/draft_schedule_restoration.dart';
@@ -231,6 +233,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
   late final Map<String, dynamic> _initialFormValues;
   late final Project? _existingScheduledProject = _readScheduledProject();
   ProjectUpdateSource? _projectUpdateSource;
+  final _collectionKeys = <String>{};
   late final AtUri? _initialPreviousProjectUpdate;
   Project? _sourceProject;
   AtUri? _reviewedLatestProjectUpdate;
@@ -320,6 +323,45 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
   late ComposerDraftSession _origin;
   ActiveAccountLease? get _draftOwner =>
       _blueskyDraftOwner ?? widget.draftOwner;
+  Widget _collectionSelector(String did, bool enabled) => Consumer(
+    builder: (context, ref, _) {
+      final provider = collectionListProvider(did);
+      return ref
+          .watch(provider)
+          .when(
+            loading: () => const SizedBox.shrink(),
+            error: (_, _) => TextButton(
+              onPressed: () => ref.invalidate(provider),
+              child: const Text('Retry loading collections'),
+            ),
+            data: (list) => list.isEmpty
+                ? const SizedBox.shrink()
+                : ExpansionTile(
+                    title: Text('Collections (${_collectionKeys.length})'),
+                    children: [
+                      const Text(
+                        'Projects are added after publication. Check the '
+                        'published project for additions that need attention.',
+                      ),
+                      for (final row in list)
+                        CheckboxListTile(
+                          title: Text(row['name'] as String),
+                          value: _collectionKeys.contains(row['rkey']),
+                          onChanged: !enabled
+                              ? null
+                              : (yes) => setState(() {
+                                  if (yes == true) {
+                                    _collectionKeys.add(row['rkey'] as String);
+                                  } else {
+                                    _collectionKeys.remove(row['rkey']);
+                                  }
+                                }),
+                        ),
+                    ],
+                  ),
+          );
+    },
+  );
   bool get _canShareToBluesky =>
       widget.publishedEdit == null &&
       widget.scheduledPost == null &&
@@ -355,6 +397,10 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         (draftContent is ProjectDraftContent
             ? draftContent.updateProjectSnapshot
             : null);
+    if (widget.scheduledPost?.payload['collectionKeys']
+        case final List<dynamic> keys) {
+      _collectionKeys.addAll(keys.whereType<String>());
+    }
     final scheduleSource = widget.scheduledPost?.payload['projectUpdateSource'];
     _projectUpdateSource =
         widget.updateSeed?.update ??
@@ -930,6 +976,14 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                                       ),
                                 ),
                                 SizedBox(height: spacing.sp4),
+                                if (account != null &&
+                                    widget.publishedEdit == null &&
+                                    _projectUpdateSource == null &&
+                                    _instagramImport == null)
+                                  _collectionSelector(
+                                    account.did.value,
+                                    controlsEnabled,
+                                  ),
                                 _descriptionField(
                                   l10n: l10n,
                                   controlsEnabled: controlsEnabled,
@@ -2777,6 +2831,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
             reply: args.reply,
             project: args.project,
             projectUpdateSource: _projectUpdateSource,
+            collectionKeys: List.unmodifiable(_collectionKeys),
             images: images,
             facets: args.facets,
             ownership: submissionOwner,
@@ -3263,6 +3318,8 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       'facets': ?args.facets,
       'project': project,
       'projectUpdateSource': ?_projectUpdateSource?.toMap(),
+      if (_collectionKeys.isNotEmpty && _projectUpdateSource == null)
+        'collectionKeys': _collectionKeys.toList(),
       'media': media,
     };
   }

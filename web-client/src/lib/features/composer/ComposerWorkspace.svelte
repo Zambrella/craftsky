@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CollectionSelector from '../collections/Selector.svelte';
 	import { executePublication } from './publication';
 	import type { DiagnosticOperation } from '../diagnostics/privacy';
 	import {
@@ -629,6 +630,11 @@
 					text: str(payload.text),
 					langs: composerLanguages(payload.langs),
 					sponsored: payload.sponsored === true,
+					collectionKeys: Array.isArray(payload.collectionKeys)
+						? payload.collectionKeys.filter(
+								(v): v is string => typeof v === 'string'
+							)
+						: [],
 					crafts: Array.isArray(payload.crafts)
 						? payload.crafts.map(record)
 						: undefined,
@@ -2410,6 +2416,14 @@
 								Undo
 							</button>
 						</p>{/if}
+					{#if draft.kind === 'project' && !draft.projectUpdateSource && !draft.edit && !draft.instagramImport}
+						{#key draft.owner}<CollectionSelector
+								{api}
+								did={draft.owner}
+								selection={draft.collectionKeys}
+								change={(keys) => (draft.collectionKeys = keys)}
+							/>{/key}
+					{/if}
 					{#if draft.kind !== 'project'}{@render attachments()}{/if}
 				</fieldset>
 			</div>

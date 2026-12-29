@@ -8,6 +8,7 @@ import 'package:craftsky_app/business/models/business_profile.dart';
 import 'package:craftsky_app/business/providers/profile_business_events_provider.dart';
 import 'package:craftsky_app/chat/widgets/chat_recipient_picker.dart';
 import 'package:craftsky_app/chat/widgets/profile_message_button.dart';
+import 'package:craftsky_app/collections/strip.dart';
 import 'package:craftsky_app/feed/providers/user_comments_provider.dart';
 import 'package:craftsky_app/feed/providers/user_posts_provider.dart';
 import 'package:craftsky_app/feed/providers/user_reposts_provider.dart';
@@ -908,6 +909,13 @@ class _ProfileScrollViewState extends ConsumerState<_ProfileScrollView> {
                   ),
                 ),
               ),
+            SliverToBoxAdapter(
+              child: CollectionStrip(
+                key: ValueKey(widget.profile.did),
+                did: widget.profile.did,
+                owner: widget.isOwnProfile,
+              ),
+            ),
             SliverPersistentHeader(
               pinned: true,
               delegate: ProfileTabBarDelegate(

@@ -16,6 +16,8 @@ class RecordTextLimit {
 }
 
 abstract final class RecordTextLimits {
+  static const collectionName = RecordTextLimit(50, 500);
+  static const collectionDescription = RecordTextLimit(500, 5000);
   static const post = RecordTextLimit(2000, 20000);
   static const imageAlt = RecordTextLimit(1000, 10000);
   static const videoAlt = RecordTextLimit(1000, 10000);

@@ -663,6 +663,7 @@ func newTransactionalIndexerDispatcher(
 		{collection: "social.craftsky.feed.repost", indexer: repost},
 		{collection: "social.craftsky.business.profile", indexer: businessProfile},
 		{collection: "social.craftsky.business.event", indexer: businessEvent},
+		{collection: "social.craftsky.project.collection", indexer: index.Collection{}},
 		{collection: "app.bsky.actor.profile", indexer: blueskyIdx},
 		{collection: "app.bsky.actor.link", indexer: profileLink},
 		{collection: "app.bsky.graph.follow", indexer: follow},

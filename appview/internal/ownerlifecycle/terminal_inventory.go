@@ -151,6 +151,8 @@ var terminalDIDInventory = []TerminalDIDEntry{
 	deleteDID("scheduled_post_media", "owner_did", "owner", "id"),
 	deleteDID("scheduled_post_object_attempts", "owner_did", "owner", "upload_attempt_id"),
 	deleteDID("scheduled_post_publication_tombstones", "owner_did", "owner", "schedule_id"),
+	deleteDID("project_collections", "owner_did", "owner", "uri"),
+	deleteDID("collection_publication_targets", "owner_did", "owner", "operation_key"),
 	deleteDID("scheduled_posts", "owner_did", "owner", "id"),
 	retainDID("safety_incident_subjects", "owner_did", "owner", "restricted incident linkage remains subject to safety retention and legal holds", "incident_id", "subject_uri", "image_slot"),
 	retainDID("safety_operators", "did", "operator", "operator identity and audit linkage are retained independently of consumer membership; terminal DIDs are denied by operator authentication", "did"),

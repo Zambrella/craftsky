@@ -15,6 +15,8 @@ describe('public read route and query allowlist', () => {
 		'profiles/alice.test/comments',
 		'profiles/alice.test/reposts',
 		'profiles/alice.test/events',
+		'profiles/alice.test/collections',
+		'collections/did:plc:alice/3lqgttn224222',
 		'posts/did:plc:alice/first',
 		'posts/did:plc:alice/first/thread',
 		'posts/did:plc:alice/first/likes',

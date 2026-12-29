@@ -324,3 +324,25 @@ func TestProjectionLifecycleReadyRequiresCleanupForTerminalRelationTarget(t *tes
 		t.Fatalf("outcome=%+v ready=%t cleanup=%t, want authorized cleanup", outcome, ready, cleanup)
 	}
 }
+
+func TestCollectionThroughTransactionalDispatcher(t *testing.T) {
+	dispatcher := NewTransactionalDispatcher()
+	capture := &sourceCapturingIndexer{}
+	const nsid = "social.craftsky.project.collection"
+	dispatcher.Register(nsid, capture)
+	source := ingestion.SourceRecord{
+		DID: "did:plc:alice", Rkey: "3kabcde234567", Collection: nsid,
+		URI:    "at://did:plc:alice/social.craftsky.project.collection/3kabcde234567",
+		Record: json.RawMessage(`{"$type":"social.craftsky.project.collection","name":"Makes","position":1798380920087,"createdAt":"2026-12-27T14:16:26.497384Z","items":[{"make":"3kabcde23456a"}]}`),
+	}
+	for _, action := range []string{"create", "update", "delete"} {
+		source.Action = action
+		if action == "delete" {
+			source.Record = nil
+		}
+		out, err := dispatcher.Project(t.Context(), nil, source)
+		if err != nil || out.Kind != tap.OutcomeApplied || capture.source.Action != action {
+			t.Fatalf("%s reached projector as %s: %+v %v", action, capture.source.Action, out, err)
+		}
+	}
+}

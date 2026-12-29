@@ -45,6 +45,13 @@ export async function buildSchedulePayload(
 				facetHashtags(value.text, facets)
 			)
 		);
+	if (
+		payload.project &&
+		!value.projectUpdateSource &&
+		!value.instagramImport &&
+		value.collectionKeys?.length
+	)
+		payload.collectionKeys = [...value.collectionKeys];
 	if (payload.project && value.projectUpdateSource)
 		payload.projectUpdateSource = { ...value.projectUpdateSource };
 

@@ -29,6 +29,7 @@ func main() {
 		"internal/lexicon/craftsky/cbor_gen.go",
 		"craftsky",
 		craftsky.ActorProfile{}, craftsky.ActorProfile_Link{},
+		craftsky.ProjectCollection{}, craftsky.ProjectCollection_Item{}, craftsky.ProjectCollection_Photo{}, craftsky.ProjectCollection_Cover{},
 		craftsky.BusinessDefs_Action{},
 		craftsky.BusinessDefs_AspectRatio{},
 		craftsky.BusinessDefs_Image{},

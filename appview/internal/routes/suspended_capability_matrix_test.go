@@ -334,6 +334,7 @@ func suspendedRouteRequest(policy RoutePolicy) (*http.Request, *suspendedBodyPro
 func TestEveryAuthenticatedV1MutationHasExactSuspensionClassification(t *testing.T) {
 	wantAllowed := []string{
 		"DELETE /v1/account-deletion/intents/{jobId}",
+		"DELETE /v1/collections/{did}/{rkey}",
 		"DELETE /v1/events/{did}/{rkey}",
 		"DELETE /v1/migrations/instagram/account",
 		"DELETE /v1/migrations/instagram/imports/{importId}",
@@ -361,6 +362,7 @@ func TestEveryAuthenticatedV1MutationHasExactSuspensionClassification(t *testing
 		"POST /v1/notifications/devices",
 		"POST /v1/notifications/seen",
 		"POST /v1/posts/{did}/{rkey}/reports",
+		"POST /v1/collections/{did}/{rkey}/reports",
 		"POST /v1/posts/{did}/{rkey}/saves",
 		"POST /v1/profiles/{handleOrDid}/blocks",
 		"POST /v1/profiles/{handleOrDid}/mutes",
@@ -421,6 +423,10 @@ func TestEveryAuthenticatedV1MutationHasExactSuspensionClassification(t *testing
 		"POST /v1/profiles/{handleOrDid}/follows",
 		"POST /v1/scheduled-posts",
 		"POST /v1/scheduled-posts/{id}/publication",
+		"POST /v1/collections",
+		"POST /v1/collections/{did}/{rkey}/publication",
+		"PUT /v1/collections/{did}/{rkey}",
+
 		"PUT /v1/events/{did}/{rkey}",
 		"PUT /v1/posts/{did}/{rkey}/pin",
 		"PUT /v1/preferences/logged-out-visibility",

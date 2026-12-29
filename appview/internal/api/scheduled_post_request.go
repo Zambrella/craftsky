@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/url"
+	"social.craftsky/appview/internal/collections"
 	"strings"
 	"time"
 
@@ -33,6 +34,7 @@ type scheduledPostPublicationRequest struct {
 }
 
 type scheduledPostPayloadRequest struct {
+	CollectionKeys      []string                            `json:"collectionKeys,omitempty"`
 	Kind                scheduledposts.PostKind             `json:"kind"`
 	Text                string                              `json:"text"`
 	Sponsored           bool                                `json:"sponsored"`
@@ -49,7 +51,7 @@ type scheduledPostPayloadRequest struct {
 
 func (payload scheduledPostPayloadRequest) canonical() scheduledposts.Payload {
 	return scheduledposts.Payload{
-		Kind: payload.Kind, Text: payload.Text, Sponsored: payload.Sponsored, Facets: payload.Facets,
+		CollectionKeys: payload.CollectionKeys, Kind: payload.Kind, Text: payload.Text, Sponsored: payload.Sponsored, Facets: payload.Facets,
 		Langs: languages.PostTagsOrEnglish(payload.Langs), Crafts: payload.Crafts, Project: payload.Project, Media: payload.Media,
 		External: payload.External, ProjectUpdateSource: payload.ProjectUpdateSource,
 	}
@@ -143,6 +145,9 @@ func validateScheduledPostPayload(
 		return nil, nil, err
 	}
 	payload := request.canonical()
+	if len(payload.CollectionKeys) > 0 && (payload.Kind != scheduledposts.PostKindProject || payload.ProjectUpdateSource != nil || !collections.ValidTargets(payload.CollectionKeys)) {
+		return nil, nil, &FieldError{Code: "validation_failed", Fields: map[string]string{"payload.collectionKeys": "choose distinct collections for a new project"}}
+	}
 	if source := payload.ProjectUpdateSource; source != nil && (payload.Kind != scheduledposts.PostKindProject || source.MakeURI == "" || source.PreviousURI == "") {
 		return nil, nil, &FieldError{Code: "validation_failed", Fields: map[string]string{
 			"payload.projectUpdateSource": "a project update requires both source addresses",

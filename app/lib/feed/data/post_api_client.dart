@@ -188,6 +188,7 @@ class PostApiClient {
     String? quoteImageCid,
     Project? project,
     ProjectUpdateSource? projectUpdateSource,
+    List<String> collectionKeys = const [],
     List<CreatePostImage>? images,
     CreatePostExternal? external,
     CreatePostVideo? video,
@@ -231,6 +232,7 @@ class PostApiClient {
         crafts: crafts,
         project: project,
         projectUpdateSource: projectUpdateSource,
+        collectionKeys: collectionKeys,
         reply: reply,
         quote: quote,
         quoteImageCid: quoteImageCid,
@@ -255,6 +257,7 @@ class PostApiClient {
     String? quoteImageCid,
     Project? project,
     ProjectUpdateSource? projectUpdateSource,
+    List<String> collectionKeys = const [],
     List<CreatePostImage>? images,
     CreatePostExternal? external,
     CreatePostVideo? video,
@@ -268,6 +271,10 @@ class PostApiClient {
     if (crafts.isNotEmpty) 'crafts': crafts,
     'project': ?project?.toCreateMap(),
     'projectUpdateSource': ?projectUpdateSource?.toMap(),
+    if (collectionKeys.isNotEmpty &&
+        project != null &&
+        projectUpdateSource == null)
+      'collectionKeys': collectionKeys,
     'reply': ?reply?.toMap(),
     'embed': ?switch ((quote, external, video)) {
       (final quote?, _, _) => {

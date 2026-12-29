@@ -15,6 +15,7 @@ import 'package:craftsky_app/business/pages/events_settings_page.dart';
 import 'package:craftsky_app/business/pages/products_settings_page.dart';
 import 'package:craftsky_app/chat/pages/messaging_route_page.dart';
 import 'package:craftsky_app/chat/widgets/chat_session_scope.dart';
+import 'package:craftsky_app/collections/gallery.dart';
 import 'package:craftsky_app/design_playground/pages/design_playground_page.dart';
 import 'package:craftsky_app/drafts/pages/drafts_page.dart';
 import 'package:craftsky_app/feed/models/post.dart';
@@ -531,6 +532,10 @@ class AccountEligibilityRoute extends GoRouteData
           ],
         ),
       ],
+    ),
+    TypedGoRoute<CollectionRoute>(
+      path: RouteLocations.collection,
+      name: 'collection',
     ),
     TypedGoRoute<PostThreadRoute>(
       path: RouteLocations.postThread,
@@ -1211,6 +1216,15 @@ class OnboardingRoute extends GoRouteData with $OnboardingRoute {
 }
 
 // --- Authenticated detail routes ------------------------------------------
+
+class CollectionRoute extends GoRouteData with $CollectionRoute {
+  const new({required this.did, required this.rkey});
+  final String did;
+  final String rkey;
+  @override
+  Widget build(BuildContext context, GoRouterState state) =>
+      CollectionGallery(did: did, rkey: rkey);
+}
 
 class PostThreadRoute extends GoRouteData with $PostThreadRoute {
   const new({

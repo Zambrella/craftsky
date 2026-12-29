@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"social.craftsky/appview/internal/collections"
 	"strings"
 	"unicode/utf8"
 
@@ -77,6 +78,7 @@ type VideoBlobRef struct {
 // PostCreateRequest is the decoded body of POST /v1/posts.
 // createdAt is server-stamped.
 type PostCreateRequest struct {
+	CollectionKeys  []string                    `json:"collectionKeys,omitempty"`
 	InstagramImport *InstagramPostImportRequest `json:"instagramImport,omitempty"`
 	Text            string                      `json:"text"`
 	Sponsored       bool                        `json:"sponsored"`
@@ -203,6 +205,9 @@ func validatePostCreateWithLimits(req PostCreateRequest, limits MediaLimits, req
 	limits = normalizeMediaLimits(limits)
 	fields := map[string]string{}
 	var projectFailure *lexiconschema.ProjectValidationError
+	if len(req.CollectionKeys) > 0 && (req.Project == nil || req.ProjectUpdateSource != nil || req.Reply != nil || req.InstagramImport != nil || !collections.ValidTargets(req.CollectionKeys)) {
+		fields["collectionKeys"] = "choose distinct collections for a new project"
+	}
 	validateInstagramPostImport(req, fields)
 	validateBlueskyCrossPost(fields, req)
 	if source := req.ProjectUpdateSource; source != nil && (req.Project == nil || source.MakeURI == "" || source.PreviousURI == "") {

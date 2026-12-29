@@ -14,6 +14,7 @@ const (
 	SubjectFeedback    SubjectType = "feedback"
 	SubjectAccount     SubjectType = "account"
 	SubjectEvent       SubjectType = "event"
+	SubjectCollection  SubjectType = "collection"
 	SubjectProfileLink SubjectType = "profileLink"
 )
 

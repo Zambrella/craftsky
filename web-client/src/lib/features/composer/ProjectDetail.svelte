@@ -8,6 +8,7 @@
 	let {
 		title,
 		description,
+		backLabel,
 		icon,
 		open,
 		visible = true,
@@ -19,6 +20,7 @@
 	}: {
 		title: string;
 		description: string;
+		backLabel?: string;
 		icon: string;
 		open: boolean;
 		visible?: boolean;
@@ -91,7 +93,7 @@
 </button>
 
 {#if open}
-	<ComposerDetailPage id={uid} {title} onback={close} {disabled}>
+	<ComposerDetailPage id={uid} {title} {backLabel} onback={close} {disabled}>
 		{@render children()}
 	</ComposerDetailPage>
 {/if}

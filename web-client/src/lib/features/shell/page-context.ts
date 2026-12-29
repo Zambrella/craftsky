@@ -53,8 +53,9 @@ const settings: Record<string, string> = {
 };
 /** Titles use static route labels, never private text, recipient routing, or query values. */
 export function routeTitle(pathname: string): string {
-	const [section, child] = pathname.split('/').filter(Boolean);
+	const [section, child, subpage] = pathname.split('/').filter(Boolean);
 	let title = titles[section] ?? 'CraftSky';
+	if (section === 'profiles' && subpage === 'collections') title = 'Collection';
 	if (section === 'settings' && child) title = settings[child] ?? 'Settings';
 	if (section === 'compose')
 		title =
@@ -68,6 +69,8 @@ export function routeTitle(pathname: string): string {
 					schedule: 'Edit scheduled post'
 				} as Record<string, string>
 			)[child] ?? title;
+	if (section === 'compose' && child === 'collection')
+		title = subpage === 'edit' ? 'Edit collection' : 'New collection';
 	if (section === 'compose' && child === 'event') {
 		title = pathname.split('/')[3] === 'edit' ? 'Edit event' : 'Create event';
 	}

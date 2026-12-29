@@ -86,7 +86,7 @@ func canonicalSubjectKey(report AcceptedReport) (string, error) {
 			return "", ErrInvalidAcceptedReport
 		}
 		return "account:" + report.SubjectDID.String(), nil
-	case SubjectPost, SubjectEvent, SubjectProfileLink:
+	case SubjectPost, SubjectEvent, SubjectProfileLink, SubjectCollection:
 		if report.SubjectCollection == "" || report.SubjectRkey == "" || report.SubjectURI == "" {
 			return "", ErrInvalidAcceptedReport
 		}

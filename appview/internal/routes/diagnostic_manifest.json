@@ -1128,10 +1128,10 @@
     "public": false
   },
   {
-    "method":"POST",
-    "path":"/v1/billing/web-paywall",
-    "category":"appview.billing.web_paywall",
-    "public":false
+    "method": "POST",
+    "path": "/v1/billing/web-paywall",
+    "category": "appview.billing.web_paywall",
+    "public": false
   },
   {
     "method": "POST",
@@ -1749,6 +1749,66 @@
     "method": "POST",
     "path": "/v1/public/profiles/{handleOrDid}/reports",
     "category": "appview.public.profiles.reports",
+    "public": false
+  },
+  {
+    "method": "DELETE",
+    "path": "/v1/collections/{did}/{rkey}",
+    "category": "appview.collections.detail",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/v1/collections/{did}/{rkey}",
+    "category": "appview.collections.detail",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/v1/profiles/{handleOrDid}/collections",
+    "category": "appview.collections.list",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/v1/public/collections/{did}/{rkey}",
+    "category": "appview.collections.detail",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/v1/public/profiles/{handleOrDid}/collections",
+    "category": "appview.collections.list",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/v1/collections",
+    "category": "appview.collections.list",
+    "public": false
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/collections/{did}/{rkey}",
+    "category": "appview.collections.detail",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/v1/collections/{did}/{rkey}/reports",
+    "category": "appview.collections.reports",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/v1/public/collections/{did}/{rkey}/reports",
+    "category": "appview.public.collections.reports",
+    "public": false
+  },
+  {
+    "method": "POST",
+    "path": "/v1/collections/{did}/{rkey}/publication",
+    "category": "appview.collections.publication",
     "public": false
   }
 ]

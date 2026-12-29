@@ -31,6 +31,32 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('makes portable PNG names from collection titles', () {
+    expect(
+      collectionImageName('  Café: Spring / Summer? 🧶  '),
+      'Café Spring Summer 🧶.png',
+    );
+    expect(collectionImageName(r'..\*.PNG'), 'CraftSky-collection.png');
+    expect(collectionImageName('CON'), '_CON.png');
+    expect(collectionImageName('Knits.png'), 'Knits.png');
+    expect(collectionImageName('🧶' * 100), '🧶' * 60 + '.png');
+  });
+  test('shares the collection PNG under its cleaned title', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          final file = File(
+            ((call.arguments as Map)['paths'] as List).single as String,
+          );
+          expect(file.uri.pathSegments.last, 'Autumn knits.png');
+          return 'recipient';
+        });
+    await shareCardImage(
+      Uint8List(4),
+      origin: const Rect.fromLTWH(1, 1, 10, 10),
+      project: false,
+      collectionName: 'Autumn: knits?',
+    );
+  });
   for (final project in [false, true]) {
     for (final dismissed in [false, true]) {
       test(

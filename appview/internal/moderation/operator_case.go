@@ -60,7 +60,7 @@ func (s *Store) OpenOperatorCase(ctx context.Context, c OperatorCaseCommand) (Ca
 			if c.URI != "" {
 				return ErrInvalidCommand
 			}
-		case SubjectPost, SubjectEvent, SubjectProfileLink:
+		case SubjectPost, SubjectEvent, SubjectProfileLink, SubjectCollection:
 			if c.URI == "" || c.URI.Authority().String() != c.DID.String() {
 				return ErrInvalidCommand
 			}
@@ -72,6 +72,11 @@ func (s *Store) OpenOperatorCase(ctx context.Context, c OperatorCaseCommand) (Ca
 					return ErrInvalidCommand
 				}
 				table = "craftsky_business_events"
+			} else if c.SubjectType == SubjectCollection {
+				if collection != "social.craftsky.project.collection" {
+					return ErrInvalidCommand
+				}
+				table = "project_collections"
 			} else if c.SubjectType == SubjectProfileLink {
 				if collection != "app.bsky.actor.link" {
 					return ErrInvalidCommand

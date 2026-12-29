@@ -1,5 +1,12 @@
 // Explicit consumer API allowlist. Operator, dev, auth and public routes are excluded.
 const routes: [string, RegExp][] = [
+	['GET', /^\/v1\/profiles\/[^/]+\/collections$/],
+	['GET', /^\/v1\/collections\/[^/]+\/[^/]+$/],
+	['POST', /^\/v1\/collections\/[^/]+\/[^/]+\/reports$/],
+	['POST', /^\/v1\/collections\/[^/]+\/[^/]+\/publication$/],
+	['POST', /^\/v1\/collections$/],
+	['PUT', /^\/v1\/collections\/[^/]+\/[^/]+$/],
+	['DELETE', /^\/v1\/collections\/[^/]+\/[^/]+$/],
 	['GET', /^\/v1\/home\/feed-preferences$/],
 	['PUT', /^\/v1\/home\/feed-preferences$/],
 	['GET', /^\/v1\/preferences\/logged-out-visibility$/],

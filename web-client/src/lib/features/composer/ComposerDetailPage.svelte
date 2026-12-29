@@ -7,6 +7,7 @@
 		id,
 		title,
 		onback,
+		backLabel = 'Back to project',
 		disabled = false,
 		focusTitle = false,
 		describedby,
@@ -15,6 +16,7 @@
 	}: {
 		id: string;
 		title: string;
+		backLabel?: string;
 		onback: () => void | Promise<void>;
 		disabled?: boolean;
 		focusTitle?: boolean;
@@ -32,6 +34,7 @@
 		if (
 			event.key === 'Enter' &&
 			event.target instanceof HTMLInputElement &&
+			!(event.target.type === 'search' && event.target.form) &&
 			detailPage.contains(event.target)
 		)
 			event.preventDefault();
@@ -61,7 +64,7 @@
 			<button
 				type="button"
 				class="icon-button project-detail-back"
-				aria-label="Back to project"
+				aria-label={backLabel}
 				onclick={onback}
 			>
 				<Icon name="back" />

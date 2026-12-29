@@ -58,7 +58,7 @@ func PublicReportHandler(pages PublicPageReader, resolver HandleResolver, report
 			return
 		}
 		raw := strings.TrimPrefix(r.PathValue("handleOrDid"), "@")
-		if resource == "post" {
+		if resource == "post" || resource == "collection" {
 			raw = r.PathValue("did")
 		}
 		if raw == "me" || raw == "recent" {
@@ -79,7 +79,22 @@ func PublicReportHandler(pages PublicPageReader, resolver HandleResolver, report
 			SubjectDID: did.String(), ReasonType: req.ReasonType, Details: details,
 			ContactEmail: contact, ForwardingStatus: "prepared_not_submitted", ForwardingPreparedAt: time.Now().UTC(),
 		}
-		if resource == "post" {
+		if resource == "collection" {
+			store, ok := pages.(*PublicPageStore)
+			key, err := syntax.ParseRecordKey(r.PathValue("rkey"))
+			if !ok || err != nil {
+				fail(404, "not_found")
+				return
+			}
+			target, err := store.posts.collectionReportTarget(ctx, did, key, "")
+			if err != nil {
+				fail(404, "not_found")
+				return
+			}
+			ns := collectionNSID
+			input.SubjectType = ReportSubjectCollection
+			input.SubjectCollection, input.SubjectURI, input.SubjectCIDSnapshot, input.SubjectRkey = &ns, &target.URI, &target.CIDSnapshot, &target.Rkey
+		} else if resource == "post" {
 			key, err := syntax.ParseRecordKey(r.PathValue("rkey"))
 			if err != nil {
 				fail(400, "invalid_identifier")

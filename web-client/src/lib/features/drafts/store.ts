@@ -55,6 +55,7 @@ export interface Draft {
 	/** Local import handoff and durable recovery; never a public source identifier. */
 	instagramImport?: { sourceKey: string; createdAt: string };
 	project?: JsonObject;
+	collectionKeys?: string[];
 	projectUpdateSource?: ProjectUpdateSource;
 	projectReviewedThrough?: string;
 	projectLinks?: NamedProjectLink[];

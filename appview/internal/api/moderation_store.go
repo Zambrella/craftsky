@@ -37,6 +37,7 @@ const (
 	ModerationSubjectPost        ModerationSubjectType = "post"
 	ModerationSubjectAccount     ModerationSubjectType = "account"
 	ModerationSubjectEvent       ModerationSubjectType = "event"
+	ModerationSubjectCollection  ModerationSubjectType = "collection"
 	ModerationSubjectProfileLink ModerationSubjectType = "profileLink"
 
 	ModerationValueHide     ModerationValue = "hide"

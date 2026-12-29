@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"path"
 	"slices"
+	"social.craftsky/appview/internal/collections"
 	"strings"
 	"time"
 
@@ -373,6 +374,9 @@ func CreatePostHandler(
 					return acceptedPostCreateResult(r, store, resolver, did, req, verifiedVideo, record)
 				},
 				FinalizeAccepted: func(ctx context.Context, tx pgx.Tx, command pdscommands.PreparedCommand, record pdscommands.AuthoritativeRecord) error {
+					if err := collections.QueuePublication(ctx, tx, did, ownerGeneration, record.URI, req.CollectionKeys); err != nil {
+						return err
+					}
 					if err := postpublication.SeedAcceptedCreate(ctx, tx, record.URI, record.Record); err != nil {
 						return err
 					}

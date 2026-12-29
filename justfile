@@ -625,6 +625,9 @@ web-client-preview TAG:
 web-client-verify ORIGIN:
     python3 scripts/web-client-deploy verify '{{ORIGIN}}'
 
+collections-sqlc:
+    cd appview && go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate -f sqlc.collections.yaml
+
 # Regenerate the narrowly scoped guest visibility storage queries.
 guest-visibility-sqlc:
     cd appview && go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate -f sqlc.guestvisibility.yaml

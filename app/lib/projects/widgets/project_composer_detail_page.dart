@@ -54,11 +54,13 @@ class ProjectComposerDetailPage extends StatelessWidget {
     required this.child,
     this.errorText,
     this.bottomAction,
+    this.scrollBuilder,
     super.key,
   });
 
   final String title;
   final Widget child;
+  final Widget Function(EdgeInsets padding, Widget header)? scrollBuilder;
   final String? errorText;
   final ({Key key, String label, VoidCallback? onPressed})? bottomAction;
 
@@ -74,6 +76,32 @@ class ProjectComposerDetailPage extends StatelessWidget {
           label: AppLocalizations.of(context).postComposeDone,
           onPressed: () => Navigator.of(context).maybePop(),
         );
+    Widget buildScrollView(double clearance) {
+      final padding = EdgeInsets.fromLTRB(
+        spacing.sp4,
+        spacing.sp4,
+        spacing.sp4,
+        spacing.sp4 + clearance,
+      );
+      final header = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (errorText case final message?) ...[
+            Text(
+              message,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+            SizedBox(height: spacing.sp4),
+          ],
+          child,
+        ],
+      );
+      return scrollBuilder?.call(padding, header) ??
+          SingleChildScrollView(padding: padding, child: header);
+    }
+
     return FormKeyboardScope(
       child: Scaffold(
         backgroundColor: swatches.paper,
@@ -89,29 +117,7 @@ class ProjectComposerDetailPage extends StatelessWidget {
             child: SafeArea(
               top: false,
               bottom: false,
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  spacing.sp4,
-                  spacing.sp4,
-                  spacing.sp4,
-                  spacing.sp4 + clearance,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (errorText case final message?) ...[
-                      Text(
-                        message,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.error,
-                        ),
-                      ),
-                      SizedBox(height: spacing.sp4),
-                    ],
-                    child,
-                  ],
-                ),
-              ),
+              child: buildScrollView(clearance),
             ),
           ),
         ),

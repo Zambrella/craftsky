@@ -6,7 +6,10 @@ export function mountComposerPage(node: HTMLElement) {
 	const scrollTop = scroller?.scrollTop || 0;
 	const hidden: { node: HTMLElement; display: string; inert: boolean }[] = [];
 	let branch: HTMLElement = node;
-	while (branch.parentElement && branch.parentElement.tagName !== 'MAIN') {
+	while (
+		branch.parentElement &&
+		!branch.parentElement.matches('main, dialog')
+	) {
 		for (const sibling of branch.parentElement.children) {
 			if (
 				sibling === branch ||

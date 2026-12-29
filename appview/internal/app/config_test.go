@@ -1798,3 +1798,27 @@ func TestLoadConfigMalformedDotenvDoesNotExposeValues(t *testing.T) {
 		t.Fatal("malformed dotenv must fail without exposing source values")
 	}
 }
+
+// Remove the explicit grant and this check once authFull publishes Collections.
+func TestCheckedInDevCollectionsConsent(t *testing.T) {
+	contents, err := os.ReadFile("../../config/dev.env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := testConfigFile(t, string(contents))
+	t.Setenv("REVENUECAT_ENABLED", "false")
+	cfg, err := LoadConfig(EnvDev, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const extra = "repo:social.craftsky.project.collection"
+	want := append(auth.DefaultScopes(), extra)
+	if strings.Join(cfg.OAuth.Scopes, " ") != strings.Join(want, " ") {
+		t.Fatal("dev must request the published permission set plus Collections")
+	}
+	// Simulate a provider expanding the published six-collection permission set.
+	granted := append([]string{"atproto", "repo?collection=social.craftsky.actor.profile&collection=social.craftsky.feed.post&collection=social.craftsky.feed.like&collection=social.craftsky.feed.repost&collection=social.craftsky.business.profile&collection=social.craftsky.business.event"}, auth.DefaultScopes()[2:]...)
+	if auth.HasEffectiveScopes(granted, cfg.OAuth.Scopes) || !auth.HasEffectiveScopes(append(granted, extra), cfg.OAuth.Scopes) {
+		t.Fatal("only the complete grant should pass callback validation")
+	}
+}

@@ -15,7 +15,7 @@ func ProjectSuggestionsHandler(store *PostStore) http.Handler {
 		ctx := r.Context()
 		viewer, _ := middleware.GetDID(ctx)
 		query := r.URL.Query()
-		limit, err := validatePublicQuery(query, "q", "limit", "cursor", "includePost")
+		limit, err := validatePublicQuery(query, "q", "limit", "cursor", "includePost", "forCollection")
 		search := strings.TrimSpace(query.Get("q"))
 		includePost := query.Get("includePost")
 		if err != nil || len(search) > 200 || (query.Has("includePost") && includePost != "true" && includePost != "false") {
@@ -26,6 +26,25 @@ func ProjectSuggestionsHandler(store *PostStore) http.Handler {
 		if err != nil {
 			writeProjectTargetError(w, r, err)
 			return
+		}
+		if query.Get("forCollection") == "true" {
+			keys := make([]string, len(items))
+			for i, item := range items {
+				keys[i] = item.MakeURI.String()
+			}
+			media, err := store.CollectionMedia(ctx, viewer, viewer, keys)
+			if err != nil {
+				writeProjectTargetError(w, r, err)
+				return
+			}
+			eligible := items[:0]
+			for _, item := range items {
+				if m := media[item.MakeURI.String()]; m != nil && len(m.Choices) > 0 {
+					item.Choices = m.Choices
+					eligible = append(eligible, item)
+				}
+			}
+			items = eligible
 		}
 		writeJSON(w, http.StatusOK, struct {
 			Items  []ProjectTarget `json:"items"`

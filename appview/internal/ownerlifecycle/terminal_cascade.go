@@ -18,6 +18,7 @@ import (
 // additional rows. The catalogue integration test rejects an unclassified new
 // cascading parent.
 var terminalCascadePolicies = map[string]string{
+	"project_collections":               "drain",
 	"chat_accounts":                     "dependency",
 	"chat_notifications":                "dependency",
 	"account_deletion_operations":       "dependency",
@@ -149,6 +150,13 @@ func terminalCascadeDrainSQL(entry TerminalDIDEntry) []string {
 			DELETE FROM post_publication_mentions child USING target
 			WHERE child.post_uri=target.post_uri AND child.recipient_did=target.recipient_did
 		`}
+	case "project_collections":
+		return []string{`WITH target AS (
+SELECT child.collection_uri,child.ordinal FROM collection_items child
+JOIN project_collections parent ON parent.uri=child.collection_uri
+WHERE parent.owner_did=$1 AND parent.ctid=ANY($3::tid[])
+ORDER BY child.collection_uri,child.ordinal LIMIT $2 FOR UPDATE OF child NOWAIT)
+DELETE FROM collection_items child USING target WHERE child.collection_uri=target.collection_uri AND child.ordinal=target.ordinal`}
 	case "craftsky_posts":
 		return []string{
 			deletePostDependentSQL("craftsky_post_mentions", "post_uri", "post_uri,mentioned_did"),

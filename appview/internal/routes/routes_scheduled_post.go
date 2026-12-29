@@ -119,7 +119,21 @@ func registerPostRoutes(routes postRouteBundle) {
 	routes.mux.Handle("DELETE /v1/posts/{did}/{rkey}/reposts", routes.middleware.wrap(mustPolicy("DELETE", "/v1/posts/{did}/{rkey}/reposts"), api.CommandUnrepostPostHandler(routes.postStore, routes.pdsCommands, routes.logger)))
 	routes.mux.Handle("GET /v1/posts/{did}/{rkey}/quotes", routes.middleware.wrap(mustPolicy("GET", "/v1/posts/{did}/{rkey}/quotes"), api.ListPostQuotesHandler(routes.postStore, routes.handleResolver, routes.logger, routes.languages)))
 	routes.mux.Handle("DELETE /v1/posts/{did}/{rkey}", routes.middleware.wrap(mustPolicy("DELETE", "/v1/posts/{did}/{rkey}"), api.CommandDeletePostHandler(routes.addressedCommands, routes.logger)))
+	env := "production"
+	if routes.subscriptionAccess != nil {
+		env = routes.subscriptionAccess.AccessEnvironment()
+	}
+	saveCollection := api.SaveCollectionHandler(routes.postStore, routes.appendCommands, routes.addressedCommands, env)
+	readCollection := api.CollectionReadHandler(routes.postStore, routes.handleResolver, false)
+	routes.mux.Handle("GET /v1/profiles/{handleOrDid}/collections", routes.middleware.wrap(mustPolicy("GET", "/v1/profiles/{handleOrDid}/collections"), readCollection))
+	routes.mux.Handle("GET /v1/collections/{did}/{rkey}", routes.middleware.wrap(mustPolicy("GET", "/v1/collections/{did}/{rkey}"), readCollection))
+	routes.mux.Handle("POST /v1/collections", routes.middleware.wrap(mustPolicy("POST", "/v1/collections"), saveCollection))
+	routes.mux.Handle("POST /v1/collections/{did}/{rkey}/publication", routes.middleware.wrap(mustPolicy("POST", "/v1/collections/{did}/{rkey}/publication"), api.CollectionRecoveryHandler(routes.postStore)))
+	routes.mux.Handle("PUT /v1/collections/{did}/{rkey}", routes.middleware.wrap(mustPolicy("PUT", "/v1/collections/{did}/{rkey}"), saveCollection))
+
+	routes.mux.Handle("DELETE /v1/collections/{did}/{rkey}", routes.middleware.wrap(mustPolicy("DELETE", "/v1/collections/{did}/{rkey}"), api.DeleteCollectionHandler(routes.addressedCommands)))
 	routes.mux.Handle("POST /v1/posts/{did}/{rkey}/reports", routes.middleware.wrap(mustPolicy("POST", "/v1/posts/{did}/{rkey}/reports"), api.ReportPostHandler(routes.postStore, routes.reportStore, routes.reportForwarder, routes.logger)))
+	routes.mux.Handle("POST /v1/collections/{did}/{rkey}/reports", routes.middleware.wrap(mustPolicy("POST", "/v1/collections/{did}/{rkey}/reports"), api.ReportCollectionHandler(routes.postStore, routes.reportStore, routes.reportForwarder, routes.logger)))
 	if routes.moderation.env == EnvDev && routes.moderation.enabled && routes.moderation.token != "" {
 		config := Config{
 			Env:                         routes.moderation.env,

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CollectionStrip from '../collections/Strip.svelte';
 	import BusinessIdentityIcon from './BusinessIdentityIcon.svelte';
 	import ProfileShaderBackground from './ProfileShaderBackground.svelte';
 	import { profileShaderStyle } from './profile-background-shader.ts';
@@ -60,6 +61,9 @@
 		session?: { id: string; did: string; handle: string };
 		id: string;
 		initial?: {
+			collections?: import('../../api/types').Page<
+				import('../collections/model').Collection
+			>;
 			profile: Profile;
 			posts: ProfilePostPage;
 			events: { items: BusinessEvent[]; cursor?: string | null };
@@ -776,6 +780,12 @@
 					reportLink = undefined;
 				}}
 			/>{/if}
+		{#if !profile.blocking && !profile.blockedBy}{#key profile.did}<CollectionStrip
+					initial={snapshot?.collections}
+					{api}
+					did={profile.did}
+					owner={profile.did === session?.did}
+				/>{/key}{/if}
 		<nav class="tabs" use:dragScroll aria-label="Profile content">
 			{#each tabs as item}<a
 					href={'?tab=' + item}

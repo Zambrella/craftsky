@@ -44,6 +44,22 @@ test.beforeEach(async ({ context, page }) => {
 	]);
 });
 
+test('the search field has a single border and focus shadow', async ({
+	page
+}) => {
+	await page.goto('/search');
+	const input = page.locator('#search');
+	await input.hover();
+	await expect(input).toHaveCSS('border-top-width', '0px');
+	await expect(input).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await input.focus();
+	await expect(input).toHaveCSS('box-shadow', 'none');
+	await expect(page.locator('.search-field')).not.toHaveCSS(
+		'box-shadow',
+		'none'
+	);
+});
+
 test('blank search shows trending hashtags in saved craft order', async ({
 	page
 }) => {

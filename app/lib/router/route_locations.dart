@@ -30,6 +30,7 @@ class RouteLocations {
   static const messageConversation = '$messages/$messageConversationChild';
   static const messagingSettings = '/settings/messaging';
   static const notificationSettingsChild = 'settings';
+  static const collection = '/profiles/:did/collections/:rkey';
   static const postThread = '/posts/:did/:rkey';
   static const postLikesChild = 'likes';
   static const postRepostsChild = 'reposts';

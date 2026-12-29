@@ -94,7 +94,7 @@
 .composer textarea {
 	resize: vertical;
 }
-.composer input:focus:not([aria-invalid='true']),
+.composer input:focus:not([type='checkbox'], [aria-invalid='true']),
 .composer textarea:focus:not([aria-invalid='true']),
 .composer select:focus:not([aria-invalid='true']) {
 	outline: 2px solid var(--ink);
@@ -744,7 +744,7 @@
 		[type='search'],
 		[role='combobox']
 	),
-.composer .facet-input textarea {
+.composer :is(.facet-input, .record-field) textarea {
 	max-width: calc(100% - 3px);
 	margin-bottom: 3px;
 	transform: translate(3px, 3px);
@@ -760,12 +760,12 @@
 		[type='search'],
 		[role='combobox']
 	):focus,
-.composer .facet-input textarea:focus {
+.composer :is(.facet-input, .record-field) textarea:focus {
 	transform: translate(0, 0);
 }
 @media (prefers-reduced-motion: reduce) {
 	.composer input,
-	.composer .facet-input textarea {
+	.composer :is(.facet-input, .record-field) textarea {
 		transition: none;
 	}
 }

@@ -14,6 +14,7 @@
 		type CommentItem,
 		type Author
 	} from '#lib/api/client.ts';
+	import Memberships from '../collections/Memberships.svelte';
 	import MemberPost from './MemberPost.svelte';
 	import ProjectHistory from './ProjectHistory.svelte';
 	import { Publications, publicationsContext } from './publications.svelte';
@@ -309,6 +310,11 @@
 			void goto('/feed');
 		}}
 	/>
+	{#if visible(value) && value.project && !value.reply}{#key value.uri}<Memberships
+				{api}
+				did={value.author.did}
+				post={value.rkey}
+			/>{/key}{/if}
 	{#if visible(value) && (value.likeCount || value.repostCount || value.quoteCount)}
 		<nav
 			class="thread-interactions"

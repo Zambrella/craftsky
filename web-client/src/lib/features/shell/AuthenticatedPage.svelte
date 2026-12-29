@@ -73,7 +73,9 @@
 				section={connectionSection}
 				profileId={connectionProfile}
 				failed
-			/>{/await}{:else if section === 'profiles' && path[2] === 'mutual-followers'}{#await loadPage(() => import('#lib/features/social/MutualFollowers.svelte'))}{@render loading()}{:then Module}<Module.default
+			/>{/await}{:else if section === 'profiles' && path[2] === 'collections'}{#await loadPage(() => import('../collections/Gallery.svelte'))}{@render loading()}{:then Module}<Module.default
+				id={{ did: path[1], rkey: path[3] }}
+			/>{:catch}{@render loadError()}{/await}{:else if section === 'profiles' && path[2] === 'mutual-followers'}{#await loadPage(() => import('#lib/features/social/MutualFollowers.svelte'))}{@render loading()}{:then Module}<Module.default
 				{api}
 				id={path[1]?.replace(/^@/, '')}
 			/>{:catch}{@render loadError()}{/await}{:else if section === 'profile' || section === 'profiles'}{#await loadPage(() => import('#lib/features/social/Profile.svelte'))}{@render loading()}{:then Module}<Module.default
@@ -104,6 +106,13 @@
 					? ['settings', 'notifications']
 					: path}
 				session={data.session}
+			/>{:catch}{@render loadError()}{/await}{:else if section === 'compose' && path[1] === 'collection'}{#await loadPage(() => import('../collections/CollectionComposerWorkspace.svelte'))}{@render loading()}{:then Module}<Module.default
+				{api}
+				did={data.session.did}
+				edit={path[2] === 'edit'
+					? (page.url.searchParams.get('collection') ?? '')
+					: undefined}
+				post={page.url.searchParams.get('post')}
 			/>{:catch}{@render loadError()}{/await}{:else if section === 'compose' && path[1] === 'product'}{#await loadPage(() => import('#lib/features/settings/ProductComposerWorkspace.svelte'))}{@render loading()}{:then Module}<Module.default
 				{api}
 				session={data.session}

@@ -6,6 +6,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('collection text limits preserve whole graphemes and byte bounds', () {
+    const name = RecordTextLimits.collectionName;
+    const description = RecordTextLimits.collectionDescription;
+    expect(name.accepts('é' * 50), isTrue);
+    expect(name.accepts('é' * 51), isFalse);
+    expect(name.accepts("a${'́' * 250}"), isFalse);
+    expect(description.accepts('🪡' * 500), isTrue);
+    expect(description.accepts('🪡' * 501), isFalse);
+  });
+
   test('input limits match canonical and embedded lexicon contracts', () {
     void check(String path, String propertyPath, RecordTextLimit? limit) {
       Object? node = jsonDecode(File('../$path').readAsStringSync());

@@ -62,9 +62,14 @@ export function publicReadPath(
 		identifier(id || '') &&
 		(parts.length === 2 ||
 			(parts.length === 3 &&
-				['posts', 'projects', 'comments', 'reposts', 'events'].includes(
-					record
-				)));
+				[
+					'posts',
+					'projects',
+					'comments',
+					'reposts',
+					'events',
+					'collections'
+				].includes(record)));
 	const caption =
 		parts.length === 5 &&
 		area === 'posts' &&
@@ -84,7 +89,7 @@ export function publicReadPath(
 					section
 				)));
 	const event =
-		area === 'events' &&
+		(area === 'events' || area === 'collections') &&
 		parts.length === 3 &&
 		/^did:/.test(id || '') &&
 		identifier(id) &&
@@ -101,6 +106,7 @@ export function publicReadPath(
 	)
 		return invalid();
 	const paged =
+		area === 'collections' ||
 		advanced ||
 		feed ||
 		search ||
@@ -108,6 +114,10 @@ export function publicReadPath(
 		(profile && parts.length === 3) ||
 		(post && parts.length === 4);
 	const allowed = new Set(paged ? ['cursor', 'limit'] : []);
+	if (profile && record === 'collections' && query.has('post')) {
+		if (!/^[234567a-z]{13}$/.test(query.get('post')!)) return invalid();
+		allowed.add('post');
+	}
 	if (post && section === 'project-history') allowed.add('direction');
 	if (search) allowed.add('q');
 	if (advanced) {
