@@ -86,6 +86,7 @@ extension type CollectionMedia(Json json) {
 }
 
 extension type CollectionPublicationTarget(Json json) {
+  String get make => json['make'] as String;
   String get key => json['rkey'] as String;
   String get state => json['state'] as String;
 }

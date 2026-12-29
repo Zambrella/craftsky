@@ -616,3 +616,35 @@ test('membership retry, post menu, cancellation and saving existing collections'
 		0
 	);
 });
+
+test('publication recovery from a media-less update uses the original make', async ({
+	page
+}) => {
+	await fetch('http://127.0.0.1:19847/__test/control', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ visual: true })
+	});
+	const make = '3kabcde234566';
+	const requests: unknown[] = [];
+	await page.route('**/api/appview/v1/profiles/*/collections*', (route) =>
+		route.fulfill({
+			json: {
+				items: [],
+				pending: [{ make, rkey: '3kabcde234567', state: 'retry' }]
+			}
+		})
+	);
+	await page.route('**/api/appview/v1/collections/*/*/publication', (route) => {
+		requests.push(route.request().postDataJSON());
+		return route.fulfill({ status: 204 });
+	});
+	await page.goto('/posts/did%3Aplc%3Aalice/visual-cardigan');
+	await page.getByRole('button', { name: 'Retry addition' }).click();
+	await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+	await expect.poll(() => requests.length).toBe(2);
+	expect(requests).toEqual([
+		{ make, action: 'retry' },
+		{ make, action: 'dismiss' }
+	]);
+});

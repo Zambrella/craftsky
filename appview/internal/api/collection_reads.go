@@ -343,7 +343,7 @@ func CollectionReadHandler(s *PostStore, resolver HandleResolver, guest bool) ht
 			}
 			if member != "" && firstBatch {
 				if viewer == owner {
-					page.Pending, err = s.pendingCollections(ctx, owner, member)
+					page.Pending, err = s.pendingCollections(ctx, owner, syntax.ATURI(member))
 					if err != nil {
 						WriteCommandError(w, run, err, ctx)
 						return

@@ -1,3 +1,8 @@
+export interface CollectionPublicationTarget {
+	rkey: string;
+	make: string;
+	state: string;
+}
 export interface Identity {
 	did: string;
 	rkey: string;

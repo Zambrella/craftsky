@@ -30,9 +30,52 @@ class _MembershipApi extends CollectionApi {
   }
 }
 
+class _PendingApi extends CollectionApi {
+  new() : super(Dio());
+  final requests = <(String, String)>[];
+  @override
+  Future<Json> memberships(GalleryId id) async => {
+    'items': <Json>[],
+    'pending': [
+      {'make': '3kabcde234566', 'rkey': '3kabcde234567', 'state': 'retry'},
+    ],
+  };
+  @override
+  Future<void> resolve(GalleryId id, String make, String action) async {
+    requests.add((make, action));
+  }
+}
+
 void main() {
   const did = 'did:plc:alice';
   const rkey = '3kabcde234567';
+  testWidgets('pending additions recover from an update without media', (
+    tester,
+  ) async {
+    final api = _PendingApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [collectionApiProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          theme: AppTheme.lightThemeData,
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(
+            body: ProjectCollections(did: did, rkey: '3kabcde234568'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in ['Retry addition', 'Dismiss']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(api.requests, [
+      ('3kabcde234566', 'retry'),
+      ('3kabcde234566', 'dismiss'),
+    ]);
+  });
   testWidgets('project memberships recover from a failed load', (tester) async {
     final api = _MembershipApi();
     await tester.pumpWidget(

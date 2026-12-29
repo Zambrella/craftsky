@@ -1,5 +1,6 @@
 import type {
 	Collection,
+	CollectionPublicationTarget,
 	Identity,
 	RecordData,
 	Media
@@ -364,7 +365,7 @@ export class CraftskyAPI {
 		memberships: (did: string, post: string, cursor?: string) =>
 			this.transport.get<
 				T.Page<Collection> & {
-					pending?: { rkey: string; state: string }[];
+					pending?: CollectionPublicationTarget[];
 					project?: import('../features/collections/model').Tile;
 				}
 			>('/v1/profiles/' + segment(did) + '/collections', { cursor, post }),

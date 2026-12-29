@@ -10,6 +10,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"social.craftsky/appview/internal/api"
 	"social.craftsky/appview/internal/collections"
@@ -126,7 +127,8 @@ func (collectionSession) Select(context.Context, syntax.DID) (string, error) {
 	return "test-session", nil
 }
 
-func TestCollectionPublicationIndependentTargets(t *testing.T) {
+func queuedCollectionFixture(t *testing.T, targets ...string) (*pgxpool.Pool, string, json.RawMessage) {
+	t.Helper()
 	pool, _ := publicReadFixture(t)
 	ctx := t.Context()
 	const did = "did:plc:public"
@@ -143,10 +145,113 @@ func TestCollectionPublicationIndependentTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		return collections.QueuePublication(ctx, tx, did, 1, syntax.ATURI(uri), []string{"3kabcde234567", "3kabcde234566"})
+		return collections.QueuePublication(ctx, tx, did, 1, syntax.ATURI(uri), targets)
 	}); err != nil {
 		t.Fatal(err)
 	}
+	return pool, key, rec
+}
+
+func TestCollectionPublicationSuspensionAfterQueue(t *testing.T) {
+	pool, _, _ := queuedCollectionFixture(t, "3kabcde234567")
+	ctx := t.Context()
+	const did = "did:plc:public"
+	if _, err := pool.Exec(ctx, "INSERT INTO moderation_account_standings(owner_did,severe_suspended) VALUES($1,true)", did); err != nil {
+		t.Fatal(err)
+	}
+	writer := &recordingAddressedPutCommands{}
+	worker := api.CollectionProcessor{Store: api.NewPostStore(pool), Commands: writer, Sessions: collectionSession{}}
+	if n, err := worker.ProcessBatch(ctx); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	var state string
+	if err := pool.QueryRow(ctx, "SELECT state FROM collection_publication_targets").Scan(&state); err != nil || writer.putCalls != 0 || state != "retry" {
+		t.Fatalf("writes=%d state=%s err=%v", writer.putCalls, state, err)
+	}
+}
+
+func TestCollectionRecoveryFromUpdateWithoutMedia(t *testing.T) {
+	pool, _ := publicReadFixture(t)
+	const owner = "did:plc:public"
+	const originalKey = "3kabcde234563"
+	const updateKey = "3kabcde234564"
+	ctx := middleware.WithOwnerGeneration(middleware.WithDID(t.Context(), owner), 1)
+	now := time.Now().Add(-time.Hour)
+	original := seedSearchProject(t, pool, owner, originalKey, "root", api.ProjectCraftTypeKnitting, "Socks", now)
+	update := seedSearchProject(t, pool, owner, updateKey, "update", api.ProjectCraftTypeKnitting, "Socks", now.Add(time.Minute))
+	if _, err := pool.Exec(ctx, "UPDATE craftsky_project_posts SET declared_make_uri=$2,declared_previous_uri=$2 WHERE uri=$1", update, original); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO image_subject_states(subject_uri,subject_kind,source_cid,visibility_state) SELECT uri,'post',cid,'clear' FROM craftsky_posts WHERE uri=ANY($1)`, []string{original, update}); err != nil {
+		t.Fatal(err)
+	}
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return collections.QueuePublication(ctx, tx, owner, 1, syntax.ATURI(original), []string{"3kabcde234567", "3kabcde234566"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE collection_publication_targets SET state='retry'"); err != nil {
+		t.Fatal(err)
+	}
+	store := api.NewPostStore(pool)
+	req := httptest.NewRequest("GET", "/?post="+updateKey, nil).WithContext(ctx)
+	req.SetPathValue("handleOrDid", owner)
+	w := httptest.NewRecorder()
+	api.CollectionReadHandler(store, nil, false).ServeHTTP(w, req)
+	var page struct {
+		Project *api.CollectionMake
+		Pending []struct{ Make, Rkey string }
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil || page.Project != nil || len(page.Pending) != 2 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	for i, job := range page.Pending {
+		if job.Make != originalKey {
+			t.Fatalf("missing canonical make for update: %s", w.Body.String())
+		}
+		action := []string{"retry", "dismiss"}[i]
+		body, _ := json.Marshal(map[string]string{"make": job.Make, "action": action})
+		request := httptest.NewRequest("POST", "/", strings.NewReader(string(body))).WithContext(ctx)
+		request.SetPathValue("did", owner)
+		request.SetPathValue("rkey", job.Rkey)
+		response := httptest.NewRecorder()
+		api.CollectionRecoveryHandler(store).ServeHTTP(response, request)
+		var state string
+		if err := pool.QueryRow(ctx, "SELECT state FROM collection_publication_targets WHERE target_key=$1", job.Rkey).Scan(&state); err != nil || response.Code != 204 || state != []string{"pending", "dismissed"}[i] {
+			t.Fatal(action, state, response.Code, response.Body.String(), err)
+		}
+	}
+}
+
+func TestCollectionPublicationSuspendedAtDispatch(t *testing.T) {
+	pool, _, _ := queuedCollectionFixture(t, "3kabcde234567")
+	ctx := t.Context()
+	writer := &recordingAddressedPutCommands{put: func(r pdscommands.AddressedPutCommandRequest) (pdscommands.CommandResult, error) {
+		if r.AuthorizeDispatch == nil {
+			t.Fatal("missing pre-dispatch participation check")
+		}
+		if _, err := pool.Exec(ctx, "INSERT INTO moderation_account_standings(owner_did,severe_suspended) VALUES($1,true)", r.Owner); err != nil {
+			t.Fatal(err)
+		}
+		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return r.AuthorizeDispatch(ctx, tx) })
+		if err == nil {
+			t.Fatal("dispatch authorized after suspension")
+		}
+		return pdscommands.CommandResult{}, err
+	}}
+	worker := api.CollectionProcessor{Store: api.NewPostStore(pool), Commands: writer, Sessions: collectionSession{}}
+	if n, err := worker.ProcessBatch(ctx); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	var state string
+	if err := pool.QueryRow(ctx, "SELECT state FROM collection_publication_targets").Scan(&state); err != nil || writer.putCalls != 1 || state != "retry" {
+		t.Fatal(state, writer.putCalls, err)
+	}
+}
+
+func TestCollectionPublicationIndependentTargets(t *testing.T) {
+	pool, key, rec := queuedCollectionFixture(t, "3kabcde234567", "3kabcde234566")
+	ctx := t.Context()
 	writer := &recordingAddressedPutCommands{put: func(r pdscommands.AddressedPutCommandRequest) (pdscommands.CommandResult, error) {
 		body, err := r.BuildRecord(pdscommands.AuthoritativeRecord{Record: rec})
 		if err != nil || !strings.Contains(string(body), key) || r.ExpectedCID != "c" || !r.StrictExpectedCID {

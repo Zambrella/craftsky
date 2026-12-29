@@ -2,7 +2,13 @@
 	import { onMount, type Snippet } from 'svelte';
 	import Icon from '../shell/Icon.svelte';
 	import type { CraftskyAPI } from '../../api/client';
-	import { collectionPath, key, type Collection, type Tile } from './model';
+	import {
+		collectionPath,
+		key,
+		type Collection,
+		type CollectionPublicationTarget,
+		type Tile
+	} from './model';
 	import './collection-checkbox.css';
 	let {
 		api,
@@ -30,15 +36,14 @@
 	}
 	let loading = $state(true),
 		failed = $state(false);
-	let pending = $state<{ rkey: string; state: string }[]>([]);
-	async function resolve(rkey: string, action: string) {
+	let pending = $state<CollectionPublicationTarget[]>([]);
+	async function resolve(
+		job: CollectionPublicationTarget,
+		action: 'retry' | 'dismiss'
+	) {
 		busy = true;
 		try {
-			await api.collections.resolve(
-				{ did, rkey },
-				seed ? key(seed.makeUri) : post,
-				action
-			);
+			await api.collections.resolve({ did, rkey: job.rkey }, job.make, action);
 			await load();
 		} catch {
 			message = 'Refresh the project to check the latest status.';
@@ -51,7 +56,7 @@
 		failed = false;
 		message = '';
 		let project: Tile | undefined;
-		let jobs: typeof pending = [];
+		let jobs: typeof pending;
 		let cursor: string | undefined;
 		const all: Collection[] = [];
 		try {
@@ -145,14 +150,11 @@
 			>
 				Refresh
 			</button>{:else}
-			<button
-				disabled={busy || loading}
-				onclick={() => resolve(job.rkey, 'retry')}
-			>
+			<button disabled={busy || loading} onclick={() => resolve(job, 'retry')}>
 				Retry addition
 			</button><button
 				disabled={busy || loading}
-				onclick={() => resolve(job.rkey, 'dismiss')}
+				onclick={() => resolve(job, 'dismiss')}
 			>
 				Dismiss
 			</button>{/if}

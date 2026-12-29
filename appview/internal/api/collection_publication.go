@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"net/http"
+
 	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/auth"
 	"social.craftsky/appview/internal/collections"
@@ -16,8 +18,22 @@ import (
 	"social.craftsky/appview/internal/lexicon/craftsky"
 	"social.craftsky/appview/internal/lexicon/schema"
 	"social.craftsky/appview/internal/middleware"
+	"social.craftsky/appview/internal/moderation"
 	"social.craftsky/appview/internal/pdscommands"
 )
+
+var errCollectionOwnerSuspended = errors.New("collection owner suspended")
+
+func checkCollectionParticipation(ctx context.Context, reader middleware.SuspensionReader, owner syntax.DID) error {
+	suspended, err := reader.IsSuspended(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if suspended {
+		return errCollectionOwnerSuspended
+	}
+	return nil
+}
 
 type CollectionProcessor struct {
 	Store    *PostStore
@@ -52,6 +68,12 @@ func (p CollectionProcessor) ProcessBatch(ctx context.Context) (int, error) {
 func (p CollectionProcessor) apply(ctx context.Context, j collectionsdb.ClaimPublicationRow) (string, error) {
 	owner, makeURI := syntax.DID(j.OwnerDid), syntax.ATURI(j.MakeUri)
 	s := p.Store
+	if err := checkCollectionParticipation(ctx, moderation.NewStore(s.pool), owner); err != nil {
+		if errors.Is(err, errCollectionOwnerSuspended) {
+			return "retry", nil
+		}
+		return "", err
+	}
 	records, err := collectionsdb.New(s.pool).ReadCollectionRecords(ctx, collectionsdb.ReadCollectionRecordsParams{OwnerDid: owner.String(), Target: j.TargetKey})
 	if err != nil {
 		return "", err
@@ -96,6 +118,9 @@ func (p CollectionProcessor) apply(ctx context.Context, j collectionsdb.ClaimPub
 	intent, _ := json.Marshal(map[string]string{"makeUri": makeURI.String(), "collection": row.Uri})
 	result, err := p.Commands.Put(ctx, pdscommands.AddressedPutCommandRequest{
 		Owner: owner, OwnerGeneration: j.OwnerGeneration, SessionID: session, OperationKind: "collection.addPublished", OperationKey: uuid.UUID(j.OperationKey.Bytes), URI: syntax.ATURI(row.Uri), ExpectedCID: syntax.CID(j.Expected), StrictExpectedCID: true, Intent: intent,
+		AuthorizeDispatch: func(ctx context.Context, tx pgx.Tx) error {
+			return checkCollectionParticipation(ctx, moderation.NewStore(tx), owner)
+		},
 		BuildRecord: func(old pdscommands.AuthoritativeRecord) (json.RawMessage, error) {
 			var rec craftsky.ProjectCollection
 			if json.Unmarshal(old.Record, &rec) != nil || collections.ValidateRecord(&rec) != nil {
@@ -126,6 +151,9 @@ func (p CollectionProcessor) apply(ctx context.Context, j collectionsdb.ClaimPub
 			return pdscommands.TerminalResult{State: pdscommands.CommandRejected, HTTPStatus: 409}
 		},
 	})
+	if errors.Is(err, errCollectionOwnerSuspended) {
+		return "retry", nil
+	}
 	if err != nil {
 		return "pending", nil
 	}
@@ -139,19 +167,20 @@ func (p CollectionProcessor) apply(ctx context.Context, j collectionsdb.ClaimPub
 }
 
 type collectionPending struct {
-	Rkey  string `json:"rkey"`
-	State string `json:"state"`
+	Make  syntax.RecordKey `json:"make"`
+	Rkey  string           `json:"rkey"`
+	State string           `json:"state"`
 }
 
-func (s *PostStore) pendingCollections(ctx context.Context, owner syntax.DID, makeURI string) ([]collectionPending, error) {
+func (s *PostStore) pendingCollections(ctx context.Context, owner syntax.DID, makeURI syntax.ATURI) ([]collectionPending, error) {
 	generation, _ := middleware.GetOwnerGeneration(ctx)
-	rows, err := collectionsdb.New(s.pool).PendingPublications(ctx, collectionsdb.PendingPublicationsParams{OwnerDid: owner.String(), OwnerGeneration: generation, MakeUri: makeURI})
+	rows, err := collectionsdb.New(s.pool).PendingPublications(ctx, collectionsdb.PendingPublicationsParams{OwnerDid: owner.String(), OwnerGeneration: generation, MakeUri: makeURI.String()})
 	if err != nil {
 		return nil, err
 	}
 	pending := make([]collectionPending, len(rows))
 	for i, row := range rows {
-		pending[i] = collectionPending{Rkey: row.TargetKey, State: row.State}
+		pending[i] = collectionPending{Make: makeURI.RecordKey(), Rkey: row.TargetKey, State: row.State}
 	}
 	return pending, nil
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"social.craftsky/appview/internal/auth"
 	"social.craftsky/appview/internal/ownerlifecycle"
@@ -171,6 +172,13 @@ func TestAddressedPutReconcilesDesiredContentAndRejectsStaleCID(t *testing.T) {
 		},
 	}
 
+	denied := errors.New("participation disabled")
+	request.AuthorizeDispatch = func(context.Context, pgx.Tx) error { return denied }
+	if _, err := service.Put(ctx, request); !errors.Is(err, denied) || pds.applyCalls != 0 {
+		t.Fatalf("denied dispatch: err=%v writes=%d", err, pds.applyCalls)
+	}
+	// The same operation can proceed after the restriction is lifted.
+	request.AuthorizeDispatch = nil
 	pds.loseNextResponse = true
 	first, err := service.Put(ctx, request)
 	if err != nil {

@@ -26,14 +26,13 @@ class ProjectCollections extends ConsumerWidget {
     final state = ref.watch(provider);
     final result = state.isReloading ? null : state.value;
     final list = rows(result).map(CollectionSummary.new).toList();
-    final seed = result?['project'] as Json?;
-    Future<void> resolve(String key, String action) async {
+    Future<void> resolve(CollectionPublicationTarget job, String action) async {
       try {
         await ref
             .read(collectionApiProvider)
             .resolve(
-              (did: did, rkey: key),
-              seed == null ? rkey : recordKey(seed['makeUri'] as String),
+              (did: did, rkey: job.key),
+              job.make,
               action,
             );
         if (context.mounted) ref.invalidate(provider);
@@ -98,14 +97,14 @@ class ProjectCollections extends ConsumerWidget {
                     Wrap(
                       children: [
                         TextButton(
-                          onPressed: () => resolve(key, 'retry'),
+                          onPressed: () => resolve(job, 'retry'),
                           child: Text(
                             AppLocalizations.of(context)
                                 .collectionRetryAddition,
                           ),
                         ),
                         TextButton(
-                          onPressed: () => resolve(key, 'dismiss'),
+                          onPressed: () => resolve(job, 'dismiss'),
                           child: Text(
                             AppLocalizations.of(context).collectionDismiss,
                           ),
