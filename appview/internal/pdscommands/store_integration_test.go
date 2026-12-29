@@ -11,9 +11,29 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/google/uuid"
 
+	"social.craftsky/appview/internal/ingestion"
 	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/testdb"
 )
+
+func TestWriteIndexTimeoutPreservesOnlyConfirmedAcceptance(t *testing.T) {
+	store, err := NewStore(StoreConfig{Pool: testdb.WithMigratedSchema(t), Index: &ingestion.WriteIndex{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Force the readiness transaction to time out after the PDS outcome is known.
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	for _, state := range []CommandState{CommandAccepted, CommandAmbiguous, CommandRejected} {
+		result, err := store.readyResult(ctx, uuid.New(), CommandResult{TerminalResult: TerminalResult{State: state}})
+		if err != nil || result.AcceptedPendingIndex != (state == CommandAccepted) {
+			t.Fatalf("state %s: result=%+v err=%v", state, result, err)
+		}
+		if state == CommandAccepted && (result.State != CommandAmbiguous || result.RetryAfterSeconds != 1 || !errors.Is(result.DiagnosticCause, context.DeadlineExceeded)) {
+			t.Fatalf("index timeout lost retry or cause: %+v", result)
+		}
+	}
+}
 
 func TestPrepareOrReplaySerializesScopedCommandIdentity(t *testing.T) {
 	pool := testdb.WithMigratedSchema(t)

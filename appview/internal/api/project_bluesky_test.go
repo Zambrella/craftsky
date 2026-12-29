@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -23,6 +24,7 @@ import (
 
 	"social.craftsky/appview/internal/auth"
 	"social.craftsky/appview/internal/blueskycrosspostdb"
+	"social.craftsky/appview/internal/middleware"
 	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
 	"social.craftsky/appview/internal/pdscommands"
@@ -97,6 +99,12 @@ func TestBlueskyCrossPostCardUsesAcceptedIdentity(t *testing.T) {
 			}
 		})
 	}
+}
+
+type blueskyAppendFunc func(context.Context, pdscommands.AppendCommandRequest) (pdscommands.CommandResult, error)
+
+func (f blueskyAppendFunc) Execute(ctx context.Context, req pdscommands.AppendCommandRequest) (pdscommands.CommandResult, error) {
+	return f(ctx, req)
 }
 
 func TestBlueskyCrossPostDurableAttempt(t *testing.T) {
@@ -191,6 +199,87 @@ func TestBlueskyCrossPostDurableAttempt(t *testing.T) {
 		}
 		if got := otherProcess.Publish(ctx, replay); got.Status != blueskyPosted || calls.Load() != 1 {
 			t.Fatalf("replay lost the receipt or wrote again: %+v, calls=%d", got, calls.Load())
+		}
+	})
+	t.Run("unknown PDS outcome cannot dispatch", func(t *testing.T) {
+		upstream = respond(http.StatusOK, success, true)
+		before := calls.Load()
+		attempt := reserveBlueskyFixture(t, pool, &service, accepted)
+		pending := pdscommands.CommandResult{
+			TerminalResult:    pdscommands.TerminalResult{State: pdscommands.CommandAmbiguous},
+			RetryAfterSeconds: 1,
+		}
+		projectBlueskyCommandResult(ctx, pending, &service, attempt)
+		if calls.Load() != before {
+			t.Fatal("unknown PDS outcome allowed a share")
+		}
+	})
+	t.Run("handler shares once while indexing and returns saved outcome on replay", func(t *testing.T) {
+		upstream = respond(http.StatusOK, success, false)
+		before := calls.Load()
+		key, id := uuid.New(), uuid.New()
+		var ready pdscommands.TerminalResult
+		commands := blueskyAppendFunc(func(ctx context.Context, req pdscommands.AppendCommandRequest) (pdscommands.CommandResult, error) {
+			if req.OperationKey != key {
+				t.Fatalf("unexpected operation key %s", req.OperationKey)
+			}
+			if ready.State == pdscommands.CommandAccepted {
+				return pdscommands.CommandResult{TerminalResult: ready}, nil
+			}
+			// Run the handler's acceptance hooks once, then simulate a lagging index.
+			record := accepted
+			var err error
+			record.Record, err = req.BuildRecord(time.Now().UTC())
+			if err != nil {
+				t.Fatal(err)
+			}
+			ready, err = req.Accepted(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+				if err := insertBlueskyAcceptedCommand(ctx, tx, id, key); err != nil {
+					return err
+				}
+				return req.FinalizeAccepted(ctx, tx, pdscommands.PreparedCommand{ID: id}, record)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return pdscommands.CommandResult{
+				TerminalResult:       pdscommands.TerminalResult{State: pdscommands.CommandAmbiguous},
+				AcceptedPendingIndex: true, RetryAfterSeconds: 1,
+			}, nil
+		})
+		handler := CreatePostHandler(NewPostStore(pool), nil, fixedHandleResolver{blueskyTestOwner.String(): "alice.example"},
+			DefaultMediaLimits(), slog.Default(), CreatePostHandlerOptions{Commands: commands, Bluesky: &service})
+		requestCtx := middleware.WithDID(ctx, blueskyTestOwner)
+		requestCtx = middleware.WithOwnerGeneration(requestCtx, 1)
+		requestCtx = middleware.WithOAuthSessionID(requestCtx, "synthetic-parent")
+		submit := func() *httptest.ResponseRecorder {
+			const body = `{"text":"Finished shawl","sponsored":false,
+				"project":{"common":{"craftType":"social.craftsky.feed.defs#knitting","title":"Shawl"}},
+				"blueskyCrossPost":{"text":"caption-canary"}}`
+			req := httptest.NewRequestWithContext(requestCtx, http.MethodPost, "/v1/posts", strings.NewReader(body))
+			req.Header.Set("Idempotency-Key", key.String())
+			resp := httptest.NewRecorder()
+			handler.ServeHTTP(resp, req)
+			return resp
+		}
+		first := submit()
+		if first.Code != http.StatusAccepted || first.Header().Get("Retry-After") != "1" || calls.Load() != before+1 {
+			t.Fatalf("pending: HTTP %d %s, writes=%d", first.Code, first.Body, calls.Load()-before)
+		}
+		replay := submit()
+		var result struct {
+			URI   syntax.ATURI           `json:"uri"`
+			Share BlueskyCrossPostResult `json:"blueskyCrossPost"`
+		}
+		if err := json.Unmarshal(replay.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if replay.Code != http.StatusCreated || result.URI != accepted.URI || result.Share.Status != blueskyPosted || calls.Load() != before+1 {
+			t.Fatalf("replay: HTTP %d %s, writes=%d", replay.Code, replay.Body, calls.Load()-before)
 		}
 	})
 	t.Run("guest opt-out allows an explicit share and still requires sign-in", func(t *testing.T) {
