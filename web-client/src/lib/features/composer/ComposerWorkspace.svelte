@@ -2377,7 +2377,9 @@
 									})}
 							>
 								<Icon name="collections" />
-								{#if count}<span class="composer-count-badge">{count}</span>{/if}
+								{#if count}<span class="composer-count-badge">
+										{count}
+									</span>{/if}
 							</button>
 						{/if}
 					</div>

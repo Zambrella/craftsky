@@ -81,6 +81,7 @@
     "produces": [
       "social.craftsky.actor.profile",
       "social.craftsky.feed.post",
+      "social.craftsky.project.collection",
       "social.craftsky.feed.like",
       "social.craftsky.feed.repost",
       "social.craftsky.business.profile",
@@ -95,6 +96,7 @@
     "consumes": [
       "social.craftsky.actor.profile",
       "social.craftsky.feed.post",
+      "social.craftsky.project.collection",
       "social.craftsky.feed.like",
       "social.craftsky.feed.repost",
       "social.craftsky.business.profile",
