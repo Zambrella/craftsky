@@ -67,7 +67,7 @@
 	onclick={positionMenu}
 	{disabled}
 >
-	<Icon name="translate" /><span class="language-count">
+	<Icon name="translate" /><span class="composer-count-badge">
 		{languages.length}
 	</span>
 </button>
@@ -156,20 +156,6 @@
 		background: none;
 		box-shadow: none;
 		padding: 8px;
-	}
-	.language-count {
-		position: absolute;
-		top: 0;
-		right: 0;
-		min-width: 16px;
-		height: 16px;
-		background: var(--ink);
-		color: var(--paper);
-		border-radius: 10px;
-		font-size: 10px;
-		display: grid;
-		place-items: center;
-		padding: 0 3px;
 	}
 	.language-menu {
 		position: fixed;

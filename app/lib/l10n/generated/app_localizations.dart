@@ -703,17 +703,23 @@ abstract class AppLocalizations {
   /// **'Empty'**
   String get collectionEmpty;
 
+  /// No description provided for @collectionDestinationsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collections'**
+  String get collectionDestinationsTitle;
+
+  /// No description provided for @collectionNoDestinations.
+  ///
+  /// In en, this message translates to:
+  /// **'You don’t have any collections yet. Create one on your profile to group your projects.'**
+  String get collectionNoDestinations;
+
   /// No description provided for @collectionDestinationCount.
   ///
   /// In en, this message translates to:
   /// **'Collections ({count})'**
   String collectionDestinationCount(int count);
-
-  /// No description provided for @collectionPublicationHelp.
-  ///
-  /// In en, this message translates to:
-  /// **'Projects are added after publication. Check the published project for additions that need attention.'**
-  String get collectionPublicationHelp;
 
   /// No description provided for @postQuoteUseCurrentImage.
   ///

@@ -352,13 +352,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get collectionEmpty => 'Empty';
 
   @override
+  String get collectionDestinationsTitle => 'Collections';
+
+  @override
+  String get collectionNoDestinations =>
+      'You don’t have any collections yet. Create one on your profile to group your projects.';
+
+  @override
   String collectionDestinationCount(int count) {
     return 'Collections ($count)';
   }
-
-  @override
-  String get collectionPublicationHelp =>
-      'Projects are added after publication. Check the published project for additions that need attention.';
 
   @override
   String postQuoteUseCurrentImage(int current, int total) {

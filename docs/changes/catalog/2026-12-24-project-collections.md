@@ -30,3 +30,5 @@ The [composer checks](../2026-12-24-project-collections/05-implementation-plan.m
 The [photo picker revision](../2026-12-24-project-collections/05-implementation-plan.md#project-photo-selection-27-december-2026) uses Choose photo without a reset button and temporarily supersedes manual cover editing. The first visible project supplies the cover.
 
 The December 29 revision aligns the requirements and acceptance cases with the first eligible cover, dedicated project picker and single-page share image editor. The gallery uses a compact read for up to 200 tiles. Owner editing loads alternative photographs separately. See the [review follow-up](../2026-12-24-project-collections/06-implementation-review.md#december-29-follow-up).
+
+The [collection editor](../2026-12-24-project-collections/editor.png) and [project composer picker](../2026-12-24-project-collections/picker.png) show the web client with synthetic data. The Collections button beside Bluesky opens the multi-select picker and shows the number selected.

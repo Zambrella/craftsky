@@ -1,4 +1,5 @@
 <script lang="ts">
+	import './collection-checkbox.css';
 	import PhotoPicker from './PhotoPicker.svelte';
 	import { onDestroy } from 'svelte';
 	import { label } from '#lib/public.ts';
@@ -233,6 +234,7 @@
 				<div class="project-row">
 					<input
 						aria-label={title}
+						class="collection-checkbox"
 						type="checkbox"
 						checked={!!entry}
 						{disabled}
@@ -415,44 +417,6 @@
 	.project-row {
 		gap: 0;
 		padding: 10px 0;
-	}
-	.project-row input {
-		appearance: none;
-		width: 18px;
-		height: 18px;
-		border: 2px solid var(--ink-2);
-		border-radius: 2px;
-		background: transparent;
-		margin: 0 15px;
-		position: relative;
-		flex: none;
-		cursor: pointer;
-	}
-	/* Keep a 48px tap target around the 18px checkbox. */
-	.project-row input::before {
-		content: '';
-		position: absolute;
-		inset: -17px;
-	}
-	.project-row input:disabled {
-		opacity: 0.5;
-		cursor: default;
-	}
-	.project-row input:checked {
-		background: var(--primary);
-		border-color: var(--primary);
-	}
-	.project-row input:checked::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background: var(--on-primary, white);
-		clip-path: polygon(0 50%, 10% 40%, 36% 66%, 90% 12%, 100% 22%, 36% 86%);
-	}
-	@media (forced-colors: active) {
-		.project-row input {
-			appearance: auto;
-		}
 	}
 	.project-row button {
 		padding: 0;

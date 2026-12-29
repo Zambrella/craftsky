@@ -6,8 +6,6 @@ import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
 import 'package:craftsky_app/auth/providers/auth_controller.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
 import 'package:craftsky_app/auth/providers/unsaved_work_guard_provider.dart';
-import 'package:craftsky_app/collections/collection_api.dart'
-    show collectionListProvider;
 import 'package:craftsky_app/drafts/composer/composer_draft_session.dart';
 import 'package:craftsky_app/drafts/composer/draft_composer_hydrator.dart';
 import 'package:craftsky_app/drafts/composer/draft_schedule_restoration.dart';
@@ -72,6 +70,7 @@ import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/providers/preferred_project_crafts_provider.dart';
 import 'package:craftsky_app/projects/providers/project_bluesky_consent_provider.dart';
 import 'package:craftsky_app/projects/widgets/project_bluesky_editor.dart';
+import 'package:craftsky_app/projects/widgets/project_collection_control.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_detail_page.dart';
 import 'package:craftsky_app/projects/widgets/project_craft_fields.dart';
 import 'package:craftsky_app/projects/widgets/project_facet_field.dart';
@@ -326,49 +325,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
   late ComposerDraftSession _origin;
   ActiveAccountLease? get _draftOwner =>
       _blueskyDraftOwner ?? widget.draftOwner;
-  Widget _collectionSelector(String did, bool enabled) => Consumer(
-    builder: (context, ref, _) {
-      final provider = collectionListProvider(did);
-      return ref
-          .watch(provider)
-          .when(
-            loading: () => const SizedBox.shrink(),
-            error: (_, _) => TextButton(
-              onPressed: () => ref.invalidate(provider),
-              child: Text(
-                AppLocalizations.of(context).collectionRetryLoadingCollections,
-              ),
-            ),
-            data: (list) => list.isEmpty
-                ? const SizedBox.shrink()
-                : ExpansionTile(
-                    title: Text(
-                      AppLocalizations.of(context)
-                          .collectionDestinationCount(_collectionKeys.length),
-                    ),
-                    children: [
-                      Text(
-                        AppLocalizations.of(context).collectionPublicationHelp,
-                      ),
-                      for (final row in list)
-                        CheckboxListTile(
-                          title: Text(row['name'] as String),
-                          value: _collectionKeys.contains(row['rkey']),
-                          onChanged: !enabled
-                              ? null
-                              : (yes) => setState(() {
-                                  if (yes == true) {
-                                    _collectionKeys.add(row['rkey'] as String);
-                                  } else {
-                                    _collectionKeys.remove(row['rkey']);
-                                  }
-                                }),
-                        ),
-                    ],
-                  ),
-          );
-    },
-  );
+
   bool get _canShareToBluesky =>
       widget.publishedEdit == null &&
       widget.scheduledPost == null &&
@@ -988,14 +945,6 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                                       ),
                                 ),
                                 SizedBox(height: spacing.sp4),
-                                if (account != null &&
-                                    widget.publishedEdit == null &&
-                                    _projectUpdateSource == null &&
-                                    _instagramImport == null)
-                                  _collectionSelector(
-                                    account.did.value,
-                                    controlsEnabled,
-                                  ),
                                 _descriptionField(
                                   l10n: l10n,
                                   controlsEnabled: controlsEnabled,
@@ -1033,6 +982,26 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                                           menuContext,
                                           scheduleEnabled:
                                               capacity.scheduleEnabled,
+                                        )
+                                      : null,
+                                  collectionControl:
+                                      activeLease != null &&
+                                          widget.publishedEdit == null &&
+                                          _projectUpdateSource == null &&
+                                          _instagramImport == null
+                                      ? ProjectCollectionControl(
+                                          owner: activeLease,
+                                          selected: _collectionKeys,
+                                          onChanged: controlsEnabled
+                                              ? (keys) {
+                                                  if (!mounted) return;
+                                                  setState(() {
+                                                    _collectionKeys
+                                                      ..clear()
+                                                      ..addAll(keys);
+                                                  });
+                                                }
+                                              : null,
                                         )
                                       : null,
                                   showBluesky: _canShareToBluesky,

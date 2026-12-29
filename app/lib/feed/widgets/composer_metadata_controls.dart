@@ -42,6 +42,7 @@ class ComposerMetadataControls extends StatelessWidget {
     this.showBluesky = false,
     this.blueskySelected = false,
     this.onBlueskyPressed,
+    this.collectionControl,
     this.onLinkProject,
     super.key,
   });
@@ -59,6 +60,7 @@ class ComposerMetadataControls extends StatelessWidget {
   final bool showBluesky;
   final bool blueskySelected;
   final VoidCallback? onBlueskyPressed;
+  final Widget? collectionControl;
   final VoidCallback? onLinkProject;
 
   @override
@@ -236,6 +238,7 @@ class ComposerMetadataControls extends StatelessWidget {
                 ),
               ),
             ),
+          ?collectionControl,
         ],
       ),
     );

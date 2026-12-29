@@ -116,6 +116,18 @@
 		padding: 24px 16px calc(84px + env(safe-area-inset-bottom));
 		overscroll-behavior: contain;
 	}
+	.project-detail-page:has(:global(.collection-options)) {
+		.project-detail-heading > button.project-detail-back {
+			color: var(--ink-2);
+		}
+		.project-detail-scroll {
+			padding-top: 16px;
+		}
+		:global(.detail-action) {
+			font-size: 15px;
+			font-weight: 700;
+		}
+	}
 	.project-detail-fields {
 		display: grid;
 		gap: 16px;

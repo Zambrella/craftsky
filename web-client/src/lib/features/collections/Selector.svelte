@@ -1,4 +1,5 @@
 <script lang="ts">
+	import './collection-checkbox.css';
 	import { onMount } from 'svelte';
 	import type { CraftskyAPI } from '../../api/client';
 	import type { Collection } from './model';
@@ -13,7 +14,7 @@
 		selection?: string[];
 		change: (keys: string[]) => void;
 	} = $props();
-	let options = $state<Collection[]>([]),
+	let options = $state<Collection[]>(),
 		failed = $state(false);
 	async function load() {
 		failed = false;
@@ -38,15 +39,20 @@
 {#if failed}<button type="button" onclick={load}>
 		Retry loading collections
 	</button>
-{:else if options.length}
-	<details>
-		<summary>Collections ({selection.length})</summary>
-		<p>
-			Projects are added after publication. Check the published project for any
-			additions that need attention.
-		</p>
-		{#each options as row}<label>
+{:else if !options}
+	<p role="status">Loading collections…</p>
+{:else if !options.length}
+	<p>
+		You don’t have any collections yet. Create one on your profile to group your
+		projects.
+	</p>
+{:else}
+	<div class="collection-options">
+		{#each options as row (row.rkey)}
+			<label>
+				<span>{row.name}</span>
 				<input
+					class="collection-checkbox"
 					type="checkbox"
 					checked={selection.includes(row.rkey)}
 					onchange={(e) =>
@@ -55,22 +61,27 @@
 								? [...selection, row.rkey]
 								: selection.filter((k) => k !== row.rkey)
 						)}
-				/>{row.name}
+				/>
 			</label>{/each}
-	</details>
+	</div>
 {/if}
 
 <style>
-	details {
-		margin: 10px 0;
+	.collection-options {
+		min-width: 0;
 	}
-	summary,
-	label {
-		display: block;
+	.collection-options label {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 56px;
+		gap: 4px;
+		font-size: 16px;
+		line-height: 1.5;
+		font-weight: 400;
+		letter-spacing: 0.5px;
 		cursor: pointer;
-		padding: 8px;
-	}
-	input {
-		margin-right: 8px;
+		overflow-wrap: anywhere;
 	}
 </style>

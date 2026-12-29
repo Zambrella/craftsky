@@ -97,13 +97,21 @@ void main() {
     await tester.pumpAndSettle();
     bool canPop() =>
         tester.widget<PopScope<Post?>>(find.byType(PopScope<Post?>)).canPop;
-    await tester.ensureVisible(find.text('Collections (1)'));
-    await tester.tap(find.text('Collections (1)'));
-    await tester.pumpAndSettle();
     expect(canPop(), isTrue);
     for (final restored in [false, true]) {
+      final trigger = find.byKey(const Key('composer-collections-control'));
+      await tester.ensureVisible(trigger);
+      await tester.tap(trigger);
+      await tester.pumpAndSettle();
+      expect(find.text('Collections'), findsOneWidget);
+      expect(
+        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        !restored,
+      );
       await tester.ensureVisible(find.text('Knits'));
       await tester.tap(find.text('Knits'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
       await tester.pumpAndSettle();
       expect(canPop(), restored);
     }
@@ -273,12 +281,17 @@ void main() {
       await _goNext(tester);
     }
     expect(_bodyTextField(), findsOneWidget);
-    await tester.ensureVisible(find.text('Collections (0)'));
-    await tester.tap(find.text('Collections (0)'));
+    await tester.ensureVisible(
+      find.byKey(const Key('composer-collections-control')),
+    );
+    await tester.tap(find.byKey(const Key('composer-collections-control')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Knits'));
     await tester.tap(find.text('Knits'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('composer-details-done')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Collections (1)'), findsOneWidget);
     await tester.ensureVisible(_bodyTextField());
     await tester.enterText(_bodyTextField(), 'Finished my project');
     await _pumpUntilPostEnabled(tester);
