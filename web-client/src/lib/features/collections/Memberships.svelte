@@ -1,17 +1,33 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import Icon from '../shell/Icon.svelte';
 	import type { CraftskyAPI } from '../../api/client';
 	import { collectionPath, key, type Collection, type Tile } from './model';
-	import { goto } from '$app/navigation';
-	let { api, did, post }: { api: CraftskyAPI; did: string; post: string } =
-		$props();
+	import './collection-checkbox.css';
+	let {
+		api,
+		did,
+		post,
+		card
+	}: {
+		api: CraftskyAPI;
+		did: string;
+		post: string;
+		card: Snippet<[onAddToCollections?: () => void]>;
+	} = $props();
 	let rows = $state<Collection[]>([]),
 		seed = $state<Tile>(),
-		open = $state(false),
 		busy = $state(false),
 		message = $state(''),
+		sheetError = $state(''),
 		selected = $state<string[]>([]);
+	let sheet: HTMLDialogElement;
+	function edit() {
+		message = '';
+		sheetError = '';
+		selected = rows.filter((row) => row.contains).map((row) => row.rkey);
+		sheet.showModal();
+	}
 	let loading = $state(true),
 		failed = $state(false);
 	let pending = $state<{ rkey: string; state: string }[]>([]);
@@ -49,7 +65,6 @@
 			seed = project;
 			pending = jobs;
 			rows = all;
-			selected = all.filter((row) => row.contains).map((row) => row.rkey);
 		} catch {
 			failed = true;
 		} finally {
@@ -71,11 +86,12 @@
 				const old = await api.collections.get(row);
 				if (!old.record || old.cid !== row.cid) {
 					failed = true;
+					sheet.close();
 					message = 'A collection changed. Reload before editing.';
 					return;
 				}
 				if (add && old.record.items.length >= 200) {
-					message =
+					sheetError =
 						row.name + ' is full. Remove a project before adding another.';
 					return;
 				}
@@ -93,15 +109,19 @@
 				row.cid = saved.cid;
 				row.contains = add;
 			}
-			open = false;
+			sheet.close();
 		} catch {
-			message =
+			sheetError =
 				'Some changes could not be saved. Check the collection and try again.';
 		} finally {
 			busy = false;
 		}
 	}
 </script>
+
+{@render card(
+	seed && rows.length && !busy && !loading && !failed ? edit : undefined
+)}
 
 {#if failed}<p role="alert">
 		Collections unavailable. <button onclick={load}>
@@ -138,7 +158,7 @@
 			</button>{/if}
 	</p>
 {/each}
-{#if !open && message}<p role="alert">{message}</p>{/if}
+{#if message}<p role="alert">{message}</p>{/if}
 {#if rows.some((row) => row.contains)}<nav aria-label="Part of">
 		Part of
 		{#each rows.filter((row) => row.contains) as row}<a
@@ -148,29 +168,45 @@
 				<span>{row.name}</span>
 			</a>{/each}
 	</nav>{/if}
-{#if seed}
-	<button disabled={busy || loading} onclick={() => (open = !open)}>
-		Add to collections
+<dialog
+	class="craftsky-sheet"
+	bind:this={sheet}
+	aria-label="Add to collections"
+	closedby={busy ? 'none' : 'any'}
+	oncancel={(event) => {
+		if (busy) event.preventDefault();
+	}}
+>
+	<h2>Add to collections</h2>
+	<div class="choices">
+		{#each rows as row (row.rkey)}
+			<label>
+				<span>{row.name}</span>
+				<input
+					class="collection-checkbox"
+					type="checkbox"
+					value={row.rkey}
+					bind:group={selected}
+					disabled={busy}
+				/>
+			</label>
+		{/each}
+	</div>
+	{#if sheetError}<p role="alert">{sheetError}</p>{/if}
+	<button class="button" disabled={busy} onclick={save}>
+		{busy ? 'Saving…' : 'Save'}
 	</button>
-	{#if open}<fieldset disabled={busy || loading}>
-			<legend>Your collections</legend>
-			{#each rows as row}<label>
-					<input
-						type="checkbox"
-						value={row.rkey}
-						bind:group={selected}
-					/>{row.name}
-				</label>{/each}
-			<button onclick={save}>Save changes</button><button
-				onclick={() =>
-					goto('/compose/collection?post=' + encodeURIComponent(post))}
-			>
-				New collection
-			</button>
-			{#if message}<p role="alert">{message}</p>{/if}
-		</fieldset>
-	{/if}
-{/if}
+	<button
+		class="cancel"
+		disabled={busy}
+		onclick={() => {
+			message = '';
+			sheet.close();
+		}}
+	>
+		Cancel
+	</button>
+</dialog>
 
 <style>
 	nav {
@@ -191,19 +227,50 @@
 	nav a :global(svg) {
 		flex: none;
 	}
-	fieldset {
-		padding: 12px;
-	}
-	button {
+	p button {
 		margin: 6px;
 		text-decoration: underline;
-	}
-	button {
 		cursor: pointer;
 		padding: 8px;
 	}
-	label {
-		display: block;
-		padding: 8px;
+	.craftsky-sheet {
+		background: var(--paper);
+		color: var(--ink);
+		padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+		overflow: hidden;
+	}
+	.craftsky-sheet[open] {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	h2 {
+		margin: 0;
+		font-size: 20px;
+	}
+	.choices {
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.choices label {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 56px;
+		font-weight: 400;
+		cursor: pointer;
+		overflow-wrap: anywhere;
+	}
+	dialog button {
+		flex: none;
+		min-height: 48px;
+		cursor: pointer;
+	}
+	.cancel {
+		background: transparent;
+		border: 0;
+		color: var(--primary);
+		font-weight: 600;
+		box-shadow: none;
 	}
 </style>

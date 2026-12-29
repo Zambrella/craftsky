@@ -530,7 +530,9 @@ test('arranging loads all pages before enabling moves', async ({ page }) => {
 	).toHaveCount(0);
 });
 
-test('membership failures have an explicit retry', async ({ page }) => {
+test('membership retry, post menu, cancellation and saving existing collections', async ({
+	page
+}) => {
 	await fetch('http://127.0.0.1:19847/__test/control', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
@@ -542,10 +544,15 @@ test('membership failures have an explicit retry', async ({ page }) => {
 			available
 				? {
 						json: {
+							project: {
+								makeUri:
+									'at://did:plc:alice/social.craftsky.feed.post/3kabcde234566'
+							},
 							items: [
 								{
 									name: 'Knits',
 									contains: true,
+									cid: 'revision',
 									did: account.did,
 									rkey: '3kabcde234567'
 								}
@@ -564,4 +571,48 @@ test('membership failures have an explicit retry', async ({ page }) => {
 		page.getByRole('link', { name: 'Knits', exact: true })
 	).toBeVisible();
 	await expect(retry).toHaveCount(0);
+	const action = page.getByRole('button', {
+		name: 'Add to collections',
+		exact: true
+	});
+	await expect(action).toBeHidden();
+	const more = page.getByLabel('More post actions').first();
+	await more.click();
+	await action.click();
+	const sheet = page.getByRole('dialog', { name: 'Add to collections' });
+	await expect(sheet).toBeVisible();
+	await expect(sheet.getByText('New collection')).toHaveCount(0);
+	await expect(sheet.getByRole('checkbox', { name: 'Knits' })).toBeChecked();
+	await sheet.getByText('Knits').click();
+	await sheet.getByRole('button', { name: 'Cancel' }).click();
+	await more.click();
+	await action.click();
+	await expect(sheet.getByRole('checkbox', { name: 'Knits' })).toBeChecked();
+	const id = { did: account.did, rkey: '3kabcde234567' };
+	const writes: unknown[] = [];
+	await page.route('**/api/appview/v1/collections/*/*', (route) => {
+		if (route.request().method() === 'PUT') {
+			writes.push(route.request().postDataJSON());
+			return route.fulfill({ json: { ...id, cid: 'next' } });
+		}
+		return route.fulfill({
+			json: {
+				...id,
+				cid: 'revision',
+				record: {
+					name: 'Knits',
+					items: [{ make: '3kabcde234566' }, { make: '3kabcde234568' }]
+				}
+			}
+		});
+	});
+	await sheet.getByText('Knits').click();
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toBeHidden();
+	expect(writes).toEqual([
+		{ name: 'Knits', items: [{ make: '3kabcde234568' }] }
+	]);
+	await expect(page.getByRole('navigation', { name: 'Part of' })).toHaveCount(
+		0
+	);
 });

@@ -427,7 +427,10 @@ void main() {
         ).copyWith(quote: kind == 'quote' ? reference : null);
         await _pump(
           tester,
-          PostCard(post: post),
+          PostCard(
+            post: post,
+            onAddToCollections: kind == 'project' ? () {} : null,
+          ),
           overrides: [
             authSessionProvider.overrideWith(
               () => SignedInAuthSession(
@@ -444,6 +447,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Edit'), owner ? findsOneWidget : findsNothing);
         expect(find.text('Share as image'), findsNothing);
+        expect(
+          find.text('Add to collections'),
+          owner && kind == 'project' ? findsOneWidget : findsNothing,
+        );
       });
     }
   }

@@ -693,6 +693,13 @@ class _CommentSectionBodyState extends ConsumerState<_CommentSectionBody> {
                     post: widget.section.post,
                     initialImageCid: widget.initialImageCid,
                     allowProfilePinAction: true,
+                    onAddToCollections:
+                        root.project != null && root.reply == null
+                        ? ProjectCollections.menuAction(context, ref, (
+                            did: root.author.did.value,
+                            rkey: root.rkey.value,
+                          ))
+                        : null,
                     projectVariant: ProjectCardVariant.detail,
                     replyTooltip: l10n.postCommentAction,
                     replyRequiresAccount: true,

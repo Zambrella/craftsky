@@ -1,8 +1,9 @@
 import 'package:craftsky_app/collections/collection_api.dart';
-import 'package:craftsky_app/collections/editor.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/router/router.dart';
 import 'package:craftsky_app/shared/api/pds_mutation_contract.dart';
+import 'package:craftsky_app/theme/chunky_button.dart';
+import 'package:craftsky_app/theme/craftsky_context_menu.dart';
 import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show FutureProviderFamily;
@@ -126,126 +127,147 @@ class ProjectCollections extends ConsumerWidget {
             icon: const Icon(CraftskyIcons.collections, size: 18),
             label: Text(row.name),
           ),
-        if (seed != null)
-          TextButton(
-            child: Text(
-              AppLocalizations.of(context).collectionAddToCollections,
-            ),
-            onPressed: () async {
-              final api = ref.read(collectionApiProvider);
-              final selected = {
-                for (final row in list)
-                  if (row.containsProject) row.key,
-              };
-              final make = recordKey(seed['makeUri'] as String);
-              final action = await showDialog<String>(
-                context: context,
-                builder: (context) => StatefulBuilder(
-                  builder: (context, update) => AlertDialog(
-                    title: Text(
-                      AppLocalizations.of(context).collectionAddToCollections,
-                    ),
-                    content: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (final row in list)
-                            CheckboxListTile(
-                              title: Text(row.name),
-                              value: selected.contains(row.key),
-                              onChanged: (yes) => update(() {
-                                if (yes == true) {
-                                  selected.add(row.key);
-                                } else {
-                                  selected.remove(row.key);
-                                }
-                              }),
-                            ),
-                        ],
-                      ),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, 'create'),
-                        child: Text(
-                          AppLocalizations.of(context).collectionNewCollection,
+      ],
+    );
+  }
+
+  static VoidCallback? menuAction(
+    BuildContext context,
+    WidgetRef ref,
+    GalleryId project,
+  ) {
+    final state = ref.watch(_memberships(project));
+    final result = state.asData?.value;
+    final seed = result?['project'] as Json?;
+    if (seed == null || rows(result).isEmpty) return null;
+    return () => _editMemberships(
+      context,
+      ref,
+      project,
+      seed,
+      rows(result).map(CollectionSummary.new).toList(),
+    );
+  }
+}
+
+Future<void> _editMemberships(
+  BuildContext context,
+  WidgetRef ref,
+  GalleryId project,
+  Json seed,
+  List<CollectionSummary> list,
+) async {
+  final did = project.did;
+  final provider = _memberships(project);
+  final api = ref.read(collectionApiProvider);
+  final selected = {
+    for (final row in list)
+      if (row.containsProject) row.key,
+  };
+  final make = recordKey(seed['makeUri'] as String);
+  final confirmed = await showCraftskyBottomSheet<bool>(
+    context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, update) {
+        final l10n = AppLocalizations.of(context);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.collectionAddToCollections,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final row in list)
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(row.name),
+                          value: selected.contains(row.key),
+                          onChanged: (yes) => update(() {
+                            if (yes == true) {
+                              selected.add(row.key);
+                            } else {
+                              selected.remove(row.key);
+                            }
+                          }),
                         ),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text(
-                          AppLocalizations.of(context).collectionCancel,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, 'save'),
-                        child: Text(
-                          AppLocalizations.of(context).collectionSave,
-                        ),
-                      ),
                     ],
                   ),
                 ),
-              );
-              if (!context.mounted ||
-                  action == null ||
-                  !identical(api, ref.read(collectionApiProvider))) {
-                return;
-              }
-              try {
-                if (action == 'create') {
-                  await editCollection(context, did, seed: seed);
-                  return;
-                }
-                for (final row in list) {
-                  final add = selected.contains(row.key);
-                  if (add == (row.containsProject)) continue;
-                  final id = (did: did, rkey: row.key);
-                  final old = ProjectCollection(await api.get(id));
-                  if (!old.editable || old.summary.revision != row.revision) {
-                    throw const _MembershipConflict();
-                  }
-                  if (add && old.entries.length >= 200) {
-                    throw const _MembershipFull();
-                  }
-                  await api.write(
-                    operation: newPdsMutationOperationKey(),
-                    old: old.json,
-                    record: old.withMembership(make, include: add),
-                  );
-                  if (context.mounted) ref.invalidate(collectionProvider(id));
-                }
-              } on Object catch (cause) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(switch (cause) {
-                        _MembershipFull() => AppLocalizations.of(
-                          context,
-                        ).collectionMembershipFull,
-                        _MembershipConflict() => AppLocalizations.of(
-                          context,
-                        ).collectionMembershipConflict,
-                        PdsMutationAmbiguousException() ||
-                        PdsMutationUnresolvedException() => AppLocalizations.of(
-                          context,
-                        ).collectionMembershipUnknown,
-                        _ => AppLocalizations.of(context).collectionPartialSave,
-                      }),
-                    ),
-                  );
-                }
-              } finally {
-                if (context.mounted) {
-                  ref
-                    ..invalidate(provider)
-                    ..invalidate(collectionListProvider(did));
-                }
-              }
-            },
+                const SizedBox(height: 8),
+                ChunkyButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(l10n.collectionSave),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(l10n.collectionCancel),
+                ),
+              ],
+            ),
           ),
-      ],
-    );
+        );
+      },
+    ),
+  );
+  if (!context.mounted ||
+      confirmed != true ||
+      !identical(api, ref.read(collectionApiProvider))) {
+    return;
+  }
+  try {
+    for (final row in list) {
+      final add = selected.contains(row.key);
+      if (add == row.containsProject) continue;
+      final id = (did: did, rkey: row.key);
+      final old = ProjectCollection(await api.get(id));
+      if (!old.editable || old.summary.revision != row.revision) {
+        throw const _MembershipConflict();
+      }
+      if (add && old.entries.length >= 200) {
+        throw const _MembershipFull();
+      }
+      await api.write(
+        operation: newPdsMutationOperationKey(),
+        old: old.json,
+        record: old.withMembership(make, include: add),
+      );
+      if (context.mounted) ref.invalidate(collectionProvider(id));
+    }
+  } on Object catch (cause) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(switch (cause) {
+            _MembershipFull() => AppLocalizations.of(
+              context,
+            ).collectionMembershipFull,
+            _MembershipConflict() => AppLocalizations.of(
+              context,
+            ).collectionMembershipConflict,
+            PdsMutationAmbiguousException() ||
+            PdsMutationUnresolvedException() => AppLocalizations.of(
+              context,
+            ).collectionMembershipUnknown,
+            _ => AppLocalizations.of(context).collectionPartialSave,
+          }),
+        ),
+      );
+    }
+  } finally {
+    if (context.mounted) {
+      ref
+        ..invalidate(provider)
+        ..invalidate(collectionListProvider(did));
+    }
   }
 }
 

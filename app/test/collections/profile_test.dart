@@ -20,6 +20,9 @@ class _MembershipApi extends CollectionApi {
   Future<Json> memberships(GalleryId id) async {
     if (++calls == 1) throw const FormatException();
     return {
+      'project': {
+        'makeUri': 'at://did:plc:alice/social.craftsky.feed.post/3kabcde234566',
+      },
       'items': [
         {'name': 'Knits', 'rkey': '3kabcde234567', 'contains': true},
       ],
@@ -35,11 +38,25 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [collectionApiProvider.overrideWithValue(api)],
-        child: const MaterialApp(
+        child: MaterialApp(
+          theme: AppTheme.lightThemeData,
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
-            body: ProjectCollections(did: did, rkey: rkey),
+            body: Column(
+              children: [
+                Consumer(
+                  builder: (context, ref, _) => IconButton(
+                    onPressed: ProjectCollections.menuAction(context, ref, (
+                      did: did,
+                      rkey: rkey,
+                    )),
+                    icon: const Icon(CraftskyIconsBold.more),
+                  ),
+                ),
+                const ProjectCollections(did: did, rkey: rkey),
+              ],
+            ),
           ),
         ),
       ),
@@ -49,6 +66,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Knits'), findsOneWidget);
     expect(find.byIcon(CraftskyIcons.collections), findsOneWidget);
+    expect(find.text('Add to collections'), findsNothing);
+    await tester.tap(find.byIcon(CraftskyIconsBold.more));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('New collection'), findsNothing);
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isTrue,
+    );
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Knits'), findsOneWidget);
   });
   test('share URL round trips the typed collection route', () {
     const route = CollectionRoute(did: did, rkey: rkey);

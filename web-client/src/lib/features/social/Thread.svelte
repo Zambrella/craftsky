@@ -300,21 +300,26 @@
 				An earlier post is unavailable.
 			</p>{/if}{/each}{/if}
 {#snippet viewedPost(value: PostPresentation)}
-	<MemberPost
-		{value}
-		{api}
-		did={session?.did}
-		detail
-		initialImageCid={page.url.searchParams.get('imageCid') || undefined}
-		onRemove={() => {
-			void goto('/feed');
-		}}
-	/>
-	{#if visible(value) && value.project && !value.reply}{#key value.uri}<Memberships
-				{api}
-				did={value.author.did}
-				post={value.rkey}
-			/>{/key}{/if}
+	{#snippet card(onAddToCollections?: () => void)}
+		<MemberPost
+			{onAddToCollections}
+			{value}
+			{api}
+			did={session?.did}
+			detail
+			initialImageCid={page.url.searchParams.get('imageCid') || undefined}
+			onRemove={() => {
+				void goto('/feed');
+			}}
+		/>
+	{/snippet}
+	{#if visible(value) && value.project && !value.reply}
+		{#key value.uri}
+			<Memberships {api} did={value.author.did} post={value.rkey} {card} />
+		{/key}
+	{:else}
+		{@render card()}
+	{/if}
 	{#if visible(value) && (value.likeCount || value.repostCount || value.quoteCount)}
 		<nav
 			class="thread-interactions"
