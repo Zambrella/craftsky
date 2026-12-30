@@ -364,10 +364,8 @@ export function validateDraft(draft: Draft, scheduling = false): string[] {
 		errors.push(
 			'Quotes cannot be combined with projects, replies or link previews.'
 		);
-	if (scheduling && (draft.reply || draft.quote || draft.video || draft.edit))
-		errors.push(
-			'Only new posts and projects with images or links can be scheduled.'
-		);
+	if (scheduling && (draft.reply || draft.quote || draft.edit))
+		errors.push('Only new posts and projects can be scheduled.');
 	if (draft.kind === 'project') {
 		if (draft.external)
 			errors.push(

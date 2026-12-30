@@ -352,11 +352,7 @@
 			mediaEdits = mediaEdits.filter((item) => item !== id);
 	}
 	const canChooseSchedule = $derived(
-		!draft.edit &&
-			!draft.instagramImport &&
-			!draft.reply &&
-			!draft.quote &&
-			!draft.video
+		!draft.edit && !draft.instagramImport && !draft.reply && !draft.quote
 	);
 	const canSchedule = $derived(
 		canChooseSchedule && (!!draft.scheduleId || premium.allowed())
@@ -421,8 +417,6 @@
 			!draft.quote &&
 			!draft.reply &&
 			!retainedExternal &&
-			!showSchedule &&
-			!draft.scheduleId &&
 			!draft.video
 	);
 	let initializedRoute = '';
@@ -706,6 +700,47 @@
 					scheduledAt: item.scheduledAt,
 					scheduleLater: true
 				};
+				if (payload.video) {
+					const video = record(payload.video);
+					const parts = Array.isArray(video.parts)
+						? video.parts.map((id) => str(id))
+						: [];
+					if (!parts.length)
+						throw new UserFacingError('The scheduled video is missing.');
+					const files: Blob[] = [];
+					for (const id of parts) {
+						signal.throwIfAborted();
+						files.push(new Blob([await ownedApi.schedules.media(id, signal)]));
+					}
+					const mime = str(video.mimeType);
+					const thumbnail = video.thumbMediaId
+						? new Blob(
+								[
+									await ownedApi.schedules.media(
+										str(video.thumbMediaId),
+										signal
+									)
+								],
+								{ type: 'image/jpeg' }
+							)
+						: undefined;
+					next.video = {
+						id: parts[0],
+						scheduledParts: parts,
+						scheduledCoverId: str(video.thumbMediaId) || undefined,
+						blob: new Blob(files, { type: mime }),
+						mime,
+						name: 'Scheduled video',
+						durationMs:
+							typeof video.durationMs === 'number'
+								? video.durationMs
+								: undefined,
+						alt: str(video.alt),
+						thumbnail,
+						width: typeof video.width === 'number' ? video.width : undefined,
+						height: typeof video.height === 'number' ? video.height : undefined
+					};
+				}
 				const media = Array.isArray(payload.media)
 					? payload.media.map(record)
 					: [];
@@ -1652,6 +1687,11 @@
 		photoError = '';
 		const sourcePhotos = draft.images.map((image) => image.blob);
 		const working = $state.snapshot(draft as unknown) as Draft;
+		// Snapshots clone Blobs. Keep immutable source identities for private upload retries.
+		if (action !== 'publish' && working.video && draft.video) {
+			working.video.blob = draft.video.blob;
+			working.video.thumbnail = draft.video.thumbnail;
+		}
 		const savedCaption = working.edit?.editable ?? working.scheduleBaseline;
 		if (working.text !== savedCaption?.text) {
 			const leading = working.text.length - working.text.trimStart().length;
@@ -2239,7 +2279,10 @@
 									media={draft.video}
 									customThumbnail={customVideoThumbnail}
 									onthumbnail={(image) => {
-										if (draft.video) draft.video.thumbnail = image;
+										if (draft.video) {
+											draft.video.thumbnail = image;
+											draft.video.scheduledCoverId = undefined;
+										}
 									}}
 									onframe={(percent) => {
 										if (draft.video)
@@ -2453,6 +2496,10 @@
 						</ComposerDetailPage>
 					{/if}
 					{#if inBlueskyEditor && canCrossPost}{@render blueskyPage()}{/if}
+					{#if showSchedule && draft.video}<p class="schedule-warning">
+							Video processing starts at the scheduled time. Your post may
+							appear a few minutes later.
+						</p>{/if}
 					{#if canChooseSchedule && scheduleFull}<p class="schedule-warning">
 							You can't schedule another post because you already have 3
 							scheduled posts. <a href="/scheduled">Manage scheduled posts</a>

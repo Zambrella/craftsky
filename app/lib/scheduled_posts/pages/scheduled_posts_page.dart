@@ -268,7 +268,11 @@ class _ScheduledPostTile extends StatelessWidget {
               ),
               Semantics(
                 liveRegion: true,
-                child: Text(_statusLabel(l10n, item.status)),
+                child: Text(
+                  item.hasVideo && item.status == ScheduledPostStatus.publishing
+                      ? l10n.postVideoProcessing
+                      : _statusLabel(l10n, item.status),
+                ),
               ),
               if (item.subscriptionRequired)
                 Text(l10n.scheduledPostSubscriptionPending),

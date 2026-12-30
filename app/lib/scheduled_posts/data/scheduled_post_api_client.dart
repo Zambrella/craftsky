@@ -117,6 +117,7 @@ ScheduledPostSummary _summary(Map<String, dynamic> map) {
     scheduledAt: ScheduledInstant(
       DateTime.parse(map['scheduledAt']! as String),
     ),
+    hasVideo: map['hasVideo'] == true,
     mediaIds: [if (map['firstMediaId'] case final String id) id],
     needsAttentionExpiresAt: switch (map['needsAttentionExpiresAt']) {
       final String value => DateTime.parse(value).toUtc(),

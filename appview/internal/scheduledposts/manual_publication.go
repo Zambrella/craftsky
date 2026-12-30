@@ -48,6 +48,9 @@ func (service *ManualPublicationService) PublishManual(
 	if err != nil {
 		return "", err
 	}
+	if payload, err := DecodePayload(params.PayloadBytes); err == nil && payload.Video != nil {
+		return ManualPublicationReconciling, nil
+	}
 	if err := service.processor.Process(ctx, item); err != nil {
 		if errors.Is(err, ErrPublicationAmbiguous) {
 			return ManualPublicationReconciling, nil

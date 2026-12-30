@@ -26,7 +26,7 @@ type ownerExclusiveFence interface {
 	WithExclusive(context.Context, []syntax.DID, func(context.Context) error) error
 }
 
-const maximumDepartureAttachedMedia = MaximumActivePosts * 4
+const maximumDepartureAttachedMedia = MaximumActivePosts * (MaxVideoParts + 1)
 
 func NewAccountDeletion(
 	pool *pgxpool.Pool,
@@ -64,8 +64,8 @@ func (deletion *AccountDeletion) DepartureParticipant() ownerlifecycle.Transitio
 }
 
 // cancelScheduledGeneration performs only fixed-cardinality transition work.
-// The product limit permits at most three schedules with four attached media
-// objects each. Unclaimed generation-bound media stays inaccessible and is
+// The product limit permits at most three schedules with up to 50 video parts
+// and one cover each. Unclaimed generation-bound media stays inaccessible and is
 // settled by the existing expiry or accepted-deletion worker.
 func (deletion *AccountDeletion) cancelScheduledGeneration(
 	ctx context.Context,

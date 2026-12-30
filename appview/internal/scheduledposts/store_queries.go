@@ -291,6 +291,7 @@ const updateScheduledPostSQL = `
 	    payload_bytes=$5,
 	    payload_hash=$6,
 	    payload_version=payload_version+1,
+	    video_job_id=NULL, video_uploaded=false, video_poll_pending=false,
 	    status='scheduled',
 	    attempt_count=0,
 	    last_error_code=NULL,
@@ -318,10 +319,11 @@ const updateAndClaimManualPublicationSQL = `
 	    payload_bytes=$5,
 	    payload_hash=$6,
 	    payload_version=payload_version+1,
+	    video_job_id=NULL, video_uploaded=false, video_poll_pending=$10,
 	    status='publishing',
 	    lease_token=$7,
 	    lease_expires_at=$8,
-	    attempt_count=6,
+	    attempt_count=CASE WHEN $10 THEN 0 ELSE 6 END,
 	    last_error_code=NULL,
 	    publication_rkey=$9,
 	    publication_created_at=$4,
@@ -356,7 +358,8 @@ const saveFrozenRecordSQL = `
 
 const selectPublicationSnapshotSQL = `
 	SELECT posts.payload_bytes, posts.publication_record_bytes,
-	       posts.attempt_count, posts.scheduled_at
+	       posts.attempt_count, posts.scheduled_at,
+	       COALESCE(posts.video_job_id::text,''), posts.video_uploaded
 	FROM scheduled_posts AS posts
 	JOIN owner_lifecycles AS lifecycle
 	  ON lifecycle.owner_did=posts.owner_did
@@ -502,6 +505,7 @@ const recoverExpiredPublishingLeasesSQL = `
 	FROM owner_lifecycles AS lifecycle
 	WHERE posts.status='publishing'
 	  AND posts.lease_expires_at <= $1
+	  AND NOT posts.video_poll_pending
 	  AND posts.attempt_count < 6
 	  AND lifecycle.owner_did=posts.owner_did
 	  AND lifecycle.generation=posts.owner_generation
@@ -549,8 +553,8 @@ const selectDueScheduledPostsSQL = `
 	  ON lifecycle.owner_did=posts.owner_did
 	 AND lifecycle.generation=posts.owner_generation
 	 AND lifecycle.state='active'
-	WHERE posts.status IN ('scheduled', 'retrying')
-	  AND posts.next_attempt_at <= $2
+	WHERE ((posts.status IN ('scheduled', 'retrying') AND posts.next_attempt_at <= $2)
+	    OR (posts.status='publishing' AND posts.video_poll_pending AND posts.lease_expires_at <= $2))
 	  AND posts.attempt_count < 6
 	ORDER BY posts.next_attempt_at, posts.id
 	LIMIT $1
@@ -562,6 +566,7 @@ const claimScheduledPostSQL = `
 	SET status='publishing',
 	    lease_token=$4,
 	    lease_expires_at=$5,
+	    video_poll_pending=false,
 	    attempt_count=attempt_count+1,
 	    publication_rkey=COALESCE(publication_rkey, $6),
 	    publication_created_at=COALESCE(publication_created_at, $7),

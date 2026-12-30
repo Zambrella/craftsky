@@ -21,6 +21,7 @@ type Payload struct {
 	Crafts              []*craftskylex.FeedPost_Craft `json:"crafts,omitempty"`
 	Project             json.RawMessage               `json:"project,omitempty"`
 	ProjectUpdateSource *ProjectUpdateSource          `json:"projectUpdateSource,omitempty"`
+	Video               *PayloadVideo                 `json:"video,omitempty"`
 	Media               []PayloadMedia                `json:"media,omitempty"`
 	External            *PayloadExternal              `json:"external,omitempty"`
 }

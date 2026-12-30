@@ -729,6 +729,7 @@ func newScheduledPostStoreTestPool(t *testing.T) *pgxpool.Pool {
 		"000049_pds_effect_action.up.sql",
 		"000050_pds_effect_source_reconciliation.up.sql",
 		"000160_collection_publication.up.sql",
+		"000161_scheduled_video.up.sql",
 	} {
 		migration, err := testdb.ReadMigration(path)
 		if err != nil {

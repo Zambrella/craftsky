@@ -69,6 +69,7 @@ final class ScheduledPostSummary {
     required this.scheduledAt,
     this.projectTitle,
     this.mediaIds = const [],
+    this.hasVideo = false,
     this.needsAttentionExpiresAt,
     this.subscriptionRequired = false,
     this.lastErrorCode,
@@ -81,6 +82,7 @@ final class ScheduledPostSummary {
   final String? projectTitle;
   final ScheduledInstant scheduledAt;
   final List<String> mediaIds;
+  final bool hasVideo;
   final DateTime? needsAttentionExpiresAt;
   final bool subscriptionRequired;
   final String? lastErrorCode;

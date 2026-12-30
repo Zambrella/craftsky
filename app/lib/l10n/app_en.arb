@@ -2914,6 +2914,8 @@
     }
   },
 
+  "scheduledVideoTiming": "Video processing starts at the scheduled time. Your post may appear a few minutes later.",
+  "@scheduledVideoTiming": { "description": "Sets expectations for scheduled video publication." },
   "scheduledPostCreating": "Saving scheduled post",
   "@scheduledPostCreating": { "description": "Visible and announced progress while a schedule is saved." },
 

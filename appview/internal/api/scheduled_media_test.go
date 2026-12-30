@@ -387,3 +387,27 @@ func (s *fakeScheduledMediaService) Delete(_ context.Context, owner syntax.DID, 
 	}
 	return nil
 }
+
+func TestScheduledVideoPartRequiresEnabledProviderAndBoundedBody(t *testing.T) {
+	owner := syntax.DID("did:plc:alice")
+	for _, tc := range []struct {
+		enabled bool
+		size    int
+		want    bool
+	}{
+		{true, scheduledposts.VideoPartBytes, true}, {false, 12, false}, {true, 0, false}, {true, scheduledposts.VideoPartBytes + 1, false},
+	} {
+		id := uuid.New()
+		service := &fakeScheduledMediaService{owner: owner}
+		handler := PutScheduledMediaHandler(service, MediaLimits{ScheduledVideo: tc.enabled}, mustTestImageValidator(t), testlog.Discard())
+		req := httptest.NewRequest(http.MethodPut, "/v1/scheduled-post-media/"+id.String(), bytes.NewReader(make([]byte, tc.size)))
+		req.SetPathValue("mediaId", id.String())
+		req.Header.Set("Content-Type", scheduledposts.VideoPartMIME)
+		req = req.WithContext(middleware.WithOwnerGeneration(middleware.WithDID(req.Context(), owner), 7))
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		if (response.Code == 200) != tc.want || (service.putCalls == 1) != tc.want {
+			t.Fatalf("%+v status=%d writes=%d", tc, response.Code, service.putCalls)
+		}
+	}
+}

@@ -26,6 +26,8 @@ export interface DraftMedia {
 	thumbnail?: Blob;
 	uploaded?: BlobReference;
 	scheduledId?: string;
+	scheduledParts?: string[];
+	scheduledCoverId?: string;
 }
 export interface PendingWrite {
 	key: string;

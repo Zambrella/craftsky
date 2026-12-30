@@ -23,6 +23,8 @@ type publicationMedia struct {
 }
 
 type publicationSnapshot struct {
+	VideoJob       string
+	VideoUploaded  bool
 	Payload        []byte
 	FrozenRecord   []byte
 	Dispatched     bool
@@ -61,7 +63,7 @@ func (s *Store) publicationSnapshot(ctx context.Context, claim PublishingClaim) 
 		ctx, selectPublicationSnapshotSQL, claim.OwnerDID, claim.ID, claim.OwnerGeneration,
 		claim.LeaseToken, claim.PayloadVersion,
 	).Scan(
-		&snapshot.Payload, &snapshot.FrozenRecord, &snapshot.AttemptCount, &snapshot.ScheduledAt,
+		&snapshot.Payload, &snapshot.FrozenRecord, &snapshot.AttemptCount, &snapshot.ScheduledAt, &snapshot.VideoJob, &snapshot.VideoUploaded,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return publicationSnapshot{}, ErrWorkerLeaseLost

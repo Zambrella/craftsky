@@ -76,7 +76,7 @@ func TestBunnyPublicationOwnershipDurabilityAndPlayback(t *testing.T) {
 	const mp4 = "\x00\x00\x00\x18ftypisomsynthetic-video"
 	const collection = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb"
 	var title, metadataJob, metadataCID string
-	var coverUploads int
+	var coverUploads, scheduledUploads int
 	var cover bytes.Buffer
 	if err := jpeg.Encode(&cover, image.NewRGBA(image.Rect(0, 0, 90, 90)), nil); err != nil {
 		t.Fatal(err)
@@ -84,6 +84,12 @@ func TestBunnyPublicationOwnershipDurabilityAndPlayback(t *testing.T) {
 	b.client.Transport = bunnyRoundTrip(func(r *http.Request) (*http.Response, error) {
 		data := ""
 		switch {
+		case r.Method == http.MethodPut && r.URL.Path == "/library/123/videos/"+video:
+			body, err := io.ReadAll(r.Body)
+			if err != nil || string(body) != mp4 || r.ContentLength != int64(len(mp4)) || r.Header.Get("AccessKey") != "private-key-canary" {
+				t.Fatal("invalid scheduled source upload")
+			}
+			scheduledUploads++
 		case r.URL.Host == "test.b-cdn.net":
 			if r.Header.Get("AccessKey") != "" {
 				t.Fatal("key forwarded to CDN")
@@ -162,6 +168,14 @@ func TestBunnyPublicationOwnershipDurabilityAndPlayback(t *testing.T) {
 	if _, err = b.Status(ctx, "did:plc:foreign", "foreign-session", authorization.JobID); !errors.Is(err, ErrVideoJobNotFound) {
 		t.Fatal("foreign owner could access job", err)
 	}
+	for _, recovering := range []bool{false, true} {
+		if err := b.UploadScheduled(ctx, owner, 1, authorization.JobID, strings.NewReader(mp4), int64(len(mp4)), "video/mp4", recovering); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if scheduledUploads != 1 {
+		t.Fatalf("source uploaded %d times", scheduledUploads)
+	}
 	status, err := b.Status(ctx, owner, "session", authorization.JobID)
 	if err != nil {
 		t.Fatal(err)
@@ -171,6 +185,10 @@ func TestBunnyPublicationOwnershipDurabilityAndPlayback(t *testing.T) {
 	}
 	if status.State != "JOB_STATE_COMPLETED" || effects.calls != 1 || string(effects.body) != mp4 {
 		t.Fatalf("incomplete handoff: %+v, calls %d", status, effects.calls)
+	}
+	result, failed, err := b.ScheduledResult(ctx, owner, "session", authorization.JobID)
+	if err != nil || failed || result.Size != int64(len(mp4)) || result.CID == "" {
+		t.Fatal("scheduled proof unavailable", err)
 	}
 	// A restarted service can recover the exact proof without another PDS upload.
 	again, err := b.Status(ctx, owner, "session", authorization.JobID)

@@ -152,6 +152,10 @@ func ListScheduledPostsHandler(store scheduledPostLister, logger *slog.Logger, a
 			if resource.Status == scheduledposts.StatusNeedsAttention {
 				response.NeedsAttentionCount++
 			}
+			if payload.Video != nil {
+				item.HasVideo = true
+				item.FirstMediaID = payload.Video.ThumbMediaID
+			}
 			if len(payload.Media) > 0 {
 				item.FirstMediaID = payload.Media[0].ID
 			}

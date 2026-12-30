@@ -316,6 +316,7 @@ func newScheduledPostAPITestStore(t *testing.T) (*scheduledposts.Store, *pgxpool
 		"000034_scheduled_posts.up.sql",
 		"000040_scheduled_media_durability.up.sql",
 		"000048_scheduled_post_owner_generation.up.sql",
+		"000161_scheduled_video.up.sql",
 	} {
 		migration, err := testdb.ReadMigration(path)
 		if err != nil {

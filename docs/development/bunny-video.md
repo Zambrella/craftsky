@@ -55,6 +55,39 @@ These recipes select this worktree's AppView port automatically. This checkout's
 AppView currently listens at http://127.0.0.1:18621. Use a real PDS OAuth login;
 the development DID bypass cannot publish blobs into a PDS.
 
+## Scheduled video publication
+
+Migration 000161 enables scheduled uploads for standard and project posts.
+The server requires video enabled with Bunny. Other providers retain immediate
+publication. Existing Plus, capacity, schedule window and owner checks apply.
+
+Flutter and web divide the original MP4 or MOV into 6,000,000-byte parts
+(up to 50, with a shorter final part allowed). Each part uses a new media UUID
+and the authenticated scheduled media PUT with `application/octet-stream`.
+A chosen cover uses the image path with JPEG. Uploads can reuse completed parts
+within an editor session. The schedule's private `payload.video` contains
+ordered `parts`, `sizeBytes`, `mimeType`, optional `durationMs`, `width`,
+`height`, `alt` and `thumbMediaId`. The server rejects mixed media and checks
+part ownership, role, count and sizes. Schedule summaries include `hasVideo`.
+Replacement, deletion and abandoned uploads use scheduled object cleanup.
+
+At the due time the worker verifies each part against its stored digest and
+assembles the source in a temporary file. Allow disk space for a 300 MB source
+and processed rendition. Publish now queues this same work and returns HTTP 202.
+The worker saves the Bunny job before sending bytes. Recovery checks the remote
+upload state before resending. Encoding polls retain Publishing status and do
+not consume failure retries. The ordinary 30-minute publication window applies.
+Processing can delay visibility. After processing starts, Bunny media may be
+accessible by URL even if publication ultimately fails. Unreferenced Bunny
+jobs follow the existing orphan policy. The source and private IDs stay out
+of the public record. Only the verified processed blob is referenced.
+
+Before release, schedule standard and project videos on iOS, Android and web
+with real OAuth. Check the private preview, edit and cancel paths, shutdown
+before due time, a worker restart during encoding, a large MOV, custom cover,
+PDS playback, and cleanup. Drain scheduled videos before rolling back the
+migration since older workers cannot interpret these private payloads.
+
 ## Manual checks
 
 1. Sign in and publish a short video in an ordinary post. Confirm uploading,

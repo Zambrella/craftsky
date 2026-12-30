@@ -12,6 +12,7 @@ const (
 // MediaLimits holds the AppView media policy used by upload and create-post
 // handlers. Zero values are normalized to the approved API defaults.
 type MediaLimits struct {
+	ScheduledVideo      bool
 	MaxPostImages       int
 	MaxImageUploadBytes int64
 }

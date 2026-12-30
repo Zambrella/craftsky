@@ -55,25 +55,38 @@ func PutScheduledMediaHandler(
 		if !ok {
 			return
 		}
-		validated, payload, err := DecodeImageBlobUploadWithLimits(
-			request.Header.Get("Content-Type"),
-			request.Body,
-			limits,
-		)
-		if err != nil {
-			writeScheduledMediaError(writer, request, err, "scheduled.media.upload", "decode")
-			return
-		}
-		if _, err := validator.Validate(request.Context(), validated.ContentType, payload); err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		mime := request.Header.Get("Content-Type")
+		var payload []byte
+		if mime == scheduledposts.VideoPartMIME && limits.ScheduledVideo {
+			var err error
+			payload, err = io.ReadAll(io.LimitReader(request.Body, scheduledposts.VideoPartBytes+1))
+			if err != nil || len(payload) == 0 || len(payload) > scheduledposts.VideoPartBytes {
+				writeScheduledMediaError(writer, request, scheduledposts.ErrMediaInvalid, "scheduled.media.upload", "decode")
 				return
 			}
-			writeScheduledMediaError(writer, request, err, "scheduled.media.upload", "validate")
-			return
+		} else {
+			validated, data, err := DecodeImageBlobUploadWithLimits(
+				request.Header.Get("Content-Type"),
+				request.Body,
+				limits,
+			)
+			if err != nil {
+				writeScheduledMediaError(writer, request, err, "scheduled.media.upload", "decode")
+				return
+			}
+			payload = data
+			mime = validated.ContentType
+			if _, err := validator.Validate(request.Context(), validated.ContentType, payload); err != nil {
+				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+					return
+				}
+				writeScheduledMediaError(writer, request, err, "scheduled.media.upload", "validate")
+				return
+			}
 		}
 		media, err := service.Put(request.Context(), scheduledposts.PutPrivateMediaParams{
 			ID: mediaID, OwnerDID: ownerDID, OwnerGeneration: ownerGeneration,
-			MIMEType: validated.ContentType,
+			MIMEType: mime,
 			Bytes:    payload, Now: time.Now().UTC(),
 		})
 		if err != nil {

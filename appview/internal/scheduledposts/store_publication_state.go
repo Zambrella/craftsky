@@ -41,7 +41,7 @@ func (s *Store) PrepareManualPublication(
 		params.ScheduledAt.IsZero() || len(params.PayloadBytes) == 0 || params.Now.IsZero() {
 		return WorkItem{}, errors.New("invalid manual scheduled publication")
 	}
-	if len(params.MediaIDs) > 4 || hasDuplicateUUIDs(params.MediaIDs) {
+	if len(params.MediaIDs) > MaxVideoParts+1 || hasDuplicateUUIDs(params.MediaIDs) {
 		return WorkItem{}, errors.New("invalid scheduled post media")
 	}
 	mediaReferences, err := decodeScheduledMediaReferences(params.PayloadBytes)
@@ -89,6 +89,12 @@ func (s *Store) PrepareManualPublication(
 	if err != nil {
 		return WorkItem{}, err
 	}
+	// Video publication returns 202 and hands the work to the next worker poll.
+	videoPending := len(mediaReferences) > 0 && mediaReferences[0].role == scheduledVideoPart
+	expires := params.Now.UTC().Add(DefaultPublicationLeaseDuration)
+	if videoPending {
+		expires = params.Now.UTC()
+	}
 	leaseToken := uuid.New()
 	var version int64
 	if err := tx.QueryRow(
@@ -101,8 +107,8 @@ func (s *Store) PrepareManualPublication(
 		params.PayloadBytes,
 		params.PayloadHash[:],
 		leaseToken,
-		params.Now.UTC().Add(DefaultPublicationLeaseDuration),
-		rkey,
+		expires,
+		rkey, videoPending,
 	).Scan(&version); err != nil {
 		return WorkItem{}, fmt.Errorf("prepare manual scheduled publication: %w", err)
 	}

@@ -67,7 +67,7 @@ func (s *Store) Create(ctx context.Context, params CreateParams) (ScheduledPost,
 		len(params.PayloadBytes) == 0 || params.PayloadVersion < 1 {
 		return ScheduledPost{}, errors.New("invalid scheduled post create")
 	}
-	if len(params.MediaIDs) > 4 || hasDuplicateUUIDs(params.MediaIDs) {
+	if len(params.MediaIDs) > MaxVideoParts+1 || hasDuplicateUUIDs(params.MediaIDs) {
 		return ScheduledPost{}, errors.New("invalid scheduled post media")
 	}
 	mediaReferences, err := decodeScheduledMediaReferences(params.PayloadBytes)
@@ -308,7 +308,7 @@ func (s *Store) Update(ctx context.Context, params UpdateParams) (UpdateResult, 
 		params.ScheduledAt.IsZero() || len(params.PayloadBytes) == 0 || params.Now.IsZero() {
 		return UpdateResult{}, errors.New("invalid scheduled post update")
 	}
-	if len(params.MediaIDs) > 4 || hasDuplicateUUIDs(params.MediaIDs) {
+	if len(params.MediaIDs) > MaxVideoParts+1 || hasDuplicateUUIDs(params.MediaIDs) {
 		return UpdateResult{}, errors.New("invalid scheduled post media")
 	}
 	mediaReferences, err := decodeScheduledMediaReferences(params.PayloadBytes)
