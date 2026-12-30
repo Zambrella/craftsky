@@ -95,6 +95,7 @@ export function publicReadPath(
 		identifier(id) &&
 		key(record || '');
 	if (
+		!/^challenges(\/[a-z0-9]+(-[a-z0-9]+)*)?$/.test(path) &&
 		!advanced &&
 		!feed &&
 		!search &&
@@ -106,6 +107,7 @@ export function publicReadPath(
 	)
 		return invalid();
 	const paged =
+		path === 'challenges' ||
 		area === 'collections' ||
 		advanced ||
 		feed ||

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { challengeMask } from './challenge-page';
 	import { captureScrollAnchor } from '#lib/scroll-anchor.ts';
 	let feedElement = $state<HTMLElement>();
 
@@ -20,7 +21,8 @@
 	import MemberPost from './MemberPost.svelte';
 	import { rememberPage } from '../shell/page-history';
 
-	import { onNavigate } from '$app/navigation';
+	import { consumeEntry } from '../browsing/challenge-entry';
+	import { onNavigate, goto, replaceState } from '$app/navigation';
 	import { Work } from './work.svelte';
 	import Status from './Status.svelte';
 	import { label } from '#lib/public.ts';
@@ -44,6 +46,12 @@
 		memberSelection?: { id: string; craft?: string };
 		memberTabs?: HomeFeedDefinition[];
 	} = $props();
+	import ChallengeTabs from './ChallengeTabs.svelte';
+	import { PublicCraftskyAPI } from '../../api/public-client';
+	import { APIError, type Challenge } from '../../api/client';
+	import ChallengeInfo from './ChallengeInfo.svelte';
+	import ChallengeResults from './ChallengeResults.svelte';
+	import { entryTime } from './challenge-page';
 	const guest = $derived(api.audience === 'guest');
 	const editing = $derived(page.url.pathname.endsWith('/manage'));
 
@@ -82,6 +90,106 @@
 	if (selection) {
 		filtersQuery.delete('craft');
 		filtersQuery.delete('source');
+	}
+	const slug = selection?.id.startsWith('challenge:')
+		? selection.id.slice(10)
+		: filtersQuery.get('challenge');
+	const signIn =
+		getContext<(trigger: HTMLElement, slug: string) => void>(
+			'challenge-sign-in'
+		);
+	let event = $state.raw<Challenge>();
+	let info = $state<ChallengeInfo>();
+	let unavailable = $state(false);
+	let reload = $state(0);
+	function retry() {
+		reload++;
+	}
+	$effect(() => {
+		if (slug === null) return;
+		void reload;
+		event = undefined;
+		unavailable = false;
+		if (
+			!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) ||
+			filtersQuery.getAll('challenge').length > 1
+		) {
+			unavailable = true;
+			return;
+		}
+		const started = performance.now();
+		const request = new AbortController();
+		const task = new Work('social.Feed.action');
+		work = task;
+		let timer: ReturnType<typeof setTimeout>;
+		void task.run(
+			async () => {
+				try {
+					return await new PublicCraftskyAPI().challenges.detail(
+						slug,
+						request.signal
+					);
+				} catch (error) {
+					if (error instanceof APIError && error.status === 404) return;
+					throw error;
+				}
+			},
+			(value) => {
+				const delay = value ? entryTime(value, performance.now() - started) : 0;
+				if (value?.status === 'active' && !delay) {
+					retry();
+					return;
+				}
+				if (did && page.url.hash.startsWith('#enter=')) {
+					const hash = page.url.hash;
+					replaceState(page.url.pathname + page.url.search, page.state);
+					let resume = false;
+					try {
+						resume = consumeEntry(sessionStorage, slug, hash);
+					} catch {
+						/* No pending entry. */
+					}
+					if (resume && value?.status === 'ended') {
+						void tick().then(() => {
+							if (!request.signal.aborted) info?.open();
+						});
+					}
+					if (resume && value?.status === 'active')
+						void goto('/compose/project', {
+							state: { challengeEntry: { slug, owner: did } }
+						});
+				}
+				if (!value) {
+					unavailable = true;
+					return;
+				}
+				event = value;
+				if (value.status === 'active')
+					timer = setTimeout(retry, Math.min(delay, 2147483647));
+			}
+		);
+		const resume = () => {
+			if (!document.hidden) retry();
+		};
+		document.addEventListener('visibilitychange', resume);
+		window.addEventListener('craftsky-refresh', retry);
+		return () => {
+			clearTimeout(timer);
+			request.abort();
+			task.dispose();
+			document.removeEventListener('visibilitychange', resume);
+			window.removeEventListener('craftsky-refresh', retry);
+		};
+	});
+	function enter(trigger: HTMLElement) {
+		if (!event || event.status !== 'active') return;
+		if (!did) {
+			signIn(trigger, event.slug);
+			return;
+		}
+		void goto('/compose/project', {
+			state: { challengeEntry: { slug: event.slug, owner: did } }
+		});
 	}
 	const viewId = (selection?.id ?? 'guest') + ':' + filtersQuery;
 	const historyView = rememberPage<FeedSnapshot>('feed', viewId);
@@ -243,6 +351,10 @@
 		);
 	}
 	onMount(() => {
+		if (slug !== null) {
+			historyView?.ready();
+			return;
+		}
 		const refresh = () => {
 			work.dispose();
 			work = new Work('social.Feed.action');
@@ -276,7 +388,11 @@
 	<div class="workspace-heading">
 		<h1>Home</h1>
 		<div class="heading-actions">
-			{#if craft || guest}
+			{#if event}<ChallengeInfo
+					bind:this={info}
+					{event}
+					onEnter={enter}
+				/>{:else if slug === null && (craft || guest)}
 				<ChoiceMenu
 					label="Sort projects"
 					appBar
@@ -317,7 +433,9 @@
 	>
 		{#if memberTabs}
 			{#each memberTabs as item (item.id)}
-				{@const icon = item.craft && craftIconMask(item.craft)}
+				{@const icon = item.iconSvg
+					? challengeMask(item.iconSvg)
+					: item.craft && craftIconMask(item.craft)}
 				<a
 					href={item.href}
 					aria-current={memberSelection?.id === item.id ? 'page' : undefined}
@@ -332,9 +450,13 @@
 						/>{/if}{item.label}
 				</a>
 			{/each}
-		{:else}<a href="/feed" aria-current={!craft ? 'page' : undefined}>
+		{:else}<a
+				href="/feed"
+				aria-current={!craft && slug === null ? 'page' : undefined}
+			>
 				<Icon name="home" size={18} />All crafts
 			</a>
+			<ChallengeTabs />
 			{#each craftFeeds(currentProfile?.()?.crafts ?? profile?.crafts) as item}{@const key =
 					craftKey(item.id)}{@const icon = craftIconMask(key)}<a
 					href={'/feed?craft=' + encodeURIComponent(item.id)}
@@ -349,58 +471,74 @@
 		{/if}
 	</nav>
 
-	<Status
-		{work}
-		showLoading={!loaded}
-		skeleton="posts"
-		reload={() => load()}
-	/>{#each displayedItems as item (item.key)}<div data-scroll-anchor={item.key}>
-			<MemberPost
-				value={item.post}
-				reason={item.reason}
-				followedBy={item.followedBy}
-				{api}
-				{did}
-				onRemove={() => (items = items.filter((old) => old.key !== item.key))}
-			/>
-		</div>{:else}{#if !work.busy && !work.error}<EmptyState
-				title={craft
-					? label(craft)
-					: extendedNetwork
-						? 'Extended network'
-						: 'Feed'}
-				detail={craft
-					? 'No projects here yet.'
-					: extendedNetwork
-						? 'Posts from people followed by accounts you follow will appear here.'
-						: 'Your feed is quiet.'}
-				icon="home"
+	{#if slug !== null}
+		<Status {work} reload={retry} />
+		{#if unavailable}<p class="empty">
+				This challenge is unavailable. <a href="/feed">Home</a>
+			</p>
+		{:else if event}{#key [did, slug, event.hashtag].join(':')}<ChallengeResults
+					{api}
+					{did}
+					tag={event.hashtag}
+					active={event.status === 'active'}
+					onInfo={() => info?.open()}
+				/>{/key}{/if}
+	{:else}
+		<Status
+			{work}
+			showLoading={!loaded}
+			skeleton="posts"
+			reload={() => load()}
+		/>{#each displayedItems as item (item.key)}<div
+				data-scroll-anchor={item.key}
 			>
-				{#snippet actions()}{#if extendedNetwork}<a
-							href="/feed?source=following"
-						>
-							Following
-						</a><a href="/search">
-							Search CraftSky
-						</a>{:else if !craft && !guest}<a href="/settings/instagram">
-							Connect Instagram
-						</a><a href="/search">Search CraftSky</a><a
-							href={'/feed?craft=' +
-								encodeURIComponent(
-									profile?.crafts[0] || 'social.craftsky.feed.defs#knitting'
-								)}
-						>
-							Explore projects
-						</a>{:else}<a href="/search/advanced">
-							Advanced search
-						</a>{/if}{/snippet}
-			</EmptyState>{/if}{/each}{#if cursor}<LoadMore
-			loading={work.busy}
-			loadingLabel="Loading more posts"
-			autoLoad={!work.error && !editing}
-			pageKey={cursor}
-			onclick={() => load(true)}
-		/>{/if}
+				<MemberPost
+					value={item.post}
+					reason={item.reason}
+					followedBy={item.followedBy}
+					{api}
+					{did}
+					onRemove={() => (items = items.filter((old) => old.key !== item.key))}
+				/>
+			</div>{:else}{#if !work.busy && !work.error}<EmptyState
+					title={craft
+						? label(craft)
+						: extendedNetwork
+							? 'Extended network'
+							: 'Feed'}
+					detail={craft
+						? 'No projects here yet.'
+						: extendedNetwork
+							? 'Posts from people followed by accounts you follow will appear here.'
+							: 'Your feed is quiet.'}
+					icon="home"
+				>
+					{#snippet actions()}{#if extendedNetwork}<a
+								href="/feed?source=following"
+							>
+								Following
+							</a><a href="/search">
+								Search CraftSky
+							</a>{:else if !craft && !guest}<a href="/settings/instagram">
+								Connect Instagram
+							</a><a href="/search">Search CraftSky</a><a
+								href={'/feed?craft=' +
+									encodeURIComponent(
+										profile?.crafts[0] || 'social.craftsky.feed.defs#knitting'
+									)}
+							>
+								Explore projects
+							</a>{:else}<a href="/search/advanced">
+								Advanced search
+							</a>{/if}{/snippet}
+				</EmptyState>{/if}{/each}{#if cursor}<LoadMore
+				loading={work.busy}
+				loadingLabel="Loading more posts"
+				autoLoad={!work.error && !editing}
+				pageKey={cursor}
+				onclick={() => load(true)}
+			/>{/if}
+	{/if}
 </div>
 
 <style>

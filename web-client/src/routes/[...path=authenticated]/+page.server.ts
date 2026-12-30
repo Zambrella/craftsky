@@ -1,3 +1,5 @@
+import { publicAPI } from '#lib/server/api.ts';
+import type { Challenge } from '#lib/api/types.ts';
 import { guestRoute } from '#lib/routes.ts';
 import { selected } from '#lib/server/auth/session.ts';
 import { redirect } from '@sveltejs/kit';
@@ -6,11 +8,36 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
 	if (event.url.pathname === '/projects')
 		redirect(303, '/feed' + event.url.search);
+	const values = event.url.searchParams.getAll('challenge');
+	let preview;
+	if (
+		event.url.pathname === '/feed' &&
+		values.length === 1 &&
+		/^[a-z0-9]+(-[a-z0-9]+)*$/.test(values[0])
+	) {
+		try {
+			const item = await publicAPI<Challenge>(
+				event.fetch,
+				'challenges/' + values[0]
+			);
+			if (item.slug === values[0] && item.name)
+				preview = {
+					title: item.name,
+					description:
+						item.summary || 'Explore this official CraftSky challenge.',
+					path: '/feed?challenge=' + item.slug,
+					image: item.coverImageUrl
+				};
+		} catch {
+			/* The feed handles unavailable and retry states independently. */
+		}
+	}
 	if (!selected(event.cookies, event.url) && guestRoute(event.url.pathname))
 		return {
+			preview,
 			guest: {
 				path: event.url.pathname.slice(1).split('/').map(decodeURIComponent)
 			}
 		};
-	return authenticatedPage(event);
+	return { ...(await authenticatedPage(event)), preview };
 };

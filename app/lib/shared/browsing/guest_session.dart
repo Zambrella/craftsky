@@ -28,7 +28,26 @@ final class GuestSession {
     return destination;
   }
 
-  void prepareSignIn(String location) {
+  String? _requestedEntry;
+  String? _confirmedEntry;
+  void cancelEntry() {
+    _requestedEntry = null;
+    _confirmedEntry = null;
+  }
+
+  void confirmEntry() {
+    _confirmedEntry = _requestedEntry;
+    _requestedEntry = null;
+  }
+
+  bool consumeEntry(String slug) {
+    final matches = _confirmedEntry == slug;
+    _confirmedEntry = null;
+    return matches;
+  }
+
+  void prepareSignIn(String location, {String? enter}) {
+    cancelEntry();
     final uri = Uri.tryParse(location);
     returnTo =
         uri != null &&
@@ -36,7 +55,12 @@ final class GuestSession {
             !uri.hasAuthority &&
             !uri.hasFragment &&
             isPublicReadingLocation(uri.path) &&
-            (uri.path == '/search/advanced'
+            (uri.path == '/feed' && uri.queryParameters.containsKey('challenge')
+                ? uri.queryParameters.length == 1 &&
+                      uri.queryParametersAll['challenge']!.length == 1 &&
+                      RegExp(r'^[a-z0-9]+(-[a-z0-9]+)*$')
+                          .hasMatch(uri.queryParameters['challenge']!)
+                : uri.path == '/search/advanced'
                 ? uri.queryParameters.keys.every((key) => key == 'criteria')
                 : uri.queryParameters.keys.every(
                     const {
@@ -49,6 +73,9 @@ final class GuestSession {
                   ))
         ? uri.toString()
         : '/feed';
+    if (enter != null && returnTo == '/feed?challenge=$enter') {
+      _requestedEntry = enter;
+    }
   }
 }
 

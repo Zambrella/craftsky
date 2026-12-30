@@ -17,7 +17,22 @@
 	);
 </script>
 
-{#if name === 'subscription'}
+{#if name === 'trophy'}
+	<svg
+		width={size}
+		height={size}
+		viewBox="0 0 24 24"
+		fill="none"
+		stroke="currentColor"
+		stroke-width="1.7"
+		stroke-linejoin="round"
+		aria-hidden="true"
+	>
+		<path
+			d="M6 3h12v5a6 6 0 0 1-12 0zM6 5H2q0 6 5 6m11-6h4q0 6-5 6m-5 3v6m-5 1h10"
+		/>
+	</svg>
+{:else if name === 'subscription'}
 	<PlusTierIcon {size} />
 {:else}
 	<svg

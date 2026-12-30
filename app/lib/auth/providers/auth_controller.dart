@@ -17,6 +17,7 @@ import 'package:craftsky_app/auth/providers/session_registry_provider.dart'
 import 'package:craftsky_app/projects/providers/project_bluesky_consent_provider.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/api/models/login_response.dart';
+import 'package:craftsky_app/shared/browsing/guest_session.dart';
 import 'package:craftsky_app/shared/device/device_id_provider.dart';
 import 'package:craftsky_app/shared/errors/app_error_mapper.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
@@ -287,6 +288,7 @@ class AuthController extends _$AuthController {
       );
       if (!ref.mounted || operation != _operation) return;
       if (launched == AuthLaunch.cancelled || launched == AuthLaunch.failed) {
+        ref.read(guestSessionProvider).cancelEntry();
         if (ref.mounted) ref.read(pendingAuthProvider.notifier).clear();
         if (launched == AuthLaunch.failed) throw const BrowserLaunchFailed();
       }
@@ -337,6 +339,7 @@ class AuthController extends _$AuthController {
         );
         if (!ref.mounted || operation != _operation) return;
         if (launched == AuthLaunch.cancelled) {
+          ref.read(guestSessionProvider).cancelEntry();
           ref.read(pendingAuthProvider.notifier).clear();
         }
         if (launched == AuthLaunch.failed) throw const BrowserLaunchFailed();

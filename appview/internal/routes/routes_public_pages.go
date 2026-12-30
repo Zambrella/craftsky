@@ -10,11 +10,14 @@ import (
 	"social.craftsky/appview/internal/middleware"
 )
 
-func registerPublicPageRoutes(mux Registrar, middleware v1Middleware, store *api.PublicPageStore, resolver api.HandleResolver, captions http.Handler) {
+func registerPublicPageRoutes(mux Registrar, middleware v1Middleware, deps *Dependencies, store *api.PublicPageStore, resolver api.HandleResolver, captions http.Handler) {
 	// Anonymous callers have no trusted device/session key. Bound the aggregate
 	// work across these routes independently of optional client headers.
 	limiter := rate.NewLimiter(20, 40)
 	slots := make(chan struct{}, 8)
+	for _, path := range []string{"/v1/public/challenges", "/v1/public/challenges/{slug}"} {
+		mux.Handle("GET "+path, middleware.wrap(mustPolicy("GET", path), publicPageAdmission(limiter, slots, api.ChallengesHandler(deps.DB, deps.Now, deps.Logger))))
+	}
 	for _, route := range []struct{ path, resource string }{
 		{"/v1/public/profiles/{handleOrDid}", "profile"},
 		{"/v1/public/profiles/{handleOrDid}/posts", "posts"},

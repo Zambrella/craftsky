@@ -30,6 +30,10 @@
           {
             "/": "/search/advanced",
             "comment": "Shared advanced searches"
+          },
+          {
+            "/": "/feed",
+            "comment": "CraftSky feeds and challenges"
           }
         ]
       }

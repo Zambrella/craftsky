@@ -76,7 +76,11 @@ final class PublicReadRequest {
         (area == 'events' || area == 'collections') &&
         parts.length == 3 &&
         parts[1].startsWith('did:');
-    if (!advanced &&
+    final challenge =
+        route == 'challenges' ||
+        RegExp(r'^challenges/[a-z0-9]+(-[a-z0-9]+)*$').hasMatch(route);
+    if (!challenge &&
+        !advanced &&
         !feed &&
         !search &&
         !tag &&
@@ -98,6 +102,7 @@ final class PublicReadRequest {
         ..remove('focus');
     }
     final paged =
+        route == 'challenges' ||
         area == 'collections' ||
         advanced ||
         feed ||
@@ -146,7 +151,10 @@ final class PublicReadRequest {
   final Map<String, dynamic> query;
   final String? section;
   Object? adapt(Object? value) {
-    if (path.contains('/video-captions/')) return value;
+    if (path.startsWith('/v1/public/challenges') ||
+        path.contains('/video-captions/')) {
+      return value;
+    }
     if (path.endsWith('/project-history') &&
         value is Map &&
         value['items'] is List) {

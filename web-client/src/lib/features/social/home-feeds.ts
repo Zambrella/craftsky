@@ -7,6 +7,7 @@ export interface HomeFeedDefinition {
 	label: string;
 	href: string;
 	icon?: string;
+	iconSvg?: string | null;
 	craft?: string;
 }
 
@@ -30,6 +31,12 @@ export function homeFeedCatalog(
 			href: '/feed?source=extended-network',
 			icon: 'extendedNetwork'
 		},
+		{
+			id: 'challenges',
+			label: 'CraftSky Challenges',
+			href: '/feed',
+			icon: 'trophy'
+		},
 		...craftFeeds(profileCrafts).map(({ id }) => ({
 			id: craftFeedId(id),
 			label: label(craftKey(id)),
@@ -40,8 +47,16 @@ export function homeFeedCatalog(
 }
 
 export function requestedHomeFeed(
-	params: Pick<URLSearchParams, 'get'>
+	params: Pick<URLSearchParams, 'get' | 'getAll'>
 ): string | undefined {
+	const values = params.getAll('challenge');
+	if (values.length)
+		return (
+			'challenge:' +
+			(values.length === 1 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(values[0])
+				? values[0]
+				: '')
+		);
 	const craft = params.get('craft');
 	if (craft) return craftFeedId(craft);
 	const source = params.get('source');
@@ -53,7 +68,10 @@ export function arrangeHomeFeeds(
 	preferences?: HomeFeedPreferences
 ) {
 	const byId = new Map(catalog.map((feed) => [feed.id, feed]));
-	const order = new Set([...(preferences?.feedOrder ?? []), ...byId.keys()]);
+	const saved = [...(preferences?.feedOrder ?? [])];
+	if (!saved.includes('challenges') && saved.includes(extendedNetworkFeed))
+		saved.splice(saved.indexOf(extendedNetworkFeed) + 1, 0, 'challenges');
+	const order = new Set([...saved, ...byId.keys()]);
 	const hiddenIds = new Set(preferences?.hiddenFeedIds);
 	const visible: HomeFeedDefinition[] = [];
 	const hidden: HomeFeedDefinition[] = [];
@@ -92,4 +110,45 @@ export function writeHomeFeedOrder(
 		hiddenFeedIds,
 		revision: previous.revision
 	};
+}
+export function expandChallenges(
+	groups: HomeFeedDefinition[],
+	tabs: HomeFeedDefinition[]
+) {
+	const expanded = groups.flatMap((group) =>
+		group.id === 'challenges' ? tabs : [group]
+	);
+	return expanded.length ? expanded : [homeFeedCatalog()[0]];
+}
+export async function loadChallenges(
+	api: import('../../api/client').CraftskyAPI['challenges'],
+	signal: AbortSignal
+) {
+	const tabs = new Map<string, HomeFeedDefinition>();
+	const seen = new Set<string>();
+	let cursor: string | undefined;
+	let deadline = Infinity;
+	do {
+		const start = performance.now();
+		const page = await api.list(cursor, signal);
+		signal.throwIfAborted();
+		for (const item of page.items) {
+			const { slug, shortName, iconSvg } = item;
+			deadline = Math.min(
+				deadline,
+				start + Date.parse(item.endsAt) - Date.parse(page.serverTime)
+			);
+			tabs.set(slug, {
+				id: 'challenge:' + slug,
+				label: shortName,
+				href: '/feed?challenge=' + slug,
+				icon: 'trophy',
+				iconSvg
+			});
+		}
+		cursor = page.cursor;
+		if (cursor && seen.has(cursor)) throw new Error('Repeated challenge page');
+		if (cursor) seen.add(cursor);
+	} while (cursor);
+	return { tabs: [...tabs.values()], delay: deadline - performance.now() };
 }

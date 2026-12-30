@@ -27,6 +27,7 @@ void main() {
       '/posts/did:plc:alice/first',
       '/profiles/alice.test',
       '/search/advanced',
+      '/feed',
       '/',
     ]) {
       expect(accepts(path), isTrue, reason: path);
@@ -35,7 +36,6 @@ void main() {
       '/auth/browser/complete',
       '/auth/browser/confirm',
       '/account-deletion/browser/reauth-complete',
-      '/feed',
       '/sign-in',
     ]) {
       expect(accepts(path), isFalse, reason: path);
@@ -140,6 +140,7 @@ void main() {
           '/posts/*',
           '/profiles/*',
           '/search/advanced',
+          '/feed',
         ],
       );
     },

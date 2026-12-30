@@ -517,3 +517,44 @@ test('restricted accounts retain settings and complete owner-bound reauthenticat
 		accepted: true
 	});
 });
+
+for (const enter of [false, true]) {
+	test(
+		'guest challenge sign-in ' +
+			(enter ? 'resumes entry once' : 'keeps browsing'),
+		async ({ page }) => {
+			await configure({ visual: true });
+			const url = '/feed?challenge=stitch-2027';
+			await page.goto(url);
+			const info = page.getByRole('button', { name: 'Challenge info' });
+			await expect(info).toBeVisible();
+			if (enter) {
+				await info.click();
+				await page.getByRole('button', { name: 'Enter challenge' }).click();
+			} else {
+				await page
+					.getByRole('button', { name: 'Sign in', exact: true })
+					.click();
+			}
+			const dialog = page.getByRole('dialog', { name: 'Join CraftSky' });
+			await dialog.getByLabel('Your Atmosphere Handle').fill('alice.test');
+			const confirmation = page.waitForResponse('**/auth/browser/confirm');
+			await dialog
+				.getByRole('button', { name: 'Sign in', exact: true })
+				.click();
+			await confirmation;
+			if (enter) {
+				await expect(page.getByText('Entering Stitch together')).toBeVisible();
+				await expect(
+					page.getByRole('textbox', { name: /Project description/ }).first()
+				).toHaveValue('#Stitch2027');
+				await page.goBack();
+			}
+			await expect(page).toHaveURL(url);
+			await expect(info).toBeVisible();
+			await page.reload();
+			await expect(info).toBeVisible();
+			await expect(page).toHaveURL(url);
+		}
+	);
+}

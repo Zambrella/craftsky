@@ -1755,3 +1755,195 @@ test('clearing a shared advanced search removes cards and pagination on reload',
 	).toBeDisabled();
 	expect(runs).toBe(1);
 });
+test('challenge enters a fresh project from a direct link outside discovery', async ({
+	page
+}) => {
+	await page.goto('/feed?challenge=stitch-2027');
+	await page.getByRole('button', { name: 'Challenge info' }).click();
+	await page.getByRole('button', { name: 'Enter challenge' }).click();
+	const banner = page
+		.getByRole('status')
+		.filter({ hasText: 'Entering Stitch together' });
+	await expect(banner).toHaveText('Entering Stitch together');
+	await expect(banner.locator('svg, .artwork')).toBeVisible();
+	await expect(
+		page.getByRole('textbox', { name: /Project description/ }).first()
+	).toHaveValue('#Stitch2027');
+});
+
+test('challenge discovery displays operator artwork and hiding the group returns Home', async ({
+	page
+}) => {
+	let reads = 0;
+	page.on('request', (r) => {
+		if (new URL(r.url()).pathname === '/api/appview/v1/challenges') reads++;
+	});
+	await page.route('**/api/appview/v1/challenges*', (route) =>
+		route.fulfill({
+			json: {
+				serverTime: '2027-09-01T00:00:00Z',
+				items: [
+					{
+						slug: 'stitch-2027',
+						shortName: 'Stitch',
+						endsAt: '2027-10-01T00:00:00Z',
+						displayPriority: 1,
+						iconSvg:
+							'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>'
+					}
+				]
+			}
+		})
+	);
+	await page.goto('/feed');
+	const tabs = page.getByRole('navigation', { name: 'Home feeds' });
+	const tab = tabs.getByRole('link', { name: 'Stitch', exact: true });
+	await expect(tab).toBeVisible();
+	await expect
+		.poll(() =>
+			tab.locator('span').evaluate(async (el) => {
+				const img = new Image();
+				img.src = getComputedStyle(el).maskImage.slice(5, -2);
+				try {
+					await img.decode();
+					return true;
+				} catch {
+					return false;
+				}
+			})
+		)
+		.toBe(true);
+	const initialReads = reads;
+	expect(initialReads).toBeGreaterThan(0);
+	await switchTab(
+		tabs.getByRole('link', { name: 'Extended network', exact: true })
+	);
+	await expect(
+		tabs.getByRole('link', { name: 'Extended network', exact: true })
+	).toHaveAttribute('aria-current', 'page');
+	await expect(tab).toBeVisible();
+	expect(reads).toBe(initialReads);
+	await tab.click();
+	await expect(
+		page.getByRole('button', { name: 'Challenge info' })
+	).toBeVisible();
+	expect(reads).toBe(initialReads);
+	await expect(page.locator('.workspace-heading h1')).toHaveText('Home');
+	await page.getByRole('link', { name: 'Manage feeds' }).click();
+	await page.getByRole('button', { name: 'Hide CraftSky Challenges' }).click();
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page).toHaveURL('/feed');
+	await expect(tab).toHaveCount(0);
+});
+
+test('challenge return after closing consumes the intent and opens ended details', async ({
+	page
+}) => {
+	await page.goto('/feed');
+	await page.evaluate(() =>
+		sessionStorage.setItem('craftsky.challenge.entry', 'stitch-2027#enter=once')
+	);
+	await page.route('**/challenges/stitch-2027', (r) =>
+		r.fulfill({
+			json: {
+				slug: 'stitch-2027',
+				name: 'Stitch together',
+				shortName: 'Stitch',
+				hashtag: 'Stitch2027',
+				crafts: [],
+				serverTime: '2027-10-01T00:00:00Z',
+				startsAt: '2027-09-01T00:00:00Z',
+				endsAt: '2027-10-01T00:00:00Z',
+				status: 'ended'
+			}
+		})
+	);
+	await page.goto('/feed?challenge=stitch-2027#enter=once');
+	const details = page.getByRole('dialog', { name: 'Stitch together' });
+	await expect(details).toBeVisible();
+	await expect(details.getByText('Ended', { exact: false })).toBeVisible();
+	await expect(
+		details.getByRole('button', { name: 'Enter challenge' })
+	).toHaveCount(0);
+	await expect(page).toHaveURL('/feed?challenge=stitch-2027');
+	await page.reload();
+	await expect(
+		page.getByRole('button', { name: 'Challenge info' })
+	).toBeVisible();
+	await expect(details).toHaveCount(0);
+});
+
+test('when only challenges are enabled a replacement displaces the temporary fallback', async ({
+	page
+}) => {
+	const standard = [
+		'following',
+		'extended-network',
+		...[
+			'knitting',
+			'crochet',
+			'sewing',
+			'embroidery',
+			'quilting',
+			'cross-stitch',
+			'spinning',
+			'dyeing',
+			'punch-needle',
+			'macrame',
+			'weaving',
+			'felting'
+		].map((c) => 'projects:' + c)
+	];
+	let writes = 0;
+	await page.route('**/api/appview/v1/home/feed-preferences', (route) => {
+		if (route.request().method() !== 'GET') writes++;
+		return route.fulfill({
+			json: {
+				feedOrder: ['challenges', ...standard],
+				hiddenFeedIds: standard,
+				revision: 1
+			}
+		});
+	});
+	let active = false;
+	await page.route('**/api/appview/v1/challenges*', (route) =>
+		route.fulfill({
+			json: {
+				serverTime: '2027-09-01T00:00:00Z',
+				items: active
+					? [
+							{
+								slug: 'stitch-2027',
+								shortName: 'Stitch',
+								endsAt: '2027-10-01T00:00:00Z',
+								displayPriority: 1
+							}
+						]
+					: []
+			}
+		})
+	);
+	await page.goto('/feed');
+	const tabs = page.getByRole('navigation', { name: 'Home feeds' });
+	await expect(
+		tabs.getByRole('link', { name: 'Following', exact: true })
+	).toHaveAttribute('aria-current', 'page');
+	active = true;
+	await page.evaluate(() =>
+		document.dispatchEvent(new Event('visibilitychange'))
+	);
+	await expect(
+		tabs.getByRole('link', { name: 'Stitch', exact: true })
+	).toHaveAttribute('aria-current', 'page');
+	await expect(
+		page.getByRole('button', { name: 'Challenge info' })
+	).toBeVisible();
+	active = false;
+	await page.evaluate(() =>
+		document.dispatchEvent(new Event('visibilitychange'))
+	);
+	await expect(
+		tabs.getByRole('link', { name: 'Following', exact: true })
+	).toHaveAttribute('aria-current', 'page');
+	expect(writes).toBe(0);
+});

@@ -21,6 +21,8 @@ func TestV1RoutePoliciesUseExplicitAccessClasses(t *testing.T) {
 		"POST /v1/public/collections/{did}/{rkey}/reports":  AccessAnonymous,
 		"POST /v1/public/profiles/{handleOrDid}/reports":    AccessAnonymous,
 		"GET /v1/public/projects":                           AccessAnonymous,
+		"GET /v1/public/challenges/{slug}":                  AccessAnonymous,
+		"GET /v1/public/challenges":                         AccessAnonymous,
 		"GET /v1/public/search/hashtags/{tag}/posts":        AccessAnonymous,
 		"GET /v1/public/profiles/{handleOrDid}/events":      AccessAnonymous,
 		"GET /v1/public/events/{did}/{rkey}":                AccessAnonymous,

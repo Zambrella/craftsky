@@ -5,6 +5,7 @@ declare global {
 		interface PageState {
 			navigationIndex?: number;
 			simpleSearchDraft?: string;
+			challengeEntry?: { slug: string; owner: string };
 			advancedFilters?: boolean;
 			projectDetail?: string;
 			photoDetails?: string;

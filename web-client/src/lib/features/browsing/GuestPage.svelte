@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import type { CraftskyAPI } from '#lib/api/client.ts';
-	import Feed from '../social/Feed.svelte';
+	import HomeRoute from '../social/HomeRoute.svelte';
 	import Thread from '../social/Thread.svelte';
 	import Event from '../social/Event.svelte';
 	import AdvancedSearch from '../social/AdvancedSearch.svelte';
@@ -12,9 +12,9 @@
 	const api = getContext<CraftskyAPI>('craftsky-api');
 </script>
 
-{#key path[0] === 'search' && !path[1] ? path[0] : page.url.pathname + page.url.search}
+{#key path[0] === 'feed' || (path[0] === 'search' && !path[1]) ? path[0] : page.url.pathname + page.url.search}
 	{#if path[0] === 'search' && path[1] === 'advanced'}<AdvancedSearch {api} />
-	{:else if path[0] === 'feed'}<Feed {api} />
+	{:else if path[0] === 'feed'}<HomeRoute {api} />
 	{:else if path[0] === 'search' && path[1] === 'tags'}<Tag
 			{api}
 			tag={page.url.searchParams.get('tag') || ''}

@@ -8,6 +8,7 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 /// a glyph style. Regular icons are the default; fill marks selected state
 /// and event badges.
 abstract final class CraftskyIcons {
+  static const IconData trophy = PhosphorIconsRegular.trophy;
   static const IconData add = PhosphorIconsRegular.plus;
   static const IconData addAccount = PhosphorIconsRegular.userPlus;
   static const IconData addPeople = PhosphorIconsRegular.userPlus;

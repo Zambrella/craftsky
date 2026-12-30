@@ -43,6 +43,7 @@ an ADR and regenerated types.
 | Data | Authority / storage |
 | --- | --- |
 | Published posts, public profiles and public graph records | User's PDS; AppView maintains searchable, filtered projections |
+| [Official challenge definitions](operations/official-challenges.md) | Operator-managed AppView PostgreSQL configuration. Entries are live searches of current tagged projects. |
 | Drafts, scheduled publication state, mutes, saved-content state and push registrations | AppView PostgreSQL |
 | OAuth credentials, DPoP keys and CraftSky session/lifecycle state | AppView PostgreSQL, accessed through server-owned session coordination |
 | Unpublished scheduled media and controlled safety evidence | Private object storage with their respective access and retention rules |

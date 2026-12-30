@@ -651,6 +651,22 @@ createServer(async (req, res) => {
 		return send(204);
 	}
 
+	if (pathname === '/v1/public/challenges')
+		return send(200, { items: [], serverTime: new Date().toISOString() });
+	if (pathname === '/v1/public/search/advanced')
+		return send(200, { items: [] });
+	if (pathname === '/v1/public/challenges/stitch-2027')
+		return send(200, {
+			slug: 'stitch-2027',
+			name: 'Stitch together',
+			shortName: 'Stitch',
+			hashtag: 'Stitch2027',
+			crafts: ['sewing'],
+			serverTime: '2027-09-01T00:00:00Z',
+			startsAt: '2027-09-01T00:00:00Z',
+			endsAt: '2027-10-01T00:00:00Z',
+			status: 'active'
+		});
 	const token = req.headers.authorization?.replace('Bearer ', '');
 	const name = authSessions.get(token);
 	const owner = name && owners[name];
@@ -1218,6 +1234,8 @@ createServer(async (req, res) => {
 		return send(200, { newCount: 0 });
 	if (pathname === '/v1/chat/unread-counts')
 		return send(200, { accepted: 0, requests: 0 });
+	if (pathname === '/v1/challenges')
+		return send(200, { serverTime: new Date().toISOString(), items: [] });
 	if (pathname === '/v1/home/feed-preferences') {
 		const state = settings.get(owner);
 		const previous = state.homeFeeds ?? {

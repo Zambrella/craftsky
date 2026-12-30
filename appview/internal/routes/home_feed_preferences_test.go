@@ -45,9 +45,9 @@ func TestHomeFeedPreferenceRoutesSaveAndReadOnlyForTheAuthenticatedAccount(t *te
 
 	const path = "/v1/home/feed-preferences"
 	const defaults = `{"feedOrder":[],"hiddenFeedIds":[]}`
-	const reordered = `{"feedOrder":["projects:knitting","following","extended-network"],"hiddenFeedIds":[]}`
-	const hidden = `{"feedOrder":["projects:knitting","extended-network","following"],"hiddenFeedIds":["following"]}`
-	const otherHidden = `{"feedOrder":["projects:knitting","following","extended-network"],"hiddenFeedIds":["extended-network"]}`
+	const reordered = `{"feedOrder":["challenges","projects:knitting","following","extended-network"],"hiddenFeedIds":[]}`
+	const hidden = `{"feedOrder":["challenges","projects:knitting","extended-network","following"],"hiddenFeedIds":["challenges","following"]}`
+	const otherHidden = `{"feedOrder":["challenges","projects:knitting","following","extended-network"],"hiddenFeedIds":["extended-network"]}`
 
 	withRevision := func(layout string, revision int) string {
 		return fmt.Sprintf(`%s,"revision":%d}`, strings.TrimSuffix(layout, "}"), revision)

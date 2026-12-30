@@ -41,6 +41,7 @@ final class ProjectDraftContent extends LocalDraftContent {
     required this.body,
     required this.languages,
     required this.knownProjectFieldValues,
+    this.challengeSlug,
     this.collectionKeys = const [],
     this.projectUpdateSource,
     this.updateProjectSnapshot,
@@ -50,6 +51,7 @@ final class ProjectDraftContent extends LocalDraftContent {
 
   final String body;
   final List<String> languages;
+  final String? challengeSlug;
   final List<String> collectionKeys;
   final Map<String, Object?> knownProjectFieldValues;
   final ProjectUpdateSource? projectUpdateSource;

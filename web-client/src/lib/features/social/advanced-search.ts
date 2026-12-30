@@ -268,3 +268,11 @@ export function summaryParts(a: Criteria, includeSort = false) {
 		includeSort ? sorts[a.sort as keyof typeof sorts] : ''
 	].filter(Boolean);
 }
+export function challengeCriteria(tag: string) {
+	return {
+		v: 1,
+		postType: 'projects',
+		hashtags: [tag],
+		sort: 'chronological'
+	};
+}

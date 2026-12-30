@@ -124,6 +124,7 @@
 			/^\/(feed|projects)(?:\/|$)/.test(target.pathname)
 				? [
 						'craft',
+						'challenge',
 						'sort',
 						'cursor',
 						'status',
@@ -176,7 +177,15 @@
 	const bannerVisible = $derived(!welcomePending && !guest.promptOpen);
 	let dialog = $state<HTMLDialogElement>();
 	let signInTrigger = $state<HTMLElement>();
+	let entrySlug = $state<string>();
+	setContext('challenge-sign-in', (trigger: HTMLElement, slug: string) => {
+		entrySlug = slug;
+		explicitReturnTo = '/feed?challenge=' + slug;
+		signInTrigger = trigger;
+		guest.signIn();
+	});
 	setContext<RequestSignIn>(signInContext, (trigger) => {
+		entrySlug = undefined;
 		explicitReturnTo = publicDestination(page.url.pathname + page.url.search);
 		signInTrigger = trigger;
 		guest.signIn();
@@ -200,13 +209,13 @@
 			storage = sessionStorage;
 		} catch {}
 		guest = new GuestSession(storage);
-		guest.enter(page.url.pathname);
+		if (!page.url.searchParams.has('challenge')) guest.enter(page.url.pathname);
 		ready = true;
 		consumeSignInEntry();
 	});
 	$effect(() => {
 		if (!ready) return;
-		guest.enter(page.url.pathname);
+		if (!page.url.searchParams.has('challenge')) guest.enter(page.url.pathname);
 	});
 	$effect(() => {
 		if (!dialog) return;
@@ -283,11 +292,15 @@
 		event.preventDefault();
 		guest.explore();
 	}}
-	onclose={() => guest.explore()}
+	onclose={() => {
+		entrySlug = undefined;
+		guest.explore();
+	}}
 >
 	<SignInContent
 		embedded
 		onExplore={() => guest.explore()}
+		{entrySlug}
 		returnTo={authReturn}
 	/>
 </dialog>

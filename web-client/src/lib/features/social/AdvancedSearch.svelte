@@ -21,6 +21,7 @@
 	import { filterFamilies } from './filter-model';
 	import {
 		advancedLink,
+		challengeCriteria,
 		detailChoices,
 		encodeCriteria,
 		decodeCriteria,
@@ -317,6 +318,8 @@
 				error =
 					'This search link is invalid. Clear the filters to start again.';
 			}
+		} else if (params.get('challenge-tag')) {
+			restore(challengeCriteria(params.get('challenge-tag')!));
 		} else if (params.get('craft')) {
 			const choice = craftFeeds().find(
 				(c) =>

@@ -217,6 +217,47 @@
 		path: string[];
 		session: { id: string; did: string; handle: string };
 	} = $props();
+	import { PublicCraftskyAPI } from '../../api/public-client';
+	import { includesChallenge } from './model';
+	import { challengeMask, entryTime } from '../social/challenge-page';
+	let challenge = $state.raw<import('../../api/types').Challenge>();
+	$effect(() => {
+		const slug = draft.challengeSlug;
+		challenge = undefined;
+		if (!slug) return;
+		let pending: AbortController | undefined;
+		let timer: ReturnType<typeof setTimeout>;
+		async function check() {
+			pending?.abort();
+			clearTimeout(timer);
+			const abort = (pending = new AbortController());
+			const started = performance.now();
+			challenge = undefined;
+			try {
+				const item = await new PublicCraftskyAPI().challenges.detail(
+					slug!,
+					abort.signal
+				);
+				const delay = entryTime(item, performance.now() - started);
+				if (abort.signal.aborted || !delay) return;
+				challenge = item;
+				clearTimeout(timer);
+				timer = setTimeout(() => void check(), Math.min(delay, 2147483647));
+			} catch {
+				/* Draft editing remains available offline. */
+			}
+		}
+		const resume = () => {
+			if (!document.hidden) void check();
+		};
+		void check();
+		document.addEventListener('visibilitychange', resume);
+		return () => {
+			pending?.abort();
+			clearTimeout(timer);
+			document.removeEventListener('visibilitychange', resume);
+		};
+	});
 	let draft = $state<Draft>(newDraft('did:pending'));
 	let loading = $state(true);
 	let initialized = $state(false);
@@ -880,6 +921,22 @@
 				if (preferences) next.langs = [preferences.primaryLanguage];
 				if (next.kind === 'project') {
 					next.project = defaultProject(profile?.crafts);
+					const entry = page.state.challengeEntry;
+					if (entry && entry.owner === owner && !query.size) {
+						const state = { ...page.state };
+						delete state.challengeEntry;
+						replaceState('', state);
+						const item = await new PublicCraftskyAPI().challenges.detail(
+							entry.slug,
+							signal
+						);
+						if (item.status === 'active') {
+							next.text = '#' + item.hashtag;
+							next.challengeSlug = item.slug;
+							if (item.crafts.length === 1)
+								next.project = defaultProject(item.crafts);
+						}
+					}
 				}
 			}
 			if (seq !== generation || destroyed) return;
@@ -2339,6 +2396,18 @@
 							project={draft.project}
 							onchange={(value) => (draft.project = value)}
 						/>{/if}
+					{#if challenge && draft.project && includesChallenge(draft.text, draft.project, challenge.hashtag)}
+						<p class="challenge-entry" role="status">
+							<span aria-hidden="true">
+								{#if challenge.iconSvg}<span
+										class="artwork"
+										style:mask={challengeMask(challenge.iconSvg) +
+											' center / contain no-repeat'}
+									></span>{:else}<Icon name="trophy" size={20} />{/if}
+							</span>
+							<strong>Entering {challenge.name}</strong>
+						</p>
+					{/if}
 					<div class="post-text-label">
 						<FacetTextInput
 							bind:this={textEditor}
@@ -2756,6 +2825,22 @@
 {/snippet}
 
 <style>
+	.challenge-entry {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		overflow-wrap: anywhere;
+	}
+	.challenge-entry > span {
+		display: flex;
+		flex: none;
+	}
+	.artwork {
+		width: 20px;
+		height: 20px;
+		background: currentColor;
+	}
+
 	.collections-control,
 	.bluesky-control {
 		position: relative;
