@@ -4,7 +4,7 @@
 	import { getContext } from 'svelte';
 	import type { CraftskyAPI } from '#lib/api/client.ts';
 	const api = getContext<CraftskyAPI>('craftsky-api');
-	import HomeFeed from '#lib/features/social/HomeFeed.svelte';
+	import HomeRoute from '#lib/features/social/HomeRoute.svelte';
 	import Tag from '#lib/features/social/Tag.svelte';
 	import Saved from '#lib/features/social/Saved.svelte';
 	import Activity from '#lib/features/social/Activity.svelte';
@@ -42,11 +42,11 @@
 		</button>
 	</section>{/snippet}
 
-{#key ['profile', 'profiles'].includes(section) || (section === 'search' && !path[1]) ? page.url.pathname : (section === 'feed' ? '/feed' : page.url.pathname) + page.url.search}
+{#key ['profile', 'profiles'].includes(section) || (section === 'search' && !path[1]) ? page.url.pathname : section === 'feed' ? '/feed' : page.url.pathname + page.url.search}
 	{#if isPushURL(page.url)}<p class="empty" role="status">
 			Opening notification…
 		</p>
-	{:else if section === 'feed'}<HomeFeed
+	{:else if section === 'feed'}<HomeRoute
 			{api}
 			did={data.session.did}
 		/>{:else if section === 'search' && path[1] === 'tags'}<Tag

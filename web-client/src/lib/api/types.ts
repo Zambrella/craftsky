@@ -871,3 +871,32 @@ export interface HomeFeedPreferences {
 	hiddenFeedIds: string[];
 	revision: number;
 }
+
+export interface ChallengeTab {
+	slug: string;
+	shortName: string;
+	iconSvg?: string | null;
+	displayPriority: number;
+	endsAt: string;
+}
+export interface ChallengeRun {
+	text: string;
+	strong?: boolean;
+	emphasis?: boolean;
+	href?: string;
+}
+export interface Challenge extends ChallengeTab {
+	serverTime: string;
+	startsAt: string;
+	status: 'active' | 'ended';
+	name: string;
+	hashtag: string;
+	crafts: string[];
+	maxEntriesPerPerson?: number | null;
+	coverImageUrl?: string;
+	summary?: string;
+	description?: ChallengeRun[];
+	rules?: ChallengeRun[];
+	prizes?: ChallengeRun[];
+	terms?: ChallengeRun[];
+}

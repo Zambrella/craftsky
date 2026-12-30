@@ -21,11 +21,13 @@ class CraftskyDialog extends StatelessWidget {
     required this.title,
     required this.body,
     required this.actions,
+    this.titleActions,
     this.primaryAction,
     super.key,
   });
 
   final String title;
+  final Widget? titleActions;
   final Widget body;
   final List<Widget> actions;
   final CraftskyDialogPrimaryAction? primaryAction;
@@ -110,10 +112,23 @@ class CraftskyDialog extends StatelessWidget {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    Text(
-                                      title,
-                                      style: theme.textTheme.titleLarge,
-                                    ),
+                                    if (titleActions case final controls?)
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              title,
+                                              style: theme.textTheme.titleLarge,
+                                            ),
+                                          ),
+                                          controls,
+                                        ],
+                                      )
+                                    else
+                                      Text(
+                                        title,
+                                        style: theme.textTheme.titleLarge,
+                                      ),
                                     SizedBox(height: spacing.sp4),
                                     DefaultTextStyle.merge(
                                       style: theme.textTheme.bodyMedium,

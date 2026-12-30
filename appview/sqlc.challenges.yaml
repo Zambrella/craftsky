@@ -1,0 +1,11 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: queries/challenges.sql
+    gen:
+      go:
+        package: challengedb
+        out: internal/challengedb
+        sql_package: pgx/v5
+        omit_unused_structs: true

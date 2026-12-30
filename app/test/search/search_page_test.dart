@@ -55,6 +55,19 @@ import '../test_support/member_browsing_context.dart';
 import 'fakes/fake_search_repository.dart';
 
 void main() {
+  testWidgets('challenge prefill keeps the configured hashtag casing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _searchPageApp(
+        home: const AdvancedSearchPage(challengeTag: 'PocketParty2027'),
+        repository: _blankSearchRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('#PocketParty2027'), findsWidgets);
+  });
+
   testWidgets('tag-only advanced results explain why relevance is disabled', (
     tester,
   ) async {

@@ -11673,6 +11673,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Downgrade'**
   String get subscriptionsDowngrade;
+
+  /// No description provided for @challengeInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Challenge info'**
+  String get challengeInfo;
+
+  /// No description provided for @challengeSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search challenge projects'**
+  String get challengeSearch;
+
+  /// No description provided for @challengeUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This challenge is unavailable.'**
+  String get challengeUnavailable;
+
+  /// No description provided for @challengeOfficial.
+  ///
+  /// In en, this message translates to:
+  /// **'Official CraftSky challenge'**
+  String get challengeOfficial;
+
+  /// No description provided for @challengeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All crafts'**
+  String get challengeAll;
+
+  /// No description provided for @challengeHow.
+  ///
+  /// In en, this message translates to:
+  /// **'How to take part'**
+  String get challengeHow;
+
+  /// No description provided for @challengeRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules'**
+  String get challengeRules;
+
+  /// No description provided for @challengePrizes.
+  ///
+  /// In en, this message translates to:
+  /// **'Prizes'**
+  String get challengePrizes;
+
+  /// No description provided for @challengeTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms'**
+  String get challengeTerms;
+
+  /// No description provided for @challengeClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get challengeClose;
+
+  /// No description provided for @challengeShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get challengeShare;
+
+  /// No description provided for @challengeEnter.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter challenge'**
+  String get challengeEnter;
+
+  /// No description provided for @challengeRetryFeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry challenge'**
+  String get challengeRetryFeed;
+
+  /// No description provided for @challengeHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get challengeHome;
+
+  /// No description provided for @challengeRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get challengeRetry;
+
+  /// No description provided for @challengeMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get challengeMore;
+
+  /// No description provided for @challengeEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No projects yet.'**
+  String get challengeEmpty;
+
+  /// No description provided for @challengeView.
+  ///
+  /// In en, this message translates to:
+  /// **'View challenge'**
+  String get challengeView;
+
+  /// No description provided for @challengeInvitation.
+  ///
+  /// In en, this message translates to:
+  /// **'What will you make? Share a project with #{tag} to join in.'**
+  String challengeInvitation(String tag);
+
+  /// No description provided for @challengeClosedEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This challenge has ended. There are no visible projects tagged #{tag}.'**
+  String challengeClosedEmpty(String tag);
+
+  /// No description provided for @challengeStarts.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts {date}'**
+  String challengeStarts(String date);
+
+  /// No description provided for @challengeEnds.
+  ///
+  /// In en, this message translates to:
+  /// **'Ends {date}'**
+  String challengeEnds(String date);
+
+  /// No description provided for @challengeEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended {date}'**
+  String challengeEnded(String date);
+
+  /// No description provided for @challengeLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum entries per person · {limit}'**
+  String challengeLimit(int limit);
+
+  /// No description provided for @challengeInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a project or edit its current post to include #{tag}. Hosts check rules and entry limits.'**
+  String challengeInstructions(String tag);
+
+  /// No description provided for @challengeBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Entering {name}'**
+  String challengeBanner(String name);
+
+  /// No description provided for @challengeRetryDiscovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry challenges'**
+  String get challengeRetryDiscovery;
+
+  /// No description provided for @challengeGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'CraftSky Challenges'**
+  String get challengeGroup;
 }
 
 class _AppLocalizationsDelegate

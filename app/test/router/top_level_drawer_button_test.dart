@@ -1,3 +1,4 @@
+import 'package:craftsky_app/challenges/challenges.dart';
 import 'package:craftsky_app/feed/pages/feed_page.dart';
 import 'package:craftsky_app/home/pages/home_page.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
@@ -51,7 +52,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            if (name == 'Projects') testDefaultHomeFeedPreferencesOverride,
+            if (name == 'Projects') ...[
+              testDefaultHomeFeedPreferencesOverride,
+              activeChallengesProvider.overrideWith((ref) async => []),
+            ],
             if (name == 'Search')
               searchRepositoryProvider.overrideWithValue(
                 FakeSearchRepository(),

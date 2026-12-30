@@ -42,6 +42,7 @@ class _AuthCompletePageState extends ConsumerState<AuthCompletePage> {
       return;
     }
     if (widget.error != null) {
+      ref.read(guestSessionProvider).cancelEntry();
       if (RegistrationFailure.fromCallback(widget.error) != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) ref.read(pendingAuthProvider.notifier).clear();
@@ -99,6 +100,7 @@ class _AuthCompletePageState extends ConsumerState<AuthCompletePage> {
   @override
   Widget build(BuildContext context) {
     ref.listen(authControllerProvider, (previous, next) {
+      if (next.hasError) ref.read(guestSessionProvider).cancelEntry();
       if (widget.error == null &&
           widget.code?.isNotEmpty == true &&
           previous is AsyncLoading<void> &&
@@ -109,6 +111,7 @@ class _AuthCompletePageState extends ConsumerState<AuthCompletePage> {
         if (chatLease != null && active == chatLease) {
           const ChatInboxRoute().go(context);
         } else {
+          if (active != null) ref.read(guestSessionProvider).confirmEntry();
           context.go(ref.read(guestSessionProvider).returnTo);
         }
       }

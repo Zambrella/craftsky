@@ -6,6 +6,8 @@ import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
 import 'package:craftsky_app/auth/providers/auth_controller.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart';
 import 'package:craftsky_app/auth/providers/unsaved_work_guard_provider.dart';
+import 'package:craftsky_app/challenges/challenge_icon.dart';
+import 'package:craftsky_app/challenges/challenges.dart';
 import 'package:craftsky_app/drafts/composer/composer_draft_session.dart';
 import 'package:craftsky_app/drafts/composer/draft_composer_hydrator.dart';
 import 'package:craftsky_app/drafts/composer/draft_schedule_restoration.dart';
@@ -123,6 +125,7 @@ import 'package:uuid/uuid.dart';
 
 Future<Post?> showProjectComposerSheet(
   BuildContext context, {
+  ChallengeData? challenge,
   ScheduledPostDetail? scheduledPost,
   ActiveAccountLease? scheduledOwner,
   PostEditOrigin? publishedEdit,
@@ -136,6 +139,7 @@ Future<Post?> showProjectComposerSheet(
   final published = await responsiveModalNavigator(context).push<Post?>(
     FullscreenModalRoute<Post?>(
       builder: (_) => ProjectComposerSheet(
+        challenge: challenge,
         scheduledPost: scheduledPost,
         scheduledOwner: scheduledOwner,
         publishedEdit: publishedEdit,
@@ -179,6 +183,7 @@ class ProjectComposerSheet extends ConsumerStatefulWidget {
   const new({
     super.key,
     this.composerId,
+    this.challenge,
     this.scheduledPost,
     this.scheduledOwner,
     this.publishedEdit,
@@ -209,6 +214,7 @@ class ProjectComposerSheet extends ConsumerStatefulWidget {
 
   static const maxCharacters = 2000;
 
+  final Map<String, dynamic>? challenge;
   final String? composerId;
   final ScheduledPostDetail? scheduledPost;
   final ActiveAccountLease? scheduledOwner;
@@ -279,6 +285,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
     debugLabel: 'projectPatternPublisher',
   );
   late final String _composerId;
+  String? _challengeSlug;
   String _bodyText = '';
   String? _activeCraftType;
   bool _attemptedSubmit = false;
@@ -410,7 +417,24 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         widget.scheduledPost == null &&
         widget.publishedEdit == null &&
         widget.updateSeed == null) {
-      final defaultCraft = ref.read(defaultProjectCraftProvider);
+      final event = widget.challenge;
+      final targets =
+          (event?['crafts'] as List?)?.cast<String>() ?? const <String>[];
+      if (event != null && widget.draftSeed == null) {
+        _challengeSlug = event['slug'] as String;
+        _bodyText = '#${event["hashtag"]}';
+        _bodyController.text = _bodyText;
+      }
+      final defaultCraft = targets.length == 1
+          ? ProjectOptionCatalogs.craftTypesForPreferences(targets)
+                .where(
+                  (c) =>
+                      ProjectOptionCatalogs.profileIdForCraftToken(c.value) ==
+                      targets.single,
+                )
+                .firstOrNull
+                ?.value
+          : ref.read(defaultProjectCraftProvider);
       if (defaultCraft != null) {
         _initialFormValues[ProjectComposerFields.craftType] = defaultCraft;
       }
@@ -488,6 +512,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       });
     }
     if (draftContent is ProjectDraftContent) {
+      _challengeSlug = draftContent.challengeSlug;
       _bodyText = draftContent.body;
       _initialBodyText = draftContent.body;
       _bodyController.text = draftContent.body;
@@ -948,6 +973,40 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                                       ),
                                 ),
                                 SizedBox(height: spacing.sp4),
+                                if (_challengeSlug case final slug?)
+                                  if (ref
+                                          .watch(challengeDetailProvider(slug))
+                                          .asData
+                                          ?.value
+                                      case final event?)
+                                    if (event['status'] == 'active' &&
+                                        acceptedHashtags(
+                                          _hashtagPrefix(allFields: true),
+                                        ).contains(
+                                          (event['hashtag'] as String)
+                                              .toLowerCase(),
+                                        ))
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 12,
+                                        ),
+                                        child: Row(
+                                          spacing: 8,
+                                          children: [
+                                            ChallengeIcon(
+                                              svg: event['iconSvg'] as String?,
+                                              size: 20,
+                                            ),
+                                            Expanded(
+                                              child: Text(
+                                                l10n.challengeBanner(
+                                                  event['name'] as String,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                 _descriptionField(
                                   l10n: l10n,
                                   controlsEnabled: controlsEnabled,
@@ -1509,6 +1568,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       sponsored: _sponsored,
       blueskyCaption: _blueskyCaption,
       schedule: schedule,
+      challengeSlug: _challengeSlug,
       collectionKeys: _collectionKeys.toList(),
       formValues: _combinedFormValues(saved: true),
       images: imagesState.images,
@@ -1667,7 +1727,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
   List<String> _hashtagPrefix({
     bool pattern = false,
     bool designer = false,
-    bool publisher = false,
+    bool allFields = false,
   }) => [
     ...hashtagsInText(_bodyController.text),
     ...?(widget.publishedEdit == null
@@ -1679,14 +1739,19 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
               ))
         ?.common
         .tags,
-    if (pattern || designer || publisher)
+    if (pattern || designer || allFields)
       ...hashtagsInText(_patternNameController.text),
-    if (designer || publisher)
+    if (designer || allFields)
       ...hashtagsInText(_patternDesignerController.text),
-    if (publisher) ...hashtagsInText(_patternPublisherController.text),
-    if (publisher)
+    if (allFields) ...hashtagsInText(_patternPublisherController.text),
+    if (allFields) ...[
       for (final pattern in _patternEntries.skip(1))
         ..._patternHashtags(pattern),
+      if (_combinedFormValues()[ProjectComposerFields.materials]
+          case final Iterable<Object?> materials)
+        for (final material in materials.whereType<ProjectMaterial>())
+          ...hashtagsInText(material.text.trim()),
+    ],
   ];
 
   Map<String, dynamic> _combinedFormValues({bool saved = false}) => {

@@ -201,6 +201,7 @@ void main() {
       updatedAt: DateTime.utc(2026, 8, 2),
       content: const ProjectDraftContent(
         body: 'Work in progress',
+        challengeSlug: 'stitch-2027',
         collectionKeys: ['3kabcde234567'],
         languages: ['en'],
         knownProjectFieldValues: {
@@ -223,6 +224,7 @@ void main() {
     expect(content.body, 'Work in progress');
     expect(content.languages, ['en']);
     expect(content.sponsored, isTrue);
+    expect(content.challengeSlug, 'stitch-2027');
     expect(content.collectionKeys, ['3kabcde234567']);
     expect(content.knownProjectFieldValues['title'], 'Blue jumper');
     expect(content.knownProjectFieldValues['materials'], [

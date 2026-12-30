@@ -495,6 +495,7 @@ class _ManageFeedRow extends StatelessWidget {
             CraftskyIcons.extendedNetwork,
             color: muted,
           ),
+          HomeFeedSource.challenges => Icon(CraftskyIcons.trophy, color: muted),
           HomeFeedSource.projects => CraftIcon(
             craft: feed.craftType!,
             size: 24,

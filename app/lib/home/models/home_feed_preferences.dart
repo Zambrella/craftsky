@@ -32,8 +32,13 @@ class HomeFeedPreferences {
 
   HomeFeedLayout arrange(List<HomeFeedDefinition> catalog) {
     final feedsById = {for (final feed in catalog) feed.id: feed};
+    final order = feedOrder.toList();
+    final anchor = order.indexOf(HomeFeedDefinition.extendedNetworkId);
+    if (anchor >= 0 && !order.contains('challenges')) {
+      order.insert(anchor + 1, 'challenges');
+    }
     final feeds = [
-      for (final id in feedOrder) ?feedsById.remove(id),
+      for (final id in order) ?feedsById.remove(id),
       ...feedsById.values,
     ];
     final hiddenIds = hiddenFeedIds.toSet();

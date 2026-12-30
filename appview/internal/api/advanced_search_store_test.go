@@ -343,3 +343,96 @@ func TestAdvancedCombinedTerms(t *testing.T) {
 		t.Errorf("exact tag should boost once: got %v, base %v", rows[0].Score, rows[1].Score)
 	}
 }
+
+func TestAdvancedChallengeCurrentProject(t *testing.T) {
+	pool, store, now := searchFixture(t)
+	old := searchFixturePost(t, pool, true, "old", "", nil, now.AddDate(-1, 0, 0))
+	update := searchFixturePost(t, pool, true, "latest", "", nil, now)
+	regular := searchFixturePost(t, pool, false, "regular", "", nil, now)
+	extra := searchFixturePost(t, pool, true, "extra", "", nil, now)
+	seedPostTags(t, pool, regular, []string{"stitch2027"})
+	seedPostTags(t, pool, extra, []string{"stitch2027extra"})
+	req := api.ProjectSearchRequest{Advanced: &api.AdvancedCriteria{PostType: "projects", Hashtags: []string{"stitch2027"}}, Sort: api.SearchSortChronological, Limit: 2}
+	check := func(want ...string) {
+		t.Helper()
+		rows, _, err := store.SearchProjects(t.Context(), req, now)
+		if err != nil || !slices.Equal(searchURIs(rows), want) {
+			t.Fatalf("got %v want %v err %v", searchURIs(rows), want, err)
+		}
+	}
+	check()
+	seedPostTags(t, pool, old, []string{"Stitch2027"})
+	check(old)
+	if _, err := pool.Exec(t.Context(), "UPDATE craftsky_project_posts SET declared_make_uri=$1, declared_previous_uri=$1 WHERE uri=$2", old, update); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), "UPDATE craftsky_posts SET publication_order=2 WHERE uri=$1", update); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	seedPostTags(t, pool, update, []string{"stitch2027"})
+	check(update)
+	seedPostTags(t, pool, update, []string{})
+	check()
+}
+
+// IT-005. Check explicit ordered URIs independently for each viewer, including
+// rows excluded before pagination and a project published before the event.
+func TestAdvancedChallengeViewerPages(t *testing.T) {
+	pool, guest := publicReadFixture(t)
+	members := api.NewSearchStore(pool, nil)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	const a, b = "did:plc:alice", "did:plc:bob"
+	seedMember(t, pool, a)
+	seedMember(t, pool, b)
+	seedSearchBlock(t, pool, a, "did:plc:hidden")
+	add := func(author, key string, age time.Duration) string {
+		uri := seedSearchProject(t, pool, author, key, "", api.ProjectCraftTypeKnitting, "Stitch", now.Add(-age))
+		seedPostTags(t, pool, uri, []string{"stitch2027"})
+		if _, err := pool.Exec(ctx, `INSERT INTO image_subject_states(subject_uri,subject_kind,source_cid,visibility_state) SELECT uri,'post',cid,'clear' FROM craftsky_posts WHERE uri=$1`, uri); err != nil {
+			t.Fatal(err)
+		}
+		return uri
+	}
+	const public = "did:plc:public"
+	hidden := add("did:plc:hidden", "restricted", time.Minute)
+	moderated := add(public, "moderated", 2*time.Minute)
+	seedModerationOutput(t, pool, "post", public, moderated, "hide", now)
+	newest := add(public, "newest", 3*time.Minute)
+	middle := add(public, "middle", 4*time.Minute)
+	oldest := add(public, "old", 365*24*time.Hour)
+	for _, viewer := range []string{a, b, "", a} {
+		req := api.ProjectSearchRequest{Advanced: &api.AdvancedCriteria{Version: 1, PostType: "projects", Hashtags: []string{"stitch2027"}}, Sort: api.SearchSortChronological, Limit: 2}
+		want := []string{newest, middle, oldest}
+		if viewer == b {
+			want = append([]string{hidden}, want...)
+		}
+		var got []string
+		for page := 0; page < 2; page++ {
+			if viewer == "" {
+				result, err := guest.PublicAdvanced(ctx, req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, item := range result.Items {
+					got = append(got, item.URI.String())
+				}
+				req.Cursor = result.Cursor
+			} else {
+				rows, cursor, err := members.SearchProjectsWithLanguages(ctx, viewer, nil, req, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, searchURIs(rows)...)
+				req.Cursor = cursor
+			}
+			if (req.Cursor == "") != (page == 1) || len(got) != min(len(want), (page+1)*2) {
+				t.Fatalf("viewer %q page %d got %v", viewer, page, got)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("viewer %q got %v want %v", viewer, got, want)
+		}
+	}
+}

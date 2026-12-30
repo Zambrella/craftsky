@@ -9,7 +9,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-Future<void> showGuestSignIn(BuildContext context, WidgetRef ref) async {
+Future<void> showGuestSignIn(
+  BuildContext context,
+  WidgetRef ref, {
+  String? challenge,
+}) async {
   final session = ref.read(guestSessionProvider);
   if (ref.read(guestPromptOpenProvider)) return;
   final prompt = ref.read(guestPromptOpenProvider.notifier)..open();
@@ -28,10 +32,16 @@ Future<void> showGuestSignIn(BuildContext context, WidgetRef ref) async {
           ),
           child: WelcomePage(
             embedded: true,
-            onExplore: () => Navigator.of(dialogContext).pop(),
+            onExplore: () {
+              session.cancelEntry();
+              Navigator.of(dialogContext).pop();
+            },
             onStartAuth: () => session.prepareSignIn(
-              GoRouter.of(context).routeInformationProvider.value.uri
-                  .toString(),
+              challenge != null
+                  ? '/feed?challenge=$challenge'
+                  : GoRouter.of(context).routeInformationProvider.value.uri
+                        .toString(),
+              enter: challenge,
             ),
           ),
         ),
@@ -69,6 +79,9 @@ class _GuestFrameState extends ConsumerState<GuestFrame> {
   Widget _buildLocation(BuildContext context, Uri uri) {
     final explicit = uri.queryParameters['auth'] == '1';
     if (!explicit) _authScheduled = false;
+    if (uri.path == '/feed' && uri.queryParameters.containsKey('challenge')) {
+      ref.read(guestSessionProvider).explore();
+    }
     if ((!_scheduled &&
             ref.read(guestSessionProvider).shouldPrompt(uri.path)) ||
         (explicit && !_authScheduled)) {

@@ -1,5 +1,11 @@
 [
   {
+    "method": "GET",
+    "path": "/v1/challenges",
+    "category": "appview.challenges.read",
+    "public": false
+  },
+  {
     "method": "DELETE",
     "path": "/v1/account-deletion/intents/{jobId}",
     "category": "appview.account_deletion.intents.detail",
@@ -1809,6 +1815,18 @@
     "method": "POST",
     "path": "/v1/collections/{did}/{rkey}/publication",
     "category": "appview.collections.publication",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/v1/public/challenges",
+    "category": "appview.public.challenges.read",
+    "public": false
+  },
+  {
+    "method": "GET",
+    "path": "/v1/public/challenges/{slug}",
+    "category": "appview.public.challenges.read",
     "public": false
   }
 ]

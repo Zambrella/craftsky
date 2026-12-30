@@ -6707,4 +6707,104 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subscriptionsDowngrade => 'Downgrade';
+
+  @override
+  String get challengeInfo => 'Challenge info';
+
+  @override
+  String get challengeSearch => 'Search challenge projects';
+
+  @override
+  String get challengeUnavailable => 'This challenge is unavailable.';
+
+  @override
+  String get challengeOfficial => 'Official CraftSky challenge';
+
+  @override
+  String get challengeAll => 'All crafts';
+
+  @override
+  String get challengeHow => 'How to take part';
+
+  @override
+  String get challengeRules => 'Rules';
+
+  @override
+  String get challengePrizes => 'Prizes';
+
+  @override
+  String get challengeTerms => 'Terms';
+
+  @override
+  String get challengeClose => 'Close';
+
+  @override
+  String get challengeShare => 'Share';
+
+  @override
+  String get challengeEnter => 'Enter challenge';
+
+  @override
+  String get challengeRetryFeed => 'Retry challenge';
+
+  @override
+  String get challengeHome => 'Home';
+
+  @override
+  String get challengeRetry => 'Retry';
+
+  @override
+  String get challengeMore => 'Load more';
+
+  @override
+  String get challengeEmpty => 'No projects yet.';
+
+  @override
+  String get challengeView => 'View challenge';
+
+  @override
+  String challengeInvitation(String tag) {
+    return 'What will you make? Share a project with #$tag to join in.';
+  }
+
+  @override
+  String challengeClosedEmpty(String tag) {
+    return 'This challenge has ended. There are no visible projects tagged #$tag.';
+  }
+
+  @override
+  String challengeStarts(String date) {
+    return 'Starts $date';
+  }
+
+  @override
+  String challengeEnds(String date) {
+    return 'Ends $date';
+  }
+
+  @override
+  String challengeEnded(String date) {
+    return 'Ended $date';
+  }
+
+  @override
+  String challengeLimit(int limit) {
+    return 'Maximum entries per person · $limit';
+  }
+
+  @override
+  String challengeInstructions(String tag) {
+    return 'Create a project or edit its current post to include #$tag. Hosts check rules and entry limits.';
+  }
+
+  @override
+  String challengeBanner(String name) {
+    return 'Entering $name';
+  }
+
+  @override
+  String get challengeRetryDiscovery => 'Retry challenges';
+
+  @override
+  String get challengeGroup => 'CraftSky Challenges';
 }

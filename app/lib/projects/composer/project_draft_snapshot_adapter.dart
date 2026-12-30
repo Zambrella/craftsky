@@ -25,6 +25,7 @@ class ProjectDraftSnapshotAdapter {
     required Map<String, dynamic> formValues,
     required List<ComposerImageDraft> images,
     String? blueskyCaption,
+    String? challengeSlug,
     List<String> collectionKeys = const [],
     ProjectUpdateSource? projectUpdateSource,
     Project? updateProjectSnapshot,
@@ -40,6 +41,7 @@ class ProjectDraftSnapshotAdapter {
       expectedRevision: existingRevision,
       content: ProjectDraftContent(
         body: body,
+        challengeSlug: challengeSlug,
         collectionKeys: List.unmodifiable(collectionKeys),
         languages: List.unmodifiable(languages),
         knownProjectFieldValues: encodeKnownFields(formValues),

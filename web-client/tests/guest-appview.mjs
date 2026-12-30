@@ -98,6 +98,24 @@ createServer((req, res) => {
 	const path = decodeURIComponent(
 		url.pathname.slice('/v1/public/'.length)
 	).replace(/^profiles\/@/, 'profiles/');
+	if (path === 'search/advanced') return send(200, { items: [] });
+	if (path === 'challenges')
+		return send(200, { items: [], serverTime: new Date().toISOString() });
+	if (path === 'challenges/stitch-2027' || path === 'challenges/ended') {
+		const ended = path.endsWith('ended');
+		return send(200, {
+			slug: path.split('/')[1],
+			name: 'Stitch together',
+			shortName: 'Stitch',
+			hashtag: 'Stitch2027',
+			crafts: ['sewing'],
+			summary: 'Fabric & thread',
+			serverTime: '2027-09-01T00:00:00Z',
+			startsAt: '2027-09-01T00:00:00Z',
+			endsAt: ended ? '2027-09-01T00:00:00Z' : '2027-10-01T00:00:00Z',
+			status: ended ? 'ended' : 'active'
+		});
+	}
 	const media = {
 		source: post.uri,
 		image: {

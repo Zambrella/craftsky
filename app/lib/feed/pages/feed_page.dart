@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:craftsky_app/auth/models/auth_state.dart';
 import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
+import 'package:craftsky_app/challenges/challenges.dart';
 import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/feed/models/timeline_page.dart';
 import 'package:craftsky_app/feed/providers/delete_post_provider.dart';
@@ -151,6 +152,7 @@ class _FeedPageState extends ConsumerState<FeedPage>
                 !_isPinchingImage &&
                 defaultScrollNotificationPredicate(notification),
             onRefresh: () async {
+              if (widget.embedded) ref.invalidate(activeChallengesProvider);
               if (widget.extendedNetwork) {
                 final _ = await ref.refresh(extendedNetworkProvider.future);
               } else {

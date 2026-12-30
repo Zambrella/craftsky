@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:craftsky_app/challenges/challenges.dart';
 import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/feed/providers/post_record_overlay.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
 import 'package:craftsky_app/projects/options/project_detail_filters.dart';
 import 'package:craftsky_app/projects/options/project_option.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
+
 import 'package:craftsky_app/projects/widgets/project_card.dart'
     show CraftBadges;
 import 'package:craftsky_app/projects/widgets/project_item_select_options.dart';
@@ -275,7 +277,14 @@ List<String> _summaryParts(_Criteria a, {bool includeSort = false}) {
 }
 
 class AdvancedSearchPage extends ConsumerWidget {
-  const new({super.key, this.criteria, this.craft, this.words});
+  const new({
+    super.key,
+    this.criteria,
+    this.craft,
+    this.words,
+    this.challengeTag,
+  });
+  final String? challengeTag;
   final String? criteria;
   final String? craft;
   final String? words;
@@ -289,7 +298,7 @@ class AdvancedSearchPage extends ConsumerWidget {
         ? ref.watch(activeContentLanguagePolicyProvider)
         : null;
     return _Builder(
-      key: ValueKey((audience, policy, criteria, craft, words)),
+      key: ValueKey((audience, policy, criteria, craft, words, challengeTag)),
       page: this,
       audience: audience,
     );
@@ -363,6 +372,8 @@ class _BuilderState extends ConsumerState<_Builder> {
         notice =
             'This search link is invalid. Clear the filters to start again.';
       }
+    } else if (page.challengeTag case final String tag) {
+      restore(challengeCriteria(tag));
     } else if (page.craft != null) {
       draft = {
         'v': 1,

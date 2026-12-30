@@ -113,7 +113,7 @@ func (layout homeFeedLayout) valid() bool {
 }
 
 func validHomeFeedID(id string) bool {
-	return id == "following" || id == "extended-network" ||
+	return id == "challenges" || id == "following" || id == "extended-network" ||
 		(len(id) <= maxHomeFeedIDLength && projectHomeFeedID.MatchString(id))
 }
 

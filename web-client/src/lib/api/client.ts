@@ -104,6 +104,20 @@ function validFeedPreferences(value: Record<string, unknown>): boolean {
 
 /** Feature-specific methods mirror the Flutter clients and AppView camelCase wire contracts. */
 export class CraftskyAPI {
+	readonly challenges = {
+		list: (cursor?: string, signal?: AbortSignal) =>
+			this.transport.get<{
+				items: T.ChallengeTab[];
+				serverTime: string;
+				cursor?: string;
+			}>('/v1/challenges', { cursor, limit: 20 }, signal),
+		detail: (slug: string, signal?: AbortSignal) =>
+			this.transport.get<T.Challenge>(
+				'/v1/challenges/' + segment(slug),
+				{},
+				signal
+			)
+	};
 	readonly homeFeeds = {
 		read: () =>
 			this.transport.request<T.HomeFeedPreferences>(

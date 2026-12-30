@@ -1073,3 +1073,23 @@ function readableProjectField(field: string): string {
 		field.slice(1).replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)
 	);
 }
+export function includesChallenge(
+	text: string,
+	project: JsonObject,
+	tag: string
+) {
+	const common = record(project.common);
+	const tags = Array.isArray(common.tags) ? common.tags.map(str) : [];
+	return acceptedHashtags([
+		...hashtagsInText(text),
+		...tags,
+		...patternRows(common).flatMap((pattern) =>
+			patternFields.flatMap((field) => hashtagsInText(str(pattern[field])))
+		),
+		...(Array.isArray(common.materials)
+			? common.materials.flatMap((item) =>
+					hashtagsInText(str(record(item).text))
+				)
+			: [])
+	]).has(tag.toLowerCase());
+}

@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:craftsky_app/auth/models/auth_state.dart';
 import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
+import 'package:craftsky_app/challenges/challenge_feed.dart';
+import 'package:craftsky_app/challenges/challenge_info.dart';
+import 'package:craftsky_app/challenges/challenges.dart';
 import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/feed/pages/feed_page.dart';
 import 'package:craftsky_app/feed/providers/delete_post_provider.dart';
@@ -45,14 +48,16 @@ import 'package:craftsky_app/theme/yarn_refresh_scroll_view.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HomePage extends ConsumerStatefulWidget {
-  const new({this.craft, this.source, super.key});
+  const new({this.craft, this.source, this.challenge, super.key});
 
   final String? craft;
   final String? source;
+  final String? challenge;
 
   @override
   ConsumerState<HomePage> createState() => _HomePageState();
@@ -61,10 +66,12 @@ class HomePage extends ConsumerStatefulWidget {
 class _HomePageState extends ConsumerState<HomePage>
     with TickerProviderStateMixin {
   static const _scrollToTopThreshold = 200.0;
+  late final AppLifecycleListener _lifecycle;
   late TabController _tabController;
   final _scrollControllers = <String, ScrollController>{};
   final _feedKeys = <String, GlobalKey>{};
   late List<HomeFeedDefinition> _catalog;
+  List<HomeFeedDefinition> _challenges = [];
   late List<HomeFeedDefinition> _feeds;
   late HomeFeedDefinition _activeFeed;
   HomeFeedPreferences? _preferences;
@@ -79,11 +86,25 @@ class _HomePageState extends ConsumerState<HomePage>
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        ref
+          ..invalidate(activeChallengesProvider)
+          ..invalidate(challengeDetailProvider);
+      },
+    );
     _catalog = ref.read(homeFeedCatalogProvider);
     final initialPreferences = ref.read(activeHomeFeedPreferencesProvider);
     _preferences = initialPreferences?.value?.preferences;
     _initialPreferencesResolved =
         _preferences != null || initialPreferences?.hasError == true;
+    _challenges = ref.read(activeChallengesProvider).value ?? [];
+    ref.listenManual(activeChallengesProvider, (_, next) {
+      setState(() {
+        _challenges = next.asData?.value ?? [];
+        _updateFeeds();
+      });
+    });
     _feeds = _visibleFeeds;
     _activeFeed = _routeFeed ?? _feeds.first;
     _explicitSelection = _routeFeed != null;
@@ -113,13 +134,19 @@ class _HomePageState extends ConsumerState<HomePage>
       });
   }
 
-  List<HomeFeedDefinition> get _visibleFeeds =>
-      _preferences?.arrange(_catalog).visible ?? _catalog;
+  List<HomeFeedDefinition> get _visibleFeeds => expandChallenges(
+    _preferences?.arrange(_catalog).visible ?? _catalog,
+    _challenges,
+  );
 
   HomeFeedDefinition? get _routeFeed {
+    if (widget.challenge case final slug?) {
+      return _challenges.where((tab) => tab.slug == slug).firstOrNull ??
+          HomeFeedDefinition.challenges(slug: slug);
+    }
     final id = switch (widget.craft) {
       final craft? => HomeFeedDefinition.projectId(craft),
-      null => widget.source,
+      null => widget.source == 'challenges' ? null : widget.source,
     };
     return _catalog.where((feed) => feed.id == id).firstOrNull;
   }
@@ -143,7 +170,8 @@ class _HomePageState extends ConsumerState<HomePage>
       _activeFeed = requested ?? _feeds.first;
     } else {
       final linked =
-          (wasShowingHiddenFeed || firstLoad) && requested?.id == previousId
+          (wasShowingHiddenFeed || firstLoad || widget.challenge != null) &&
+              requested?.id == previousId
           ? requested
           : null;
       _activeFeed = current ?? linked ?? _feeds.first;
@@ -176,7 +204,9 @@ class _HomePageState extends ConsumerState<HomePage>
   @override
   void didUpdateWidget(HomePage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.craft == widget.craft && oldWidget.source == widget.source) {
+    if (oldWidget.challenge == widget.challenge &&
+        oldWidget.craft == widget.craft &&
+        oldWidget.source == widget.source) {
       return;
     }
     _explicitSelection = _routeFeed != null;
@@ -192,6 +222,7 @@ class _HomePageState extends ConsumerState<HomePage>
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _tabController
       ..removeListener(_handleTabChanged)
       ..dispose();
@@ -306,6 +337,8 @@ class _HomePageState extends ConsumerState<HomePage>
           _showingHiddenFeed ? homeFeedLabel(activeFeed, l10n) : l10n.homeTitle,
         ),
         actions: [
+          if (activeFeed.slug case final slug?)
+            ChallengeActions(key: ValueKey(slug), slug: slug),
           if (activeFeed.supportsFilters)
             IconButton(
               tooltip: 'Search projects',
@@ -334,6 +367,11 @@ class _HomePageState extends ConsumerState<HomePage>
         children: [
           Column(
             children: [
+              if (ref.watch(activeChallengesProvider).hasError)
+                TextButton(
+                  onPressed: () => ref.invalidate(activeChallengesProvider),
+                  child: Text(l10n.challengeRetryDiscovery),
+                ),
               _HomeFeedTabBar(
                 controller: _tabController,
                 feeds: _feeds,
@@ -383,6 +421,7 @@ class _HomePageState extends ConsumerState<HomePage>
       feed.id,
       () => GlobalKey(debugLabel: feed.id),
     );
+    if (feed.slug case final slug?) return ChallengeFeed(key: key, slug: slug);
     final craft = feed.craftType;
     if (craft == null) {
       return FeedPage(
@@ -410,6 +449,10 @@ class _HomePageState extends ConsumerState<HomePage>
   }
 
   Future<void> _reselectHome() async {
+    ref.invalidate(activeChallengesProvider);
+    if (_feeds.first.slug case final slug?) {
+      ref.invalidate(challengeDetailProvider(slug));
+    }
     final firstFeed = _feeds.first;
     final switchedTab = _activeFeed.id != firstFeed.id;
     _selectFeed(firstFeed);
@@ -449,7 +492,10 @@ class _HomePageState extends ConsumerState<HomePage>
         craft: craft == null || craft.isEmpty
             ? null
             : ProjectOptionCatalogs.profileIdForCraftToken(craft),
-        source: craft == null ? _activeFeed.id : null,
+        challenge: _activeFeed.slug,
+        source: craft == null && _activeFeed.slug == null
+            ? _activeFeed.id
+            : null,
       ).replace(context);
     }
   }
@@ -600,7 +646,7 @@ class _HomeFeedTabBar extends StatelessWidget {
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 16,
                                           ),
-                                          child: _tabLabel(feed, l10n),
+                                          child: _tabLabel(context, feed, l10n),
                                         ),
                                       ),
                                     ),
@@ -619,7 +665,7 @@ class _HomeFeedTabBar extends StatelessWidget {
                       padding: barPadding,
                       tabs: [
                         for (final feed in feeds)
-                          Tab(child: _tabLabel(feed, l10n)),
+                          Tab(child: _tabLabel(context, feed, l10n)),
                       ],
                     ),
             ),
@@ -630,25 +676,45 @@ class _HomeFeedTabBar extends StatelessWidget {
     );
   }
 
-  Widget _tabLabel(HomeFeedDefinition feed, AppLocalizations l10n) =>
-      switch (feed.craftType) {
-        '' || null => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              switch (feed.source) {
-                HomeFeedSource.following => CraftskyIcons.people,
-                HomeFeedSource.extendedNetwork => CraftskyIcons.extendedNetwork,
-                HomeFeedSource.projects => CraftskyIcons.home,
-              },
-              size: 18,
+  Widget _tabLabel(
+    BuildContext context,
+    HomeFeedDefinition feed,
+    AppLocalizations l10n,
+  ) => switch (feed.craftType) {
+    '' || null => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (feed.iconSvg case final svg?)
+          Builder(
+            builder: (context) => SvgPicture.string(
+              svg,
+              width: 18,
+              height: 18,
+              colorFilter: ColorFilter.mode(
+                IconTheme.of(context).color ??
+                    Theme.of(context).colorScheme.onSurface,
+                BlendMode.srcIn,
+              ),
+              errorBuilder: (_, _, _) =>
+                  const Icon(CraftskyIcons.trophy, size: 18),
             ),
-            const SizedBox(width: 6),
-            Text(homeFeedLabel(feed, l10n)),
-          ],
-        ),
-        final craft => CraftIconLabel(craft: craft, label: feed.label!),
-      };
+          )
+        else
+          Icon(
+            switch (feed.source) {
+              HomeFeedSource.following => CraftskyIcons.people,
+              HomeFeedSource.extendedNetwork => CraftskyIcons.extendedNetwork,
+              HomeFeedSource.projects => CraftskyIcons.home,
+              HomeFeedSource.challenges => CraftskyIcons.trophy,
+            },
+            size: 18,
+          ),
+        const SizedBox(width: 6),
+        Text(homeFeedLabel(feed, l10n)),
+      ],
+    ),
+    final craft => CraftIconLabel(craft: craft, label: feed.label!),
+  };
 }
 
 class _ProjectTabScrollView extends ConsumerStatefulWidget {
@@ -687,6 +753,7 @@ class _ProjectTabScrollViewState extends ConsumerState<_ProjectTabScrollView>
     return YarnRefreshScrollView(
       controller: widget.controller,
       onRefresh: () async {
+        ref.invalidate(activeChallengesProvider);
         final _ = await ref.refresh(
           projectFeedProvider(
             query,

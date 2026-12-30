@@ -803,9 +803,9 @@
 	<link rel="manifest" href="/manifest.webmanifest" /><link
 		rel="apple-touch-icon"
 		href="/app-icon.png"
-	/><meta name="theme-color" content="#f5efe4" /><title
-		>{routeTitle(page.url.pathname)}</title
-	><meta name="robots" content="noindex, nofollow" />
+	/><meta name="theme-color" content="#f5efe4" />{#if !page.data.preview}<title
+			>{routeTitle(page.url.pathname)}</title
+		>{/if}<meta name="robots" content="noindex, nofollow" />
 </svelte:head><svelte:document
 	onvisibilitychange={() => {
 		if (!document.hidden) {

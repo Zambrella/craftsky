@@ -524,7 +524,7 @@ func AddRoutes(_ context.Context, mux Registrar, deps *Dependencies) {
 
 	postStore := api.NewPostStoreWithPlayback(deps.DB, observer, deps.VideoPlayback)
 	registerPublicStatsRoute(mux, v1mw, api.NewPublicStatsStore(deps.DB))
-	registerPublicPageRoutes(mux, v1mw, api.NewPublicPageStore(deps.DB, postStore, deps.HandleResolver, businessStore), deps.HandleResolver, api.PublicVideoCaptionHandler(postStore, deps.VideoCaptionFetcher, deps.Logger))
+	registerPublicPageRoutes(mux, v1mw, deps, api.NewPublicPageStore(deps.DB, postStore, deps.HandleResolver, businessStore), deps.HandleResolver, api.PublicVideoCaptionHandler(postStore, deps.VideoCaptionFetcher, deps.Logger))
 	registerPublicReportRoutes(mux, v1mw, api.NewPublicPageStore(deps.DB, postStore, deps.HandleResolver, businessStore), deps.HandleResolver, deps.ReportStore)
 	visibilitySettings, _ := deps.PDSAddressedCommands.(api.GuestVisibilitySettings)
 	registerGuestVisibilityRoutes(mux, v1mw, visibilitySettings)
@@ -546,6 +546,7 @@ func AddRoutes(_ context.Context, mux Registrar, deps *Dependencies) {
 		handleResolver: deps.HandleResolver, languages: deps.LanguagePreferences,
 		logger: deps.Logger,
 	})
+	registerMemberChallengeRoutes(mux, v1mw, api.ChallengesHandler(deps.DB, deps.Now, deps.Logger))
 	registerHomeFeedPreferenceRoutes(mux, v1mw, deps.DB)
 	registerScheduledPostRoutes(scheduledPostRouteBundle{
 		mux: mux, middleware: v1mw, newBlobEffects: deps.NewBlobEffects,

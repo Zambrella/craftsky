@@ -725,7 +725,8 @@ class SettingsBranch extends StatefulShellBranchData {
 }
 
 class FeedRoute extends GoRouteData with $FeedRoute {
-  const new({this.craft, this.source});
+  const new({this.craft, this.source, this.challenge});
+  final String? challenge;
   final String? craft;
   final String? source;
   @override
@@ -736,6 +737,11 @@ class FeedRoute extends GoRouteData with $FeedRoute {
         _ => null,
       }),
       craft: craft,
+      challenge: state.uri.queryParametersAll['challenge']?.length == 1
+          ? challenge
+          : state.uri.queryParameters.containsKey('challenge')
+          ? ''
+          : null,
       source: source,
     ),
   );
@@ -776,12 +782,14 @@ class SearchRoute extends GoRouteData with $SearchRoute {
 }
 
 class AdvancedSearchRoute extends GoRouteData with $AdvancedSearchRoute {
-  const new({this.criteria, this.craft, this.words});
+  const new({this.criteria, this.craft, this.words, this.challengeTag});
+  final String? challengeTag;
   final String? criteria;
   final String? craft;
   final String? words;
   @override
   Widget build(BuildContext context, GoRouterState state) => AdvancedSearchPage(
+    challengeTag: challengeTag,
     criteria:
         state.uri.queryParametersAll.containsKey('criteria') &&
             (state.uri.queryParametersAll.length != 1 ||

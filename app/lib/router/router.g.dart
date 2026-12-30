@@ -502,6 +502,7 @@ mixin $FeedRoute on GoRouteData {
   static FeedRoute _fromState(GoRouterState state) => FeedRoute(
     craft: state.uri.queryParameters['craft'],
     source: state.uri.queryParameters['source'],
+    challenge: state.uri.queryParameters['challenge'],
   );
 
   FeedRoute get _self => this as FeedRoute;
@@ -512,6 +513,7 @@ mixin $FeedRoute on GoRouteData {
     queryParams: {
       if (_self.craft != null) 'craft': _self.craft,
       if (_self.source != null) 'source': _self.source,
+      if (_self.challenge != null) 'challenge': _self.challenge,
     },
   );
 
@@ -634,6 +636,7 @@ mixin $AdvancedSearchRoute on GoRouteData {
         criteria: state.uri.queryParameters['criteria'],
         craft: state.uri.queryParameters['craft'],
         words: state.uri.queryParameters['words'],
+        challengeTag: state.uri.queryParameters['challenge-tag'],
       );
 
   AdvancedSearchRoute get _self => this as AdvancedSearchRoute;
@@ -645,6 +648,7 @@ mixin $AdvancedSearchRoute on GoRouteData {
       if (_self.criteria != null) 'criteria': _self.criteria,
       if (_self.craft != null) 'craft': _self.craft,
       if (_self.words != null) 'words': _self.words,
+      if (_self.challengeTag != null) 'challenge-tag': _self.challengeTag,
     },
   );
 

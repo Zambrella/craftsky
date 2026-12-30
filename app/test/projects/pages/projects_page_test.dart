@@ -3,6 +3,7 @@ import 'dart:ui' show Tristate;
 
 import 'package:craftsky_app/auth/providers/auth_session_provider.dart';
 import 'package:craftsky_app/bootstrap.dart';
+import 'package:craftsky_app/challenges/challenges.dart';
 import 'package:craftsky_app/feed/models/interaction_write_response.dart';
 import 'package:craftsky_app/feed/models/post.dart';
 import 'package:craftsky_app/feed/models/post_comment_section.dart';
@@ -15,6 +16,7 @@ import 'package:craftsky_app/feed/providers/like_post_overlay.dart';
 import 'package:craftsky_app/feed/providers/post_repository_provider.dart';
 import 'package:craftsky_app/feed/providers/toggle_like_post_provider.dart';
 import 'package:craftsky_app/feed/widgets/post_card.dart';
+import 'package:craftsky_app/home/models/home_feed_definition.dart';
 import 'package:craftsky_app/home/pages/home_page.dart';
 import 'package:craftsky_app/home/pages/manage_feeds_page.dart';
 import 'package:craftsky_app/l10n/app_localizations.dart';
@@ -45,6 +47,7 @@ import 'package:craftsky_app/theme/craftsky_icons.dart';
 import 'package:craftsky_app/theme/form_factor.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -84,10 +87,16 @@ Future<void> _pumpProjects(
   String? source,
   FakePostRepository? timelineRepository,
   Dio? preferencesDio,
+  VoidCallback? onDiscovery,
+  List<HomeFeedDefinition> challenges = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        activeChallengesProvider.overrideWith((ref) async {
+          onDiscovery?.call();
+          return challenges;
+        }),
         if (guest) testGuestBrowsingOverride else testMemberBrowsingOverride,
         authSessionProvider.overrideWith(
           profile == null ? SignedOutAuthSession.new : SignedInAuthSession.new,
@@ -153,6 +162,7 @@ void main() {
         'feedOrder': <String>[
           'extended-network',
           'following',
+          'challenges',
           'projects:knitting',
         ],
         'hiddenFeedIds': <String>[],
@@ -209,6 +219,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            activeChallengesProvider.overrideWith((ref) async => []),
             testMemberBrowsingOverride,
             authSessionProvider.overrideWith(SignedOutAuthSession.new),
             activeLanguagePreferencesProvider.overrideWith(
@@ -324,6 +335,7 @@ void main() {
       expect(preferenceResponse['feedOrder'], [
         'following',
         'extended-network',
+        'challenges',
         'projects:knitting',
       ]);
       expect(activeFeed().extendedNetwork, isTrue);
@@ -401,7 +413,7 @@ void main() {
         tester
             .widget<ReorderableListView>(find.byType(ReorderableListView))
             .itemCount,
-        2,
+        3,
       );
       expect(
         tester
@@ -681,6 +693,9 @@ void main() {
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Show Knitting'), findsOneWidget);
+      await tester.tap(find.byTooltip('Hide CraftSky Challenges'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Show CraftSky Challenges'), findsOneWidget);
       expect(find.byTooltip('Hide Following'), findsOneWidget);
       await tester.tap(find.byTooltip('Hide Extended network'));
       await tester.pumpAndSettle();
@@ -942,9 +957,41 @@ void main() {
     expect(queries, hasLength(craftReads));
   });
 
+  testWidgets('challenge artwork inherits the actual tab foreground', (
+    tester,
+  ) async {
+    await _pumpProjects(
+      tester,
+      FakeProjectRepository(
+        onListProjects: ({required query, limit, cursor}) async =>
+            const PostPage(items: []),
+      ),
+      following: true,
+      guest: true,
+      challenges: const [
+        HomeFeedDefinition.challenges(
+          slug: 'stitch',
+          name: 'Stitch',
+          iconSvg:
+              '<svg viewBox="0 0 24 24"> '
+              '<circle cx="12" cy="12" r="8"/></svg>',
+        ),
+      ],
+    );
+    await tester.pumpAndSettle();
+    final tab = find.widgetWithText(Tab, 'Stitch');
+    final icon = find.descendant(of: tab, matching: find.byType(SvgPicture));
+    final color = IconTheme.of(tester.element(icon)).color!;
+    expect(
+      tester.widget<SvgPicture>(icon).colorFilter,
+      ColorFilter.mode(color, BlendMode.srcIn),
+    );
+  });
+
   testWidgets('Guest Home reselection returns to and refreshes All crafts', (
     tester,
   ) async {
+    var discoveries = 0;
     final queries = <ProjectBrowseQuery>[];
     await _pumpProjects(
       tester,
@@ -961,6 +1008,7 @@ void main() {
       ),
       following: true,
       guest: true,
+      onDiscovery: () => discoveries++,
     );
     await tester.pumpAndSettle();
     expect(find.text('All crafts'), findsOneWidget);
@@ -987,6 +1035,7 @@ void main() {
 
     expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
     expect(scroll.offset, scroll.position.minScrollExtent);
+    expect(discoveries, 2);
     expect(queries, hasLength(readsBeforeReselect + 1));
     expect(queries.last.craftTypes, isEmpty);
   });

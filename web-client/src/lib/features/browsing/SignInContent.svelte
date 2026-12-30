@@ -2,13 +2,16 @@
 	import { clearFieldError, fieldError } from '#lib/field-validation.ts';
 	import HandleInput from '#lib/HandleInput.svelte';
 	import { page } from '$app/state';
+	import { signInDestination } from './challenge-entry';
 	import { onMount, tick } from 'svelte';
 	type AuthAction = 'login' | 'register';
 	let {
 		onExplore,
+		entrySlug,
 		embedded = false,
 		returnTo = '/feed'
 	}: {
+		entrySlug?: string;
 		onExplore?: () => void;
 		embedded?: boolean;
 		returnTo?: string;
@@ -32,10 +35,16 @@
 		const input = signInForm.querySelector('input');
 		if (input) clearFieldError(input);
 		try {
+			let destination = returnTo;
+			try {
+				destination = signInDestination(sessionStorage, returnTo, entrySlug);
+			} catch {
+				/* Keep ordinary sign-in available. */
+			}
 			const response = await fetch('/api/auth/start', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ kind, handle, returnTo })
+				body: JSON.stringify({ kind, handle, returnTo: destination })
 			});
 			const result = await response.json();
 			if (!response.ok) {

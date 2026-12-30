@@ -7,6 +7,7 @@ import 'package:craftsky_app/theme/craftsky_dialog.dart';
 import 'package:craftsky_app/theme/theme_extensions.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'package:url_launcher/url_launcher.dart' as url_launcher;
 
 /// Opens an external link.
@@ -140,6 +141,11 @@ Future<void> confirmAndLaunchExternalLink(
           uri.path == '/' ||
           uri.path == RouteLocations.home) {
         FeedRoute(
+          challenge: uri.queryParametersAll['challenge']?.length == 1
+              ? uri.queryParameters['challenge']
+              : uri.queryParameters.containsKey('challenge')
+              ? ''
+              : null,
           craft: uri.queryParameters['craft'],
           source: uri.queryParameters['source'],
         ).go(context);

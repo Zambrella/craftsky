@@ -18,6 +18,7 @@ final homeFeedCatalogProvider = Provider<List<HomeFeedDefinition>>(
       const HomeFeedDefinition.following(),
       const HomeFeedDefinition.extendedNetwork(),
     ],
+    const HomeFeedDefinition.challenges(),
     for (final craft in ref.watch(preferredProjectCraftsProvider))
       HomeFeedDefinition.project(craft),
   ],

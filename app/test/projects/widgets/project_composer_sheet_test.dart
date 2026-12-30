@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:craftsky_app/auth/models/account_key.dart';
+import 'package:craftsky_app/challenges/challenge_icon.dart';
+import 'package:craftsky_app/challenges/challenges.dart';
 import 'package:craftsky_app/drafts/composer/draft_composer_hydrator.dart';
 import 'package:craftsky_app/drafts/models/local_post_draft.dart';
 import 'package:craftsky_app/feed/providers/composer_image_state.dart';
@@ -10,6 +12,7 @@ import 'package:craftsky_app/l10n/app_localizations.dart';
 import 'package:craftsky_app/languages/models/language_preferences.dart';
 import 'package:craftsky_app/languages/providers/language_preferences_provider.dart';
 import 'package:craftsky_app/projects/composer/project_draft_snapshot_adapter.dart';
+import 'package:craftsky_app/projects/models/project.dart';
 import 'package:craftsky_app/projects/options/project_option_catalogs.dart';
 import 'package:craftsky_app/projects/providers/preferred_project_crafts_provider.dart';
 import 'package:craftsky_app/projects/widgets/project_composer_sheet.dart';
@@ -24,11 +27,85 @@ import 'package:flutter_form_builder/flutter_form_builder.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'package:rive/rive.dart' as rive;
 
 import '../../fakes/recording_messenger.dart';
 
 void main() {
+  for (final position in [10, 11]) {
+    testWidgets('restored challenge in material hashtag slot $position', (
+      tester,
+    ) async {
+      final savedFields = jsonDecode(
+        jsonEncode(
+          const ProjectDraftSnapshotAdapter().encodeKnownFields({
+            'craftType': 'social.craftsky.feed.defs#sewing',
+            'materials': const [
+              ProjectMaterial(text: '#cotton'),
+              ProjectMaterial(text: '#Stitch2027'),
+            ],
+          }),
+        ),
+      ) as Map<String, dynamic>;
+      final seed = LocalPostDraftSeed(
+        draft: LocalPostDraft(
+          id: 'challenge-draft',
+          owner: AccountKey('did:plc:test'),
+          kind: LocalPostDraftKind.project,
+          createdAt: DateTime.utc(2026, 10, 23),
+          updatedAt: DateTime.utc(2026, 10, 23),
+          content: ProjectDraftContent(
+            body: List.generate(position - 2, (i) => '#make$i').join(' '),
+            challengeSlug: 'stitch',
+            languages: const ['en'],
+            knownProjectFieldValues: savedFields,
+          ),
+          schedule: const DraftScheduleIntent.now(),
+          media: const [],
+        ),
+        media: const [],
+      );
+
+      await _pumpComposer(
+        tester,
+        'restored-challenge',
+        challenge: true,
+        draftSeed: seed,
+      );
+      expect(
+        find.text('Entering Stitch'),
+        position == 10 ? findsOneWidget : findsNothing,
+      );
+      await tester.enterText(_bodyTextField(), '#make0');
+      await tester.pump();
+      expect(find.text('Entering Stitch'), findsOneWidget);
+    });
+  }
+
+  testWidgets('challenge entry seeds a new project and tracks accepted tags', (
+    tester,
+  ) async {
+    await _pumpComposer(tester, 'challenge-compose', challenge: true);
+    final editor = _bodyTextField();
+    expect(tester.widget<TextField>(editor).controller!.text, '#Stitch2027');
+    expect(find.text('Entering Stitch'), findsOneWidget);
+    expect(
+      tester.widget<ChallengeIcon>(find.byType(ChallengeIcon)).svg,
+      contains('<circle'),
+    );
+    expect(find.text('Sewing'), findsWidgets);
+    await tester.enterText(
+      editor,
+      '${List.generate(10, (i) => '#tag$i').join(' ')} #Stitch2027',
+    );
+    await tester.pump();
+    expect(find.text('Entering Stitch'), findsNothing);
+    await tester.enterText(editor, '#STITCH2027');
+    await tester.pump();
+    expect(find.text('Entering Stitch'), findsOneWidget);
+  });
+
   testWidgets('Done dismisses project keyboard and restores Post', (
     tester,
   ) async {
@@ -463,6 +540,7 @@ void main() {
 Future<void> _pumpComposer(
   WidgetTester tester,
   String composerId, {
+  bool challenge = false,
   double bottomInset = 0,
   String? defaultCraft,
   LocalPostDraftSeed? draftSeed,
@@ -472,6 +550,17 @@ Future<void> _pumpComposer(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (challenge)
+          challengeDetailProvider('stitch').overrideWith(
+            (ref) async => {
+              'slug': 'stitch',
+              'status': 'active',
+              'hashtag': 'Stitch2027',
+              'name': 'Stitch',
+              'iconSvg': '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>',
+              'crafts': ['sewing'],
+            },
+          ),
         defaultProjectCraftProvider.overrideWith(
           (ref) => preference?.value ?? defaultCraft,
         ),
@@ -504,6 +593,15 @@ Future<void> _pumpComposer(
                 viewPadding: EdgeInsets.only(bottom: bottomInset),
               ),
               child: ProjectComposerSheet(
+                challenge: challenge
+                    ? const {
+                        'slug': 'stitch',
+                        'status': 'active',
+                        'hashtag': 'Stitch2027',
+                        'name': 'Stitch',
+                        'crafts': ['sewing'],
+                      }
+                    : null,
                 composerId: composerId,
                 draftSeed: draftSeed,
               ),

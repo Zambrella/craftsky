@@ -5,6 +5,8 @@
 	import type { CraftskyAPI, Profile } from '#lib/api/client.ts';
 	import { type PageHistory, pageHistoryContext } from '../shell/page-history';
 	import Feed from './Feed.svelte';
+	import { homeChallenges } from './challenge-discovery.svelte';
+	import { expandChallenges } from './home-feeds';
 	import ManageFeedsPage from './ManageFeedsPage.svelte';
 	import {
 		HomeFeedSettings,
@@ -25,7 +27,12 @@
 	const editing = $derived(page.url.pathname.endsWith('/manage'));
 	const selectedFromUrl = requestedHomeFeed(page.url.searchParams);
 	const catalog = $derived(homeFeedCatalog(profile()?.crafts));
-	const feeds = $derived(arrangeHomeFeeds(catalog, settings.saved));
+	const events = homeChallenges();
+	const groups = $derived(arrangeHomeFeeds(catalog, settings.saved));
+	const feeds = $derived({
+		...groups,
+		visible: expandChallenges(groups.visible, events.tabs)
+	});
 	let selected = $state<{ id: string; craft?: string }>();
 	let editorOrigin: string | undefined;
 	let redirecting = $state(false);
@@ -41,11 +48,22 @@
 		)
 			return;
 		const remembered = history.readState<string>(selectionKey);
-		selected ??=
-			catalog.find(({ id }) => id === selectedFromUrl) ??
-			feeds.visible.find(({ id }) => id === remembered) ??
-			feeds.visible[0];
-		if (page.url.pathname === '/feed' && !selectedFromUrl)
+		if (
+			selected &&
+			!selectedFromUrl &&
+			!feeds.visible.some((f) => f.id === selected?.id)
+		)
+			selected = undefined;
+		selected ??= selectedFromUrl?.startsWith('challenge:')
+			? { id: selectedFromUrl }
+			: (catalog.find(({ id }) => id === selectedFromUrl) ??
+				feeds.visible.find(({ id }) => id === remembered) ??
+				feeds.visible[0]);
+		if (
+			page.url.pathname === '/feed' &&
+			!selectedFromUrl &&
+			!selected.id.startsWith('challenge:')
+		)
 			history.saveState(selectionKey, selected.id);
 	});
 	$effect(() => {
@@ -58,6 +76,7 @@
 	onNavigate(async ({ from, to }) => {
 		if (from?.url.pathname === '/feed' && to?.url.pathname === '/feed/manage') {
 			editorOrigin = feeds.visible.find(({ id }) => id === selected?.id)?.id;
+			if (editorOrigin?.startsWith('challenge:')) editorOrigin = 'challenges';
 			void settings.load();
 			return () => history.saveState(editorOriginKey, editorOrigin);
 		}
@@ -80,6 +99,9 @@
 	});
 </script>
 
+{#if events.failed && !editing}<button onclick={events.refresh}>
+		Retry challenges
+	</button>{/if}
 {#if selected && !redirecting}
 	{#key selected.id}
 		<Feed {api} {did} memberSelection={selected} memberTabs={feeds.visible} />

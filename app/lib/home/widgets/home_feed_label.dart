@@ -5,5 +5,6 @@ String homeFeedLabel(HomeFeedDefinition feed, AppLocalizations l10n) =>
     switch (feed.source) {
       HomeFeedSource.following => l10n.homeFollowingTab,
       HomeFeedSource.extendedNetwork => l10n.homeExtendedNetworkTab,
-      HomeFeedSource.projects => feed.label!,
+      HomeFeedSource.challenges when feed.slug == null => l10n.challengeGroup,
+      HomeFeedSource.challenges || HomeFeedSource.projects => feed.label!,
     };
