@@ -85,7 +85,11 @@ PDS access.
 - New standard video records are additive.
 - Video, quote, and external card cannot coexist because they are union variants.
 - CraftSky's authoring path also rejects top-level images and replies with video.
-- Project posts may use the same top-level video variant; scheduled posts may not.
+- Project posts may use the same top-level video variant. As of 2026-12-29,
+  scheduled standard and project posts may also use it with Bunny enabled.
+  AppView holds the original privately until the scheduled time or an explicit
+  Publish now action. Only the verified processed MP4 enters the record.
+  See [scheduled video publication](../development/bunny-video.md#scheduled-video-publication).
 - Federated records are validated and indexed by their public shape. CraftSky's
   stricter composition rules must not cause otherwise safe standard metadata to
   be silently rewritten.

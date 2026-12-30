@@ -7235,6 +7235,12 @@ abstract class AppLocalizations {
   /// **'Preparing image {current} of {total}'**
   String scheduledPostStagingProgress(int current, int total);
 
+  /// Sets expectations for scheduled video publication.
+  ///
+  /// In en, this message translates to:
+  /// **'Video processing starts at the scheduled time. Your post may appear a few minutes later.'**
+  String get scheduledVideoTiming;
+
   /// Visible and announced progress while a schedule is saved.
   ///
   /// In en, this message translates to:

@@ -28,6 +28,7 @@ import (
 const scheduledPublicationOperation = "scheduled_post_publish"
 
 type publicationPreparationStore interface {
+	saveVideoProgress(context.Context, PublishingClaim, string, bool, bool, time.Time) error
 	publicationSnapshot(context.Context, PublishingClaim) (publicationSnapshot, error)
 	SaveFrozenRecord(context.Context, FrozenRecordParams) error
 }
@@ -70,6 +71,7 @@ type GuardedCommandCoordinatorFactory func(
 type PublicationCommandLookup func(context.Context, syntax.DID, string, uuid.UUID) (*pdscommands.ReplayCommand, error)
 
 type PublicationProcessorOptions struct {
+	Video           ScheduledVideoService
 	LookupCommand   PublicationCommandLookup
 	CheckPlusAccess func(context.Context, syntax.DID) (bool, error)
 	WithPlusAccess  func(context.Context, syntax.DID, func(context.Context) error) error
@@ -85,6 +87,7 @@ type PublicationProcessorOptions struct {
 }
 
 type PublicationProcessor struct {
+	video           ScheduledVideoService
 	lookupCommand   PublicationCommandLookup
 	checkPlusAccess func(context.Context, syntax.DID) (bool, error)
 	withPlusAccess  func(context.Context, syntax.DID, func(context.Context) error) error
@@ -115,7 +118,9 @@ func NewPublicationProcessor(options PublicationProcessorOptions) (*PublicationP
 	if options.MaxMediaBytes < 1 {
 		return nil, errors.New("scheduled publication media limit is invalid")
 	}
-	return &PublicationProcessor{lookupCommand: options.LookupCommand, store: options.Store, sessions: options.Sessions,
+	return &PublicationProcessor{
+		video:         options.Video,
+		lookupCommand: options.LookupCommand, store: options.Store, sessions: options.Sessions,
 		newCommands: options.NewCommands, objects: options.Objects, now: options.Now,
 		validate: options.Validate, projectPolicies: options.ProjectPolicies, maxMediaBytes: options.MaxMediaBytes,
 		withPlusAccess:  options.WithPlusAccess,
@@ -211,7 +216,7 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 			if media.ID != mediaReferences[index].id {
 				return p.recordFailure(ctx, claim, ErrMediaInvalid, item.Manual)
 			}
-			if media.SizeBytes < 1 || media.SizeBytes > p.maxMediaBytes {
+			if media.SizeBytes < 1 || (mediaReferences[index].role != scheduledVideoPart && media.SizeBytes > p.maxMediaBytes) {
 				return p.recordFailure(ctx, claim, ErrMediaInvalid, item.Manual)
 			}
 			if err := validateScheduledMediaReference(
@@ -224,6 +229,25 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 			return p.recordFailure(ctx, claim, ErrPolicyInvalid, item.Manual)
 		}
 
+		if payload.Video != nil {
+			media, err := p.prepareVideo(ctx, claim, snapshot, payload.Video)
+			if errors.Is(err, ErrWorkerLeaseLost) {
+				return nil
+			}
+			if err != nil {
+				return p.recordFailure(ctx, claim, err, item.Manual)
+			}
+			if media.BlobCID == "" {
+				return nil
+			}
+			if !AutomaticPublicationEligible(snapshot.ScheduledAt, p.now().UTC()) {
+				return p.recordFailure(ctx, claim, ErrAutomaticCutoffExceeded, item.Manual)
+			}
+			snapshot.Media = []publicationMedia{media}
+			if err = p.validate(ctx, claim.OwnerDID, payload); err != nil {
+				return p.recordFailure(ctx, claim, ErrPolicyInvalid, item.Manual)
+			}
+		}
 		if len(recordBytes) == 0 {
 			blobs, err := predictedPublicationBlobs(snapshot.Media)
 			if err != nil {
@@ -259,6 +283,24 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 		}
 	}
 
+	if snapshot.Dispatched && snapshot.VideoJob != "" {
+		var frozen struct {
+			Embed struct {
+				Video struct {
+					Ref struct {
+						Link syntax.CID `json:"$link"`
+					}
+					Size     int64
+					MIMEType string
+				}
+			}
+		}
+		if json.Unmarshal(recordBytes, &frozen) != nil || frozen.Embed.Video.Ref.Link == "" {
+			return ErrRecordConflict
+		}
+		blob := frozen.Embed.Video
+		snapshot.Media = []publicationMedia{{BlobCID: blob.Ref.Link, SizeBytes: blob.Size, MIMEType: blob.MIMEType}}
+	}
 	stage = "session"
 	sessionID, err := SelectPublicationSession(ctx, p.sessions, claim.OwnerDID)
 	if err != nil {
@@ -309,8 +351,10 @@ func (p *PublicationProcessor) Process(ctx context.Context, item WorkItem) (proc
 				} else {
 					stage = "media_upload"
 					effectCtx = context.WithValue(effectCtx, publicationStageKey{}, stage)
-					if err := p.uploadPrivateMedia(effectCtx, effects, claim, expectedOwners, snapshot.Media); err != nil {
-						return p.handleEffectFailure(effectCtx, claim, scheduledBlobEffect, err, item.Manual)
+					if payload.Video == nil {
+						if err := p.uploadPrivateMedia(effectCtx, effects, claim, expectedOwners, snapshot.Media); err != nil {
+							return p.handleEffectFailure(effectCtx, claim, scheduledBlobEffect, err, item.Manual)
+						}
 					}
 					if p.projectPolicies.appliesTo(payload) {
 						authorizeDispatch = func(ctx context.Context, tx pgx.Tx) error {
@@ -708,6 +752,12 @@ func publicationBlob(item publicationMedia) map[string]any {
 
 func publicationRecord(payload Payload, blobs []map[string]any, createdAt time.Time) (map[string]any, error) {
 	expectedBlobs := len(payload.Media)
+	if payload.Video != nil {
+		if expectedBlobs != 0 || payload.External != nil {
+			return nil, ErrMediaInvalid
+		}
+		expectedBlobs = 1
+	}
 	if payload.External != nil && payload.External.ThumbMediaID != "" {
 		expectedBlobs++
 	}
@@ -754,7 +804,16 @@ func publicationRecord(payload Payload, blobs []map[string]any, createdAt time.T
 			record["project"] = project
 		}
 	}
-	if len(blobs) > 0 {
+	if v := payload.Video; v != nil {
+		embed := map[string]any{"$type": "app.bsky.embed.video", "video": blobs[0]}
+		if v.Alt != "" {
+			embed["alt"] = v.Alt
+		}
+		if v.Width > 0 && v.Height > 0 {
+			embed["aspectRatio"] = map[string]int{"width": v.Width, "height": v.Height}
+		}
+		record["embed"] = embed
+	} else if len(blobs) > 0 {
 		images := make([]map[string]any, 0, len(payload.Media))
 		for index, blob := range blobs[:len(payload.Media)] {
 			image := map[string]any{"image": blob}

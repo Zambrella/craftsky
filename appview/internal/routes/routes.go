@@ -21,6 +21,7 @@ import (
 	"social.craftsky/appview/internal/moderation"
 	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
+	"social.craftsky/appview/internal/scheduledposts"
 	"social.craftsky/appview/internal/subscriptions"
 	"social.craftsky/appview/internal/video"
 )
@@ -158,6 +159,9 @@ func (m v1Middleware) wrap(policy RoutePolicy, handler http.Handler) http.Handle
 	}
 	if strings.HasPrefix(policy.PathPattern, "/v1/chat/") && (bodyLimit.DefaultJSONBytes == 0 || bodyLimit.DefaultJSONBytes > 64<<10) {
 		bodyLimit.DefaultJSONBytes = 64 << 10
+	}
+	if policy.PathPattern == "/v1/scheduled-post-media/{mediaId}" && policy.Method == http.MethodPut {
+		bodyLimit.UploadBytes = scheduledposts.VideoPartBytes
 	}
 	if policy.PathPattern == "/v1/blobs/videos/authorization" && (bodyLimit.UploadBytes == 0 || bodyLimit.UploadBytes > video.MaxThumbnailBytes) {
 		bodyLimit.UploadBytes = video.MaxThumbnailBytes
@@ -437,6 +441,7 @@ func AddRoutes(_ context.Context, mux Registrar, deps *Dependencies) {
 		HandlerDecorator:       deps.routeHandlerDecorator,
 	}, observer)
 	mediaLimits := api.MediaLimits{
+		ScheduledVideo:      deps.Config.VideoEnabled && deps.BunnyVideo != nil,
 		MaxPostImages:       deps.Config.MaxPostImages,
 		MaxImageUploadBytes: deps.Config.MaxImageUploadBytes,
 	}

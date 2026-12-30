@@ -107,7 +107,7 @@ Future<List<Map<String, dynamic>>> materializeScheduledComposerMedia(
           altText: draft.altText,
           mediaService: mediaService,
         );
-        await _stageWithBudget(
+        await stageScheduledMediaWithBudget(
           stageMedia,
           id: draft.id,
           bytes: bytes,
@@ -137,7 +137,7 @@ Future<List<Map<String, dynamic>>> materializeScheduledComposerMedia(
           mediaService: mediaService,
           expectedSha256: sha256,
         );
-        await _stageWithBudget(
+        await stageScheduledMediaWithBudget(
           stageMedia,
           id: draft.id,
           bytes: bytes,
@@ -171,7 +171,7 @@ Future<ScheduledPostExternal> materializeScheduledExternal(
 }) async {
   final thumbnail = selection.preview.thumbnail;
   if (thumbnail != null) {
-    await _stageWithBudget(
+    await stageScheduledMediaWithBudget(
       stageMedia,
       id: mediaId,
       bytes: thumbnail.bytes,
@@ -214,12 +214,12 @@ Future<LinkPreviewThumbnail> hydrateScheduledExternalThumbnail(
   );
 }
 
-Future<void> _stageWithBudget(
+Future<void> stageScheduledMediaWithBudget(
   ScheduledMediaStager stageMedia, {
   required String id,
   required List<int> bytes,
   required String mimeType,
-  required Duration transferBudget,
+  Duration transferBudget = const Duration(minutes: 1),
 }) async {
   final cancelToken = CancelToken();
   await stageMedia(
@@ -230,9 +230,9 @@ Future<void> _stageWithBudget(
   ).timeout(
     transferBudget,
     onTimeout: () {
-      cancelToken.cancel('scheduled image transfer timed out');
+      cancelToken.cancel('scheduled media transfer timed out');
       throw TimeoutException(
-        'scheduled image transfer timed out',
+        'scheduled media transfer timed out',
         transferBudget,
       );
     },

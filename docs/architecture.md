@@ -113,6 +113,9 @@ Bunny Stream, stores the processed MP4 on the owner's PDS, and keeps an
 owner/blob-to-playback mapping in AppView. The public record still references a
 standard video blob. Provider verification precedes publication; Bunny asset
 cleanup and CDN purge are separate from deleting a user's PDS content.
+Scheduled videos stage in private object storage. At the scheduled time the
+publication worker sends the source to Bunny, resumes encoding checks from
+PostgreSQL, then freezes the public record using the verified PDS blob.
 See [video development and operations](development/bunny-video.md).
 
 ## Private workflows and integrations

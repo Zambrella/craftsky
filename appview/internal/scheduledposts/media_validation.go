@@ -12,18 +12,41 @@ type scheduledMediaRole uint8
 
 const (
 	scheduledMediaImage scheduledMediaRole = iota
+	scheduledVideoPart
+	scheduledVideoThumbnail
 	scheduledMediaExternalThumbnail
 )
 
 type scheduledMediaReference struct {
 	id   uuid.UUID
 	role scheduledMediaRole
+	size int64
 }
 
 func decodeScheduledMediaReferences(payloadBytes []byte) ([]scheduledMediaReference, error) {
 	payload, err := DecodePayload(payloadBytes)
 	if err != nil {
 		return nil, err
+	}
+	if payload.Video != nil {
+		if len(payload.Media) > 0 || payload.External != nil {
+			return nil, ErrScheduledMediaInvalid
+		}
+		ids, err := payload.Video.IDs()
+		if err != nil {
+			return nil, err
+		}
+		refs := make([]scheduledMediaReference, len(ids))
+		for i, id := range ids {
+			refs[i] = scheduledMediaReference{id: id, role: scheduledVideoPart, size: min(VideoPartBytes, payload.Video.SizeBytes-int64(i)*VideoPartBytes)}
+		}
+		if payload.Video.ThumbMediaID != "" {
+			refs[len(ids)-1].role = scheduledVideoThumbnail
+		}
+		return refs, nil
+	}
+	if len(payload.Media) > 4 {
+		return nil, ErrScheduledMediaInvalid
 	}
 	references := make([]scheduledMediaReference, 0, len(payload.Media)+1)
 	for _, media := range payload.Media {
@@ -43,8 +66,27 @@ func decodeScheduledMediaReferences(payloadBytes []byte) ([]scheduledMediaRefere
 	return references, nil
 }
 
+func validateScheduledAttachment(reference scheduledMediaReference, mimeType string, sizeBytes int64, validVideoCover bool) error {
+	if reference.role == scheduledVideoThumbnail && !validVideoCover {
+		return ErrScheduledMediaInvalid
+	}
+	return validateScheduledMediaReference(reference, mimeType, sizeBytes)
+}
+
 func validateScheduledMediaReference(reference scheduledMediaReference, mimeType string, sizeBytes int64) error {
-	if reference.role != scheduledMediaExternalThumbnail {
+	if reference.role == scheduledVideoPart {
+		if mimeType != VideoPartMIME || sizeBytes < 1 || sizeBytes != reference.size || sizeBytes > VideoPartBytes {
+			return ErrScheduledMediaInvalid
+		}
+		return nil
+	}
+	if mimeType == VideoPartMIME {
+		return ErrScheduledMediaInvalid
+	}
+	if reference.role == scheduledVideoThumbnail && mimeType != "image/jpeg" {
+		return ErrScheduledMediaInvalid
+	}
+	if reference.role == scheduledMediaImage {
 		return nil
 	}
 	if sizeBytes < 1 || sizeBytes > MaxExternalThumbnailBytes {

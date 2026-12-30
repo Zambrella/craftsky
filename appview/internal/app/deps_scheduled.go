@@ -86,11 +86,16 @@ func newScheduledPublicationDependencies(
 	observer *observability.Observer,
 	cfg Config,
 	access *subscriptions.Store,
+	video scheduledposts.ScheduledVideoService,
 ) (*scheduledPublicationDependencies, error) {
 	if access == nil {
 		return nil, errors.New("scheduled publication subscription access is unavailable")
 	}
+	if !cfg.VideoEnabled || cfg.VideoProvider != "bunny" {
+		video = nil
+	}
 	processor, err := scheduledposts.NewPublicationProcessor(scheduledposts.PublicationProcessorOptions{
+		Video:         video,
 		LookupCommand: pdsEffects.append.LookupCommand,
 		CheckPlusAccess: func(ctx context.Context, did syntax.DID) (bool, error) {
 			state, err := access.SelfAccess(ctx, did, time.Now())
@@ -130,7 +135,7 @@ func newScheduledPublicationDependencies(
 				content.posts,
 				owner,
 				payload,
-				api.MediaLimits{
+				api.MediaLimits{ScheduledVideo: video != nil,
 					MaxPostImages:       api.DefaultMaxPostImages,
 					MaxImageUploadBytes: cfg.MaxImageUploadBytes,
 				},

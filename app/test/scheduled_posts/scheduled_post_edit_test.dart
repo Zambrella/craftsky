@@ -60,6 +60,82 @@ final List<Override> _paidAccessOverrides = [
 ];
 
 void main() {
+  for (final project in [false, true]) {
+    testWidgets('scheduled video survives editing (project = $project)', (
+      tester,
+    ) async {
+      final registry = SessionRegistry.empty().upsertAndActivate(
+        token: 'alice-token',
+        did: 'did:plc:alice',
+        handle: 'alice.test',
+      );
+      final account = registry.activeLease!.session.account;
+      final seed = project ? _scheduledProjectDetail : _scheduledTextDetail;
+      const video = {
+        'parts': ['video-1'],
+        'mimeType': 'video/mp4',
+        'sizeBytes': 1234,
+        'width': 16,
+        'height': 9,
+        'alt': 'Knitting',
+      };
+      final detail = ScheduledPostDetail(
+        id: seed.id,
+        operationId: seed.operationId,
+        status: seed.status,
+        scheduledAt: seed.scheduledAt,
+        payload: {
+          ...seed.payload,
+          'media': <Map<String, dynamic>>[],
+          'video': video,
+        },
+      );
+      final repository = _ScheduledRepository(Uint8List(0), detail: detail);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ..._paidAccessOverrides,
+            secureSessionRegistryStorageProvider.overrideWithValue(
+              _RegistryStorage(registry),
+            ),
+            activeLanguagePreferencesProvider.overrideWith(
+              (ref) => const LanguagePreferences(
+                primaryLanguage: 'en',
+                contentLanguages: ['en'],
+              ),
+            ),
+            accountScheduledPostRepositoryProvider(account)
+                .overrideWith((ref) async => repository),
+          ],
+          child: MessengerScope(
+            messenger: RecordingMessenger(),
+            child: MaterialApp(
+              theme: _testTheme,
+              localizationsDelegates: appLocalizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: project
+                  ? ProjectComposerSheet(scheduledPost: detail)
+                  : PostComposerSheet(scheduledPost: detail),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('composer-video-attachment')),
+        findsOneWidget,
+      );
+      final button = project
+          ? find.widgetWithText(ChunkyButton, 'Schedule')
+          : _postPrimaryActionButton();
+      tester.widget<ChunkyButton>(button).onPressed!();
+      await tester.pumpAndSettle();
+      expect(repository.updatedPayload?['video'], video);
+      expect(repository.stagedIDs, isEmpty);
+      expect(repository.mediaRequests, isEmpty);
+    });
+  }
+
   for (final tier in [SubscriptionTier.free, SubscriptionTier.plus]) {
     testWidgets('project scheduling respects the subscription gate for $tier', (
       tester,

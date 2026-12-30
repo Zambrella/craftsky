@@ -6,20 +6,24 @@ class ScheduledStagingProgress extends StatelessWidget {
     required this.completed,
     required this.total,
     this.creating = false,
+    this.video = false,
     super.key,
   });
 
   final int completed;
   final int total;
   final bool creating;
+  final bool video;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final safeTotal = total.clamp(0, 4);
+    final safeTotal = total.clamp(0, video ? 50 : 4);
     final safeCompleted = completed.clamp(0, safeTotal);
     final label = creating || safeTotal == 0
         ? l10n.scheduledPostCreating
+        : video
+        ? '${l10n.postVideoUploading} ${safeCompleted * 100 ~/ safeTotal}%'
         : l10n.scheduledPostStagingProgress(
             (safeCompleted + 1).clamp(1, safeTotal),
             safeTotal,

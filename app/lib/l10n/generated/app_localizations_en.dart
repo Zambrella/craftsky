@@ -4168,6 +4168,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get scheduledVideoTiming =>
+      'Video processing starts at the scheduled time. Your post may appear a few minutes later.';
+
+  @override
   String get scheduledPostCreating => 'Saving scheduled post';
 
   @override

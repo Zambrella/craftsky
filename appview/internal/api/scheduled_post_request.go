@@ -43,6 +43,7 @@ type scheduledPostPayloadRequest struct {
 	Crafts              []*craftskylex.FeedPost_Craft       `json:"crafts,omitempty"`
 	Project             json.RawMessage                     `json:"project,omitempty"`
 	ProjectUpdateSource *scheduledposts.ProjectUpdateSource `json:"projectUpdateSource,omitempty"`
+	Video               *scheduledposts.PayloadVideo        `json:"video,omitempty"`
 	Media               []scheduledposts.PayloadMedia       `json:"media,omitempty"`
 	Reply               json.RawMessage                     `json:"reply,omitempty"`
 	Embed               json.RawMessage                     `json:"embed,omitempty"`
@@ -52,7 +53,7 @@ type scheduledPostPayloadRequest struct {
 func (payload scheduledPostPayloadRequest) canonical() scheduledposts.Payload {
 	return scheduledposts.Payload{
 		CollectionKeys: payload.CollectionKeys, Kind: payload.Kind, Text: payload.Text, Sponsored: payload.Sponsored, Facets: payload.Facets,
-		Langs: languages.PostTagsOrEnglish(payload.Langs), Crafts: payload.Crafts, Project: payload.Project, Media: payload.Media,
+		Langs: languages.PostTagsOrEnglish(payload.Langs), Crafts: payload.Crafts, Project: payload.Project, Media: payload.Media, Video: payload.Video,
 		External: payload.External, ProjectUpdateSource: payload.ProjectUpdateSource,
 	}
 }
@@ -154,6 +155,13 @@ func validateScheduledPostPayload(
 		}}
 	}
 	mediaIDs := make([]uuid.UUID, 0, len(payload.Media))
+	if payload.Video != nil {
+		ids, err := payload.Video.IDs()
+		if err != nil {
+			return nil, nil, err
+		}
+		mediaIDs = ids
+	}
 	for _, media := range payload.Media {
 		mediaID, err := uuid.Parse(media.ID)
 		if err != nil {

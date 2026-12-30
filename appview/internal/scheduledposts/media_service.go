@@ -15,6 +15,7 @@ import (
 	"github.com/multiformats/go-multihash"
 
 	"social.craftsky/appview/internal/ownerlifecycle"
+	"social.craftsky/appview/internal/video"
 )
 
 var (
@@ -188,7 +189,7 @@ func (s *PrivateMediaService) Put(
 			return ErrPrivateObjectStoreUnavailable
 		}
 		result, err = s.store.markPrivateMediaReady(
-			effectCtx, media, predictedCID, now,
+			effectCtx, media, predictedCID, now, params.MIMEType == "image/jpeg" && video.ValidateThumbnail(params.Bytes) == nil,
 		)
 		return err
 	})
@@ -470,6 +471,7 @@ func (s *Store) markPrivateMediaReady(
 	media PrivateMedia,
 	blobCID syntax.CID,
 	now time.Time,
+	validVideoCover bool,
 ) (PrivateMedia, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -491,6 +493,7 @@ func (s *Store) markPrivateMediaReady(
 		media.UploadAttemptID,
 		blobCID,
 		now,
+		validVideoCover,
 	)
 	if err != nil {
 		return PrivateMedia{}, ErrPrivateObjectStoreUnavailable

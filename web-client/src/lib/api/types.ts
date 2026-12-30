@@ -515,6 +515,7 @@ export interface ScheduledPostSummary {
 	projectTitle?: string;
 	scheduledAt: string;
 	firstMediaId?: string;
+	hasVideo?: boolean;
 	needsAttentionExpiresAt?: string;
 	lastErrorCode?: string;
 	subscriptionRequired?: boolean;

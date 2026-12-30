@@ -29,6 +29,10 @@ func TestPublicationProcessorAcceptsNarrowStore(t *testing.T) {
 
 type publicationProcessorStoreFake struct{}
 
+func (publicationProcessorStoreFake) saveVideoProgress(context.Context, PublishingClaim, string, bool, bool, time.Time) error {
+	return nil
+}
+
 func (publicationProcessorStoreFake) publicationSnapshot(context.Context, PublishingClaim) (publicationSnapshot, error) {
 	return publicationSnapshot{}, nil
 }

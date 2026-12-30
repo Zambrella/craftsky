@@ -74,6 +74,19 @@ func scheduledPostPolicyRequest(payload scheduledposts.Payload, limits MediaLimi
 	if (payload.Kind == scheduledposts.PostKindProject) != (request.Project != nil) {
 		return PostCreateRequest{}, scheduledposts.ErrIneligibleScheduledPost
 	}
+	if v := payload.Video; v != nil {
+		if !limits.ScheduledVideo || len(payload.Media) > 0 || payload.External != nil {
+			return PostCreateRequest{}, scheduledposts.ErrIneligibleScheduledPost
+		}
+		if _, err := v.IDs(); err != nil {
+			return PostCreateRequest{}, err
+		}
+		video := &VideoEmbedRequest{JobID: "scheduled", Alt: v.Alt, Blob: VideoBlob{Type: "blob", MIMEType: "video/mp4", Size: 1, Ref: VideoBlobRef{Link: "bafkreie3w2xq7u6rs5szu6vllsq5xh7y7uv3f6blql6uz4ep6txv6m4o6a"}}}
+		if v.Width != 0 || v.Height != 0 {
+			video.AspectRatio = &PostImageAspectRatio{Width: v.Width, Height: v.Height}
+		}
+		request.Embed = &EmbedRequest{Video: video}
+	}
 	for _, media := range payload.Media {
 		image := PostImage{
 			Image: map[string]any{

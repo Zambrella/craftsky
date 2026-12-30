@@ -540,9 +540,7 @@ describe('composer data contracts', () => {
 			mime: 'video/mp4',
 			alt: ''
 		};
-		expect(validateDraft(draft, true)).toContain(
-			'Only new posts and projects with images or links can be scheduled.'
-		);
+		expect(validateDraft(draft, true)).toEqual([]);
 	});
 	it('freezes the exact keyed payload independently of subsequent editor changes', () => {
 		const draft = newDraft('did:plc:maker');

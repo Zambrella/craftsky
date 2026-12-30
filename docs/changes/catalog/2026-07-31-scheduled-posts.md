@@ -7,7 +7,8 @@
   "archive": "archived",
   "components": [
     "app",
-    "appview"
+    "appview",
+    "web-client"
   ],
   "topics": [
     "scheduling",
@@ -19,17 +20,21 @@
     "Needs attention",
     "frozen record identity",
     "S3 staging",
+    "scheduled video",
+    "Bunny Stream",
     "IT-009"
   ],
   "summary": "Implemented the private scheduled-publication queue with stable PDS effects, recoverable media staging and account-isolated management.",
   "currentDocs": [
     "docs/architecture.md",
+    "docs/development/bunny-video.md",
     "docs/development/logging-error-reporting.md",
     "docs/operations/production-render.md"
   ],
   "code": [
     "appview/internal/scheduledposts",
-    "app/lib/scheduled_posts"
+    "app/lib/scheduled_posts",
+    "web-client/src/lib/features/composer/schedule-payload.ts"
   ],
   "evidence": [
     "docs/changes/2026-07-31-scheduled-posts/05-implementation-plan.md#seventh-correction-pass-verification",
@@ -45,6 +50,8 @@
 # Durable scheduled publication and private media staging
 
 Scheduling keeps unpublished payloads and media private in AppView/PostgreSQL and S3-compatible storage. Owner-authenticated management uses the full composer; workers publish through stable PDS record identity, bounded retry policy and cleanup rather than treating a database insert as public publication.
+
+The December 2026 extension adds private video parts, a durable Bunny job and due-time processing for both clients. See [scheduled video publication](../../development/bunny-video.md#scheduled-video-publication) and the worker recovery test in `appview/internal/scheduledposts/video_test.go`.
 
 Seven review-correction passes close behavior and evidence gaps. The final accepted record includes real Settings navigation and Needs attention badge state across account switches, plus recovery tests that interrupt four real publication boundaries, retain/reclaim Publishing leases, reject stale completion and preserve the frozen body/record key. Recovery must not silently create a new public record.
 

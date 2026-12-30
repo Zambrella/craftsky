@@ -17,6 +17,7 @@ type scheduledPostResponse struct {
 }
 
 type scheduledPostSummaryResponse struct {
+	HasVideo                bool                    `json:"hasVideo,omitempty"`
 	LastErrorCode           string                  `json:"lastErrorCode,omitempty"`
 	SubscriptionRequired    bool                    `json:"subscriptionRequired,omitempty"`
 	ID                      string                  `json:"id"`

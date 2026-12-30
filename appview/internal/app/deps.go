@@ -560,7 +560,7 @@ func newDeps(ctx context.Context, cfg Config, level slog.Level) (
 	deps.AccountDeletionWorker = deletion.worker
 	deps.AccountDeletionIntentExpiry = deletion.intentExpiry
 	scheduledPublication, err := newScheduledPublicationDependencies(
-		pool, scheduledStorage, content, pdsEffects, observer, cfg, subscriptionCapability.store,
+		pool, scheduledStorage, content, pdsEffects, observer, cfg, subscriptionCapability.store, videoCapability.bunny,
 	)
 	if err != nil {
 		return nil, nil, err

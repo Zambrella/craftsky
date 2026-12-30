@@ -162,7 +162,8 @@
 				title="Scheduled posts"
 				detail="No scheduled posts"
 			/>{:else if scheduled.length}<p class="privacy-note">
-				Scheduled posts and their media stay private until publication.
+				Scheduled media stays private until the scheduled time. Video processing
+				starts then and may take a few minutes.
 			</p>{/if}
 		<ul class="draft-list">
 			{#each scheduled as item (item.id)}
@@ -182,7 +183,9 @@
 							)}
 						</span>
 						<span class="schedule-status" aria-live="polite">
-							{item.status.replaceAll('_', ' ')}
+							{locked && item.hasVideo
+								? 'Processing video'
+								: item.status.replaceAll('_', ' ')}
 						</span>
 						{#if item.subscriptionRequired}
 							<span class="attention">

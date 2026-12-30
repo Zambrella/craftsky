@@ -360,3 +360,67 @@ func assertProjectPublicationPatterns(t *testing.T, project *Project, want strin
 		t.Fatalf("patterns = %s, retained legacy pattern = %v, want %s and no legacy pattern", list, project.Common.Pattern, want)
 	}
 }
+
+func TestScheduledVideoPayloadRequiresBunnyAndExclusiveMedia(t *testing.T) {
+	id := uuid.New()
+	req := scheduledPostPayloadRequest{Kind: scheduledposts.PostKindStandard, Text: "Knitting", Video: &scheduledposts.PayloadVideo{Parts: []string{id.String()}, SizeBytes: 32, MIMEType: "video/mp4", Alt: "hands"}}
+	limits := DefaultMediaLimits()
+	if _, _, err := validateScheduledPostPayload(req, limits); err == nil {
+		t.Fatal("video disabled")
+	}
+	limits.ScheduledVideo = true
+	ids, _, err := validateScheduledPostPayload(req, limits)
+	if err != nil || len(ids) != 1 || ids[0] != id {
+		t.Fatalf("valid video: %v %v", ids, err)
+	}
+	req.Media = []scheduledposts.PayloadMedia{{ID: uuid.NewString()}}
+	if _, _, err := validateScheduledPostPayload(req, limits); err == nil {
+		t.Fatal("accepted mixed media")
+	}
+	req.Media = nil
+	req.Video.SizeBytes = 300000001
+	if _, _, err := validateScheduledPostPayload(req, limits); err == nil {
+		t.Fatal("accepted oversized video")
+	}
+}
+
+func TestScheduledVideoCreateRetriesAttachOnePrivateSource(t *testing.T) {
+	store, pool := newScheduledPostAPITestStore(t)
+	now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
+	parts := make([]string, 5)
+	for i := range parts {
+		id := uuid.New()
+		parts[i] = id.String()
+		insertScheduledPostRequestMedia(t, pool, id, scheduledposts.VideoPartMIME, scheduledposts.VideoPartBytes, now)
+	}
+	cover := uuid.New()
+	insertScheduledPostRequestMedia(t, pool, cover, "image/jpeg", 5000, now)
+	handler := CreateScheduledPostHandler(store, MediaLimits{ScheduledVideo: true}, func() time.Time { return now }, testlog.Discard())
+	req := scheduledPostCreateRequest{OperationID: uuid.NewString(), ScheduledAt: now.Add(time.Hour), Payload: scheduledPostPayloadRequest{Kind: scheduledposts.PostKindStandard, Text: "Socks", Video: &scheduledposts.PayloadVideo{
+		MIMEType: "video/quicktime", Parts: parts, SizeBytes: 5 * scheduledposts.VideoPartBytes, ThumbMediaID: cover.String(),
+	}}}
+	body, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fixture bypasses staging. Unchecked JPEGs must fail before any
+	// parts are claimed, then the same operation can use a validated cover.
+	rejected := serveScheduledPostRequest(t, handler, http.MethodPost, "/v1/scheduled-posts", string(body), "did:plc:alice")
+	if rejected.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("unchecked cover: %d", rejected.Code)
+	}
+	assertScheduledPostError(t, rejected, "scheduled_media_invalid")
+	if _, err := pool.Exec(t.Context(), "UPDATE scheduled_post_media SET valid_video_cover=true WHERE id=$1", cover); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		res := serveScheduledPostRequest(t, handler, http.MethodPost, "/v1/scheduled-posts", string(body), "did:plc:alice")
+		if res.Code != http.StatusCreated && res.Code != http.StatusOK {
+			t.Fatalf("attempt %d: %d %s", i, res.Code, res.Body.String())
+		}
+	}
+	var total, attached int
+	if err := pool.QueryRow(t.Context(), "SELECT count(DISTINCT schedule_id), count(*) FROM scheduled_post_media WHERE schedule_id IS NOT NULL").Scan(&total, &attached); err != nil || total != 1 || attached != 6 {
+		t.Fatalf("schedules=%d attached=%d err=%v", total, attached, err)
+	}
+}

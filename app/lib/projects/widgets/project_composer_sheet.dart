@@ -84,6 +84,7 @@ import 'package:craftsky_app/scheduled_posts/models/scheduled_post.dart';
 import 'package:craftsky_app/scheduled_posts/providers/scheduled_post_repository_provider.dart';
 import 'package:craftsky_app/scheduled_posts/providers/scheduled_posts_provider.dart';
 import 'package:craftsky_app/scheduled_posts/services/scheduled_composer_media.dart';
+import 'package:craftsky_app/scheduled_posts/services/scheduled_video.dart';
 import 'package:craftsky_app/scheduled_posts/widgets/schedule_choice_menu.dart';
 import 'package:craftsky_app/scheduled_posts/widgets/schedule_time_picker.dart';
 import 'package:craftsky_app/scheduled_posts/widgets/scheduled_post_capacity_warning.dart';
@@ -301,6 +302,9 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
   late final ComposerMediaUploader _mediaUploader;
   late final ComposerSubmissionCoordinator _submissionCoordinator;
   late final ComposerVideoController _videoController;
+  final _scheduledVideo = ScheduledVideo();
+  Map<String, dynamic>? get _scheduledPayloadVideo =>
+      widget.scheduledPost?.payload['video'] as Map<String, dynamic>?;
   VideoPublicationCoordinator? _videoPublication;
   ActiveAccountLease? _videoPublicationOwner;
   VideoPublicationProgress? _videoProgress;
@@ -540,7 +544,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         _scheduleChoice = ScheduleChoice.later;
         _scheduledAtLocal = scheduled.scheduledAt.utc.toLocal();
       }
-      if (_scheduledPayloadMedia.isNotEmpty) {
+      if (_scheduledPayloadVideo != null || _scheduledPayloadMedia.isNotEmpty) {
         _isLoadingScheduledMedia = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) unawaited(_hydrateScheduledMedia());
@@ -703,7 +707,6 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         (_publishedEmbed?.hasRetainedVideo == true ||
             selectedVideo != null ||
             imagesState.canSubmitImages()) &&
-        (selectedVideo == null || _scheduleChoice == ScheduleChoice.now) &&
         (_scheduleChoice == ScheduleChoice.now ||
             (capacity.scheduleEnabled && maySchedule));
     final bodyErrorText = switch ((_attemptedSubmit, trimmedBody.isEmpty)) {
@@ -1013,6 +1016,9 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                                       ? () => _editBluesky(activeLease)
                                       : null,
                                 ),
+                                if (_scheduleChoice == ScheduleChoice.later &&
+                                    selectedVideo != null)
+                                  Text(l10n.scheduledVideoTiming),
                                 if (capacity.showCapacityWarning)
                                   const ScheduledPostCapacityWarning(),
                                 if (capacity.showManageLink)
@@ -1039,6 +1045,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                                         _isSavingSchedule)) ...[
                                   SizedBox(height: spacing.sp3),
                                   ScheduledStagingProgress(
+                                    video: selectedVideo != null,
                                     completed: _stagedImageCount,
                                     total: _stagedImageTotal,
                                     creating: _isSavingSchedule,
@@ -2250,9 +2257,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
             onRemove: onRemoveImage,
             onReplaceUnavailable: onReplaceUnavailable,
             onReorder: onReorderImages,
-            supportsVideo:
-                widget.scheduledPost == null &&
-                _scheduleChoice == ScheduleChoice.now,
+            supportsVideo: true,
             onAddVideo: onAddVideo,
           ),
         SizedBox(height: spacing.sp6),
@@ -3286,10 +3291,11 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
     }
   }
 
-  Map<String, dynamic> _scheduledProjectPayload(
+  Future<Map<String, dynamic>> _scheduledProjectPayload(
+    ScheduledMediaStager stageMedia,
     ProjectComposerSubmitArguments args,
     List<Map<String, dynamic>> media,
-  ) {
+  ) async {
     final project = args.project.toCreateMap();
     final common = project['common'] as Map<String, dynamic>;
     if (common['patterns'] case final List<dynamic> patterns) {
@@ -3308,6 +3314,18 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       if (_collectionKeys.isNotEmpty && _projectUpdateSource == null)
         'collectionKeys': _collectionKeys.toList(),
       'media': media,
+      if (_videoController.selection case final selection?)
+        'video': await _scheduledVideo.stage(
+          selection,
+          stageMedia,
+          onProgress: (completed, total) => _scheduleProgress(
+            ScheduledComposerProgress(
+              staged: completed,
+              total: total,
+              saving: false,
+            ),
+          ),
+        ),
     };
   }
 
@@ -3332,7 +3350,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         existing: widget.scheduledPost,
         images: imagesState.images,
         onProgress: _scheduleProgress,
-        payload: (_, media) async => _scheduledProjectPayload(args, media),
+        payload: (stage, media) => _scheduledProjectPayload(stage, args, media),
       ),
     );
   }
@@ -3354,7 +3372,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         existing: existing,
         images: imagesState.images,
         onProgress: _scheduleProgress,
-        payload: (_, media) async => _scheduledProjectPayload(args, media),
+        payload: (stage, media) => _scheduledProjectPayload(stage, args, media),
       ),
     );
   }
@@ -3363,7 +3381,9 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
       widget.scheduledPost?.payload['media'] as List<dynamic>? ?? const [];
 
   Future<void> _hydrateScheduledMedia() async {
-    if (_scheduledPayloadMedia.isEmpty) return;
+    if (_scheduledPayloadVideo == null && _scheduledPayloadMedia.isEmpty) {
+      return;
+    }
     setState(() {
       _isLoadingScheduledMedia = true;
       _scheduledMediaLoadFailed = false;
@@ -3381,6 +3401,18 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
         accountScheduledPostRepositoryProvider(account).future,
       );
       if (!mounted || !_scheduledOperationIsCurrent(owner)) return;
+      if (_scheduledPayloadVideo case final payload?) {
+        final video = await _scheduledVideo.restore(payload, (id) {
+          if (!mounted || !_scheduledOperationIsCurrent(owner!)) {
+            throw DiagnosticStateError('account unavailable');
+          }
+          return repository.mediaBytes(id);
+        });
+        if (!mounted || !_scheduledOperationIsCurrent(owner)) return;
+        _videoController.restoredSelection = video;
+        setState(() => _isLoadingScheduledMedia = false);
+        return;
+      }
       final images = await hydrateScheduledComposerMedia(
         _scheduledPayloadMedia,
         loadBytes: repository.mediaBytes,
