@@ -83,7 +83,8 @@ final class ScheduledVideo {
         final bytes = buffer.takeBytes();
         if (index == _parts.length) {
           final id = const Uuid().v4();
-          await upload(
+          await stageScheduledMediaWithBudget(
+            upload,
             id: id,
             bytes: bytes,
             mimeType: 'application/octet-stream',
@@ -135,7 +136,12 @@ final class ScheduledVideo {
     }
     if (cover != null && !identical(_cover, cover)) {
       final id = const Uuid().v4();
-      await upload(id: id, bytes: cover, mimeType: 'image/jpeg');
+      await stageScheduledMediaWithBudget(
+        upload,
+        id: id,
+        bytes: cover,
+        mimeType: 'image/jpeg',
+      );
       _generatedFrame = video.thumbnail == null ? video.thumbnailFrame : null;
       _coverId = id;
       _cover = cover;

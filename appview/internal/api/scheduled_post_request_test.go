@@ -403,6 +403,16 @@ func TestScheduledVideoCreateRetriesAttachOnePrivateSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The fixture bypasses staging. Unchecked JPEGs must fail before any
+	// parts are claimed, then the same operation can use a validated cover.
+	rejected := serveScheduledPostRequest(t, handler, http.MethodPost, "/v1/scheduled-posts", string(body), "did:plc:alice")
+	if rejected.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("unchecked cover: %d", rejected.Code)
+	}
+	assertScheduledPostError(t, rejected, "scheduled_media_invalid")
+	if _, err := pool.Exec(t.Context(), "UPDATE scheduled_post_media SET valid_video_cover=true WHERE id=$1", cover); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 2; i++ {
 		res := serveScheduledPostRequest(t, handler, http.MethodPost, "/v1/scheduled-posts", string(body), "did:plc:alice")
 		if res.Code != http.StatusCreated && res.Code != http.StatusOK {

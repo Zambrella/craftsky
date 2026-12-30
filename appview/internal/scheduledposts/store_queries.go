@@ -100,7 +100,7 @@ const selectPublicationTombstoneByOperationSQL = `
 `
 
 const selectScheduledMediaForClaimSQL = `
-	SELECT state, schedule_id, mime_type, size_bytes
+	SELECT state, schedule_id, mime_type, size_bytes, valid_video_cover
 	FROM scheduled_post_media
 	WHERE owner_did=$1 AND id=$2 AND owner_generation=$3
 	FOR UPDATE
@@ -196,7 +196,7 @@ const markPrivateObjectAttemptAcceptedSQL = `
 
 const markPrivateMediaReadySQL = `
 	UPDATE scheduled_post_media
-	SET state='ready', blob_cid=$5, updated_at=$6
+	SET state='ready', blob_cid=$5, updated_at=$6, valid_video_cover=$7
 	WHERE owner_did=$1 AND owner_generation=$2 AND id=$3
 	  AND upload_attempt_id=$4 AND state='uploading'
 `

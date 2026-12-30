@@ -183,13 +183,14 @@ func (s *Store) Create(ctx context.Context, params CreateParams) (ScheduledPost,
 		var scheduleID *uuid.UUID
 		var mimeType string
 		var sizeBytes int64
+		var validVideoCover bool
 		if err := tx.QueryRow(
 			ctx,
 			selectScheduledMediaForClaimSQL,
 			params.OwnerDID,
 			mediaID,
 			ownerGeneration,
-		).Scan(&state, &scheduleID, &mimeType, &sizeBytes); err != nil {
+		).Scan(&state, &scheduleID, &mimeType, &sizeBytes, &validVideoCover); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ScheduledPost{}, ErrScheduledMediaUnavailable
 			}
@@ -198,7 +199,7 @@ func (s *Store) Create(ctx context.Context, params CreateParams) (ScheduledPost,
 		if state != "ready" || scheduleID != nil {
 			return ScheduledPost{}, ErrScheduledMediaUnavailable
 		}
-		if err := validateScheduledMediaReference(mediaReferences[ordinal], mimeType, sizeBytes); err != nil {
+		if err := validateScheduledAttachment(mediaReferences[ordinal], mimeType, sizeBytes, validVideoCover); err != nil {
 			return ScheduledPost{}, err
 		}
 		result, err := tx.Exec(
@@ -420,13 +421,14 @@ func replaceScheduledMedia(
 		var scheduleID *uuid.UUID
 		var mimeType string
 		var sizeBytes int64
+		var validVideoCover bool
 		if err := tx.QueryRow(
 			ctx,
 			selectScheduledMediaForClaimSQL,
 			params.OwnerDID,
 			reference.id,
 			ownerGeneration,
-		).Scan(&state, &scheduleID, &mimeType, &sizeBytes); err != nil {
+		).Scan(&state, &scheduleID, &mimeType, &sizeBytes, &validVideoCover); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrScheduledMediaUnavailable
 			}
@@ -435,7 +437,7 @@ func replaceScheduledMedia(
 		if state != "ready" || (scheduleID != nil && *scheduleID != params.ID) {
 			return ErrScheduledMediaUnavailable
 		}
-		if err := validateScheduledMediaReference(reference, mimeType, sizeBytes); err != nil {
+		if err := validateScheduledAttachment(reference, mimeType, sizeBytes, validVideoCover); err != nil {
 			return err
 		}
 	}

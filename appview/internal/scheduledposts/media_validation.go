@@ -66,6 +66,13 @@ func decodeScheduledMediaReferences(payloadBytes []byte) ([]scheduledMediaRefere
 	return references, nil
 }
 
+func validateScheduledAttachment(reference scheduledMediaReference, mimeType string, sizeBytes int64, validVideoCover bool) error {
+	if reference.role == scheduledVideoThumbnail && !validVideoCover {
+		return ErrScheduledMediaInvalid
+	}
+	return validateScheduledMediaReference(reference, mimeType, sizeBytes)
+}
+
 func validateScheduledMediaReference(reference scheduledMediaReference, mimeType string, sizeBytes int64) error {
 	if reference.role == scheduledVideoPart {
 		if mimeType != VideoPartMIME || sizeBytes < 1 || sizeBytes != reference.size || sizeBytes > VideoPartBytes {

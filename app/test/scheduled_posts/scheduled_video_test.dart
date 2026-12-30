@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:craftsky_app/feed/providers/composer_video_controller.dart';
@@ -8,6 +9,55 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final stalled in ['part', 'cover']) {
+    testWidgets(
+      'cancels stalled $stalled and retries only unfinished uploads',
+      (tester) async {
+        final editor = ScheduledVideo();
+        final source = LocalVideoSelection(
+          displayName: 'clip.mp4',
+          mimeType: 'video/mp4',
+          byteLength: 6000012,
+          duration: null,
+          headerBytes: Uint8List(12),
+          openRead: () => Stream.value(Uint8List(6000012)),
+          thumbnail: Uint8List(42),
+        );
+        final completed = <String>[];
+        CancelToken? token;
+        var retry = false;
+        Future<void> upload({
+          required String id,
+          required List<int> bytes,
+          required String mimeType,
+          CancelToken? cancelToken,
+        }) {
+          if (!retry && bytes.length == (stalled == 'part' ? 12 : 42)) {
+            token = cancelToken;
+            return Completer<void>().future;
+          }
+          completed.add(id);
+          return Future<void>.value();
+        }
+
+        final failure = expectLater(
+          editor.stage(source, upload),
+          throwsA(isA<TimeoutException>()),
+        );
+        await tester.pump();
+        expect(token, isNotNull);
+        await tester.pump(const Duration(minutes: 1));
+        await failure;
+        expect(token!.isCancelled, isTrue);
+        retry = true;
+        final saved = await editor.stage(source, upload);
+        expect(completed, hasLength(3));
+        expect(saved['parts'], completed.take(2).toList());
+        expect(saved['thumbMediaId'], completed.last);
+      },
+    );
+  }
+
   test('retry keeps the same generated cover and private part IDs', () async {
     const channel = MethodChannel('social.craftsky/local_video');
     final messenger =

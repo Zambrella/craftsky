@@ -57,14 +57,19 @@ the development DID bypass cannot publish blobs into a PDS.
 
 ## Scheduled video publication
 
-Migration 000161 enables scheduled uploads for standard and project posts.
+Migrations 000161 and 000162 enable scheduled uploads for standard and project posts.
 The server requires video enabled with Bunny. Other providers retain immediate
 publication. Existing Plus, capacity, schedule window and owner checks apply.
 
 Flutter and web divide the original MP4 or MOV into 6,000,000-byte parts
 (up to 50, with a shorter final part allowed). Each part uses a new media UUID
 and the authenticated scheduled media PUT with `application/octet-stream`.
-A chosen cover uses the image path with JPEG. Uploads can reuse completed parts
+Flutter gives each part and cover its own one-minute transfer budget.
+A chosen cover uses the image path with JPEG. At staging, AppView records
+whether the bytes pass Bunny’s cover checks (at most 1,000,000 bytes and
+1600 pixels per side). Creating or editing a schedule requires a validated
+cover if one is supplied. Covers staged before migration 000162 need to be
+restaged when editing. Uploads can reuse completed parts
 within an editor session. The schedule's private `payload.video` contains
 ordered `parts`, `sizeBytes`, `mimeType`, optional `durationMs`, `width`,
 `height`, `alt` and `thumbMediaId`. The server rejects mixed media and checks

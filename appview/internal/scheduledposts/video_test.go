@@ -1,8 +1,12 @@
 package scheduledposts
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
+	"image"
+	"image/jpeg"
 	"io"
 	"os"
 	"strings"
@@ -154,5 +158,49 @@ func testScheduledVideo(t *testing.T, manual bool, objects PrivateObjectStore, l
 	embed := pds.record["embed"].(map[string]any)
 	if embed["$type"] != "app.bsky.embed.video" || embed["alt"] != "knitting" || embed["video"].(map[string]any)["size"] != float64(345) || pds.record["images"] != nil {
 		t.Fatalf("record: %#v", pds.record)
+	}
+}
+
+func TestScheduledVideoCoverAdmission(t *testing.T) {
+	store := NewStore(newScheduledPostStoreTestPool(t))
+	media, _ := newScheduledTestMediaService(t, store, newMemoryPrivateObjectStore())
+	now := time.Now().UTC()
+	stage := func(mime string, data []byte) uuid.UUID {
+		id := uuid.New()
+		_, err := media.Put(t.Context(), PutPrivateMediaParams{ID: id, OwnerDID: "did:plc:alice", OwnerGeneration: 1, MIMEType: mime, Bytes: data, Now: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	part := stage(VideoPartMIME, []byte("0000ftypisom"))
+	cover := func(width int) uuid.UUID {
+		var buf bytes.Buffer
+		if err := jpeg.Encode(&buf, image.NewGray(image.Rect(0, 0, width, 1080)), nil); err != nil {
+			t.Fatal(err)
+		}
+		if buf.Len() >= video.MaxThumbnailBytes {
+			t.Fatal("fixture exceeds byte limit")
+		}
+		return stage("image/jpeg", buf.Bytes())
+	}
+	oversized, valid := cover(1920), cover(1600)
+	params := func(id uuid.UUID) CreateParams {
+		payload, err := EncodePayload(Payload{Kind: PostKindStandard, Text: "video", Video: &PayloadVideo{Parts: []string{part.String()}, SizeBytes: 12, MIMEType: "video/mp4", ThumbMediaID: id.String()}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return CreateParams{ID: uuid.New(), OwnerDID: "did:plc:alice", OperationID: uuid.New(), RequestHash: sha256.Sum256(payload), ScheduledAt: now.Add(time.Minute), PayloadBytes: payload, PayloadHash: sha256.Sum256(payload), PayloadVersion: 1, MediaIDs: []uuid.UUID{part, id}}
+	}
+	bad := params(oversized)
+	if _, err := store.Create(t.Context(), bad); !errors.Is(err, ErrScheduledMediaInvalid) {
+		t.Fatalf("oversized cover create: %v", err)
+	}
+	good := params(valid)
+	if _, err := store.Create(t.Context(), good); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Update(t.Context(), UpdateParams{ID: good.ID, OwnerDID: good.OwnerDID, PayloadBytes: bad.PayloadBytes, PayloadHash: bad.PayloadHash, ScheduledAt: good.ScheduledAt, Now: now, MediaIDs: bad.MediaIDs}); !errors.Is(err, ErrScheduledMediaInvalid) {
+		t.Fatalf("oversized cover edit: %v", err)
 	}
 }
