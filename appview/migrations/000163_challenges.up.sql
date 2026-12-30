@@ -20,7 +20,7 @@ CREATE TABLE craftsky_challenges (
 ALTER TABLE craftsky_challenges
  ADD COLUMN identity_locked boolean NOT NULL DEFAULT false,
  ADD CHECK (slug COLLATE "C" ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND length(slug)<=100),
- ADD CHECK (hashtag COLLATE "C" ~ '^[A-Za-z0-9_]{1,128}$' AND hashtag ~ '[A-Za-z]'),
+ ADD CHECK (hashtag COLLATE "C" ~ '^[A-Za-z0-9_]{1,64}$' AND hashtag ~ '[A-Za-z]'),
  ADD CHECK (name ~ '[^[:space:]]' AND short_name ~ '[^[:space:]]' AND length(name)<=200 AND length(short_name)<=60),
  ADD CHECK (isfinite(starts_at) AND isfinite(ends_at) AND starts_at<ends_at),
  ADD CHECK (starts_at >= timestamptz '0001-01-01 00:00:00+00'

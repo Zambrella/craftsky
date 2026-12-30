@@ -136,7 +136,7 @@ Add an AppView PostgreSQL table via migration. The following are logical propert
 
 | Properties | Meaning and constraints |
 |---|---|
-| slug, hashtag | Unique permanent URL slug and unique official tag using search normalisation. Reserve both identifiers permanently from first public availability, even if no one visits the link. |
+| slug, hashtag | Unique permanent URL slug and unique official tag using search normalisation. Use 1–64 ASCII letters, digits or underscores with at least one letter, excluding the leading #. Reserve both identifiers permanently from first public availability, even if no one visits the link. |
 | name, shortName | Full title and compact tab label, both non-empty |
 | description, rules, prizes, terms | Markdown content. Omit empty sections. |
 | iconSvg, coverImageUrl | Optional inline monochrome artwork and optional public HTTPS cover shared with social previews |

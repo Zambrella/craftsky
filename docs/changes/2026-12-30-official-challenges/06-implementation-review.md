@@ -50,3 +50,11 @@ Optional. Check long tab labels and the visual hierarchy of detailed Markdown ru
 ## Handoff back to TDD builder
 
 No open correction requests. Record external results separately and reopen any failing scenario with a regression test.
+
+## PR review follow-up
+
+The review of commit 4e1f770 identified three additional regressions. Each failed locally before correction.
+
+- AC-002. PostgreSQL now accepts an official tag of 64 ASCII characters and rejects 65. This aligns operator configuration with the client facet limit.
+- AC-008. Flutter and web count material text after the description, project tags and patterns. Regression tests cover a material-only challenge tag in slots ten and eleven and draft restoration.
+- AC-009. When the composer lookup finds the challenge has ended, web replaces the composer with the challenge feed and opens its details once. Browser tests cover signed-in entry and guest sign-in, including reload after closing the dialog.

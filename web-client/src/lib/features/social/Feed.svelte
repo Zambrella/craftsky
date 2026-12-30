@@ -140,6 +140,12 @@
 					retry();
 					return;
 				}
+				let openDetails = page.state.challengeDetails === slug;
+				if (openDetails) {
+					const state = { ...page.state };
+					delete state.challengeDetails;
+					replaceState('', state);
+				}
 				if (did && page.url.hash.startsWith('#enter=')) {
 					const hash = page.url.hash;
 					replaceState(page.url.pathname + page.url.search, page.state);
@@ -149,11 +155,7 @@
 					} catch {
 						/* No pending entry. */
 					}
-					if (resume && value?.status === 'ended') {
-						void tick().then(() => {
-							if (!request.signal.aborted) info?.open();
-						});
-					}
+					if (resume && value?.status === 'ended') openDetails = true;
 					if (resume && value?.status === 'active')
 						void goto('/compose/project', {
 							state: { challengeEntry: { slug, owner: did } }
@@ -164,6 +166,11 @@
 					return;
 				}
 				event = value;
+				if (openDetails) {
+					void tick().then(() => {
+						if (!request.signal.aborted) info?.open();
+					});
+				}
 				if (value.status === 'active')
 					timer = setTimeout(retry, Math.min(delay, 2147483647));
 			}

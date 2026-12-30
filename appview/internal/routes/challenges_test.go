@@ -84,6 +84,9 @@ func TestChallengePermanentIdentity(t *testing.T) {
 		}
 	}
 	exec(`INSERT INTO craftsky_challenges(slug,hashtag,name,short_name,starts_at,ends_at) VALUES ('draft','draft','Stitch Together','Stitch',now()-interval '1 day',now()+interval '1 day')`, true)
+	for _, size := range []int{64, 65} {
+		exec("UPDATE craftsky_challenges SET hashtag='"+strings.Repeat("a", size)+"'", size == 64)
+	}
 	exec("UPDATE craftsky_challenges SET slug='stitch',hashtag='Stitch2027',published=true", true)
 	for _, state := range []string{"name='New name'", "ends_at=now()", "published=false,starts_at=now()+interval '1 day',ends_at=now()+interval '2 days'"} {
 		exec("UPDATE craftsky_challenges SET "+state, true)

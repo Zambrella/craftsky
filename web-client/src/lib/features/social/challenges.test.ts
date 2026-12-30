@@ -177,3 +177,32 @@ test('a slow detail response cannot extend the entry window', () => {
 	expect(entryTime(event, 750)).toBe(250);
 	expect(entryTime(event, 1100)).toBe(0);
 });
+
+import { newDraft, decodeDraft } from '../drafts/store';
+test('material-only challenge uses slots ten and eleven before and after draft restoration', () => {
+	const owner = 'did:plc:alice';
+	for (const position of [10, 11]) {
+		const draft = {
+			...newDraft(owner, 'project'),
+			challengeSlug: 'stitch',
+			text: Array.from({ length: position - 3 }, (_, i) => '#make' + i).join(
+				' '
+			),
+			project: {
+				common: {
+					patterns: [{ name: '#pattern' }],
+					materials: [{ text: '#cotton' }, { text: '#Stitch' }]
+				}
+			}
+		};
+		for (const value of [
+			draft,
+			decodeDraft(JSON.parse(JSON.stringify(draft)), owner)
+		]) {
+			expect(value.challengeSlug).toBe('stitch');
+			expect(includesChallenge(value.text, value.project!, 'STITCH')).toBe(
+				position === 10
+			);
+		}
+	}
+});

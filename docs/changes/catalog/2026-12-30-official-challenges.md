@@ -25,6 +25,6 @@ The [document review](../2026-12-30-official-challenges/03-document-review.md) r
 
 The [coding plan](../2026-12-30-official-challenges/04-coding-plan.md) maps AppView, Flutter and web work to the acceptance cases. The [implementation record](../2026-12-30-official-challenges/05-implementation-plan.md) separates local tests from external checks. See the [operator guide](../../operations/official-challenges.md) for SQL examples.
 
-The [implementation review](../2026-12-30-official-challenges/06-implementation-review.md) records six resolved findings and the remaining external verification.
+The [implementation review](../2026-12-30-official-challenges/06-implementation-review.md) records six original findings, three PR corrections and the remaining external verification.
 
 The [UI polish notes](../2026-12-30-official-challenges/07-ui-polish-notes.md) cover empty feeds and the challenge dialog. The composer now shows the challenge icon followed by “Entering {challenge name}”.

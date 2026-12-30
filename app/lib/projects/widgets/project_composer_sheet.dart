@@ -981,7 +981,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
                                       case final event?)
                                     if (event['status'] == 'active' &&
                                         acceptedHashtags(
-                                          _hashtagPrefix(publisher: true),
+                                          _hashtagPrefix(allFields: true),
                                         ).contains(
                                           (event['hashtag'] as String)
                                               .toLowerCase(),
@@ -1727,7 +1727,7 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
   List<String> _hashtagPrefix({
     bool pattern = false,
     bool designer = false,
-    bool publisher = false,
+    bool allFields = false,
   }) => [
     ...hashtagsInText(_bodyController.text),
     ...?(widget.publishedEdit == null
@@ -1739,14 +1739,19 @@ class _ProjectComposerSheetState extends ConsumerState<ProjectComposerSheet>
               ))
         ?.common
         .tags,
-    if (pattern || designer || publisher)
+    if (pattern || designer || allFields)
       ...hashtagsInText(_patternNameController.text),
-    if (designer || publisher)
+    if (designer || allFields)
       ...hashtagsInText(_patternDesignerController.text),
-    if (publisher) ...hashtagsInText(_patternPublisherController.text),
-    if (publisher)
+    if (allFields) ...hashtagsInText(_patternPublisherController.text),
+    if (allFields) ...[
       for (final pattern in _patternEntries.skip(1))
         ..._patternHashtags(pattern),
+      if (_combinedFormValues()[ProjectComposerFields.materials]
+          case final Iterable<Object?> materials)
+        for (final material in materials.whereType<ProjectMaterial>())
+          ...hashtagsInText(material.text.trim()),
+    ],
   ];
 
   Map<String, dynamic> _combinedFormValues({bool saved = false}) => {

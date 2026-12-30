@@ -24,7 +24,12 @@
 	} from '#lib/field-validation.ts';
 	import { getContext, onDestroy, onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { beforeNavigate, pushState, replaceState } from '$app/navigation';
+	import {
+		beforeNavigate,
+		goto,
+		pushState,
+		replaceState
+	} from '$app/navigation';
 	import {
 		APIError,
 		MutationOutcomeUnknownError,
@@ -926,16 +931,23 @@
 						const state = { ...page.state };
 						delete state.challengeEntry;
 						replaceState('', state);
+						const started = performance.now();
 						const item = await new PublicCraftskyAPI().challenges.detail(
 							entry.slug,
 							signal
 						);
-						if (item.status === 'active') {
-							next.text = '#' + item.hashtag;
-							next.challengeSlug = item.slug;
-							if (item.crafts.length === 1)
-								next.project = defaultProject(item.crafts);
+						if (seq !== generation || destroyed || signal.aborted) return;
+						if (!entryTime(item, performance.now() - started)) {
+							await goto('/feed?challenge=' + encodeURIComponent(entry.slug), {
+								replaceState: true,
+								state: { challengeDetails: entry.slug }
+							});
+							return;
 						}
+						next.text = '#' + item.hashtag;
+						next.challengeSlug = item.slug;
+						if (item.crafts.length === 1)
+							next.project = defaultProject(item.crafts);
 					}
 				}
 			}

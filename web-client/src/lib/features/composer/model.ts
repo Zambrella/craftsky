@@ -1085,6 +1085,11 @@ export function includesChallenge(
 		...tags,
 		...patternRows(common).flatMap((pattern) =>
 			patternFields.flatMap((field) => hashtagsInText(str(pattern[field])))
-		)
+		),
+		...(Array.isArray(common.materials)
+			? common.materials.flatMap((item) =>
+					hashtagsInText(str(record(item).text))
+				)
+			: [])
 	]).has(tag.toLowerCase());
 }
