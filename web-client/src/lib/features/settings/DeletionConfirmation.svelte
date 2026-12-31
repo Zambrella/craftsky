@@ -4,6 +4,7 @@
 	import { Work } from './work.svelte.ts';
 	import Feedback from './Feedback.svelte';
 	import type { Session } from './model.ts';
+	import { APIError } from '#lib/api/client.ts';
 	import { deletionRequest } from './deletion-request';
 	import { drafts } from '../drafts/store.ts';
 	import { forgetPush } from '../push/client.ts';
@@ -17,23 +18,31 @@
 	onMount(() => deletionDialog.showModal());
 	onDestroy(() => work.dispose());
 	function cancelDeletion() {
-		void work.run(
-			() => deletionRequest(session, 'cancel', { jobId }),
-			() => window.location.replace('/settings/account'),
-			'Account deletion cancelled.',
-			'settings.Account.cancelDeletion'
-		);
+		finish('cancel');
 	}
 	function confirmDeletion(event: SubmitEvent) {
 		event.preventDefault();
-		if (confirmation !== session.did) return;
-
+		if (confirmation === session.did) finish('confirm');
+	}
+	function finish(action: 'confirm' | 'cancel') {
+		const confirm = action === 'confirm';
 		void work.run(
 			async () => {
-				await deletionRequest(session, 'confirm', {
-					jobId,
-					confirmationDid: confirmation
-				});
+				try {
+					await deletionRequest(
+						session,
+						action,
+						confirm ? { jobId, confirmationDid: confirmation } : { jobId }
+					);
+				} catch (error) {
+					if (
+						error instanceof APIError &&
+						error.code === 'invalid_confirmation'
+					)
+						return 'expired';
+					throw error;
+				}
+				if (!confirm) return 'cancelled';
 				// Acceptance is final. Local cleanup cannot turn it into a retryable deletion.
 				await Promise.allSettled([
 					drafts.clear(session.did),
@@ -43,12 +52,21 @@
 							clearAccountChat(localStorage, session.id, session.did);
 					})
 				]);
+				return 'accepted';
 			},
-			() => {
-				window.location.assign('/sign-in');
+			(result) => {
+				if (result === 'accepted') window.location.assign('/sign-in');
+				else
+					window.location.replace(
+						result === 'expired'
+							? '/settings/account?deletion=expired'
+							: '/settings/account'
+					);
 			},
-			'Account deletion requested.',
-			'settings.Account.confirmDeletion'
+			'',
+			confirm
+				? 'settings.Account.confirmDeletion'
+				: 'settings.Account.cancelDeletion'
 		);
 	}
 </script>

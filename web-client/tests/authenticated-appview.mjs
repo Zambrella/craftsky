@@ -523,6 +523,7 @@ createServer(async (req, res) => {
 			if (Object.hasOwn(flags, 'instagram'))
 				settings.get(owners[name]).instagram = flags.instagram;
 		}
+		if (value.expireDeletions) deletions.clear();
 		if (value.pauseConfirmation === true)
 			confirmationGate ??= Promise.withResolvers();
 		if (value.pauseConfirmation === false) {

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { moderationSubject } from './navigation.ts';
+	import { page } from '$app/state';
 	import LoadMore from '#lib/LoadMore.svelte';
 	import { mobileAppStores } from '#lib/mobile-app-stores.ts';
 	import AccountProvider from './AccountProvider.svelte';
@@ -141,6 +142,12 @@
 			: 'Account'}
 </h1>
 <Feedback {work} reload={load} />
+{#if page.data.deletionExpired}
+	<p class="notice" role="status">
+		Verification has expired. To delete your account, start again and verify
+		your identity.
+	</p>
+{/if}
 {#if section === 'about'}
 	<nav class="nav-list native-list" aria-label="About and legal">
 		<a

@@ -33,7 +33,20 @@
 /><StatusHost onBlocking={(value) => (statusBlocking = value)} />
 <div inert={statusBlocking}>
 	<a class="skip" href="#main">Skip to content</a>
-	{#if authenticatedData && page.data.deletionJobId}
+	{#if authenticatedData && page.data.deletionRestoring}
+		<main id="main" class="welcome-main">
+			<section class="panel stack">
+				<h1>Verification has expired</h1>
+				<p>
+					Account settings are temporarily unavailable. Wait a minute, then try
+					again.
+				</p>
+				<button onclick={() => window.location.reload()}>
+					Retry account settings
+				</button>
+			</section>
+		</main>
+	{:else if authenticatedData && page.data.deletionJobId}
 		{#key page.data.deletionJobId}<DeletionConfirmation
 				session={authenticatedData.session}
 				jobId={page.data.deletionJobId}
