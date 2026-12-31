@@ -4,6 +4,7 @@
 	import GuestRuntime from '#lib/features/browsing/GuestRuntime.svelte';
 	import { guestRoute } from '#lib/routes.ts';
 
+	import DeletionConfirmation from '#lib/features/settings/DeletionConfirmation.svelte';
 	import AppShell from '#lib/features/shell/AppShell.svelte';
 	import { installFieldValidation } from '#lib/field-validation.ts';
 	import { onMount, setContext } from 'svelte';
@@ -32,7 +33,27 @@
 /><StatusHost onBlocking={(value) => (statusBlocking = value)} />
 <div inert={statusBlocking}>
 	<a class="skip" href="#main">Skip to content</a>
-	{#if authenticatedData}
+	{#if authenticatedData && page.data.deletionRestoring}
+		<main id="main" class="welcome-main">
+			<section class="panel stack">
+				<h1>Verification has expired</h1>
+				<p>
+					Account settings are temporarily unavailable. Wait a minute, then try
+					again.
+				</p>
+				<!-- Retry must work before hydration and rerun the server access check. -->
+				<form method="GET" action="/settings/account" data-sveltekit-reload>
+					<input type="hidden" name="deletion" value="expired" />
+					<button type="submit">Retry account settings</button>
+				</form>
+			</section>
+		</main>
+	{:else if authenticatedData && page.data.deletionJobId}
+		{#key page.data.deletionJobId}<DeletionConfirmation
+				session={authenticatedData.session}
+				jobId={page.data.deletionJobId}
+			/>{/key}
+	{:else if authenticatedData}
 		{#key authenticatedData.session.id}<AppShell
 				session={authenticatedData.session}
 				accounts={authenticatedData.accounts}

@@ -523,6 +523,7 @@ createServer(async (req, res) => {
 			if (Object.hasOwn(flags, 'instagram'))
 				settings.get(owners[name]).instagram = flags.instagram;
 		}
+		if (value.expireDeletions) deletions.clear();
 		if (value.pauseConfirmation === true)
 			confirmationGate ??= Promise.withResolvers();
 		if (value.pauseConfirmation === false) {
@@ -1184,6 +1185,11 @@ createServer(async (req, res) => {
 			completed: flags.completed !== false,
 			requiredPolicyVersion: 'v1'
 		});
+	if (
+		pathname === '/v1/account/eligibility' &&
+		[...deletions.values()].some((item) => item.name === name && !item.accepted)
+	)
+		return send(401, { error: 'unauthorized' });
 	if (pathname === '/v1/account/eligibility')
 		return send(200, {
 			state: flags.eligibility || 'eligible',

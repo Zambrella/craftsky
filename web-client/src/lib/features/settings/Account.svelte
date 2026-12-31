@@ -1,13 +1,14 @@
 <script lang="ts">
+	import { moderationSubject } from './navigation.ts';
+	import { page } from '$app/state';
 	import LoadMore from '#lib/LoadMore.svelte';
 	import { mobileAppStores } from '#lib/mobile-app-stores.ts';
 	import AccountProvider from './AccountProvider.svelte';
 	import { reportFailure } from '../diagnostics/client.ts';
-	import { APIError } from '#lib/api/client.ts';
-	import { UserFacingError } from '#lib/user-facing-error.ts';
+	import { deletionRequest } from './deletion-request';
 	import { usePrompt } from '../social/prompt';
 	const ask = usePrompt();
-	import { onMount, onDestroy, tick } from 'svelte';
+	import { onMount, onDestroy } from 'svelte';
 	import type {
 		CraftskyAPI,
 		EligibilityStatus,
@@ -19,10 +20,6 @@
 	import Feedback from './Feedback.svelte';
 	import SettingsIcon from './SettingsIcon.svelte';
 	import { moderationLabel } from './native-settings.ts';
-	import { drafts } from '../drafts/store.ts';
-	import { forgetPush } from '../push/client.ts';
-	import { clearAccountChat } from './account-cleanup.ts';
-	import { moderationSubject } from './navigation.ts';
 	let {
 		api,
 		session,
@@ -43,46 +40,6 @@
 	let standing = $state<Record<string, unknown>>({}),
 		history = $state<ModerationHistoryItem[]>([]),
 		cursor = $state<string | null>(null);
-	let deletionDialog = $state<HTMLDialogElement>();
-	$effect(() => {
-		if (deleteOpen) void tick().then(() => deletionDialog?.showModal());
-	});
-	let deleteOpen = $state(false),
-		confirmation = $state(''),
-		pending = $state<{ jobId: string; did: string } | null>(null);
-	async function browser<T>(
-		path: string,
-		body?: unknown,
-		method = body === undefined ? 'GET' : 'POST'
-	): Promise<T> {
-		if (!session.id)
-			throw new UserFacingError('Reopen your account settings to continue.');
-		const response = await fetch(`/api/auth/deletion/${path}`, {
-			method,
-			credentials: 'same-origin',
-			headers: {
-				'X-Craftsky-Account-Id': session.id,
-				...(body === undefined ? {} : { 'Content-Type': 'application/json' })
-			},
-			redirect: 'manual',
-			cache: 'no-store',
-			body: body === undefined ? undefined : JSON.stringify(body)
-		});
-		if (!response.ok) {
-			let value: unknown;
-			try {
-				value = await response.json();
-			} catch {}
-			throw new APIError(
-				response.status,
-				text(record(value).error) || 'request_failed',
-				'Account deletion failed'
-			);
-		}
-		return response.status === 204
-			? (undefined as T)
-			: ((await response.json()) as T);
-	}
 	function load() {
 		if (section === 'about') {
 			work.loading = false;
@@ -107,11 +64,10 @@
 		return work.load(
 			async () => {
 				const eligible = await api.account.eligibility();
-				const [me, status, access] = await Promise.all([
+				const [me, access] = await Promise.all([
 					eligible.state === 'eligible'
 						? api.profiles.me()
 						: Promise.resolve(null),
-					browser<{ pending: boolean; jobId?: string; did?: string }>('status'),
 					eligible.state === 'eligible'
 						? api.billing.access().catch((error) => {
 								void reportFailure(error, 'settings.Account.access');
@@ -119,22 +75,13 @@
 							})
 						: Promise.resolve(null)
 				]);
-				return [me, eligible, status, access] as const;
+				return [me, eligible, access] as const;
 			},
-			([me, eligible, status, access]) => {
+			([me, eligible, access]) => {
 				businessAccess =
 					!!access?.givesAccess && access.effectiveTier === 'business';
 				profile = me;
 				eligibility = eligible;
-				if (status.pending && status.did === session.did && status.jobId) {
-					pending = { jobId: status.jobId, did: status.did };
-					deleteOpen = true;
-				} else {
-					pending = null;
-					try {
-						sessionStorage.removeItem('craftsky.deletion');
-					} catch {}
-				}
 			},
 			'settings.Account.load'
 		);
@@ -152,77 +99,12 @@
 	}
 	function startDeletion() {
 		void work.run(
-			() =>
-				browser<{
-					jobId: string;
-					authUrl: string;
-					confirmationDid: string;
-					expiresAt: string;
-				}>('start', {}),
+			() => deletionRequest<{ authUrl: string }>(session, 'start', {}),
 			(intent) => {
-				try {
-					sessionStorage.setItem(
-						'craftsky.deletion',
-						JSON.stringify({
-							jobId: intent.jobId,
-							did: session.did,
-							confirmationDid: intent.confirmationDid,
-							expiresAt: intent.expiresAt
-						})
-					);
-				} catch {}
 				window.location.assign(intent.authUrl);
 			},
 			'Opening your account provider for fresh verification…',
 			'settings.Account.startDeletion'
-		);
-	}
-	function cancelDeletion() {
-		if (!pending) {
-			deleteOpen = false;
-			return;
-		}
-		const jobId = pending.jobId;
-		void work.run(
-			() => browser('cancel', { jobId }),
-			() => {
-				pending = null;
-				deleteOpen = false;
-				confirmation = '';
-				try {
-					sessionStorage.removeItem('craftsky.deletion');
-				} catch {}
-			},
-			'Account deletion cancelled.',
-			'settings.Account.cancelDeletion'
-		);
-	}
-	function confirmDeletion(event: SubmitEvent) {
-		event.preventDefault();
-		if (!pending || pending.did !== session.did || confirmation !== session.did)
-			return;
-		const jobId = pending.jobId;
-		void work.run(
-			async () => {
-				await browser('confirm', { jobId, confirmationDid: confirmation });
-				// Acceptance is final. Local cleanup cannot turn it into a retryable deletion.
-				await Promise.allSettled([
-					drafts.clear(session.did),
-					session.id ? forgetPush(session.id) : Promise.resolve(),
-					Promise.resolve().then(() => {
-						if (session.id)
-							clearAccountChat(localStorage, session.id, session.did);
-					})
-				]);
-			},
-			() => {
-				try {
-					sessionStorage.removeItem('craftsky.deletion');
-				} catch {}
-				window.location.assign('/sign-in');
-			},
-			'Account deletion requested.',
-			'settings.Account.confirmDeletion'
 		);
 	}
 	function more() {
@@ -260,6 +142,12 @@
 			: 'Account'}
 </h1>
 <Feedback {work} reload={load} />
+{#if page.data.deletionExpired}
+	<p class="notice" role="status">
+		Verification has expired. To delete your account, start again and verify
+		your identity.
+	</p>
+{/if}
 {#if section === 'about'}
 	<nav class="nav-list native-list" aria-label="About and legal">
 		<a
@@ -329,83 +217,6 @@
 			</span>
 		</button>
 	</div>
-	{#if deleteOpen}<dialog
-			class="settings-dialog deletion-confirmation"
-			bind:this={deletionDialog}
-			oncancel={(event) => {
-				if (work.busy) event.preventDefault();
-				else {
-					event.preventDefault();
-					cancelDeletion();
-				}
-			}}
-		>
-			<div class="stack">
-				<Feedback {work} />
-				<h2>Delete CraftSky account</h2>
-
-				<p>
-					Permanently remove your CraftSky records and private CraftSky data.
-					This does not delete your identity or your account with your account
-					provider. This action cannot be undone.
-				</p>
-				<p class="notice">
-					Deleting your CraftSky account does not cancel subscriptions or
-					provider billing. Manage subscriptions with your store before deleting
-					your account.
-				</p>
-				{#if pending}<form class="stack" onsubmit={confirmDeletion}>
-						<fieldset class="form-fields" disabled={work.busy || !!work.retry}>
-							<p>
-								Your account provider has verified your identity. To confirm
-								permanent deletion, type your complete account identifier
-								exactly:
-							</p>
-							<code>{session.did}</code><label>
-								Account identifier<input
-									name="confirmation"
-									required
-									autocomplete="off"
-									spellcheck="false"
-									bind:value={confirmation}
-								/>
-							</label>
-							<div class="actions">
-								<button
-									type="submit"
-									class="danger"
-									disabled={work.busy || confirmation !== session.did}
-								>
-									Permanently delete CraftSky account
-								</button><button
-									type="button"
-									disabled={work.busy}
-									onclick={cancelDeletion}
-								>
-									Cancel deletion
-								</button>
-							</div>
-						</fieldset>
-					</form>
-				{:else}<div class="stack">
-						<p>
-							First, verify your identity by signing in again with your account
-							provider. You will return here to confirm deletion.
-						</p>
-						<div class="actions">
-							<button
-								class="danger"
-								disabled={work.busy}
-								onclick={startDeletion}
-							>
-								Verify identity to continue
-							</button><button disabled={work.busy} onclick={cancelDeletion}>
-								Cancel
-							</button>
-						</div>
-					</div>{/if}
-			</div>
-		</dialog>{/if}
 {:else if !work.loading && section === 'moderation'}
 	<section class="panel standing-summary">
 		<div
@@ -528,9 +339,6 @@
 	}
 	:global(.settings-workspace) .delete-account-row {
 		color: var(--red-ink);
-	}
-	.deletion-confirmation {
-		margin-top: 16px;
 	}
 	.standing-summary {
 		display: flex;
