@@ -1480,7 +1480,7 @@ mixin $PostThreadRoute on GoRouteData {
           _$boolConverter,
         ) ??
         false,
-    $extra: state.extra as Post?,
+    $extra: state.extra as Object?,
   );
 
   PostThreadRoute get _self => this as PostThreadRoute;
