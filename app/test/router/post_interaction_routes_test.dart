@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:craftsky_app/auth/models/account_key.dart';
 import 'package:craftsky_app/auth/models/account_session_lease.dart';
 import 'package:craftsky_app/auth/models/active_account_initialization.dart';
@@ -240,6 +242,49 @@ void _expectDestination(String suffix, WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('published thread survives router state restoration and back', (
+    tester,
+  ) async {
+    final container = _container(signedIn: true);
+    await _pumpRouter(
+      tester,
+      container,
+      initialLocation: '/feed',
+      size: const Size(390, 844),
+    );
+    final router = container.read(goRouterProvider);
+    final post = _post();
+    final context = tester.element(find.byType(FeedPage));
+    unawaited(
+      PostThreadRoute(did: _did, rkey: _rkey, $extra: post).push<void>(context),
+    );
+    await tester.pumpAndSettle();
+    final thread = find.byType(PostThreadPage);
+    expect(
+      tester.widget<PostThreadPage>(thread).initialCreatedPost,
+      same(post),
+    );
+
+    final parser = router.routeInformationParser;
+    final info = parser.restoreRouteInformation(
+      router.routerDelegate.currentConfiguration,
+    )!;
+    final restored = await parser.parseRouteInformationWithDependencies(
+      info,
+      tester.element(thread),
+    );
+    await router.routerDelegate.setNewRoutePath(restored);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.widget<PostThreadPage>(thread).initialCreatedPost?.uri,
+      post.uri,
+    );
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(FeedPage), findsOneWidget);
+  });
+
   for (final entry in ['text', 'image']) {
     for (final imageState in ['original', 'reordered', 'removed']) {
       testWidgets(

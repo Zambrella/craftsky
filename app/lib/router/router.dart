@@ -1249,14 +1249,32 @@ class PostThreadRoute extends GoRouteData with $PostThreadRoute {
   final String? focus;
   final String? imageCid;
   final bool showComments;
-  final Post? $extra;
+  // go_router restores JSON-encoded extras. Post.toJson returns a string,
+  // so a typed Post cast in the generated route fails on restoration.
+  final Object? $extra;
+
+  Post? get _initialCreatedPost {
+    final extra = $extra;
+    if (extra is Post) return extra;
+    if (extra is! String) return null;
+    try {
+      final post = PostMapper.fromJson(extra);
+      return post.author.did.value == did && post.rkey.value == rkey
+          ? post
+          : null;
+    } on MapperException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
 
   @override
   Widget build(BuildContext context, GoRouterState state) => PostThreadPage(
     did: Did.parse(did),
     rkey: RecordKey.parse(rkey),
     focus: focus == null ? null : AtUri.parse(focus!),
-    initialCreatedPost: $extra,
+    initialCreatedPost: _initialCreatedPost,
     showComments: showComments,
     initialImageCid: imageCid,
   );
