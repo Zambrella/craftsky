@@ -434,6 +434,28 @@ for (const optedIn of [false, true]) {
 	});
 }
 
+test('pending deletion survives reload and cancellation restores account settings', async ({
+	page,
+	context
+}) => {
+	await seed(context);
+	await page.goto('/settings/account?deletion=ready');
+	const start = page.getByRole('button', {
+		name: 'Delete CraftSky account',
+		exact: true
+	});
+	await start.click();
+	await page.getByRole('button', { name: 'Continue', exact: true }).click();
+	await expect(
+		page.getByRole('button', { name: 'Cancel deletion' })
+	).toBeVisible();
+	await page.reload();
+	await page.getByRole('button', { name: 'Cancel deletion' }).click();
+	await expect(page).toHaveURL(/\/settings\/account$/);
+	await expect(start).toBeVisible();
+	expect((await authState()).deletions).toEqual([]);
+});
+
 test('restricted accounts retain settings and complete owner-bound reauthentication and empty202 deletion', async ({
 	page,
 	context

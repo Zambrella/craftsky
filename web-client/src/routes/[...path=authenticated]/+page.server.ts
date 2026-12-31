@@ -1,7 +1,11 @@
 import { publicAPI } from '#lib/server/api.ts';
 import type { Challenge } from '#lib/api/types.ts';
 import { guestRoute } from '#lib/routes.ts';
-import { selected } from '#lib/server/auth/session.ts';
+import {
+	selected,
+	prefix,
+	readDeletionIntent
+} from '#lib/server/auth/session.ts';
 import { redirect } from '@sveltejs/kit';
 import { authenticatedPage } from '#lib/server/auth/page.ts';
 import type { PageServerLoad } from './$types';
@@ -39,5 +43,20 @@ export const load: PageServerLoad = async (event) => {
 				path: event.url.pathname.slice(1).split('/').map(decodeURIComponent)
 			}
 		};
-	return { ...(await authenticatedPage(event)), preview };
+	const data = await authenticatedPage(event);
+	// Only recovery endpoints are available while deletion is pending.
+	const pending =
+		event.url.pathname === '/settings/account'
+			? readDeletionIntent(
+					event.cookies.get(prefix(event.url) + 'deletion_pending'),
+					true
+				)
+			: undefined;
+	const deletionJobId =
+		pending &&
+		pending.accountId === data.session.id &&
+		pending.did === data.session.did
+			? pending.jobId
+			: undefined;
+	return { ...data, preview, deletionJobId };
 };

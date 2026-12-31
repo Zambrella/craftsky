@@ -4,6 +4,7 @@
 	import GuestRuntime from '#lib/features/browsing/GuestRuntime.svelte';
 	import { guestRoute } from '#lib/routes.ts';
 
+	import DeletionConfirmation from '#lib/features/settings/DeletionConfirmation.svelte';
 	import AppShell from '#lib/features/shell/AppShell.svelte';
 	import { installFieldValidation } from '#lib/field-validation.ts';
 	import { onMount, setContext } from 'svelte';
@@ -32,7 +33,12 @@
 /><StatusHost onBlocking={(value) => (statusBlocking = value)} />
 <div inert={statusBlocking}>
 	<a class="skip" href="#main">Skip to content</a>
-	{#if authenticatedData}
+	{#if authenticatedData && page.data.deletionJobId}
+		{#key page.data.deletionJobId}<DeletionConfirmation
+				session={authenticatedData.session}
+				jobId={page.data.deletionJobId}
+			/>{/key}
+	{:else if authenticatedData}
 		{#key authenticatedData.session.id}<AppShell
 				session={authenticatedData.session}
 				accounts={authenticatedData.accounts}

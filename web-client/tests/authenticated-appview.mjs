@@ -1184,6 +1184,11 @@ createServer(async (req, res) => {
 			completed: flags.completed !== false,
 			requiredPolicyVersion: 'v1'
 		});
+	if (
+		pathname === '/v1/account/eligibility' &&
+		[...deletions.values()].some((item) => item.name === name && !item.accepted)
+	)
+		return send(401, { error: 'unauthorized' });
 	if (pathname === '/v1/account/eligibility')
 		return send(200, {
 			state: flags.eligibility || 'eligible',
