@@ -41,9 +41,11 @@
 					Account settings are temporarily unavailable. Wait a minute, then try
 					again.
 				</p>
-				<button onclick={() => window.location.reload()}>
-					Retry account settings
-				</button>
+				<!-- Retry must work before hydration and rerun the server access check. -->
+				<form method="GET" action="/settings/account" data-sveltekit-reload>
+					<input type="hidden" name="deletion" value="expired" />
+					<button type="submit">Retry account settings</button>
+				</form>
 			</section>
 		</main>
 	{:else if authenticatedData && page.data.deletionJobId}
