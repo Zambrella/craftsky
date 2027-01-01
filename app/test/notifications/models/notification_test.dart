@@ -43,6 +43,14 @@ void main() {
     'indexedAt': '2026-05-28T13:00:01Z',
   };
 
+  test('a missing reply subject leaves the rest of the page readable', () {
+    final page = NotificationPage.fromMap({
+      'items': [base('reply', 'gone'), base('follow', 'next')],
+    });
+    expect(page.items.first, isA<UnavailableNotification>());
+    expect(page.items.last, isA<FollowNotification>());
+  });
+
   test('decodes newness for social, unavailable, actor and system rows', () {
     final maps = [
       base('follow', 'follow1'),

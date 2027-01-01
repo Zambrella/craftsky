@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"social.craftsky/appview/internal/api"
 	"social.craftsky/appview/internal/business"
@@ -20,6 +21,10 @@ type publicAccountTypeStub struct{}
 
 func (publicAccountTypeStub) ReadAccountType(context.Context, syntax.DID) (business.AccountType, error) {
 	return business.AccountTypeRegular, nil
+}
+
+func (publicAccountTypeStub) ReadAccountTypes(context.Context, []syntax.DID) (map[syntax.DID]business.AccountType, error) {
+	return nil, nil
 }
 
 type publicPageStub struct {
@@ -312,5 +317,26 @@ func TestPublicPageRequestBounds(t *testing.T) {
 				t.Fatalf("status=%d calls=%d body=%s", w.Code, store.calls, w.Body.String())
 			}
 		})
+	}
+}
+
+func TestPublicProfileHandleResolution(t *testing.T) {
+	for _, tc := range []struct {
+		cause  error
+		status int
+		code   string
+	}{
+		{identity.ErrHandleNotFound, 404, "not_found"},
+		{identity.ErrHandleResolutionFailed, 503, "identity_unavailable"},
+	} {
+		store := &publicPageStub{}
+		r := httptest.NewRequest("GET", "/", nil)
+		r.SetPathValue("handleOrDid", "alice.test")
+		w := httptest.NewRecorder()
+		api.PublicPagesHandler(store, fakeResolver{err: fmt.Errorf("lookup: %w", tc.cause)}, "profile").ServeHTTP(w, r)
+		var body map[string]any
+		if json.Unmarshal(w.Body.Bytes(), &body) != nil || w.Code != tc.status || body["error"] != tc.code || store.calls != 0 {
+			t.Errorf("%v: %d %s calls=%d", tc.cause, w.Code, w.Body.String(), store.calls)
+		}
 	}
 }

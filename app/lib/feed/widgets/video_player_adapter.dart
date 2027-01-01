@@ -125,7 +125,18 @@ final class VideoPlayerAdapter
     }
     if (value.hasError && !_reportedError) {
       _reportedError = true;
-      _errors.add(DiagnosticStateError('Native video playback failed'));
+      // Native error descriptions can contain signed media URLs.
+      _errors.add(
+        DiagnosticStateError(
+          target != null
+              ? 'Native video failed during seek'
+              : _replaying
+              ? 'Native video failed during replay'
+              : !_initialized
+              ? 'Native video failed during initialization'
+              : 'Native video failed during playback',
+        ),
+      );
     }
   }
 

@@ -185,7 +185,7 @@ func TestRepositoryWorkerAlertsOncePerOversizedEpisode(t *testing.T) {
 				continue
 			}
 			issues++
-			for _, want := range []string{did.String(), "tap.repository.pds_reconcile", "download_oversized", "federated HTTP pds_repository_repair: response_too_large"} {
+			for _, want := range []string{did.String(), "tap.repository.pds_reconcile", "repository snapshot failure (download_oversized)", "federated HTTP pds_repository_repair: response_too_large"} {
 				if !strings.Contains(encoded, want) {
 					t.Errorf("oversized issue missing %s: %s", want, encoded)
 				}

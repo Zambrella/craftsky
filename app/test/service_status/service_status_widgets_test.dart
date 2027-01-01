@@ -18,6 +18,30 @@ import 'service_status_controller_test.dart' show FakeStatusRepository;
 import 'support/status_test_fixtures.dart';
 
 void main() {
+  testWidgets('Back waits for the active shell navigator to mount', (
+    tester,
+  ) async {
+    final router = GoRouter(
+      routes: [
+        ShellRoute(
+          builder: (_, _, child) => const Text('Initializing'),
+          routes: [GoRoute(path: '/', builder: (_, _) => const Text('Home'))],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    final config = serviceStatusRouterConfig(router, () => false);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: config));
+    await tester.pumpAndSettle();
+    expect(find.text('Initializing'), findsOneWidget);
+    expect(
+      await (config.backButtonDispatcher! as RootBackButtonDispatcher)
+          .didPopRoute(),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Back dispatcher tolerates a temporarily unmounted router', (
     tester,
   ) async {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/projectcatalog"
 )
 
@@ -22,11 +23,11 @@ func exactTagFactorSQL(param string) string {
 func (s *SearchStore) beginSearchNoJIT(ctx context.Context) (pgx.Tx, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {
-		return nil, fmt.Errorf("begin search: %w", err)
+		return nil, observability.WrapError("begin search transaction", err)
 	}
 	if _, err := tx.Exec(ctx, "SET LOCAL jit = off"); err != nil {
 		rollbackSearch(tx)
-		return nil, fmt.Errorf("disable JIT for search: %w", err)
+		return nil, observability.WrapError("configure search transaction", err)
 	}
 	return tx, nil
 }

@@ -133,8 +133,8 @@ func TestSyncReportsSustainedUpstreamFailureOnce(t *testing.T) {
 				}
 				report := observer.reports[before]
 				var upstream *atclient.APIError
-				if report.outcome != step.outcome || report.stage != "get_log" || report.attempt != step.attempt || !errors.As(report.cause, &upstream) || upstream.StatusCode != http.StatusBadGateway {
-					t.Fatalf("report = %+v, want get_log %s attempt %d with upstream 502", report, step.outcome, step.attempt)
+				if report.outcome != step.outcome || report.stage != "get_log_incremental" || report.attempt != step.attempt || !errors.As(report.cause, &upstream) || upstream.StatusCode != http.StatusBadGateway {
+					t.Fatalf("report = %+v, want get_log_incremental %s attempt %d with upstream 502", report, step.outcome, step.attempt)
 				}
 			}
 			var since pgtype.Timestamptz

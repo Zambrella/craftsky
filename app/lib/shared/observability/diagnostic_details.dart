@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:craftsky_app/drafts/data/local_post_draft_repository.dart';
+import 'package:craftsky_app/feed/composer/video_publication_coordinator.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/api/pds_mutation_contract.dart';
 import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
@@ -12,6 +13,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderException;
+import 'package:sqflite/sqflite.dart' show DatabaseException;
 
 Map<String, Object?> selectedCause(Object error) {
   final causes = selectedCauses(error);
@@ -40,6 +42,13 @@ List<Map<String, Object?>> selectedCauses(Object error) {
             when message ==
                 "Can't establish connection after the adapter was closed." =>
           'HTTP client adapter already closed',
+        VideoPublicationException(
+          :final outcome,
+          ineligibilityReason: final reason,
+        ) =>
+          'Video publication failed ('
+              '${reason?.name ?? outcome?.name ?? 'missingResult'})',
+        DatabaseException() => _databaseSummary(current),
         StoreOwnershipUnverifiedException(:final reason) =>
           'Store ownership unverified (${reason.name})',
         RevenueCatServiceException(:final sdkFailure?) =>
@@ -50,6 +59,10 @@ List<Map<String, Object?>> selectedCauses(Object error) {
                 duration.inSeconds >= 0 &&
                 duration.inSeconds <= 3600 =>
           'Media transfer timed out after ${duration.inSeconds}s',
+        TimeoutException(:final duration?)
+            when duration.inMilliseconds >= 0 &&
+                duration.inMilliseconds <= 3600000 =>
+          'Operation timed out after ${duration.inMilliseconds}ms',
         SocketException(osError: OSError(:final errorCode))
             when errorCode > 0 && errorCode <= 255 =>
           'Socket failure (errno $errorCode)',
@@ -194,4 +207,18 @@ List<Map<String, Object?>> selectedStack(StackTrace stack) {
     frames.add(frame);
   }
   return frames;
+}
+
+// Some drivers parse the code from native prose. A malformed message must
+// never break reporting or expose the SQL statement or its arguments.
+String _databaseSummary(DatabaseException error) {
+  try {
+    final code = error.getResultCode();
+    if (code != null && code > 0 && code <= 65535) {
+      return 'SQLite failure (code $code)';
+    }
+  } on Object {
+    // Keep the original exception and stack.
+  }
+  return 'SQLite failure';
 }

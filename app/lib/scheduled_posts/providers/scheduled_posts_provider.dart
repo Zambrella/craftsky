@@ -1,8 +1,8 @@
 import 'package:craftsky_app/auth/models/account_key.dart';
+import 'package:craftsky_app/auth/models/account_operation_canceled.dart';
 import 'package:craftsky_app/auth/providers/account_operation_guard.dart';
 import 'package:craftsky_app/scheduled_posts/models/scheduled_post.dart';
 import 'package:craftsky_app/scheduled_posts/providers/scheduled_post_repository_provider.dart';
-import 'package:craftsky_app/shared/observability/diagnostic_failure.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'scheduled_posts_provider.g.dart';
@@ -25,9 +25,9 @@ class ScheduledPosts extends _$ScheduledPosts {
     final repository = await ref.watch(
       accountScheduledPostRepositoryProvider(account).future,
     );
-    _assertCurrent(ownership);
+    if (!ownership.isCurrent) throw AccountOperationCanceled();
     final result = ScheduledPostListState(await repository.list());
-    _assertCurrent(ownership);
+    if (!ownership.isCurrent) throw AccountOperationCanceled();
     return result;
   }
 
@@ -44,15 +44,9 @@ class ScheduledPosts extends _$ScheduledPosts {
     final operation = ActiveAccountOperation.capture(ref);
     final ownership = operation.ownership;
     if (ownership != null && ownership.session.account != account) {
-      throw DiagnosticStateError('scheduled-post account changed');
+      throw AccountOperationCanceled();
     }
     return operation;
-  }
-
-  void _assertCurrent(ActiveAccountOperation ownership) {
-    if (!ownership.isCurrent) {
-      throw DiagnosticStateError('scheduled-post account changed');
-    }
   }
 }
 

@@ -85,6 +85,10 @@ final class SentrySanitizer {
     }.contains(lifecycle)) {
       selected['readStartLifecycle'] = lifecycle;
     }
+    final retryAfter = context['retryAfterSeconds'];
+    if (retryAfter is int && retryAfter >= 0 && retryAfter <= 86400) {
+      selected['retryAfterSeconds'] = retryAfter;
+    }
     final elapsed = context['requestElapsedMs'];
     if (elapsed is int && elapsed >= 0 && elapsed <= 3600000) {
       selected['requestElapsedMs'] = elapsed;

@@ -132,6 +132,8 @@ final class StoreAccountConflictException implements Exception {
 enum OwnershipFailure {
   missingAccount,
   timeout,
+  setupTimeout,
+  queryTimeout,
   disconnected,
   setup,
   query,

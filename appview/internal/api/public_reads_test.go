@@ -494,3 +494,39 @@ func TestPublicReadCompositionNeverRepairsUnknownProfiles(t *testing.T) {
 		}
 	}
 }
+
+type batchPublicAccounts struct {
+	publicAccountTypeStub
+	calls int
+}
+
+func (b *batchPublicAccounts) ReadAccountTypes(_ context.Context, dids []syntax.DID) (map[syntax.DID]business.AccountType, error) {
+	b.calls++
+	if len(dids) != 2 {
+		return nil, fmt.Errorf("expected two distinct guest-visible authors, got %v", dids)
+	}
+	return map[syntax.DID]business.AccountType{"did:plc:public": business.AccountTypeBusiness}, nil
+}
+
+func TestPublicProjectsBatchesDistinctAuthors(t *testing.T) {
+	pool, _ := publicReadFixture(t)
+	ctx := context.Background()
+	accounts := &batchPublicAccounts{}
+	store := api.NewPublicPageStore(pool, api.NewPostStore(pool), fakeResolver{handleFor: "alice.test"}, accounts)
+	for i, owner := range []string{"public", "hidden", "unknown", "public"} {
+		uri := seedSearchProject(t, pool, "did:plc:"+owner, fmt.Sprint("batch", i), "Project", api.ProjectCraftTypeKnitting, "Guest project", time.Now().Add(-time.Hour))
+		if _, err := pool.Exec(ctx, `INSERT INTO image_subject_states(subject_uri,subject_kind,source_cid,visibility_state) SELECT uri,'post',cid,'clear' FROM craftsky_posts WHERE uri=$1`, uri); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := store.PublicProjects(ctx, api.ProjectListRequest{Limit: 10})
+	if err != nil || len(page.Items) != 3 || accounts.calls != 1 {
+		t.Fatalf("page=%+v, err=%v, batch calls=%d", page, err, accounts.calls)
+	}
+	for _, item := range page.Items {
+		a := item.Author
+		if a.DID == "did:plc:hidden" || a.Business != (a.DID == "did:plc:public") || a.Customisation == nil || a.Handle != "alice.test" {
+			t.Fatalf("unexpected author: %+v", a)
+		}
+	}
+}

@@ -15,9 +15,20 @@ RouterConfig<RouteMatchList> serviceStatusRouterConfig(
   backButtonDispatcher: _StatusBackDispatcher(
     maintenance,
     dismissAnnouncement,
-    () =>
-        router.routerDelegate.navigatorKey.currentState != null &&
-        router.routerDelegate.currentConfiguration.isNotEmpty,
+    () {
+      final delegate = router.routerDelegate;
+      if (delegate.navigatorKey.currentState == null) return false;
+      // GoRouter walks the active shell chain when dispatching Back. A shell
+      // can still be initializing while the root navigator is already mounted.
+      var matches = delegate.currentConfiguration.matches;
+      while (matches.isNotEmpty) {
+        final match = matches.last;
+        if (match is! ShellRouteMatch) return true;
+        if (match.navigatorKey.currentState == null) return false;
+        matches = match.matches;
+      }
+      return false;
+    },
   ),
 );
 

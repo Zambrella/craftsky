@@ -245,7 +245,10 @@ func (worker *Synchronizer) pollClaim(ctx context.Context, owner syntax.DID, con
 	contentChanged := false
 	switch phase {
 	case "baselineHead", "recoveryHead":
-		stage = "get_log"
+		stage = "get_log_baseline"
+		if phase == "recoveryHead" {
+			stage = "get_log_recovery"
+		}
 		var raw json.RawMessage
 		if err := transport.Query(ctx, "chat.bsky.convo.getLog", nil, &raw); err != nil {
 			return err
@@ -325,7 +328,7 @@ func (worker *Synchronizer) pollClaim(ctx context.Context, owner syntax.DID, con
 			}
 		}
 	case "ready":
-		stage = "get_log"
+		stage = "get_log_incremental"
 		var raw json.RawMessage
 		if err := transport.Query(ctx, "chat.bsky.convo.getLog", map[string]any{"cursor": cursor}, &raw); err != nil {
 			if invalidProviderCursor(err) {

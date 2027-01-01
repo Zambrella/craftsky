@@ -50,6 +50,19 @@ PDS and Firebase cause adapters retain reviewed machine codes as `provider_code`
 
 RevenueCat and Instagram adapters retain native transport, read and decode causes in memory, with safe static wrapper text and the known upstream response status. Link-preview upstream rejection retains its status without the destination or response body. Supporting Sentry Logs keep upstream status separate from the AppView `http_status`; logging a provider failure must not overwrite the response status. Raw webhook-body logging has no local-development exception.
 
+### Diagnosing production failures
+
+PostgreSQL check violations (SQLSTATE 23514) include a `check` reference derived from the first eight bytes of SHA-256 of the constraint name. Match it against a local database with the same migrations. A name may occur on multiple tables. Keep database identifiers, queries, row values and constraint definitions out of telemetry.
+
+```sql
+SELECT conrelid::regclass, conname
+FROM pg_constraint
+WHERE contype = 'c'
+  AND left(encode(sha256(convert_to(conname::text, 'UTF8')), 'hex'), 16) = $1;
+```
+
+Chat log failures distinguish initial baseline, recovery and incremental polling. No cursor is exported. Project search distinguishes transaction setup, execution, row reads and decoding. Flutter records bounded SQLite codes, timeout durations and API retry delays, video publication outcomes and playback stages. Android distinguishes store setup from purchase query timeouts. Browser events retain reviewed failure categories, document readiness and whether an application frame was present. Unknown browser prose stays redacted.
+
 ## Sinks and bounds
 
 Sentry `beforeSend`, `beforeSendLog`, `beforeBreadcrumb` and transaction callbacks are the final SDK filtering boundary. Preserve SDK exception/stack structure and ordinary deployment/runtime metadata. Strip request/user/private extra data, attachments, unknown custom contexts, untrusted exception prose and frame locals/source. Preserve reviewed static explanations and native symbolication addresses/package metadata. Go excludes thread payloads while preserving protected exception stacks. Flutter also filters attachment envelope items at the transport boundary, because the SDK adds scope attachments after event callbacks; their loaders never run or enter the SDK cache. Use native SDK exception chains and stacks. Sentry's Dart SDK selects cause extractors by exact runtime type. Register every concrete app-owned diagnostic wrapper, including its caught stack, and verify the native chain in serialized events. Dart registers supported cause extractors for AppError/API/Dio and feature wrappers; Go uses SetException with bounded graph fallback and removes SDK capture-time stacks from ordinary stackless errors. Panic recovery stacks remain separate and intact. Do not encode causes/stacks again in log attributes or a custom failure context. Custom operation/workflow contexts have small scalar limits. No nonce registry, event provenance Expando or complete event reconstruction is needed.

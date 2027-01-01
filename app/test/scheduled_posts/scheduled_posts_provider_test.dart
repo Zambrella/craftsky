@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:craftsky_app/auth/models/account_key.dart';
+import 'package:craftsky_app/auth/models/account_operation_canceled.dart';
 import 'package:craftsky_app/auth/models/session_registry.dart';
 import 'package:craftsky_app/auth/providers/secure_token_storage.dart';
 import 'package:craftsky_app/auth/providers/session_registry_provider.dart'
@@ -150,7 +151,7 @@ void main() {
           .activate(aliceRegistry.leaseFor(bob)!);
       aliceResponse.complete([_summary('alice-private', 12)]);
 
-      await expectLater(aliceLoad, throwsStateError);
+      await expectLater(aliceLoad, throwsA(isA<AccountOperationCanceled>()));
       expect(container.read(scheduledPostsProvider(alice)).hasValue, isFalse);
       final bobState = await container.read(scheduledPostsProvider(bob).future);
       expect(bobState.items.map((item) => item.id), ['bob-only']);

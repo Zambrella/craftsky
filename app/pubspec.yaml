@@ -72,6 +72,7 @@ dependencies:
   skeletonizer: ^3.0.0
   sliver_tools: ^0.2.12
   smooth_page_indicator: ^3.0.0
+  sqflite: ^2.4.4+1
   timeago: ^3.7.1
   timezone: ^0.11.1
   unorm_dart: 0.3.4
@@ -97,7 +98,6 @@ dev_dependencies:
   plugin_platform_interface: ^2.1.8
   riverpod_generator: ^4.0.10
   sentry_dart_plugin: ^3.4.0
-  sqflite: ^2.4.4+1
   sqflite_common_ffi: ^2.4.3
   very_good_analysis: ^11.1.0
   video_player_platform_interface: ^6.9.0

@@ -459,6 +459,7 @@ SentryEvent _protectEvent(SentryEvent event) {
           'responseKind': details.responseKind,
           'transportFailure': details.transportFailure,
           'requestElapsedMs': details.requestElapsedMs,
+          'retryAfterSeconds': details.retryAfterSeconds,
         }),
         if (operation is Map<String, dynamic>) ...operation,
       };

@@ -2,6 +2,7 @@ package observability
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"github.com/bluesky-social/indigo/atproto/atclient"
@@ -81,6 +82,14 @@ func DescribeError(err error, eventCtx EventContext) []DiagnosticCause {
 					cause.Message = "federated HTTP " + string(current.Purpose) + ": " + string(current.Kind)
 				}
 			}
+		case interface{ ReasonCode() string }:
+			switch reason := current.ReasonCode(); reason {
+			case "car_ambiguous_root", "car_malformed", "commit_invalid", "commit_wrong_did", "commit_wrong_root",
+				"download_failed", "download_incomplete", "download_oversized", "mst_invalid", "registry_invalid",
+				"repository_invalid", "scratch_unavailable", "signature_invalid", "signing_key_invalid",
+				"source_changed", "source_invalid", "source_unavailable", "verification_budget_exceeded":
+				cause.Message = "repository snapshot failure (" + reason + ")"
+			}
 		case syscall.Errno:
 			switch current {
 			case syscall.ECONNABORTED, syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.EHOSTUNREACH, syscall.ENETUNREACH, syscall.EPIPE, syscall.ETIMEDOUT:
@@ -133,6 +142,12 @@ func DescribeError(err error, eventCtx EventContext) []DiagnosticCause {
 		if pg, ok := current.(*pgconn.PgError); ok && sqlStatePattern.MatchString(pg.Code) {
 			cause.Code = pg.Code
 			cause.Message = "database error (SQLSTATE " + pg.Code + ")"
+			// Match against pg_constraint by name without sending arbitrary database
+			// identifiers, row details, or the statement to either diagnostics sink.
+			if pg.Code == "23514" && pg.ConstraintName != "" {
+				digest := sha256.Sum256([]byte(pg.ConstraintName))
+				cause.Message += fmt.Sprintf(" (check=%x)", digest[:8])
+			}
 		}
 		if upstream, ok := current.(*atclient.APIError); ok && upstream.StatusCode >= 100 && upstream.StatusCode <= 599 {
 			cause.Code = strconv.Itoa(upstream.StatusCode)

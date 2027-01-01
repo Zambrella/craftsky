@@ -248,12 +248,14 @@ class MainActivity : FlutterFragmentActivity() {
             .joinToString("") { "%02x".format(it) }
         val main = Handler(Looper.getMainLooper())
         var completed = false
+        val queryStarted = java.util.concurrent.atomic.AtomicBoolean(false)
         lateinit var client: BillingClient
         val timeout = Runnable {
             if (!completed) {
                 completed = true
                 client.endConnection()
-                result.success(mapOf("status" to "unverified", "reason" to "timeout"))
+                val reason = if (queryStarted.get()) "queryTimeout" else "setupTimeout"
+                result.success(mapOf("status" to "unverified", "reason" to reason))
             }
         }
         fun finish(status: String, ownerHash: String? = null, hasActiveSubscription: Boolean? = null, reason: String? = null) {
@@ -283,6 +285,7 @@ class MainActivity : FlutterFragmentActivity() {
                     finish("unverified", reason = "setup")
                     return
                 }
+                queryStarted.set(true)
                 client.queryPurchasesAsync(
                     QueryPurchasesParams.newBuilder()
                         .setProductType(BillingClient.ProductType.SUBS)

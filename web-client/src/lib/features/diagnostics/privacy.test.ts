@@ -368,3 +368,46 @@ it('preserves a local storage failure cause without exporting draft or dependenc
 	expect(bodies[0]).toContain('composer.saveDraft');
 	expect(bodies[0]).not.toContain(canary);
 });
+
+it('classifies browser failures across both passes without keeping private messages', () => {
+	vi.stubGlobal('document', { readyState: 'loading', hidden: false });
+	for (const [message, expected] of [
+		[
+			'Failed to fetch dynamically imported module: https://private.example/' +
+				canary,
+			'moduleLoad'
+		],
+		[
+			'Cannot read properties of undefined (reading ' + canary + ')',
+			'nullAccess'
+		],
+		['Script error.', 'scriptOpaque'],
+		[canary, undefined]
+	] as const) {
+		const first = safeEvent({
+			exception: {
+				values: [
+					{
+						type: 'Error',
+						value: message,
+						stacktrace: {
+							frames: [
+								{
+									filename:
+										'https://app.craftsky.social/_app/immutable/chunks/view.XYZ123.js?token=' +
+										canary
+								}
+							]
+						}
+					}
+				]
+			},
+			contexts: { diagnostic: { browserFailure: canary } }
+		});
+		const second = safeEvent(first!);
+		expect(second?.contexts?.diagnostic?.browserFailure).toBe(expected);
+		expect(second?.contexts?.diagnostic?.documentState).toBe('loading');
+		expect(second?.contexts?.diagnostic?.hasApplicationFrame).toBe(true);
+		expect(JSON.stringify(second)).not.toContain(canary);
+	}
+});

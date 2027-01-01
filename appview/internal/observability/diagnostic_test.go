@@ -1013,7 +1013,7 @@ func TestRequestFailureRetainsClassifiedRouteWithoutPrivatePath(t *testing.T) {
 }
 
 func TestChatSyncFailureStagesAndAttemptsSurviveBothSinks(t *testing.T) {
-	for _, stage := range []string{"claim", "select_session", "session_discovery", "connection", "transport", "get_status", "get_log", "decode_log", "list_conversations", "profile_conversations", "get_conversation", "check_block", "persist", "finalize_failure"} {
+	for _, stage := range []string{"claim", "select_session", "session_discovery", "connection", "transport", "get_status", "get_log_baseline", "get_log_recovery", "get_log_incremental", "decode_log", "list_conversations", "profile_conversations", "get_conversation", "check_block", "persist", "finalize_failure"} {
 		t.Run(stage, func(t *testing.T) {
 			var local bytes.Buffer
 			transport := &sentry.MockTransport{}
@@ -1034,5 +1034,19 @@ func TestChatSyncFailureStagesAndAttemptsSurviveBothSinks(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCheckViolationDiagnostic(t *testing.T) {
+	transport := &sentry.MockTransport{}
+	observer := New(Config{Env: "test", SentryDSN: "https://public@example.invalid/1", SentryTransport: transport})
+	cause := &pgconn.PgError{Code: "23514", ConstraintName: "private_check_canary", Detail: "row_canary", TableName: "table_canary"}
+	observer.CaptureError(context.Background(), EventContext{"component": "db", "operation": "post.read", "failure_stage": "query"}, cause)
+	observer.Flush(time.Second)
+	payload, _ := json.Marshal(transport.Events())
+	for _, wire := range []string{string(payload), fmt.Sprint(DescribeError(cause, nil))} {
+		if !strings.Contains(wire, "check=5c05e8c9a7eec871") || strings.Contains(wire, "canary") {
+			t.Fatal("missing constraint reference or leaked private data")
+		}
 	}
 }

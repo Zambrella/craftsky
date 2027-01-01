@@ -38,7 +38,12 @@ class ProfileApiClient {
     final res = await _dio.get<Map<String, dynamic>>(
       '/v1/profiles/@$handleOrDid',
     );
-    return ProfileMapper.fromMap(res.data!);
+    final data = res.data!;
+    // AppView deliberately omits crafts from both blocked profile shells.
+    if (data['blocking'] == true || data['blockedBy'] == true) {
+      return ProfileMapper.fromMap({...data, 'crafts': const <String>[]});
+    }
+    return ProfileMapper.fromMap(data);
   });
 
   /// GET /v1/profiles/me — fetches the authenticated user's profile.
