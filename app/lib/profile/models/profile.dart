@@ -11,8 +11,8 @@ part 'profile.mapper.dart';
 ///
 /// `displayName`, `description`, `avatar`, `banner`, and `createdAt` may
 /// be absent from the JSON; `crafts` is always present (empty list when
-/// the user has none). `avatar` and `banner` are CDN URLs synthesised
-/// server-side from blob CIDs — clients never see the raw blob.
+/// the user has none) except on blocked profile shells. `avatar` and `banner`
+/// are CDN URLs synthesised server-side from blob CIDs.
 @MappableClass(
   includeCustomMappers: [
     DidMapper(),

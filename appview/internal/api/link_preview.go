@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"net"
 	"net/http"
 	"time"
 
@@ -100,7 +101,7 @@ func linkPreviewErrorTelemetry(err error) (int, string) {
 	switch {
 	case errors.Is(err, linkpreview.ErrNotAllowed):
 		return http.StatusUnprocessableEntity, "policy"
-	case errors.Is(err, linkpreview.ErrUnsupported):
+	case unsupportedPreview(err):
 		return http.StatusUnprocessableEntity, "response"
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout, "timeout"
@@ -113,11 +114,28 @@ func writeLinkPreviewError(w http.ResponseWriter, runID string, err error) {
 	switch {
 	case errors.Is(err, linkpreview.ErrNotAllowed):
 		envelope.WriteError(w, http.StatusUnprocessableEntity, "link_preview_not_allowed", "link preview destination is not allowed", runID, nil)
-	case errors.Is(err, linkpreview.ErrUnsupported):
+	case unsupportedPreview(err):
 		envelope.WriteError(w, http.StatusUnprocessableEntity, "link_preview_unsupported", "link preview response is unsupported", runID, nil)
 	case errors.Is(err, context.DeadlineExceeded):
 		envelope.WriteError(w, http.StatusGatewayTimeout, "link_preview_timeout", "link preview request timed out", runID, nil)
 	default:
 		envelope.WriteError(w, http.StatusBadGateway, "link_preview_upstream_failed", "link preview request failed", runID, nil)
 	}
+}
+
+// A destination that does not exist or refuses previews cannot supply a
+// card. Preserve gateway failures for transient network and origin errors.
+func unsupportedPreview(err error) bool {
+	var dns *net.DNSError
+	if errors.As(err, &dns) && dns.IsNotFound && !dns.IsTemporary && !dns.IsTimeout {
+		return true
+	}
+	var upstream *linkpreview.UpstreamError
+	if errors.As(err, &upstream) {
+		switch upstream.StatusCode() {
+		case http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+			return true
+		}
+	}
+	return errors.Is(err, linkpreview.ErrUnsupported)
 }

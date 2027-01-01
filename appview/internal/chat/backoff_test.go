@@ -85,7 +85,7 @@ func TestPollRateLimitKeepsCursorAndHonorsLongRetryAfter(t *testing.T) {
 	err = worker.Poll(t.Context(), info.DID)
 	var limited *auth.RateLimitError
 	var diagnostic *syncFailure
-	if !errors.As(err, &diagnostic) || diagnostic.stage != "get_log" || diagnostic.attempt != 1 {
+	if !errors.As(err, &diagnostic) || diagnostic.stage != "get_log_incremental" || diagnostic.attempt != 1 {
 		t.Fatal("upstream method/attempt diagnostics lost")
 	}
 	if !errors.As(err, &limited) || limited.RetryAfter != 120*time.Second || calls != 1 {

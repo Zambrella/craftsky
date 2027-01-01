@@ -8,6 +8,7 @@ import (
 
 	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/middleware"
+	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/projectcatalog"
 )
 
@@ -189,7 +190,9 @@ func (s *SearchStore) searchProjectsObserved(
 		` + orderBy + `
 		LIMIT $1`
 	query := s.pool.Query
-	if req.Advanced != nil {
+	// Guest visibility checks also expand into expensive expressions. Avoid
+	// compiling the plan on every anonymous page, as for advanced search.
+	if req.Advanced != nil || viewerDID == "" {
 		tx, err := s.beginSearchNoJIT(ctx)
 		if err != nil {
 			return nil, "", err
@@ -199,19 +202,19 @@ func (s *SearchStore) searchProjectsObserved(
 	}
 	rows, err := query(ctx, q, args...)
 	if err != nil {
-		return nil, "", fmt.Errorf("project search: %w", err)
+		return nil, "", observability.WrapError("execute project search", err)
 	}
 	defer rows.Close()
 	out := make([]SearchPostRow, 0, req.Limit)
 	for rows.Next() {
 		row, scanErr := scanPostRowWithExtraScore(rows)
 		if scanErr != nil {
-			return nil, "", scanErr
+			return nil, "", observability.WrapError("decode project search row", scanErr)
 		}
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, "", err
+		return nil, "", observability.WrapError("read project search rows", err)
 	}
 	if len(out) <= req.Limit {
 		return out, "", nil

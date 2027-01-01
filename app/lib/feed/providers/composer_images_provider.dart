@@ -35,6 +35,7 @@ final composerImageMediaServiceProvider = Provider<ComposerImageMediaService>(
 class ComposerImages extends _$ComposerImages {
   final _operations = <String, _ImageOperation>{};
   Future<void> _pipelineTail = Future<void>.value();
+  bool _pickerOpen = false;
   var _noticeId = 0;
 
   late ComposerImageMediaService _media;
@@ -53,6 +54,7 @@ class ComposerImages extends _$ComposerImages {
   }
 
   Future<void> addImages() async {
+    if (_pickerOpen) return;
     final remaining = _media.maxImages - state.images.length;
     if (remaining <= 0) {
       _setNotice(
@@ -67,6 +69,7 @@ class ComposerImages extends _$ComposerImages {
 
     final accountDid = _existingOperationAccountDid();
     final List<XFile> files;
+    _pickerOpen = true;
     try {
       files = await _picker.pickMultiImage(
         limit: remaining,
@@ -75,8 +78,10 @@ class ComposerImages extends _$ComposerImages {
       );
     } on Object catch (error, stackTrace) {
       _logPickerFailure('picker', error, stackTrace, accountDid);
-      _setNotice(ImagePickerFailedNotice(id: _nextNoticeId()));
+      if (ref.mounted) _setNotice(ImagePickerFailedNotice(id: _nextNoticeId()));
       return;
+    } finally {
+      _pickerOpen = false;
     }
     if (files.isEmpty) return;
 
@@ -84,6 +89,7 @@ class ComposerImages extends _$ComposerImages {
   }
 
   Future<void> takePhoto() async {
+    if (_pickerOpen) return;
     if (state.images.length >= _media.maxImages) {
       _setNotice(
         ImageSelectionLimitNotice(
@@ -97,6 +103,7 @@ class ComposerImages extends _$ComposerImages {
 
     final accountDid = _existingOperationAccountDid();
     final XFile? file;
+    _pickerOpen = true;
     try {
       file = await _picker.pickImage(
         source: ImageSource.camera,
@@ -105,8 +112,10 @@ class ComposerImages extends _$ComposerImages {
       );
     } on Object catch (error, stackTrace) {
       _logPickerFailure('camera', error, stackTrace, accountDid);
-      _setNotice(ImagePickerFailedNotice(id: _nextNoticeId()));
+      if (ref.mounted) _setNotice(ImagePickerFailedNotice(id: _nextNoticeId()));
       return;
+    } finally {
+      _pickerOpen = false;
     }
     if (file == null || !ref.mounted) return;
 
@@ -232,11 +241,13 @@ class ComposerImages extends _$ComposerImages {
     String imageId, {
     ImageSource source = ImageSource.gallery,
   }) async {
+    if (_pickerOpen) return;
     final index = state.images.indexWhere((image) => image.id == imageId);
     if (index < 0 || state.images[index].phase is! ImageUnavailable) return;
 
     final accountDid = _existingOperationAccountDid();
     final XFile? file;
+    _pickerOpen = true;
     try {
       file = await _picker.pickImage(
         source: source,
@@ -250,8 +261,10 @@ class ComposerImages extends _$ComposerImages {
         stackTrace,
         accountDid,
       );
-      _setNotice(ImagePickerFailedNotice(id: _nextNoticeId()));
+      if (ref.mounted) _setNotice(ImagePickerFailedNotice(id: _nextNoticeId()));
       return;
+    } finally {
+      _pickerOpen = false;
     }
     if (file == null || !ref.mounted) return;
 

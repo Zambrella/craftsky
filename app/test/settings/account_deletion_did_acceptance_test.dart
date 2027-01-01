@@ -23,7 +23,7 @@ void main() {
         final pending = AccountDeletionLeaseFence.capture(registry).pending(
           jobId: '10000000-0000-4000-8000-000000000007',
           confirmationDid: ownerDid,
-          expiresAt: DateTime.utc(2027),
+          expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
         );
         final restored = SessionRegistry.fromJson(
           registry.stageAccountDeletion(pending).toJson(),

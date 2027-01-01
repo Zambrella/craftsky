@@ -27,6 +27,24 @@ void main() {
     'crafts': ['sewing'],
   };
 
+  for (final flag in ['blocking', 'blockedBy']) {
+    test('reads a restricted profile without crafts ($flag)', () async {
+      final dio = buildDio();
+      DioAdapter(dio: dio).onGet(
+        '/v1/profiles/@did:plc:alice',
+        (server) => server.reply(200, {
+          'did': 'did:plc:alice',
+          'handle': 'alice.craftsky.social',
+          flag: true,
+        }),
+      );
+      final profile = await ProfileApiClient(dio).getProfile('did:plc:alice');
+      expect(profile.crafts, isEmpty);
+      expect(profile.blocking, flag == 'blocking');
+      expect(profile.blockedBy, flag == 'blockedBy');
+    });
+  }
+
   for (final kind in ['followers', 'following']) {
     test('another profile $kind preserves pagination', () async {
       final dio = buildDio();

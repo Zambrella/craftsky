@@ -125,7 +125,18 @@ final class VideoPlayerAdapter
     }
     if (value.hasError && !_reportedError) {
       _reportedError = true;
-      _errors.add(DiagnosticStateError('Native video playback failed'));
+      // Native error descriptions can contain signed media URLs.
+      _errors.add(
+        DiagnosticStateError(
+          _player!.seeking || target != null
+              ? 'Native video failed during seek'
+              : _replaying
+              ? 'Native video failed during replay'
+              : !_initialized
+              ? 'Native video failed during initialization'
+              : 'Native video failed during playback',
+        ),
+      );
     }
   }
 
@@ -476,6 +487,10 @@ final class _PlaybackController extends VideoPlayerController {
   Future<void>? lastPause;
   int _positionGeneration = 0;
   int positionSamples = 0;
+  // Scrubs can overlap. The Android progress watchdog starts only after
+  // the native call returns, so it cannot identify errors during that call.
+  int _activeSeeks = 0;
+  bool get seeking => _activeSeeks > 0;
   bool _disposed = false;
 
   @override
@@ -508,7 +523,12 @@ final class _PlaybackController extends VideoPlayerController {
   Future<void> seekFromControls(Duration position) async {
     if (_disposed) return;
     _positionGeneration++;
-    await super.seekTo(position);
+    _activeSeeks++;
+    try {
+      await super.seekTo(position);
+    } finally {
+      _activeSeeks--;
+    }
   }
 
   @override

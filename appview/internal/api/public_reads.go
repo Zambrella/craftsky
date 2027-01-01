@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"social.craftsky/appview/internal/business"
 	"social.craftsky/appview/internal/observability"
 )
 
@@ -54,19 +55,12 @@ func (s *PublicPageStore) publicSearchPosts(ctx context.Context, rows []SearchPo
 
 func (s *PublicPageStore) publicPostRows(ctx context.Context, rows []*PostRow, cursor string) (*PublicPostPage, error) {
 	out := &PublicPostPage{Items: []PublicPost{}, Cursor: cursor}
-	authors := map[syntax.DID]PublicAuthor{}
+	authors, err := s.publicPostAuthors(ctx, rows)
+	if err != nil {
+		return nil, observability.WrapError("load public post author", err)
+	}
 	for _, row := range rows {
-		did := syntax.DID(row.DID)
-		author, ok := authors[did]
-		if !ok {
-			profile, err := s.publicProfileBase(ctx, did)
-			if err != nil {
-				return nil, observability.WrapError("load public post author", err)
-			}
-			author = profile.PublicAuthor
-			authors[did] = author
-		}
-		out.Items = append(out.Items, *s.publicPost(row, author))
+		out.Items = append(out.Items, *s.publicPost(row, authors[syntax.DID(row.DID)]))
 	}
 	posts := make([]*PublicPost, len(out.Items))
 	for i := range out.Items {
@@ -76,6 +70,78 @@ func (s *PublicPageStore) publicPostRows(ctx context.Context, rows []*PostRow, c
 		return nil, err
 	}
 	return out, nil
+}
+
+// Recheck anonymous visibility before resolving identities. Keep the number
+// of database reads independent of the number of authors on the page.
+func (s *PublicPageStore) publicPostAuthors(ctx context.Context, posts []*PostRow) (map[syntax.DID]PublicAuthor, error) {
+	authors := make(map[syntax.DID]PublicAuthor)
+	var dids []syntax.DID
+	for _, post := range posts {
+		did := syntax.DID(post.DID)
+		if _, seen := authors[did]; !seen {
+			authors[did] = PublicAuthor{}
+			dids = append(dids, did)
+		}
+	}
+	if len(dids) == 0 {
+		return authors, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+ SELECT cp.did,bp.display_name,bp.avatar_cid,bp.avatar_mime,bp.guest_visibility_hidden IS TRUE
+ FROM craftsky_profiles cp LEFT JOIN effective_profiles bp ON bp.did=cp.did
+ WHERE cp.did=ANY($1::text[])`+publicOwnerBasePredicate, dids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var author PublicAuthor
+		var cid, mime *string
+		var hidden bool
+		if err := rows.Scan(&author.DID, &author.DisplayName, &cid, &mime, &hidden); err != nil {
+			return nil, err
+		}
+		if hidden {
+			return nil, ErrPublicAuthenticationRequired
+		}
+		if avatar := synthBlobURL("avatar", author.DID.String(), cid, mime); avatar != "" {
+			author.Avatar = &avatar
+		}
+		authors[author.DID] = author
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, did := range dids {
+		if authors[did].DID == "" {
+			return nil, ErrProfileNotFound
+		}
+	}
+	types, err := s.accountTypes.ReadAccountTypes(ctx, dids)
+	if err != nil {
+		return nil, observability.WrapError("load public profile account type", err)
+	}
+	decorations, err := NewProfileCustomisationStore(s.pool).ReadBatch(ctx, dids)
+	if err != nil {
+		return nil, observability.WrapError("load public profile customisation", err)
+	}
+	for _, did := range dids {
+		author := authors[did]
+		author.Handle, err = s.resolver.ResolveHandle(ctx, did)
+		if err != nil {
+			return nil, observability.WrapError("resolve public profile handle", err)
+		}
+		author.AccountType = business.AccountTypeRegular
+		if types[did] == business.AccountTypeBusiness {
+			author.AccountType = business.AccountTypeBusiness
+			author.Business = true
+		}
+		decoration := EffectiveProfileCustomisation(decorations[did])
+		author.Customisation = &decoration
+		authors[did] = author
+	}
+	return authors, nil
 }
 
 type PublicProfilePage struct {

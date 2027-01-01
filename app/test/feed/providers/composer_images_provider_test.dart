@@ -535,6 +535,8 @@ void main() {
             );
 
       await notifier.replaceUnavailable(missing.mediaId);
+      await notifier.addImages();
+      expect(picker.pickCount, 1);
       final state = await _waitForState(
         container,
         (state) => state.images.single.phase is ImageReady,
@@ -672,6 +674,26 @@ void main() {
         container.read(composerImagesProvider('composer')).images,
         isEmpty,
       );
+    });
+
+    test('only one native picker opens until selection finishes', () async {
+      final selection = Completer<List<XFile>>();
+      final picker = _FakeImagePicker(() => selection.future);
+      final container = _containerWithPicker(picker);
+      addTearDown(container.dispose);
+      addTearDown(_listenComposer(container).close);
+      final notifier = container.read(
+        composerImagesProvider('composer').notifier,
+      );
+      final first = notifier.addImages();
+      final second = notifier.addImages();
+      await notifier.takePhoto();
+      selection.complete([]);
+      await Future.wait([first, second]);
+      expect(picker.pickCount, 1);
+      expect(picker.lastSource, isNull);
+      await notifier.takePhoto();
+      expect(picker.lastSource, ImageSource.camera);
     });
 
     test('surfaces picker failures without changing the draft', () async {

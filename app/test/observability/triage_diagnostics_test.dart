@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:craftsky_app/drafts/data/local_post_draft_repository.dart';
+import 'package:craftsky_app/feed/composer/video_publication_coordinator.dart';
+import 'package:craftsky_app/feed/models/video_service_result.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
 import 'package:craftsky_app/shared/api/pds_mutation_contract.dart';
 import 'package:craftsky_app/shared/errors/app_error.dart';
@@ -19,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:sqflite/sqflite.dart' show DatabaseException;
 
 import '../test_support/serialized_sentry_transport.dart';
 
@@ -95,6 +98,15 @@ void main() {
       for (final failure in [
         error,
         unknown,
+        const VideoPublicationException(VideoServiceOutcome.thumbnailFailed),
+        const StoreOwnershipUnverifiedException(
+          reason: OwnershipFailure.queryTimeout,
+        ),
+        _PrivateDatabaseError(),
+        TimeoutException(
+          'PRIVATE_TRANSPORT_MESSAGE',
+          const Duration(seconds: 15),
+        ),
         TimeoutException(
           'image transfer timed out',
           const Duration(minutes: 2),
@@ -123,6 +135,11 @@ void main() {
           contains('HTTP connection closed during response headers'),
         );
         expect(output, contains('HTTP transport failed'));
+        expect(output, contains('Video publication failed (thumbnailFailed)'));
+        expect(output, contains('Store ownership unverified (queryTimeout)'));
+        expect(output, contains('SQLite failure (code 2067)'));
+        expect(output, contains('Operation timed out after 15000ms'));
+        expect(output, isNot(contains('PRIVATE_SQL')));
         expect(output, contains('Media transfer timed out after 120s'));
         expect(output, contains('Socket failure (errno 54)'));
         expect(output, contains('HTTP socket read failed'));
@@ -306,6 +323,7 @@ void main() {
           'PRIVATE_MESSAGE',
           details: ApiFailureDetails(
             statusCode: 502,
+            retryAfterSeconds: 30,
             method: 'POST',
             requestId: requestId,
             appViewError: 'upstream_unavailable',
@@ -328,6 +346,10 @@ void main() {
     expect(
       (event['contexts'] as Map)['operation'],
       containsPair('httpStatus', 502),
+    );
+    expect(
+      (event['contexts'] as Map)['operation'],
+      containsPair('retryAfterSeconds', 30),
     );
     expect(transport.payloads.join(), contains('upstream_unavailable'));
     expect(transport.payloads.join(), isNot(contains('PRIVATE_MESSAGE')));
@@ -423,4 +445,12 @@ void main() {
       expect(selected, isNot(contains('PRIVATE_MESSAGE')));
     }
   });
+}
+
+class _PrivateDatabaseError extends DatabaseException {
+  new() : super('PRIVATE_SQL');
+  @override
+  int getResultCode() => 2067;
+  @override
+  Object get result => 'PRIVATE_SQL';
 }

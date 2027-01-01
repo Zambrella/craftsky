@@ -45,7 +45,12 @@ void main() {
     );
   });
 
-  for (final reason in ['query', 'private-canary']) {
+  for (final (reason, expected) in [
+    ('query', OwnershipFailure.query),
+    ('queryTimeout', OwnershipFailure.queryTimeout),
+    ('setupTimeout', OwnershipFailure.setupTimeout),
+    ('private-canary', OwnershipFailure.unverified),
+  ]) {
     test('native verification reason is bounded: $reason', () async {
       messenger.setMockMethodCallHandler(
         channel,
@@ -57,9 +62,7 @@ void main() {
           isA<StoreOwnershipUnverifiedException>().having(
             (e) => e.reason,
             'reason',
-            reason == 'query'
-                ? OwnershipFailure.query
-                : OwnershipFailure.unverified,
+            expected,
           ),
         ),
       );

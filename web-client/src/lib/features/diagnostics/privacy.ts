@@ -298,8 +298,45 @@ function scriptSource(path: unknown) {
 	return 'unknown';
 }
 
+// Only return fixed categories. Browser messages may contain the full URL,
+// user input, a property name or the contents of a failed response.
+const browserFailures = [
+	['scriptOpaque', /^Script error\.?$/i],
+	[
+		'moduleLoad',
+		/^(Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk |error loading dynamically imported module)/i
+	],
+	['resizeObserver', /^ResizeObserver loop/],
+	[
+		'network',
+		/^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource)/
+	],
+	[
+		'nullAccess',
+		/^(Cannot read properties of (null|undefined)|null is not an object|undefined is not an object)/
+	],
+	[
+		'invalidJson',
+		/^(Unexpected token .*JSON|JSON Parse error|Unexpected end of JSON input)/
+	],
+	['storageQuota', /^(QuotaExceededError|The quota has been exceeded)/],
+	['mediaPlayback', /^(The play\(\) request|play\(\) failed)/],
+	['csp', /^(Refused to (load|execute)|Content Security Policy)/]
+] as const;
+
 function selectedContext(value: Record<string, unknown> = {}) {
 	return {
+		...(browserFailures.some(([name]) => name === value.browserFailure)
+			? { browserFailure: value.browserFailure }
+			: {}),
+		...(value.documentState === 'loading' ||
+		value.documentState === 'interactive' ||
+		value.documentState === 'complete'
+			? { documentState: value.documentState }
+			: {}),
+		...(typeof value.hasApplicationFrame === 'boolean'
+			? { hasApplicationFrame: value.hasApplicationFrame }
+			: {}),
 		...(typeof value.scriptSource === 'string' &&
 		[
 			'application',
@@ -392,8 +429,23 @@ export function safeEvent(
 	const source = scriptSource(
 		event.exception.values.at(-1)?.stacktrace?.frames?.at(-1)?.filename
 	);
+	const last = event.exception.values.at(-1);
+	const message =
+		typeof last?.value === 'string' ? last.value.slice(0, 512) : '';
+	const browserFailure = browserFailures.find(([, pattern]) =>
+		pattern.test(message)
+	)?.[0];
+	const frames = values.flatMap((error) => error.stacktrace?.frames ?? []);
 	const diagnostic = selectedContext({
 		...event.contexts?.diagnostic,
+		...(browserFailure ? { browserFailure } : {}),
+		hasApplicationFrame: frames.length
+			? frames.some((frame) => frame.filename !== '[redacted]')
+			: undefined,
+		...(typeof document !== 'undefined' &&
+		!event.contexts?.diagnostic?.documentState
+			? { documentState: document.readyState }
+			: {}),
 		...(source ? { scriptSource: source } : {}),
 		...(typeof navigator !== 'undefined'
 			? { browserOnline: navigator.onLine }

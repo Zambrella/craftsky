@@ -176,6 +176,8 @@ void main() {
     'UT-013 pending DID deletion fence survives reconstruction and account '
     'switching stays stale',
     () {
+      final now = DateTime.now().toUtc();
+      final expiry = now.add(const Duration(hours: 1));
       var registry = SessionRegistry.empty().upsertAndActivate(
         token: 'alice-token',
         did: 'did:plc:alice',
@@ -185,7 +187,7 @@ void main() {
         jobId: '10000000-0000-4000-8000-000000000001',
         lease: registry.activeLease!,
         confirmationDid: 'did:plc:alice',
-        expiresAt: DateTime.utc(2027),
+        expiresAt: expiry,
       );
 
       registry = SessionRegistry.fromJson(
@@ -199,14 +201,14 @@ void main() {
       expect(
         registry.pendingAccountDeletion?.isCurrent(
           registry.activeLease,
-          now: DateTime.utc(2026, 8, 20),
+          now: now,
         ),
         isTrue,
       );
       expect(
         registry.pendingAccountDeletion?.protects(
           registry.activeLease!.session,
-          now: DateTime.utc(2027),
+          now: expiry,
         ),
         isFalse,
       );
@@ -223,7 +225,7 @@ void main() {
       expect(
         registry.pendingAccountDeletion?.isCurrent(
           registry.activeLease,
-          now: DateTime.utc(2026, 8, 20),
+          now: now,
         ),
         isFalse,
       );

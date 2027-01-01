@@ -16,6 +16,7 @@ import (
 )
 
 type PublicAccountTypeReader interface {
+	AccountTypeBatchReader
 	ReadAccountType(context.Context, syntax.DID) (business.AccountType, error)
 }
 

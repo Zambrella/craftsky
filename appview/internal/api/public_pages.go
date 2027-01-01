@@ -130,6 +130,8 @@ func PublicPagesHandler(store PublicPageReader, resolver HandleResolver, resourc
 		if err != nil {
 			if errors.Is(err, errInvalidIdentifier) {
 				fail(400, "invalid_identifier", "invalid profile identifier")
+			} else if isDefinitiveHandleResolutionError(err) {
+				fail(404, "not_found", "page not found")
 			} else {
 				observability.ReportRequestFailure(ctx, err, "api.PublicPagesHandler", "identity")
 				fail(503, "identity_unavailable", "identity temporarily unavailable")

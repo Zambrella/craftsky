@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -132,4 +133,39 @@ type fakeLinkPreviewService struct {
 func (s *fakeLinkPreviewService) FetchPreview(_ context.Context, raw string) (linkpreview.Preview, error) {
 	s.raw = raw
 	return s.preview, s.err
+}
+
+type previewPageFailure struct {
+	stalledPageFetcher
+	status int
+	err    error
+}
+
+func (f previewPageFailure) FetchPage(context.Context, string) (*http.Response, *url.URL, error) {
+	if f.err != nil {
+		return nil, nil, f.err
+	}
+	return &http.Response{StatusCode: f.status, Body: http.NoBody}, nil, nil
+}
+func TestLinkPreviewMissingDestination(t *testing.T) {
+	for _, tc := range []struct {
+		fetcher previewPageFailure
+		status  int
+		code    string
+	}{
+		{previewPageFailure{status: 403}, 422, "link_preview_unsupported"},
+		{previewPageFailure{status: 404}, 422, "link_preview_unsupported"},
+		{previewPageFailure{err: &net.DNSError{IsNotFound: true}}, 422, "link_preview_unsupported"},
+		{previewPageFailure{err: &net.DNSError{IsTemporary: true}}, 502, "link_preview_upstream_failed"},
+		{previewPageFailure{status: 503}, 502, "link_preview_upstream_failed"},
+	} {
+		handler := api.LinkPreviewHandler(linkpreview.NewService(tc.fetcher), true)
+		r := httptest.NewRequest(http.MethodPost, "/v1/link-previews", strings.NewReader(`{"url":"https://source.example/missing"}`))
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		var body map[string]any
+		if json.Unmarshal(w.Body.Bytes(), &body) != nil || w.Code != tc.status || body["error"] != tc.code {
+			t.Errorf("want %d %s, got %d %s", tc.status, tc.code, w.Code, w.Body.String())
+		}
+	}
 }

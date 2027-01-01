@@ -48,7 +48,10 @@ sealed class CraftskyNotification {
     }
     final common = NotificationCommon.fromMap(map);
     final category = _category(type);
-    if (!common.actor.available || map['contentAvailable'] == false) {
+    const postTypes = {'like', 'repost', 'reply', 'mention', 'quote'};
+    if (!common.actor.available ||
+        map['contentAvailable'] == false ||
+        (postTypes.contains(type) && map['subjectPost'] == null)) {
       return UnavailableNotification(common, originalType: category);
     }
     return switch (type) {

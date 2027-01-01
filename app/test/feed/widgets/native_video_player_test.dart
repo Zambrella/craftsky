@@ -14,7 +14,7 @@ import 'package:craftsky_app/shared/observability/diagnostic_emitter.dart';
 import 'package:craftsky_app/shared/observability/error_reporter.dart';
 import 'package:craftsky_app/shared/observability/sentry_error_reporter.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/services.dart' show SystemChannels;
+import 'package:flutter/services.dart' show PlatformException, SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -365,6 +365,67 @@ void main() {
 
       await tester.pumpWidget(const SizedBox());
       expect(tester.takeException(), isNull);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets(
+    'native errors while a manual seek is pending report the seek stage',
+    (tester) async {
+      final platform = _useFakeVideoPlayerPlatform(tester);
+      final pending = Completer<void>();
+      platform.onSeek = () => pending.future;
+      final adapter = VideoPlayerAdapter(reporter: const NoopErrorReporter());
+      final errors = <Object>[];
+      final playback = adapter.playbackErrors.listen(errors.add);
+      addTearDown(playback.cancel);
+      final opening = adapter.open(
+        Uri.parse('https://video.example/private-canary.m3u8'),
+        play: false,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: adapter.buildView(aspectRatio: 16 / 9)),
+        ),
+      );
+      platform.events.add(
+        VideoEvent(
+          eventType: VideoEventType.initialized,
+          duration: const Duration(seconds: 10),
+          size: const Size(640, 360),
+        ),
+      );
+      await tester.pump();
+      await opening;
+      await tester.pump();
+      tester
+          .widget<NativeVideoControlLayout>(
+            find.byType(NativeVideoControlLayout),
+          )
+          .onSeek(1000);
+      await tester.pump();
+      expect(platform.seekPositions, [const Duration(seconds: 1)]);
+      platform.events.addError(
+        PlatformException(code: 'video', message: 'private-canary'),
+      );
+      await tester.pump();
+      expect(
+        errors.single,
+        isA<StateError>().having(
+          (error) => error.message,
+          'stage',
+          'Native video failed during seek',
+        ),
+      );
+      pending.complete();
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(adapter.dispose);
     },
     variant: const TargetPlatformVariant({
       TargetPlatform.android,
@@ -888,6 +949,7 @@ final class _FakeVideoPlayerPlatform extends VideoPlayerPlatform {
   VoidCallback? onPlay;
   Future<Duration> Function()? onPosition;
   Future<void> Function()? onPause;
+  Future<void> Function()? onSeek;
 
   @override
   Future<void> init() async {}
@@ -919,6 +981,7 @@ final class _FakeVideoPlayerPlatform extends VideoPlayerPlatform {
   @override
   Future<void> seekTo(int playerId, Duration position) async {
     seekPositions.add(position);
+    if (onSeek != null) await onSeek!();
     this.position = position;
   }
 
