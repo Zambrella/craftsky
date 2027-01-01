@@ -1,5 +1,33 @@
 # App Changelog
 
+## 1.21.0+34 - 2027-01-01
+
+- fix(auth): surface failed iOS web authentication sessions and allow retry
+- feat(auth): complete mobile OAuth in native sessions and recover interrupted attempts
+- fix(android): recover cancelled and failed Auth Tabs by attempt after recreation
+- feat: share project photos as 4:5 cards on mobile and web
+- fix: flatten transparent project photos and verify share failure privacy
+- feat: offer profile card sharing in Instagram settings and after suggestions
+- fix: recover Instagram import history and use the shared card dialog
+- fix(composer): retry transient photo uploads and identify failed photos
+- fix(composer): refresh draft uploads and honour gateway retry delays
+- fix(app): mark all notifications read on pull to refresh
+- fix(app): suppress refresh success when marking notifications read fails
+- feat: add shareable project collections across CraftSky
+- fix: preserve collection selections, improve recovery and streamline gallery reads
+- feat: choose collections from the project composer toolbar
+- Move project membership editing into the owner menu and themed sheet
+- Guard queued collection writes against suspension and recover by original project key
+- Isolate Flutter profile and project widget tests from collection network requests
+- Support scheduled video posts on mobile and web with processing at publication time
+- Bound scheduled video transfers and reject unsupported covers before scheduling
+- Add official CraftSky challenge feeds, sharing and project entry on mobile and web
+- Align challenge tags with publication limits and return expired web entries to details
+- fix(app): restore published post threads without a route cast failure
+- fix: address production crashes and public browsing failures and improve Sentry diagnostics
+- fix(video): classify native failures during pending seeks on both platforms
+- fix(ci): keep deletion fixtures live and omit frame evidence without a stack
+
 ## 1.20.2+33 - 2026-12-21
 
 - fix(auth): use iOS web authentication sessions and recover interrupted browser sign-ins
