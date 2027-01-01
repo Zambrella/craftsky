@@ -1,5 +1,29 @@
 # Web Client Changelog
 
+## 1.21.0 - 2027-01-01
+
+- feat: share project photos as 4:5 cards on mobile and web
+- fix: flatten transparent project photos and verify share failure privacy
+- feat: offer profile card sharing in Instagram settings and after suggestions
+- fix: recover Instagram import history and use the shared card dialog
+- fix(composer): retry transient photo uploads and identify failed photos
+- fix(composer): refresh draft uploads and honour gateway retry delays
+- feat: add shareable project collections across CraftSky
+- fix: preserve collection selections, improve recovery and streamline gallery reads
+- feat: choose collections from the project composer toolbar
+- Move project membership editing into the owner menu and themed sheet
+- Guard queued collection writes against suspension and recover by original project key
+- Align collection declarations and Tap release checks, and format web styles
+- Fix authenticated profile collection fixtures and scroll the carousel into view before swiping
+- Support scheduled video posts on mobile and web with processing at publication time
+- Add official CraftSky challenge feeds, sharing and project entry on mobile and web
+- Align challenge tags with publication limits and return expired web entries to details
+- fix(web): restore account deletion confirmation after OAuth
+- fix(web): recover expired account deletion verification without losing the session
+- fix(web): let account settings retry work before hydration
+- fix: address production crashes and public browsing failures and improve Sentry diagnostics
+- fix(ci): keep deletion fixtures live and omit frame evidence without a stack
+
 ## 1.20.1 - 2026-12-21
 
 - fix(web): stage verified Worker builds for Wrangler preview uploads
