@@ -1,5 +1,20 @@
 # AppView Changelog
 
+## 1.13.0 - 2027-01-01
+
+- fix(appview): send Bluesky cross-posts while project indexing is pending
+- test(appview): cover delayed Bluesky cross-posts through the HTTP handler
+- feat: add shareable project collections across CraftSky
+- fix: preserve collection selections, improve recovery and streamline gallery reads
+- Guard queued collection writes against suspension and recover by original project key
+- Align collection declarations and Tap release checks, and format web styles
+- Support scheduled video posts on mobile and web with processing at publication time
+- Bound scheduled video transfers and reject unsupported covers before scheduling
+- Add official CraftSky challenge feeds, sharing and project entry on mobile and web
+- Align challenge tags with publication limits and return expired web entries to details
+- Update Goldmark to v1.7.17 for GO-2026-5320
+- fix: address production crashes and public browsing failures and improve Sentry diagnostics
+
 ## 1.12.0 - 2026-12-24
 
 - Index confirmed PDS writes immediately and reconcile Tap observations and pending writes.
