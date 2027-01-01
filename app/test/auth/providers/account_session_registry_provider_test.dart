@@ -48,7 +48,7 @@ void main() {
         jobId: '10000000-0000-4000-8000-000000000001',
         lease: original.activeLease!,
         confirmationDid: 'did:plc:alice',
-        expiresAt: DateTime.utc(2027),
+        expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
       );
 
       await container

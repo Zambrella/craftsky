@@ -435,12 +435,13 @@ export function safeEvent(
 	const browserFailure = browserFailures.find(([, pattern]) =>
 		pattern.test(message)
 	)?.[0];
+	const frames = values.flatMap((error) => error.stacktrace?.frames ?? []);
 	const diagnostic = selectedContext({
 		...event.contexts?.diagnostic,
 		...(browserFailure ? { browserFailure } : {}),
-		hasApplicationFrame: values.some((error) =>
-			error.stacktrace?.frames.some((frame) => frame.filename !== '[redacted]')
-		),
+		hasApplicationFrame: frames.length
+			? frames.some((frame) => frame.filename !== '[redacted]')
+			: undefined,
 		...(typeof document !== 'undefined' &&
 		!event.contexts?.diagnostic?.documentState
 			? { documentState: document.readyState }
