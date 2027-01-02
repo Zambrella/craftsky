@@ -14,6 +14,7 @@ class CraftskySearchableMultiSelectInput<T> extends StatefulWidget {
     this.enabled = true,
     this.isLoading = false,
     this.maxSelected,
+    this.keepOpenOnSelect = false,
     this.searchHintText,
     this.disabledText,
     this.maxSelectedErrorText,
@@ -32,6 +33,7 @@ class CraftskySearchableMultiSelectInput<T> extends StatefulWidget {
   final bool enabled;
   final bool isLoading;
   final int? maxSelected;
+  final bool keepOpenOnSelect;
   final String? searchHintText;
   final String? disabledText;
   final String? maxSelectedErrorText;
@@ -236,7 +238,7 @@ class _CraftskySearchableMultiSelectInputState<T>
       _query = '';
     });
     _setValues(selected);
-    _setOpen(false);
+    if (!widget.keepOpenOnSelect) _setOpen(false);
   }
 
   @override

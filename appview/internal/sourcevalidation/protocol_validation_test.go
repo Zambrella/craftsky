@@ -59,3 +59,14 @@ func TestPublishedProjectDetailsMustMatchPrimaryCraft(t *testing.T) {
 		t.Fatalf("result=%+v", result)
 	}
 }
+
+func TestBusinessProfileLegacyHTTPS(t *testing.T) {
+	for _, scheme := range []string{"Https://", "HTTPS://", "not a scheme://"} {
+		raw := json.RawMessage(fmt.Sprintf(`{"$type":"social.craftsky.business.profile","primaryAction":{"type":"visit-website","destination":"%sexample.com/Shop"},"products":[{"title":"Wool","uri":"HTTPS://example.com/Wool"}]}`, scheme))
+		original := string(raw)
+		result := Validate(tap.Event{Action: "create", Collection: "social.craftsky.business.profile", Rkey: "self", Record: raw})
+		if (result.StructuralStatus == Valid) != (scheme != "not a scheme://") || string(raw) != original {
+			t.Fatalf("scheme %s: %+v", scheme, result)
+		}
+	}
+}

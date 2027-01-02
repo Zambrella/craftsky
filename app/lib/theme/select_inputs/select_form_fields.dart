@@ -79,6 +79,7 @@ class CraftskyFormSearchableMultiSelectField<T> extends StatelessWidget {
     this.validator,
     this.onChanged,
     this.maxSelected,
+    this.keepOpenOnSelect = false,
     this.searchHintText,
     this.disabledText,
     this.maxSelectedErrorText,
@@ -95,6 +96,7 @@ class CraftskyFormSearchableMultiSelectField<T> extends StatelessWidget {
   final FormFieldValidator<List<T>>? validator;
   final ValueChanged<List<T>>? onChanged;
   final int? maxSelected;
+  final bool keepOpenOnSelect;
   final String? searchHintText;
   final String? disabledText;
   final String? maxSelectedErrorText;
@@ -110,6 +112,7 @@ class CraftskyFormSearchableMultiSelectField<T> extends StatelessWidget {
       validator: validator,
       builder: (field) {
         return CraftskySearchableMultiSelectInput<T>(
+          keepOpenOnSelect: keepOpenOnSelect,
           label: label,
           options: options,
           selectedLabels: selectedLabels,

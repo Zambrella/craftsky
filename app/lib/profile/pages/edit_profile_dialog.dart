@@ -29,6 +29,7 @@ import 'package:craftsky_app/profile/widgets/profile_sync.dart';
 import 'package:craftsky_app/router/responsive_modal_navigation.dart';
 import 'package:craftsky_app/settings/settings_links.dart';
 import 'package:craftsky_app/shared/api/api_exception.dart';
+import 'package:craftsky_app/shared/api/pds_mutation_contract.dart';
 import 'package:craftsky_app/shared/browsing/browsing_context.dart';
 import 'package:craftsky_app/shared/browsing/browsing_provider.dart';
 import 'package:craftsky_app/shared/image/basic_image_editor.dart';
@@ -936,6 +937,15 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     CombinedProfileSaveResult result,
     AppLocalizations l10n,
   ) {
+    if (result.failedPortions.length == 1) {
+      switch (result.business.error) {
+        case PdsMutationAmbiguousException() ||
+            PdsMutationUnresolvedException():
+          return l10n.editProfileBusinessPending;
+        case ApiBadRequest(code: 'invalid_business_record'):
+          return l10n.editProfileBusinessInvalidRecord;
+      }
+    }
     if (result.business.error case final ApiBadRequest error
         when result.failedPortions.length == 1 &&
             error.details.fields.keys.any(

@@ -2488,3 +2488,78 @@ test('product photo details restore composer scroll on return', async ({
 		'Unfinished photo draft'
 	);
 });
+
+test('mobile business choices stay open and mixed-case HTTPS saves safely', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/settings/business');
+	for (const [label, first, second] of [
+		['Business types', 'Teacher', 'Yarn shop'],
+		['Offerings', 'Classes', 'Custom work']
+	]) {
+		const input = page.getByRole('searchbox', { name: label, exact: true });
+		await input.click();
+		for (const name of [first, second]) {
+			const option = page.getByRole('checkbox', { name, exact: true });
+			await option.check();
+			await expect(option).toBeChecked();
+		}
+		await input.press('Escape');
+	}
+	await choosePrimaryAction(page, 'Visit website');
+	await page
+		.locator('input[name="destination"]')
+		.fill('Https://example.com/MyShop?Q=Pink');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(
+		page.getByText('Business profile saved.', { exact: true })
+	).toBeVisible();
+	const request = (await calls()).find(
+		(row) => row.method === 'PUT' && row.path === '/v1/profiles/me/business'
+	);
+	expect(request?.body).toMatchObject({
+		businessTypes: ['dyer', 'teacher', 'yarn-shop'],
+		offerings: ['yarn', 'classes', 'custom-work'],
+		primaryAction: { destination: 'https://example.com/MyShop?Q=Pink' }
+	});
+});
+
+test('business details keep edits and retry the same pending save before reporting a conflict', async ({
+	page
+}) => {
+	const writes: { key: string | undefined; body: string | null }[] = [];
+	await page.route('**/api/appview/v1/profiles/me/business', async (route) => {
+		const request = route.request();
+		writes.push({
+			key: request.headers()['idempotency-key'],
+			body: request.postData()
+		});
+		if (writes.length === 1)
+			return route.fulfill({
+				status: 202,
+				headers: { 'Retry-After': '1' },
+				json: { status: 'ambiguous' }
+			});
+		return route.fulfill({
+			status: 409,
+			json: {
+				error: 'pds_record_conflict',
+				message: 'conflict',
+				requestId: 'example'
+			}
+		});
+	});
+	await page.goto('/settings/business');
+	const tagline = page.getByLabel('Tagline', { exact: true });
+	await tagline.fill('New details');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(
+		page.getByText(/couldn’t confirm your business profile/)
+	).toBeVisible();
+	await page.getByRole('button', { name: 'Check and retry action' }).click();
+	await expect(page.getByText(/Copy your edits/)).toBeVisible();
+	await expect(tagline).toHaveValue('New details');
+	expect(writes[0].key).toBeTruthy();
+	expect(writes[1]).toEqual(writes[0]);
+});

@@ -516,7 +516,7 @@
 		const actionDestination =
 			action === 'email'
 				? `mailto:${destination.trim().replace(/^mailto:/, '')}`
-				: destination.trim();
+				: destination.trim().replace(/^https:\/\//i, 'https://');
 		if (action) {
 			if (
 				action === 'email'
@@ -1003,7 +1003,7 @@
 			</button>{/if}
 	</header>
 {:else}<h1 class="workspace-heading">{title(section)}</h1>{/if}
-<Feedback {work} reload={load} />
+<Feedback {work} reload={loadedBusiness ? undefined : load} />
 {#if !work.loading && loaded}
 	{#if !allowsBusiness}<section class="panel">
 			<h2>CraftSky Business</h2>
@@ -1033,6 +1033,7 @@
 						label="Business types"
 						placeholder="Select Business types"
 						values={types}
+						keepOpenOnSelect
 						maximum={5}
 						options={businessTypes
 							.map((value) => ({ id: value, label: title(value) }))
@@ -1052,6 +1053,7 @@
 						label="Offerings"
 						placeholder="Select Offerings"
 						values={offers}
+						keepOpenOnSelect
 						maximum={10}
 						options={offerings
 							.map((value) => ({ id: value, label: title(value) }))

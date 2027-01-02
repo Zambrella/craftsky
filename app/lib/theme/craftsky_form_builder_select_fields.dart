@@ -48,6 +48,7 @@ class CraftskyFormBuilderMultiSelectField<T> extends StatelessWidget {
     this.onChanged,
     this.allowCustomValues = false,
     this.maxSelected,
+    this.keepOpenOnSelect = false,
     this.searchHintText,
     this.customValueHintText,
     this.addCustomValueLabel,
@@ -72,6 +73,7 @@ class CraftskyFormBuilderMultiSelectField<T> extends StatelessWidget {
   /// `CraftskyFormBuilderMultiSelectField<String>`.
   final bool allowCustomValues;
   final int? maxSelected;
+  final bool keepOpenOnSelect;
   final String? searchHintText;
   final String? customValueHintText;
   final String? addCustomValueLabel;
@@ -98,6 +100,7 @@ class CraftskyFormBuilderMultiSelectField<T> extends StatelessWidget {
     }
 
     return CraftskyFormSearchableMultiSelectField<T>(
+      keepOpenOnSelect: keepOpenOnSelect,
       name: name,
       label: label,
       options: options,

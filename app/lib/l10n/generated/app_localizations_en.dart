@@ -2802,6 +2802,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editProfileSaveError => 'Couldn\'t save your profile.';
 
   @override
+  String get editProfileBusinessPending =>
+      'We couldn’t confirm your business profile yet. Check your profile before trying again.';
+
+  @override
+  String get editProfileBusinessInvalidRecord =>
+      'Check your business links and product details. If they look right, contact support.';
+
+  @override
   String get editProfileBusinessSaveError =>
       'Couldn\'t save your business details.';
 

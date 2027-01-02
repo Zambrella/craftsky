@@ -183,6 +183,41 @@ final class _EditRegistryStorage implements SessionRegistryStorage {
 }
 
 void main() {
+  testWidgets('business pickers stay open for multiple choices', (
+    tester,
+  ) async {
+    await _pumpEditDialog(
+      tester,
+      repo: FakeProfileRepository(
+        onFetch: (_) async => _seedProfile.copyWith(
+          accountType: AccountType.business,
+          business: _businessDeclaration,
+        ),
+      ),
+      businessDetails: true,
+      businessAccess: true,
+    );
+    for (final (label, first, second) in [
+      (BusinessProfileFieldNames.types, 'craft-studio', 'craft-supply-shop'),
+      (BusinessProfileFieldNames.offerings, 'custom-work', 'digital-products'),
+    ]) {
+      final button = find.byKey(Key('$label-select-button'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      for (final value in [first, second]) {
+        final option = find.byKey(Key('$label-option-$value'));
+        await tester.ensureVisible(option);
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        expect(find.byKey(Key('$label-options-panel')), findsOneWidget);
+        expect(tester.widget<CheckboxListTile>(option).value, isTrue);
+      }
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('initial access failure cannot seed an empty Business form', (
     tester,
   ) async {

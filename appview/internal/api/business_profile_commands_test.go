@@ -39,7 +39,7 @@ func TestCommandPutBusinessProfileUsesFixedSelfAndPreservesUnknownExtensions(t *
 	request := httptest.NewRequest(http.MethodPut, "/v1/profiles/me/business", strings.NewReader(`{
 		"tagline":"Owner replacement",
 		"businessTypes":["teacher","dyer"],
-		"products":[{"title":"Wool","uri":"https://example.com/wool","images":[{"image":{"$type":"blob","ref":{"$link":"`+businessProfileCID1+`"},"mimeType":"image/png","size":12},"alt":"Wool"}]}]
+		"products":[{"title":"Wool","uri":"HTTPS://example.com/Wool","images":[{"image":{"$type":"blob","ref":{"$link":"`+businessProfileCID1+`"},"mimeType":"image/png","size":12},"alt":"Wool"}]}]
 	}`))
 	request.Header.Set("Idempotency-Key", "018f4d5c-7a61-7d40-a1a2-999999999996")
 	request.Header.Set("If-Match", businessProfileCID1)
@@ -67,6 +67,9 @@ func TestCommandPutBusinessProfileUsesFixedSelfAndPreservesUnknownExtensions(t *
 	decoder.UseNumber()
 	if err := decoder.Decode(&record); err != nil {
 		t.Fatal(err)
+	}
+	if record["products"].([]any)[0].(map[string]any)["uri"] != "https://example.com/Wool" {
+		t.Fatal("product URL scheme was not normalized")
 	}
 	if record["tagline"] != "Owner replacement" {
 		t.Fatalf("replacement record = %#v", record)

@@ -408,7 +408,7 @@ class BusinessDeclarationDraft {
     if (primaryAction case final value?) {
       json['primaryAction'] = {
         'type': value.type,
-        'destination': value.destination,
+        'destination': _canonicalHttps(value.destination),
       };
     }
     return json;
@@ -455,7 +455,7 @@ class BusinessDeclarationDraft {
 
   static Map<String, dynamic> _productToJson(BusinessProductView product) {
     final json = <String, dynamic>{'title': product.title};
-    if (product.uri != null) json['uri'] = product.uri;
+    if (product.uri case final uri?) json['uri'] = _canonicalHttps(uri);
     if (product.photos.isNotEmpty) {
       json['images'] = [
         for (final image in product.photos)
@@ -729,7 +729,7 @@ class ProductDraft {
 
   Map<String, dynamic> toJson() => {
     'title': title,
-    'uri': destination,
+    'uri': _canonicalHttps(destination),
     'images': [for (final image in photos) image.toJson()],
     if (amount.isNotEmpty) 'price': {'amount': amount, 'currency': currency},
   };
@@ -743,7 +743,7 @@ Set<ProductDraftError> validateProductDrafts(List<ProductDraft> products) {
   final destinations = <String>{};
   for (final product in products) {
     errors.addAll(product.validate());
-    if (!destinations.add(product.destination)) {
+    if (!destinations.add(_canonicalHttps(product.destination))) {
       errors.add(ProductDraftError.duplicateDestination);
     }
   }
@@ -852,3 +852,6 @@ const _threeMinorUnitCurrencies = {
   'OMR',
   'TND',
 };
+
+String _canonicalHttps(String value) =>
+    value.replaceFirst(RegExp('^https://', caseSensitive: false), 'https://');
