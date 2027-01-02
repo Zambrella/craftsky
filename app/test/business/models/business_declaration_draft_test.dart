@@ -3,6 +3,28 @@ import 'package:craftsky_app/business/models/business_profile.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('only normalizes HTTPS schemes for business links', () {
+    const draft = BusinessDeclarationDraft(
+      businessTypes: [],
+      offerings: [],
+      primaryAction: BusinessAction(
+        type: 'visit-website',
+        destination: 'Https://example.com/MyShop?Q=Pink',
+      ),
+      products: [
+        BusinessProductView(title: 'Wool', uri: 'HTTPS://example.com/Wool'),
+      ],
+    );
+    final body = draft.toJson();
+    expect(body['primaryAction'], {
+      'type': 'visit-website',
+      'destination': 'https://example.com/MyShop?Q=Pink',
+    });
+    expect(body['products'], [
+      {'title': 'Wool', 'uri': 'https://example.com/Wool'},
+    ]);
+  });
+
   test('detail edit serializes the complete known declaration', () {
     final current = BusinessProfile(
       cid:

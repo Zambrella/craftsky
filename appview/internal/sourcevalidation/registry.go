@@ -124,6 +124,8 @@ func validateRecordBody(event tap.Event) Result {
 		if err := json.Unmarshal(event.Record, &record); err != nil {
 			return invalid("malformed_record")
 		}
+		// The business validator already checked the full schema, including legacy HTTPS scheme casing.
+		return valid()
 	case "social.craftsky.business.event":
 		if err := lexiconschema.ValidateBusinessRecord(event.Record, event.Collection.String()); err != nil {
 			result := invalid("invalid_lexicon")

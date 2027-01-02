@@ -62,7 +62,10 @@ export class Work {
 			if (this.scope.current(token) && presentFieldErrors(error)) return;
 			void reportFailure(error, label);
 			if (this.scope.current(token)) {
-				this.error = message(error);
+				this.error =
+					label === 'settings.Business.saveProfile' && pendingWrite(error)
+						? 'We couldn’t confirm your business profile yet. Check its status before making more changes.'
+						: message(error);
 				if (pendingWrite(error))
 					this.retry = async () => {
 						this.retry = null;

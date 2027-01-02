@@ -18,6 +18,7 @@
 		disabled = false,
 		required = false,
 		maximum = 10,
+		keepOpenOnSelect = false,
 		placeholder,
 		onchange
 	}: {
@@ -29,6 +30,7 @@
 		disabled?: boolean;
 		required?: boolean;
 		maximum?: number;
+		keepOpenOnSelect?: boolean;
 		placeholder?: string;
 		onchange: (values: string[]) => boolean | void;
 	} = $props();
@@ -69,7 +71,11 @@
 			checked ? [...values, id] : values.filter((value) => value !== id)
 		);
 		if (accepted === false) return false;
-		if (checked) close(true);
+		if (checked && !keepOpenOnSelect) close(true);
+		else if (keepOpenOnSelect) {
+			if (checked) query = '';
+			void tick().then(position);
+		}
 		return true;
 	}
 	function position() {

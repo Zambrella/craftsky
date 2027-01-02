@@ -16,6 +16,7 @@ import (
 	"social.craftsky/appview/internal/api/envelope"
 	"social.craftsky/appview/internal/auth"
 	"social.craftsky/appview/internal/business"
+	lexiconschema "social.craftsky/appview/internal/lexicon/schema"
 	"social.craftsky/appview/internal/middleware"
 	"social.craftsky/appview/internal/observability"
 	"social.craftsky/appview/internal/ownerlifecycle"
@@ -443,6 +444,7 @@ func validateBusinessProfileRequest(request *businessProfileRequest) *FieldError
 		if business.ValidateActions([]business.Action{*request.PrimaryAction}) != nil {
 			fields["primaryAction.type"] = "is not a supported value"
 		} else {
+			request.PrimaryAction.Destination = lexiconschema.CanonicalHTTPS(request.PrimaryAction.Destination)
 			err := business.ValidateWebDestination(request.PrimaryAction.Destination)
 			if request.PrimaryAction.Type == "email" {
 				err = business.ValidateMailtoDestination(request.PrimaryAction.Destination)
@@ -453,11 +455,13 @@ func validateBusinessProfileRequest(request *businessProfileRequest) *FieldError
 		}
 	}
 	products := make([]business.Product, 0, len(request.Products))
-	for index, product := range request.Products {
+	for index := range request.Products {
+		product := &request.Products[index]
 		prefix := "products[" + formatInt64(int64(index)) + "]"
 		if strings.TrimSpace(product.Title) == "" || business.ValidateText(business.TextFieldProductTitle, product.Title) != nil {
 			fields[prefix+".title"] = "is invalid"
 		}
+		product.URI = lexiconschema.CanonicalHTTPS(product.URI)
 		if business.ValidateWebDestination(product.URI) != nil {
 			fields[prefix+".uri"] = "is invalid"
 		}
@@ -566,10 +570,16 @@ func buildBusinessProfileReplacement(current json.RawMessage, replacement map[st
 		}
 	}
 	raw, err := json.Marshal(desired)
-	if err != nil || len(current) == 0 {
-		return raw, err
+	if err == nil && len(current) > 0 {
+		raw, err = business.MergeProfileReplacement(current, raw)
 	}
-	return business.MergeProfileReplacement(current, raw)
+	if err != nil {
+		return nil, err
+	}
+	if err := lexiconschema.ValidateCraftskyRecord(raw, businessProfileNSID.String()); err != nil {
+		return nil, &FieldError{Code: "invalid_business_record", Fields: map[string]string{"_": "Check the business links and product details before saving."}}
+	}
+	return raw, nil
 }
 
 func rejectedBusinessProfileResult(runID string, err error, contexts ...context.Context) pdscommands.TerminalResult {

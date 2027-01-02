@@ -305,7 +305,7 @@ export function productBody(products: Product[]): JsonObject[] {
 		throw new InputError('You can feature up to four products.');
 	const destinations = new Set<string>();
 	return products.map((p) => {
-		const uri = p.uri.trim();
+		const uri = p.uri.trim().replace(/^https:\/\//i, 'https://');
 		requireRecordText(p.title, 'Product title', 150, 1500);
 		if (!p.title.trim())
 			throw new FieldValidationError(

@@ -4927,6 +4927,18 @@ abstract class AppLocalizations {
   /// **'Couldn\'t save your profile.'**
   String get editProfileSaveError;
 
+  /// Shown when business profile confirmation is still pending.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn’t confirm your business profile yet. Check your profile before trying again.'**
+  String get editProfileBusinessPending;
+
+  /// Shown when the merged business record cannot be published.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your business links and product details. If they look right, contact support.'**
+  String get editProfileBusinessInvalidRecord;
+
   /// Snackbar identifying the business portion of a profile save as failed.
   ///
   /// In en, this message translates to:

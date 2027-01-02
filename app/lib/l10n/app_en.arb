@@ -2020,6 +2020,10 @@
   "editProfileSaveError": "Couldn't save your profile.",
   "@editProfileSaveError": { "description": "Snackbar shown when the profile-edit save request fails." },
 
+  "editProfileBusinessPending": "We couldn’t confirm your business profile yet. Check your profile before trying again.",
+  "@editProfileBusinessPending": { "description": "Shown when business profile confirmation is still pending." },
+  "editProfileBusinessInvalidRecord": "Check your business links and product details. If they look right, contact support.",
+  "@editProfileBusinessInvalidRecord": { "description": "Shown when the merged business record cannot be published." },
   "editProfileBusinessSaveError": "Couldn't save your business details.",
   "@editProfileBusinessSaveError": { "description": "Snackbar identifying the business portion of a profile save as failed." },
 

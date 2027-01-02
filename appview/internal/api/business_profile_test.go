@@ -509,3 +509,18 @@ func TestProductPhotoCountAndMetadata(t *testing.T) {
 	}
 }
 func formatPhotoCount(count int) string { return fmt.Sprintf("photo-%d", count) }
+
+func TestBusinessProfileValidatesFinalRecordBeforeWrite(t *testing.T) {
+	effects := &businessProfileEffects{}
+	handler := api.PutBusinessProfileHandler(func(context.Context, syntax.DID, string) (pdseffects.EffectExecutor, error) { return effects, nil })
+	body := `{"primaryAction":{"type":"visit-website","destination":"Https://example.com/MyShop?Q=Pink"}}`
+	response := serveBusinessProfileRequest(t, handler, http.MethodPut, body, "*")
+	if response.Code != 200 || effects.record["primaryAction"].(map[string]any)["destination"] != "https://example.com/MyShop?Q=Pink" {
+		t.Errorf("unexpected saved record %v (%d)", effects.record, response.Code)
+	}
+	effects.record["products"] = []any{map[string]any{"title": "Invalid preserved product", "uri": "not a uri"}}
+	response = serveBusinessProfileRequest(t, handler, http.MethodPut, `{"preserveProducts":true,"tagline":"Changed"}`, businessProfileCID1)
+	if response.Code != 422 || len(effects.puts) != 1 {
+		t.Errorf("invalid merged record: status %d, writes %d", response.Code, len(effects.puts))
+	}
+}

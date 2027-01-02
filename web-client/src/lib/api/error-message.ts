@@ -4,6 +4,10 @@ import { APIError, MutationOutcomeUnknownError } from './transport';
 export function apiErrorMessage(error: APIError): string {
 	if (error instanceof MutationOutcomeUnknownError)
 		return 'The action is still being confirmed. Retry the same action.';
+	if (error.code === 'pds_record_conflict')
+		return 'This record has changed. Copy your edits, then reload before saving again.';
+	if (error.code === 'invalid_business_record')
+		return 'Check your business links and product details. If they look right, contact support.';
 	if (error.code === 'invalid_response')
 		return 'Something went wrong. Please try again.';
 	if (error.code === 'web_checkout_unavailable')

@@ -181,6 +181,7 @@ class BusinessProfileFields extends StatelessWidget {
           helperText: l10n.editProfileBusinessTypesHelper,
           initialValue: knownTypes,
           enabled: enabled,
+          keepOpenOnSelect: true,
           maxSelected: 5,
           maxSelectedErrorText: l10n.editProfileBusinessTypesLimit,
           options: alphabetizedSelectOptions([
@@ -199,6 +200,7 @@ class BusinessProfileFields extends StatelessWidget {
           helperText: l10n.editProfileBusinessOfferingsHelper,
           initialValue: knownOfferings,
           enabled: enabled,
+          keepOpenOnSelect: true,
           maxSelected: 10,
           maxSelectedErrorText: l10n.editProfileBusinessOfferingsLimit,
           options: alphabetizedSelectOptions([
